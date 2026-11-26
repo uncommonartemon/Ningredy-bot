@@ -4,6 +4,7 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Concerns\RecordsOperations;
 use App\Models\TelegramUpdate;
+use App\Services\Ai\AiModelCatalog;
 use App\Services\Ai\AiSettings;
 use App\Services\Products\ProductGalleryRecipeRouter;
 use App\Services\Products\ProductSourcePriority;
@@ -19,7 +20,8 @@ use Throwable;
  * The search's own settings from the chat (live 2026-11-02, a colleague: «не могу
  * заблокировать сайт или задать бюджет» was the bot's answer). Banning a site goes
  * through the same writer as the Telegram button and the admin; settings through
- * the same setters and limits as «Настройки AI». Keys and logins stay in the admin.
+ * the same setters and limits as «Настройки AI». Keys and logins stay in the admin,
+ * except the Gemini key, which the chat may write and never read (decision of 2026-11-27).
  */
 class ManageSearchSettings implements Tool
 {
@@ -38,6 +40,11 @@ class ManageSearchSettings implements Tool
             .'прочитать ещё раз, отмена); unsure — только когда читалка сама не уверена в символах; never — не спрашивать, сразу искать.'],
         'icecat_enabled' => ['boolean', 'База Icecat: выключена — бот не спрашивает её и не берёт страницы и фото с её сайта, поиск идёт по остальным источникам.'],
         'upcitemdb_enabled' => ['boolean', 'База штрихкодов UPCitemdb: выключена — бот не спрашивает её.'],
+        'google_search_by_gemini' => ['boolean', 'Поиск в Google для поиска товара выполняет Gemini (true) или встроенный веб-поиск OpenAI (false). '
+            .'Без ключа Gemini поиск идёт встроенным поиском OpenAI; всё остальное делают модели OpenAI.'],
+        'google_search_model' => ['string|max:100', 'Модель Gemini, которая ищет в Google: одна из google_search_models.'],
+        'gemini_api_key' => ['string|min:20|max:300', 'Ключ Gemini API: только записать. Прочитать или показать его нельзя; '
+            .'show говорит лишь, откуда он (admin, env или not_set).'],
     ];
 
     public function __construct(private readonly TelegramUpdate $update) {}
@@ -45,9 +52,9 @@ class ManageSearchSettings implements Tool
     public function description(): Stringable|string
     {
         return 'Search settings and banned sites, from the chat. action=show returns the current values and every banned site; '
-            .'action=set changes one setting (max_search_cost_usd, search_max_seconds, product_search_country, fallback_sources_enabled, stronger_model_enabled, photo_caption_routing, photo_reading_check, icecat_enabled, upcitemdb_enabled); '
+            .'action=set changes one setting (max_search_cost_usd, search_max_seconds, product_search_country, fallback_sources_enabled, stronger_model_enabled, photo_caption_routing, photo_reading_check, icecat_enabled, upcitemdb_enabled, google_search_by_gemini, google_search_model, gemini_api_key); '
             .'action=block_site bans a site from every future search (no page, photo or fact from it), action=unblock_site lifts the ban. '
-            .'API keys and logins are not here: they are changed only in the admin («Настройки → Сервисы», «Настройки → AI»).';
+            .'gemini_api_key can only be written, never read back. Other API keys and logins are not here: they are changed only in the admin («Настройки → Сервисы», «Настройки → AI»).';
     }
 
     public function handle(Request $request): Stringable|string
@@ -79,7 +86,13 @@ class ManageSearchSettings implements Tool
             'photo_reading_check' => $settings->photoReadingCheck(),
             'icecat_enabled' => CodeDatabases::enabled('icecat'),
             'upcitemdb_enabled' => CodeDatabases::enabled('upcitemdb'),
-        ], 'meaning' => array_map(fn (array $setting): string => $setting[1], self::SETTINGS),
+            'google_search_by_gemini' => $settings->googleSearchByGemini(),
+            'google_search_model' => $settings->googleSearchModel(),
+            // Where the key comes from, never the key.
+            'gemini_api_key' => $settings->geminiApiKeySource() ?? 'not_set',
+        ], 'google_search_by' => $settings->providerFor('google_search'),
+            'google_search_models' => array_keys(app(AiModelCatalog::class)->models('gemini', true)),
+            'meaning' => array_map(fn (array $setting): string => $setting[1], self::SETTINGS),
             'banned_sites' => array_values(array_diff(app(ProductSourcePriority::class)->blockedDomains(), CodeDatabases::switchedOffSites()))];
     }
 
@@ -104,10 +117,16 @@ class ManageSearchSettings implements Tool
             $value = str_replace(',', '.', $value);
         }
         Validator::make(['value' => $value], ['value' => $rule])->validate();
+        if ($setting === 'google_search_model' && ! app(AiModelCatalog::class)->has('gemini', (string) $value)) {
+            return ['ok' => false, 'error' => 'Нет такой модели Gemini: '.$value.'. Доступны: '
+                .implode(', ', array_keys(app(AiModelCatalog::class)->models('gemini', true))).'.'];
+        }
         $before = $this->show()['settings'][$setting];
+        // The key itself never reaches the audit or the answer: only a fingerprint keeps two different keys apart.
+        $audited = $setting === 'gemini_api_key' ? ['setting' => $setting, 'value_sha256' => hash('sha256', (string) $value)] : ['setting' => $setting, 'value' => $value];
 
         return $this->recordOperation($this->update, class_basename(self::class), 'set_search_setting',
-            ['setting' => $setting, 'value' => $value], function () use ($setting, $value, $before): array {
+            $audited, function () use ($setting, $value, $before): array {
                 $settings = app(AiSettings::class);
                 match ($setting) {
                     'max_search_cost_usd' => $settings->saveMaxSearchCostUsd((float) $value),
@@ -119,9 +138,15 @@ class ManageSearchSettings implements Tool
                     'photo_reading_check' => $settings->savePhotoReadingCheck((string) $value),
                     'icecat_enabled' => CodeDatabases::setEnabled('icecat', filter_var($value, FILTER_VALIDATE_BOOLEAN)),
                     'upcitemdb_enabled' => CodeDatabases::setEnabled('upcitemdb', filter_var($value, FILTER_VALIDATE_BOOLEAN)),
+                    'google_search_by_gemini' => $settings->saveGoogleSearchByGemini(filter_var($value, FILTER_VALIDATE_BOOLEAN)),
+                    'google_search_model' => $settings->saveGoogleSearchModel((string) $value),
+                    'gemini_api_key' => $settings->saveGeminiApiKey((string) $value),
                 };
 
-                return ['setting' => $setting, 'before' => $before, 'after' => $this->show()['settings'][$setting]];
+                return ['setting' => $setting, 'before' => $before, 'after' => $this->show()['settings'][$setting],
+                    'google_search_by' => $settings->providerFor('google_search'),
+                    ...($setting === 'gemini_api_key' ? ['message' => 'Ключ Gemini сохранён в базе зашифрованным. Скажи оператору удалить его сообщение с ключом из чата: '
+                        .'бот ключ не повторяет и показать его не может.'] : [])];
             });
     }
 

@@ -110,6 +110,7 @@ class AiUsageReporter
             'output' => 0,
             'reasoning' => 0,
             'web_search_calls' => 0,
+            'grounded_searches' => 0,
             'total' => 0,
         ];
 
@@ -120,6 +121,8 @@ class AiUsageReporter
             $output = $this->integer($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0);
             $reasoning = $this->integer($usage['reasoning_tokens'] ?? 0);
             $webSearchCalls = $this->integer($usage['web_search_calls'] ?? 0);
+            // Searches a provider bills on their own (Gemini's grounding), already in its billing unit.
+            $totals['grounded_searches'] += $this->integer($usage['grounded_searches'] ?? 0);
 
             // Laravel AI already removes cached input from OpenAI's promptTokens.
             // OpenAI outputTokens already includes its reasoning-token detail.
@@ -165,6 +168,10 @@ class AiUsageReporter
 
         if ($provider === 'openai') {
             $cost += ($tokens['web_search_calls'] ?? 0) * 0.01;
+        }
+
+        if (is_numeric($prices['search_per_thousand'] ?? null)) {
+            $cost += ($tokens['grounded_searches'] ?? 0) * ((float) $prices['search_per_thousand']) / 1000;
         }
 
         return round($cost, 6);

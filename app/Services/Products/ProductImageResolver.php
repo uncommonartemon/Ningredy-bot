@@ -262,6 +262,8 @@ class ProductImageResolver
         ?int $telegramUpdateId = null,
         ?string $openSelector = null,
         bool $forceBrowser = false,
+        // Card assembly reads in its own time window; research reading a page reads in the search's.
+        bool $assemblyWindow = true,
     ): array {
         $empty = [
             'text' => '', 'final_url' => $url, 'via' => 'none', 'identity_evidence' => '',
@@ -307,13 +309,13 @@ class ProductImageResolver
                     $url,
                     $openSelector,
                     telegramUpdateId: $telegramUpdateId,
-                    context: ['card_assembly' => true],
+                    context: ['card_assembly' => $assemblyWindow],
                     confineNavigationToHost: $requestedHost,
                 );
             } else {
-                // Only card assembly reads additional pages; its browser gets
-                // the assembly window, not the search's.
-                $this->browser->scout($url, telegramUpdateId: $telegramUpdateId, context: ['card_assembly' => true],
+                // Card assembly's browser gets the assembly window, not the search's;
+                // a research agent reading a page (ReadWebPage) gets the search's.
+                $this->browser->scout($url, telegramUpdateId: $telegramUpdateId, context: ['card_assembly' => $assemblyWindow],
                     confineNavigationToHost: $requestedHost);
             }
         } catch (Throwable) {

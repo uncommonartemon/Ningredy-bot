@@ -43,6 +43,7 @@ class RepositoryHygieneTest extends TestCase
             'a path of somebody\'s computer' => '/[A-Za-z]:[\\\\\/]Users[\\\\\/]|\/(?:Users|home)\/[a-z][\w.-]+\//',
             'a tunnel address' => '/[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|io)/i',
             'an API key' => '/\bsk-[A-Za-z0-9_-]{20,}/',
+            'a Google API key' => '/\bAIza[0-9A-Za-z_-]{35}\b/',
             'a Telegram bot token' => '/\b\d{8,10}:[A-Za-z0-9_-]{30,}/',
             'a chat or user id written out' => '/\b(?:BOT_CHAT_ID|BOT_USER_ID|chat_id|telegram_user_id)["\']?\s*(?:=>|=|:)\s*["\']?\d{7,}/',
             'a password written out' => '/\bLOOK_PASS=(?![<.$"\'])\S+|password["\']?\s*(?:=>|:)\s*["\'][^"\'$<]{4,}["\']/i',

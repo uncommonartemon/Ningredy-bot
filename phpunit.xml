@@ -33,6 +33,9 @@
         <env name="TELEGRAM_PHOTO_READING_CHECK" value="never"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PRODUCT_IMAGE_BLIND_LABEL_READ" value="false" force="true"/>
+        <!-- Tests start without a Gemini key, so agents search the way they did before the switch;
+             a test of the Gemini search sets its own fake key. -->
+        <env name="GEMINI_API_KEY" value="" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

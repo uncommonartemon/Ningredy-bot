@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Ai\Tools;
+
+use App\Services\Ai\GoogleSearchByGemini;
+use App\Services\Ai\GoogleSearchUnavailable;
+use App\Services\Ai\ProductSearchCancellation;
+use App\Services\Ai\ProductSearchTimeBudget;
+use App\Services\Ai\WebSearchTools;
+use App\Services\Products\ProductSourceAttemptRecorder;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Stringable;
+
+/**
+ * The research agents' Google search while Gemini does the searching: the
+ * agent writes each query, Gemini runs it, the pages come back. The calls of
+ * one answer are capped like OpenAI's own search was (max_tool_calls counts
+ * only built-in tools, so the cap lives here). A failure of Gemini is not
+ * answered here: it is written to the journal and thrown, and the transport
+ * asks the same question again with OpenAI's own search.
+ */
+class SearchGoogle implements Tool
+{
+    private int $calls = 0;
+
+    public function __construct(
+        private readonly ?int $telegramUpdateId,
+        private readonly string $stage,
+        private readonly int $maxCalls,
+        private readonly bool $assemblyWindow = false,
+    ) {}
+
+    public function description(): Stringable|string
+    {
+        return 'Search Google for one query and get the pages it found: each with its real address, title and the sentence that ties it to the query. '
+            .'You write the query (a model, part number, EAN/UPC, words in any language); call again with another query to search differently. '
+            .'It only searches: read a page with ReadWebPage. reachable=false means the site refused a plain request from the server, not that the page is wrong.';
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        $query = mb_substr(trim((string) $request->string('query')), 0, 500);
+        if ($query === '') {
+            return $this->json(['ok' => false, 'error' => 'The query is empty.']);
+        }
+        if (app(ProductSearchCancellation::class)->isCancelled($this->telegramUpdateId)) {
+            return $this->json(['ok' => false, 'error' => 'The search was cancelled.']);
+        }
+        if (++$this->calls > $this->maxCalls) {
+            return $this->json(['ok' => false, 'error' => "The limit of {$this->maxCalls} Google searches for this answer is reached. Use what you found and return the result."]);
+        }
+        $time = app(ProductSearchTimeBudget::class);
+        if ($this->telegramUpdateId !== null && ! ($this->assemblyWindow
+            ? $time->assemblyCanStart($this->telegramUpdateId, 15) : $time->canStart($this->telegramUpdateId, 15))) {
+            return $this->json(['ok' => false, 'error' => 'The search time is used up. Return the result with what you found.']);
+        }
+        $timeout = $this->telegramUpdateId === null ? null : ($this->assemblyWindow
+            ? $time->assemblyTimeoutFor($this->telegramUpdateId, 45) : $time->timeoutFor($this->telegramUpdateId, 45));
+
+        try {
+            $found = app(GoogleSearchByGemini::class)->search($query, $this->telegramUpdateId, $this->stage, $timeout);
+        } catch (GoogleSearchUnavailable $unavailable) {
+            app(WebSearchTools::class)->fallBack($this->telegramUpdateId, $this->stage, $query, $unavailable->getMessage());
+
+            throw $unavailable;
+        }
+
+        app(ProductSourceAttemptRecorder::class)->record([
+            'telegram_update_id' => $this->telegramUpdateId, 'actor' => WebSearchTools::ACTOR, 'phase' => $this->stage,
+            'action' => 'google_search', 'status' => 'completed', 'decision' => $found['results'] === [] ? 'no_results' : 'results',
+            'message' => 'Google (Gemini): «'.$query.'» — страниц: '.count($found['results']).($found['dropped'] === [] ? '' : ', не открылись или исключены: '.count($found['dropped'])),
+            'input' => ['query' => $query],
+            'output' => ['google_queries' => $found['google_queries'], 'ai_run_id' => $found['ai_run_id'],
+                'results' => array_map(fn (array $result): array => ['url' => $result['url'], 'title' => $result['title']], $found['results']),
+                'dropped' => $found['dropped']],
+        ]);
+
+        return $this->json([
+            'ok' => true,
+            'query' => $query,
+            'google_queries' => $found['google_queries'],
+            'results' => $found['results'],
+            'left_out' => array_map(fn (array $item): string => $item['reason'], $found['dropped']),
+            'searches_left' => max(0, $this->maxCalls - $this->calls),
+            ...($found['results'] === [] ? ['note' => 'Google found no page for this query. Try another query: the full model, the part number or the EAN alone.'] : []),
+        ]);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'query' => $schema->string()->max(500)->required()->description('One Google query, as you would type it.'),
+        ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function json(array $data): string
+    {
+        return (string) json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+}

@@ -891,5 +891,20 @@
     "Вид не выбран": "Kind not chosen",
     "Перенести в категорию": "Move to category",
     "Товары встанут в выбранную категорию; тип товара станет её типом. Характеристики и фото не меняются.": "The products move to the chosen category and take its product type. Characteristics and photos stay as they are.",
-    "Товары перенесены": "Products moved"
+    "Товары перенесены": "Products moved",
+    "Сбросить ключ Gemini на .env": "Reset Gemini key to .env",
+    "Удалить сохранённый ключ Gemini?": "Delete the saved Gemini key?",
+    "Поиск в Google возьмёт GEMINI_API_KEY из .env на сервере; если его там нет, поиск пойдёт встроенным веб-поиском OpenAI.": "Google search will use GEMINI_API_KEY from the server .env; if it is not there, the search uses OpenAI's built-in web search.",
+    "Поиск в Google через Gemini": "Google search by Gemini",
+    "Gemini только ищет: получает запрос и возвращает страницы, которые нашёл Google. Что искать, чтение страниц, проверку товара и карточку делают модели OpenAI. Ключ хранится в базе зашифрованным и переопределяет GEMINI_API_KEY из .env; пустое поле при сохранении ничего не меняет.": "Gemini only searches: it receives a query and returns the pages Google found. What to search for, reading the pages, checking the product and writing the card stay with the OpenAI models. The key is stored encrypted in the database and overrides GEMINI_API_KEY in .env; a blank field changes nothing on save.",
+    "Поиск в Google выполняет Gemini": "Gemini runs the Google search",
+    "Выключено: поиск товара ищет встроенным веб-поиском OpenAI, как раньше.": "Off: the product search uses OpenAI's built-in web search, as before.",
+    "Ключа Gemini нет, поэтому поиск идёт по-прежнему, встроенным веб-поиском OpenAI. Впишите ключ, и поиск в Google перейдёт на Gemini.": "There is no Gemini key, so the search still uses OpenAI's built-in web search. Enter a key and the Google search moves to Gemini.",
+    "Включено: исследование товара, поиск характеристик и резервный поиск фото ищут в Google через Gemini, страницы читает сервер. Если Gemini не ответил, этот запрос продолжается встроенным поиском OpenAI, а причина пишется в журнал поиска.": "On: product research, the specification search and the fallback photo search query Google through Gemini, and the server reads the pages. If Gemini does not answer, that request continues with OpenAI's built-in search and the cause is written to the search log.",
+    "Сейчас используется ключ Gemini, сохранённый в базе.": "Using the Gemini key saved in the database.",
+    "Сейчас используется GEMINI_API_KEY из .env.": "Using GEMINI_API_KEY from .env.",
+    "Ключ Gemini не задан.": "No Gemini key is set.",
+    "Модель Gemini для поиска": "Gemini model for search",
+    "Цена в USD за 1 млн токенов и за 1000 поисков Google. У Gemini 3 и новее платится каждый поисковый запрос модели, у 2.5 — каждый запрос с поиском. Бесплатный остаток Google (5000 поисков в месяц для Gemini 3+) в журнале не вычитается.": "Prices in USD per 1M tokens and per 1,000 Google searches. Gemini 3 and newer bill every search query the model runs; 2.5 bills every request with a search. Google's free allowance (5,000 searches a month for Gemini 3+) is not subtracted in the log.",
+    "Ключ Gemini сброшен на .env": "Gemini key reset to .env"
 }

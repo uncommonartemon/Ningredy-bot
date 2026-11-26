@@ -50,7 +50,7 @@ class RecoverableProductResearch
             $searchItems = [];
             $searchTrace = [];
             try {
-                $response = $transport->prompt(ProductResearchAgent::make(),
+                $response = $transport->prompt(ProductResearchAgent::make(telegramUpdateId: $updateId),
                     $feedback === null ? $prompt : $prompt."\n".$feedback,
                     $provider, $model, $this->time->timeoutFor($updateId, $timeout), $idleTimeout,
                     function ($event) use (&$searchItems, &$searchTrace, $onActivity): void {

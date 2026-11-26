@@ -18,9 +18,13 @@ class AiModelCatalog
             }
 
             $models = [];
+            $configured = config("ai_model_catalog.providers.{$provider}.models", []);
 
             foreach ($query->orderBy('id')->get() as $record) {
                 $models[$record->model] = [
+                    // The table holds token prices only; a per-search charge (Gemini's
+                    // grounding) is kept in the config file and joins the row here.
+                    ...array_intersect_key((array) ($configured[$record->model] ?? []), array_flip(['search_per_thousand', 'search_unit'])),
                     'label' => $record->label,
                     'input_per_million' => $record->input_per_million,
                     'cached_input_per_million' => $record->cached_input_per_million,
@@ -58,7 +62,11 @@ class AiModelCatalog
             $cached = $this->formatPrice($details['cached_input_per_million'] ?? null);
             $output = $this->formatPrice($details['output_per_million'] ?? null);
 
-            $options[$model] = "{$label} — \${$input} вход / \${$cached} кеш / \${$output} выход";
+            $options[$model] = "{$label} — \${$input} вход / \${$cached} кеш / \${$output} выход"
+                .(is_numeric($details['search_per_thousand'] ?? null)
+                    ? ' / $'.$this->formatPrice($details['search_per_thousand']).' за 1000 '
+                        .(($details['search_unit'] ?? 'query') === 'prompt' ? 'запросов с поиском' : 'поисков Google')
+                    : '');
         }
 
         return $options;

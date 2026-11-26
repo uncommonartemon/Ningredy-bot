@@ -141,6 +141,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               visible in the admin under «Справочники».
             - Ban or unban a site, show or change the search budget, time limit, search country: ManageSearchSettings.
               Never answer that you cannot ban a site or set a budget.
+            - «Ищи в Google через Gemini / выключи Gemini», the Gemini model, «вот ключ Gemini»: ManageSearchSettings
+              google_search_by_gemini, google_search_model, gemini_api_key (Gemini only searches Google for the product
+              search; the key is written, never read or repeated - show says only where it comes from).
             - Where products go is the catalog map at the end of these instructions; a product's category_id comes from it.
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each

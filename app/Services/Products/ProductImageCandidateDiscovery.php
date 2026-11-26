@@ -234,7 +234,7 @@ class ProductImageCandidateDiscovery
                     app(ProductSearchCancellation::class)->throwIfCancelled($telegramUpdateId);
 
                     return app(StreamingProductResearch::class)->prompt(
-                        ProductImageDiscoveryAgent::make(), $prompt, $provider, $model, $discoveryTimeout,
+                        ProductImageDiscoveryAgent::make(telegramUpdateId: $telegramUpdateId), $prompt, $provider, $model, $discoveryTimeout,
                         min($discoveryTimeout, $settings->productResearchIdleTimeoutSeconds()),
                         function ($event) use (&$webSearchItems, $telegramUpdateId): void {
                             if ($event instanceof ProviderToolEvent

@@ -2,7 +2,7 @@
 
 namespace App\Ai\Agents;
 
-use App\Services\Ai\AiSettings;
+use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
@@ -19,7 +19,6 @@ use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
-use Laravel\Ai\Providers\Tools\WebSearch;
 use Stringable;
 
 #[Strict]
@@ -40,6 +39,18 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
     // Web Search section.
     public const int MAX_WEB_SEARCH_CALLS = 12;
 
+    /** Pages one answer may read itself while Gemini does the searching (OpenAI's search read them inside its own calls). */
+    public const int MAX_PAGE_READS = 20;
+
+    /** The request the agent works for: its search journal says whether Google is searched by Gemini. */
+    public function __construct(public ?int $telegramUpdateId = null) {}
+
+    /** The stage named in the journal and the cost rows of its searches. */
+    protected function searchStage(): string
+    {
+        return 'product_research';
+    }
+
     /**
      * Get the instructions that the agent should follow.
      */
@@ -56,8 +67,15 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
                 .' the deepest node of that type that fits.',
             $map->formsForAgents(),
             $this->researchInstructions(),
+            $this->searchInstructions(),
             AiAttributeGroups::instructions(),
         ]));
+    }
+
+    /** How this answer searches: empty while OpenAI's own web search does it. */
+    protected function searchInstructions(): string
+    {
+        return app(WebSearchTools::class)->instructions($this->telegramUpdateId, self::MAX_WEB_SEARCH_CALLS, self::MAX_PAGE_READS);
     }
 
     private function researchInstructions(): string
@@ -283,13 +301,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
      */
     public function tools(): iterable
     {
-        $country = app(AiSettings::class)->productSearchCountry();
-
-        return [
-            $country === null
-                ? new WebSearch
-                : (new WebSearch)->location(country: $country),
-        ];
+        // OpenAI's own web search, or Google through Gemini with a page reader (decision of 2026-11-27).
+        return app(WebSearchTools::class)->tools($this->searchStage(), $this->telegramUpdateId,
+            self::MAX_WEB_SEARCH_CALLS, self::MAX_PAGE_READS);
     }
 
     public function providerOptions(Lab|string $provider): array
