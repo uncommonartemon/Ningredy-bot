@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ProductDrafts\Schemas;
 
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\ProductSourceAttempts\ProductSourceAttemptResource;
+use App\Filament\Support\LocalizedName;
 use App\Models\ProductDraft;
 use App\Services\Catalog\AttributePresentation;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -94,8 +95,7 @@ class ProductDraftInfolist
                             ->state(fn (ProductDraft $record): array => AttributePresentation::specifications($record->specifications ?? [])
                                 ->groupBy(fn (array $specification): string => (string) ($specification['group']['id'] ?? 'ungrouped'))
                                 ->map(fn (Collection $specifications): array => [
-                                    'name' => $specifications->first()['group']['translations'][app()->getLocale()]
-                                        ?? $specifications->first()['group']['name'] ?? __('catalog-groups.ungrouped'),
+                                    'name' => LocalizedName::ofPresented($specifications->first()['group'] ?? null) ?? __('catalog-groups.ungrouped'),
                                     'specifications' => $specifications->values()->all(),
                                 ])->values()->all())
                             ->schema([

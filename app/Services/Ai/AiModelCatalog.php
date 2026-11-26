@@ -58,7 +58,8 @@ class AiModelCatalog
             $cached = $this->formatPrice($details['cached_input_per_million'] ?? null);
             $output = $this->formatPrice($details['output_per_million'] ?? null);
 
-            $options[$model] = "{$label} — \${$input} вход / \${$cached} кеш / \${$output} выход";
+            $options[$model] = __(':model — $:input вход / $:cached кеш / $:output выход',
+                ['model' => $label, 'input' => $input, 'cached' => $cached, 'output' => $output]);
         }
 
         return $options;

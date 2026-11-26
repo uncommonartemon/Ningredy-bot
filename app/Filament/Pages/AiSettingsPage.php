@@ -149,7 +149,9 @@ class AiSettingsPage extends Page implements HasForms
                                             ->label(__('Модель и тариф'))
                                             ->options(fn (): array => app(AiModelCatalog::class)->options('openai'))
                                             ->placeholder(__('Из .env'))
-                                            ->helperText(__('Пусто — используются модели из .env. Тарифы проверены по официальным страницам').($checkedAt ? " {$checkedAt}." : '.'))
+                                            ->helperText($checkedAt
+                                                ? __('Пусто — используются модели из .env. Тарифы проверены по официальным страницам :date.', ['date' => $checkedAt])
+                                                : __('Пусто — используются модели из .env. Тарифы проверены по официальным страницам.'))
                                             ->searchable(),
                                         Select::make('card_assembly_model')
                                             ->label(__('Модель сборки карточки'))
@@ -262,7 +264,7 @@ class AiSettingsPage extends Page implements HasForms
                                     ->schema([
                                         Select::make('image_model')
                                             ->label(__('Модель изображений'))
-                                            ->options(AiSettings::IMAGE_MODELS)
+                                            ->options(array_map(fn (string $label): string => __($label), AiSettings::IMAGE_MODELS))
                                             ->placeholder(__('Из .env'))
                                             ->helperText(__('Пусто — используется модель, заданная в .env.'))
                                             ->searchable(),
@@ -309,7 +311,7 @@ class AiSettingsPage extends Page implements HasForms
                                             ->inline(false),
                                         ToggleButtons::make('gallery_browser_mode')
                                             ->label(__('Режим браузерного поиска'))
-                                            ->options(AiSettings::GALLERY_BROWSER_MODES)
+                                            ->options(array_map(fn (string $label): string => __($label), AiSettings::GALLERY_BROWSER_MODES))
                                             ->icons([
                                                 AiSettings::GALLERY_BROWSER_AUTO => 'heroicon-o-bolt',
                                                 AiSettings::GALLERY_BROWSER_OFF => 'heroicon-o-no-symbol',

@@ -23,20 +23,20 @@ trait InteractsWithCatalogCleanup
     protected function catalogCleanupAction(string $preset): Action
     {
         [$name, $label] = match ($preset) {
-            'catalog' => ['clearCatalog', 'Очистить каталог'],
-            'drafts' => ['clearDrafts', 'Очистить черновики'],
-            'test_data' => ['clearTestData', 'Общая очистка для тестов'],
-            'attributes' => ['clearAttributes', 'Очистить характеристики'],
-            'attribute_groups' => ['clearAttributeGroups', 'Очистить группы'],
+            'catalog' => ['clearCatalog', __('Очистить каталог')],
+            'drafts' => ['clearDrafts', __('Очистить черновики')],
+            'test_data' => ['clearTestData', __('Общая очистка для тестов')],
+            'attributes' => ['clearAttributes', __('Очистить характеристики')],
+            'attribute_groups' => ['clearAttributeGroups', __('Очистить группы')],
         };
 
         return Action::make($name)
-            ->label(__($label))
+            ->label($label)
             ->icon('heroicon-o-trash')
             ->color('danger')
             ->authorize(fn (): bool => $this->cleanupAdministrator() !== null)
             ->requiresConfirmation()
-            ->modalHeading(__($label))
+            ->modalHeading($label)
             ->modalDescription(__('Будут удалены все записи указанного раздела, независимо от фильтров и выбранной страницы. Отменить удаление нельзя.'))
             ->modalWidth(Width::TwoExtraLarge)
             ->modalSubmitActionLabel(__('Очистить'))

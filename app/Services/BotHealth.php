@@ -22,6 +22,9 @@ use Throwable;
  * the machine: is a worker draining the queue, can Telegram reach us, and did
  * the last search actually finish. A console window answers none of them once
  * it is closed, which is the first thing anyone does.
+ *
+ * Every text is one translatable sentence: the admin shows it in its interface language,
+ * the console and the report in the application's own (decision of 2026-11-27).
  */
 class BotHealth
 {
@@ -52,17 +55,17 @@ class BotHealth
     private function translations(): array
     {
         if (CatalogLocales::contentTranslations() === []) {
-            return $this->result('translations', 'Переводы', 'off', 'Карточки не переводятся: в «Языках каталога» не отмечен ни один язык.', '');
+            return $this->result('translations', __('Переводы'), 'off', __('Карточки не переводятся: в «Языках каталога» не отмечен ни один язык.'), '');
         }
         $pending = app(CatalogTextTranslator::class)->pendingProductIds();
         if ($pending === []) {
-            return $this->result('translations', 'Переводы', 'up', 'Все товары переведены на языки магазина.', '');
+            return $this->result('translations', __('Переводы'), 'up', __('Все товары переведены на языки магазина.'), '');
         }
+        $ids = implode(', ', array_map(fn (int $id): string => '#'.$id, array_slice($pending, 0, 10))).(count($pending) > 10 ? ', …' : '');
 
-        return $this->result('translations', 'Переводы', 'down',
-            'Товаров без перевода на языки магазина: '.count($pending).' ('.implode(', ', array_map(fn (int $id): string => '#'.$id, array_slice($pending, 0, 10)))
-            .(count($pending) > 10 ? ', …' : '').').',
-            'Бот сам переводит их каждые 10 минут, а что не перевелось — снова через 6 часов. Сразу: «Перевести недостающее» в «Настройки → Языки каталога».');
+        return $this->result('translations', __('Переводы'), 'down',
+            __('Товаров без перевода на языки магазина: :count (:ids).', ['count' => count($pending), 'ids' => $ids]),
+            __('Бот сам переводит их каждые 10 минут, а что не перевелось — снова через 6 часов. Сразу: «Перевести недостающее» в «Настройки → Языки каталога».'));
     }
 
     /**
@@ -75,25 +78,27 @@ class BotHealth
     private function codeDatabases(): array
     {
         if (! CodeDatabases::enabled('icecat')) {
-            return $this->result('code_databases', 'Сервисы', 'off',
-                'Icecat выключен оператором: бот ищет без него, по остальным источникам.', 'Включить: «Настройки → Сервисы».');
+            return $this->result('code_databases', __('Сервисы'), 'off',
+                __('Icecat выключен оператором: бот ищет без него, по остальным источникам.'), __('Включить: «Настройки → Сервисы».'));
         }
         $source = CodeDatabases::icecatUsernameSource();
         if ($source === null) {
-            return $this->result('code_databases', 'Сервисы', 'down',
-                'Icecat не подключён: бот ищет по кодам только в интернете, без бесплатной базы характеристик и фото.',
-                'Зарегистрируйтесь бесплатно в Open Icecat и впишите логин: «Настройки → Сервисы».');
+            return $this->result('code_databases', __('Сервисы'), 'down',
+                __('Icecat не подключён: бот ищет по кодам только в интернете, без бесплатной базы характеристик и фото.'),
+                __('Зарегистрируйтесь бесплатно в Open Icecat и впишите логин: «Настройки → Сервисы».'));
         }
         if (CodeDatabases::lastIcecatAnswer() === 'bad_login') {
-            return $this->result('code_databases', 'Сервисы', 'down',
-                'Icecat не принял логин: на каждый код он отвечает, что такого пользователя нет.',
-                'Проверьте логин кнопкой «Проверить логин»: «Настройки → Сервисы».');
+            return $this->result('code_databases', __('Сервисы'), 'down',
+                __('Icecat не принял логин: на каждый код он отвечает, что такого пользователя нет.'),
+                __('Проверьте логин кнопкой «Проверить логин»: «Настройки → Сервисы».'));
         }
         $found = (int) (CodeDatabases::stats()['icecat']['found'] ?? 0);
         $total = array_sum(CodeDatabases::stats()['icecat'] ?? []);
+        $replace = ['found' => $found, 'total' => $total];
 
-        return $this->result('code_databases', 'Сервисы', 'up',
-            'Icecat подключён (логин '.($source === 'admin' ? 'из админки' : 'из .env').'). За 7 дней найдено '.$found.' из '.$total.' запросов.', '');
+        return $this->result('code_databases', __('Сервисы'), 'up', $source === 'admin'
+            ? __('Icecat подключён (логин из админки). За 7 дней найдено :found из :total запросов.', $replace)
+            : __('Icecat подключён (логин из .env). За 7 дней найдено :found из :total запросов.', $replace), '');
     }
 
     /**
@@ -107,10 +112,11 @@ class BotHealth
     {
         $active = Category::query()->where('is_active', true)->count();
 
+        // Named after what it counts: «Справочники» is the reference sites in the menu.
         return $active === 0
-            ? $this->result('dictionaries', 'Справочники', 'down', 'Нет ни одной активной категории: поиск товара не сможет вернуть ответ.',
-                'Запустите update-and-start.bat — стартовые категории создадутся сами, или создайте категорию в разделе «Категории».')
-            : $this->result('dictionaries', 'Справочники', 'up', 'Активных категорий: '.$active.'.', '');
+            ? $this->result('dictionaries', __('Категории'), 'down', __('Нет ни одной активной категории: поиск товара не сможет вернуть ответ.'),
+                __('Запустите update-and-start.bat — стартовые категории создадутся сами, или создайте категорию в разделе «Категории».'))
+            : $this->result('dictionaries', __('Категории'), 'up', __('Активных категорий: :count.', ['count' => $active]), '');
     }
 
     /** @return array{key: string, label: string, state: string, detail: string, hint: string} */
@@ -131,10 +137,10 @@ class BotHealth
             if ($oldestSeconds !== null && $oldestSeconds > self::STALLED_QUEUE_MINUTES * 60) {
                 return $this->result(
                     'worker',
-                    'Обработчик задач',
+                    __('Обработчик задач'),
                     'down',
-                    'Задача ждёт '.$this->humanSeconds($oldestSeconds).', её никто не забирает.',
-                    'Похоже, воркер не запущен. Запустите start-ningredy.bat или команду: php artisan queue:work --queue=assistant,default',
+                    __('Задача ждёт :time, её никто не забирает.', ['time' => $this->humanSeconds($oldestSeconds)]),
+                    __('Похоже, воркер не запущен. Запустите start-ningredy.bat или команду: php artisan queue:work --queue=assistant,default'),
                 );
             }
 
@@ -142,15 +148,16 @@ class BotHealth
 
             return $this->result(
                 'worker',
-                'Обработчик задач',
+                __('Обработчик задач'),
                 'up',
                 $total === 0
-                    ? 'Очередь пуста, за сутки обработано запросов: '.$recent.'.'
-                    : 'В очереди задач: '.$total.' ('.$waiting->filter()->map(fn (int $size, string $queue): string => $queue.': '.$size)->implode(', ').').',
+                    ? __('Очередь пуста, за сутки обработано запросов: :count.', ['count' => $recent])
+                    : __('В очереди задач: :count (:queues).', ['count' => $total,
+                        'queues' => $waiting->filter()->map(fn (int $size, string $queue): string => $queue.': '.$size)->implode(', ')]),
                 '',
             );
         } catch (Throwable $exception) {
-            return $this->result('worker', 'Обработчик задач', 'unknown', $exception->getMessage(), 'Проверьте настройки очереди в .env');
+            return $this->result('worker', __('Обработчик задач'), 'unknown', $exception->getMessage(), __('Проверьте настройки очереди в .env'));
         }
     }
 
@@ -160,10 +167,10 @@ class BotHealth
         if ((string) config('services.telegram.bot_token') === '') {
             return $this->result(
                 'webhook',
-                'Связь с Telegram',
+                __('Связь с Telegram'),
                 'down',
-                'Токен бота не задан.',
-                'Впишите TELEGRAM_BOT_TOKEN в .env и перезапустите бота.',
+                __('Токен бота не задан.'),
+                __('Впишите TELEGRAM_BOT_TOKEN в .env и перезапустите бота.'),
             );
         }
 
@@ -177,10 +184,10 @@ class BotHealth
             if ($url === '') {
                 return $this->result(
                     'webhook',
-                    'Связь с Telegram',
+                    __('Связь с Telegram'),
                     'down',
-                    'Адрес не зарегистрирован — Telegram не знает, куда доставлять сообщения.',
-                    'Откройте раздел «Telegram» и зарегистрируйте адрес, либо запустите: php artisan telegram:set-webhook',
+                    __('Адрес не зарегистрирован — Telegram не знает, куда доставлять сообщения.'),
+                    __('Откройте раздел «Telegram» и зарегистрируйте адрес, либо запустите: php artisan telegram:set-webhook'),
                 );
             }
 
@@ -189,10 +196,10 @@ class BotHealth
             if ($lastError !== '' && $lastErrorAt > 0 && (time() - $lastErrorAt) < 600) {
                 return $this->result(
                     'webhook',
-                    'Связь с Telegram',
+                    __('Связь с Telegram'),
                     'down',
-                    'Telegram не смог доставить сообщение: '.$lastError,
-                    'Адрес мог смениться. Если используется ngrok, проверьте, что он запущен, и обновите адрес.',
+                    __('Telegram не смог доставить сообщение: :error', ['error' => $lastError]),
+                    __('Адрес мог смениться. Если используется ngrok, проверьте, что он запущен, и обновите адрес.'),
                 );
             }
 
@@ -207,28 +214,31 @@ class BotHealth
             if ($reachable === false) {
                 return $this->result(
                     'webhook',
-                    'Связь с Telegram',
+                    __('Связь с Telegram'),
                     'down',
-                    'Telegram доставляет на '.$url.', но этот адрес сейчас не отвечает.',
-                    'Обычно это упавший ngrok: адрес сменился. Запустите ngrok и обновите адрес в разделе «Telegram».',
+                    __('Telegram доставляет на :url, но этот адрес сейчас не отвечает.', ['url' => $url]),
+                    __('Обычно это упавший ngrok: адрес сменился. Запустите ngrok и обновите адрес в разделе «Telegram».'),
                 );
             }
 
+            $delivery = $pending > 0
+                ? __('Доставка на :url, в очереди у Telegram: :count.', ['url' => $url, 'count' => $pending])
+                : __('Доставка на :url, очередь пуста.', ['url' => $url]);
+
             return $this->result(
                 'webhook',
-                'Связь с Telegram',
+                __('Связь с Telegram'),
                 'up',
-                'Доставка на '.$url.($pending > 0 ? ', в очереди у Telegram: '.$pending : ', очередь пуста').'.'
-                    .($reachable === null ? ' Проверить адрес снаружи не удалось.' : ''),
-                $pending > 0 ? 'Сообщения ждут доставки — обычно это значит, что сайт сейчас недоступен.' : '',
+                $delivery.($reachable === null ? ' '.__('Проверить адрес снаружи не удалось.') : ''),
+                $pending > 0 ? __('Сообщения ждут доставки — обычно это значит, что сайт сейчас недоступен.') : '',
             );
         } catch (Throwable $exception) {
             return $this->result(
                 'webhook',
-                'Связь с Telegram',
+                __('Связь с Telegram'),
                 'unknown',
-                'Telegram не ответил: '.$exception->getMessage(),
-                'Проверьте интернет и правильность токена.',
+                __('Telegram не ответил: :error', ['error' => $exception->getMessage()]),
+                __('Проверьте интернет и правильность токена.'),
             );
         }
     }
@@ -240,7 +250,7 @@ class BotHealth
             $update = TelegramUpdate::query()->whereNotNull('processed_at')->latest('processed_at')->first();
 
             if (! $update) {
-                return $this->result('search', 'Последний запрос', 'unknown', 'Запросов ещё не было.', '');
+                return $this->result('search', __('Последний запрос'), 'unknown', __('Запросов ещё не было.'), '');
             }
 
             $when = $update->processed_at?->diffForHumans() ?? '';
@@ -249,22 +259,25 @@ class BotHealth
             if ($update->status === 'failed') {
                 return $this->result(
                     'search',
-                    'Последний запрос',
+                    __('Последний запрос'),
                     'down',
-                    $when.': ошибка — '.mb_substr((string) $update->error, 0, 160),
-                    'Подробности в разделе «Запуски AI».',
+                    __(':when: ошибка — :error', ['when' => $when, 'error' => mb_substr((string) $update->error, 0, 160)]),
+                    __('Подробности в разделе «Запуски AI».'),
                 );
             }
+            $status = TelegramUpdate::statusLabels()[$update->status] ?? (string) $update->status;
 
             return $this->result(
                 'search',
-                'Последний запрос',
+                __('Последний запрос'),
                 'up',
-                $when.': '.$update->status.($drafts > 0 ? ', черновиков создано: '.$drafts : ''),
+                $drafts > 0
+                    ? __(':when: :status, черновиков создано: :count', ['when' => $when, 'status' => $status, 'count' => $drafts])
+                    : __(':when: :status', ['when' => $when, 'status' => $status]),
                 '',
             );
         } catch (Throwable $exception) {
-            return $this->result('search', 'Последний запрос', 'unknown', $exception->getMessage(), '');
+            return $this->result('search', __('Последний запрос'), 'unknown', $exception->getMessage(), '');
         }
     }
 
@@ -298,8 +311,8 @@ class BotHealth
     private function humanSeconds(int $seconds): string
     {
         return $seconds >= 3600
-            ? intdiv($seconds, 3600).' ч '.intdiv($seconds % 3600, 60).' мин'
-            : intdiv($seconds, 60).' мин';
+            ? __(':hours ч :minutes мин', ['hours' => intdiv($seconds, 3600), 'minutes' => intdiv($seconds % 3600, 60)])
+            : __(':minutes мин', ['minutes' => intdiv($seconds, 60)]);
     }
 
     /** @return array{key: string, label: string, state: string, detail: string, hint: string} */

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Schemas;
 
+use App\Filament\Support\LocalizedName;
 use App\Filament\Support\PastedProductAttributes;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
@@ -73,7 +74,7 @@ class ProductAttributeFields
                         ->visible(fn (Select $component): bool => is_numeric($component->getState()))),
                 TextEntry::make('characteristic_group')->hiddenLabel()->placeholder('—')
                     ->state(fn (Get $get): ?string => is_numeric($get('attribute_definition_id'))
-                        ? app(AttributeDictionary::class)->all()->firstWhere('id', (int) $get('attribute_definition_id'))?->group?->localizedName()
+                        ? LocalizedName::of(app(AttributeDictionary::class)->all()->firstWhere('id', (int) $get('attribute_definition_id'))?->group)
                         : null),
                 TextInput::make('value')->label(__('Значение'))
                     ->extraInputAttributes(['aria-label' => __('Значение')])

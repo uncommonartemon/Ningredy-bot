@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\LocalizedName;
 use Filament\Resources\Resource;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use UnitEnum;
 
@@ -39,5 +42,11 @@ abstract class LocalizedResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __(parent::getPluralModelLabel());
+    }
+
+    /** A category, a group or a characteristic is titled by its name in the interface language. */
+    public static function getRecordTitle(?Model $record): string|Htmlable|null
+    {
+        return LocalizedName::of($record) ?? parent::getRecordTitle($record);
     }
 }

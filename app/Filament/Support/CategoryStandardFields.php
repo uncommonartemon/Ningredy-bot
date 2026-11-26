@@ -68,7 +68,7 @@ final class CategoryStandardFields
                         $coverage = self::coverage($record);
 
                         return $coverage['total'] === 0 ? null
-                            : ($coverage['filled'][(int) $get('attribute_definition_id')] ?? 0).' '.__('из').' '.$coverage['total'];
+                            : __(':filled из :total', ['filled' => $coverage['filled'][(int) $get('attribute_definition_id')] ?? 0, 'total' => $coverage['total']]);
                     }),
             ])
             ->reorderable()->defaultItems(0)->addActionLabel(__('Добавить параметр'))
@@ -131,7 +131,7 @@ final class CategoryStandardFields
         if ($parts === []) {
             return (string) __('Пусто — название пишет бот, как раньше. Элементы перетаскиваются; пустой элемент выпадает вместе со своими «перед» и «после».');
         }
-        $line = __('Шаблон').': '.TitleComposer::template($parts);
+        $line = __('Шаблон: :template', ['template' => TitleComposer::template($parts)]);
         $product = $record === null ? null : Product::query()->whereIn('category_id', app(CategoryStandard::class)->treeIds($record))->latest('id')->first();
         if ($product === null) {
             return $line;
@@ -139,7 +139,8 @@ final class CategoryStandardFields
         $composer = app(TitleComposer::class);
         $built = $composer->build($parts, $composer->productFacts($product));
 
-        return $line.' · '.__('Пример').': «'.$product->title.'» → «'.($built ?? __('не собралось: нет производителя, модели или кода')).'»';
+        return __(':template · Пример: «:title» → «:built»', ['template' => $line, 'title' => $product->title,
+            'built' => $built ?? __('не собралось: нет производителя, модели или кода')]);
     }
 
     /** @return array<string, string> */
@@ -151,7 +152,7 @@ final class CategoryStandardFields
         }
         $characteristics = AttributeDefinition::query()->whereIn('id', $ids)->get()
             ->sortBy(fn (AttributeDefinition $definition): int => (int) $ids->search($definition->id))
-            ->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->key => __($definition->label)])->all();
+            ->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->key => (string) LocalizedName::of($definition)])->all();
 
         return ['brand' => (string) __('Производитель'), 'model' => (string) __('Модель'), 'mpn' => (string) __('Код производителя (P/N)'),
             'sku' => 'SKU', 'color' => (string) __('Цвет'), 'condition' => (string) __('Состояние (кроме нового)'), 'text' => (string) __('Свой текст'),
@@ -177,7 +178,7 @@ final class CategoryStandardFields
             ->modalHeading(__('Вставить форму таблицей'))
             ->schema([
                 Textarea::make('table')->label(__('Таблица'))->required()->rows(12)->maxLength(20000)
-                    ->placeholder("Параметр\tПример\tВажность\nОбъём\t16 GB\tОбязательно\nНапряжение\t1.2 V\tЖелательно")
+                    ->placeholder(__("Параметр\tПример\tВажность\nОбъём\t16 GB\tОбязательно\nНапряжение\t1.2 V\tЖелательно"))
                     ->helperText(__('Строка — параметр, пример, важность; через табуляцию, «|» или «;». Строка-заголовок «Дополнительные …» открывает второй раздел. Параметры находятся в словаре; незнакомые бот сверяет со словарём и создаёт новые только при необходимости.')),
             ])
             ->action(function (array $data) use ($component): void {
@@ -199,7 +200,7 @@ final class CategoryStandardFields
         return Action::make('copyStandardForm')->label(__('Скопировать из категории'))->icon('heroicon-o-document-duplicate')
             ->schema([
                 Select::make('category_id')->label(__('Категория'))->required()->searchable()
-                    ->options(fn (?Category $record): array => Category::query()->whereKeyNot($record?->id ?? 0)->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (?Category $record): array => LocalizedName::options(Category::query()->whereKeyNot($record?->id ?? 0)->orderBy('sort_order')->orderBy('name'))),
             ])
             ->action(function (array $data) use ($component): void {
                 $source = Category::query()->find($data['category_id']);

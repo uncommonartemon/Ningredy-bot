@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Http\Middleware\AdminerAccess;
 use App\Services\Admin\DatabaseBrowser as Browser;
+use App\Services\Admin\DatabaseValueRedactor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -124,7 +125,8 @@ class DatabaseBrowser extends LocalizedPage implements HasForms, HasTable
             ->records(fn (?string $search, ?string $sortColumn, ?string $sortDirection, int|string $recordsPerPage, int $page, ?array $filters) => $this->browser()->records($this->databaseTable, $search, $sortColumn, $sortDirection,
                 $recordsPerPage, $page, $filters['field'] ?? []))
             ->columns(array_map(fn (string $column, int $index) => TextColumn::make($column)
-                ->label($column)->searchable()->sortable()->limit($column === 'specification_text' ? 100 : 55)
+                ->label($column)->formatStateUsing(fn (mixed $state): mixed => is_string($state) ? DatabaseValueRedactor::shown($state) : $state)
+                ->searchable()->sortable()->limit($column === 'specification_text' ? 100 : 55)
                 ->toggleable(isToggledHiddenByDefault: $index > 8), $columns, array_keys($columns)))
             ->filters([Filter::make('field')->label(__('Точное значение'))
                 ->schema([
@@ -141,7 +143,7 @@ class DatabaseBrowser extends LocalizedPage implements HasForms, HasTable
                     $row = $this->browser()->record($this->databaseTable, $record['_locator']);
                     $components = [];
                     foreach ($row as $column => $value) {
-                        $entry = TextEntry::make($column)->label($column)->state($value)->copyable()
+                        $entry = TextEntry::make($column)->label($column)->state(DatabaseValueRedactor::shown($value))->copyable()
                             ->url($this->browser()->relatedUrl($this->databaseTable, $column, $value))
                             ->extraAttributes(['style' => 'white-space: pre-wrap; overflow-wrap: anywhere; max-height: 65vh; overflow: auto;']);
                         $components[] = mb_strlen($value) > 240 || str_contains($value, "\n")

@@ -166,8 +166,8 @@ class ProductDraftWorkflow
     {
         $variant = $configuration ?? $product->defaultVariant()->first() ?? $product->variants()->orderBy('id')->first();
         $category = $product->category()->first();
-        throw_if($variant === null || $category === null, \RuntimeException::class, 'У товара нет конфигурации или категории.');
-        throw_if($configuration !== null && (int) $configuration->product_id !== (int) $product->id, \RuntimeException::class, 'Конфигурация принадлежит другому товару.');
+        throw_if($variant === null || $category === null, \RuntimeException::class, __('У товара нет конфигурации или категории.'));
+        throw_if($configuration !== null && (int) $configuration->product_id !== (int) $product->id, \RuntimeException::class, __('Конфигурация принадлежит другому товару.'));
         $verdicts = app(AttributeKeeper::class)->settle($this->dictionaryRows($specifications), $product->title, $category);
         [$specifications, , $renamed] = $this->underDictionaryKeys($specifications, [], $verdicts);
         // A fact the dictionary places under a characteristic the product already has is that
@@ -183,7 +183,7 @@ class ProductDraftWorkflow
 
     private function assertReadyForApproval(ProductDraft $draft, bool $acceptUnreconciled = false): void
     {
-        throw_unless($draft->status === 'pending_review', \RuntimeException::class, 'Черновик уже обработан.');
+        throw_unless($draft->status === 'pending_review', \RuntimeException::class, __('Черновик уже обработан.'));
         if ($draft->isManualUpload()) {
             $this->assertManualIntakeReady($draft);
         }
@@ -200,7 +200,7 @@ class ProductDraftWorkflow
         throw_if(
             $media->isEmpty(),
             MissingDraftMediaException::class,
-            'Черновик не содержит проверенных фотографий и не может быть опубликован.',
+            __('Черновик не содержит проверенных фотографий и не может быть опубликован.'),
         );
         // The frames of a check that could not run are kept - they are real
         // photographs - but they are marked pending, and this button is the
@@ -212,7 +212,7 @@ class ProductDraftWorkflow
         throw_if(
             $unverifiedMedia !== null,
             UnverifiedDraftMediaException::class,
-            'Фотографии черновика не прошли проверку — она не состоялась технически. Публиковать непроверенные кадры нельзя.',
+            __('Фотографии черновика не прошли проверку — она не состоялась технически. Публиковать непроверенные кадры нельзя.'),
         );
         $lowResolutionMedia = $media
             ->first(function ($media) use ($minimumWidth, $minimumHeight): bool {
@@ -223,8 +223,8 @@ class ProductDraftWorkflow
             $lowResolutionMedia !== null,
             LowResolutionDraftMediaException::class,
             $minimumHeight > 0
-                ? "Черновик содержит фото меньше {$minimumWidth}×{$minimumHeight}px и не может быть опубликован. Сначала замените фотографии."
-                : "Черновик содержит фото шириной меньше {$minimumWidth}px и не может быть опубликован. Высота не ограничена. Сначала замените фотографии.",
+                ? __('Черновик содержит фото меньше :width×:heightpx и не может быть опубликован. Сначала замените фотографии.', ['width' => $minimumWidth, 'height' => $minimumHeight])
+                : __('Черновик содержит фото шириной меньше :widthpx и не может быть опубликован. Высота не ограничена. Сначала замените фотографии.', ['width' => $minimumWidth]),
         );
         // The card's specifications, sources, and photos must describe one
         // exact configuration (PROJECT_STRATEGY.md, "Единый источник
@@ -240,7 +240,7 @@ class ProductDraftWorkflow
         throw_if(
             ! $acceptUnreconciled && $draft->reconciliationPending(),
             UnreconciledDraftSpecificationsException::class,
-            'Характеристики черновика не сверены с источником выбранных фотографий — публикация невозможна, пока сверка не завершится.',
+            __('Характеристики черновика не сверены с источником выбранных фотографий — публикация невозможна, пока сверка не завершится.'),
         );
     }
 
@@ -274,9 +274,10 @@ class ProductDraftWorkflow
             throw_unless(
                 $category,
                 \RuntimeException::class,
-                'Категория не определена: '.($placement->candidates === []
-                    ? 'в каталоге нет активной категории для типа товара «'.$productType.'».'
-                    : 'для типа товара «'.$productType.'» подходят несколько разделов ('.implode(', ', $placement->candidates).'). Выберите категорию в черновике.'),
+                $placement->candidates === []
+                    ? __('Категория не определена: в каталоге нет активной категории для типа товара «:type».', ['type' => $productType])
+                    : __('Категория не определена: для типа товара «:type» подходят несколько разделов (:candidates). Выберите категорию в черновике.',
+                        ['type' => $productType, 'candidates' => implode(', ', $placement->candidates)]),
             );
 
             $brand = $this->resolveBrand($draft->brand);
@@ -289,10 +290,10 @@ class ProductDraftWorkflow
                 $variant = $variantId ? $product->variants()->lockForUpdate()->findOrFail($variantId) : null;
                 throw_unless(hash_equals((string) data_get($draft->manualIntake(), 'catalog_fingerprint'),
                     app(TelegramCatalogEditor::class)->fingerprint($product, $variant)),
-                    \RuntimeException::class, 'Товар изменён после открытия редактора. Откройте актуальную карточку заново.');
+                    \RuntimeException::class, __('Товар изменён после открытия редактора. Откройте актуальную карточку заново.'));
                 $other = $catalogIdentity->find($card);
                 throw_if($other && $other->id !== $product->id, \RuntimeException::class,
-                    'Изменённая идентичность совпадает с другим товаром каталога. Объединение требует отдельного решения.');
+                    __('Изменённая идентичность совпадает с другим товаром каталога. Объединение требует отдельного решения.'));
                 if ($product->title !== $draft->title || $product->model !== $draft->model
                     || $product->brand?->name !== $draft->brand
                     || ($variant && array_filter($variant->only(['sku', 'mpn', 'gtin'])) !== ProductCatalogIdentity::identifiers($draft->specifications ?? []))) {
@@ -301,7 +302,7 @@ class ProductDraftWorkflow
             } else {
                 $product = $catalogIdentity->find($card);
                 throw_if($draft->isManualUpload() && $product !== null, \RuntimeException::class,
-                    'Такой товар уже есть в каталоге. Откройте его через /edit вместо повторного добавления.');
+                    __('Такой товар уже есть в каталоге. Откройте его через /edit вместо повторного добавления.'));
                 $product ??= new Product(['canonical_key' => $catalogIdentity->keyForNewProduct($card)]);
             }
 
@@ -378,7 +379,7 @@ class ProductDraftWorkflow
     ): void {
         DB::transaction(function () use ($draft, $reviewer, $telegramReviewerId, $reason): void {
             $draft = ProductDraft::query()->lockForUpdate()->findOrFail($draft->id);
-            throw_unless($draft->status === 'pending_review', \RuntimeException::class, 'Черновик уже обработан.');
+            throw_unless($draft->status === 'pending_review', \RuntimeException::class, __('Черновик уже обработан.'));
             $draft->update([
                 'status' => 'rejected',
                 'reviewed_at' => now(),
@@ -482,19 +483,19 @@ class ProductDraftWorkflow
     {
         foreach (['draft-upload', 'draft-fields', 'draft-enrich', 'draft-photo-actions'] as $operation) {
             throw_if(Cache::has("{$operation}:{$draft->id}:queued"), \RuntimeException::class,
-                'Карточка ещё обрабатывается. Дождитесь актуального результата перед сохранением.');
+                __('Карточка ещё обрабатывается. Дождитесь актуального результата перед сохранением.'));
         }
         throw_unless(($draft->manualIntake()['status'] ?? '') === 'ready'
             && filled($draft->title) && in_array($draft->condition, ProductCondition::VALUES, true)
             && Category::query()->where('slug', $draft->category)->where('is_active', true)->exists(),
-            \RuntimeException::class, 'В ручной карточке не хватает обязательных данных или есть противоречия. Сначала исправьте её.');
+            \RuntimeException::class, __('В ручной карточке не хватает обязательных данных или есть противоречия. Сначала исправьте её.'));
         foreach ($draft->media()->get() as $media) {
             $valid = filled($media->disk) && filled($media->path)
                 && in_array($media->verification_status, ['manual', 'verified', 'source_verified'], true)
                 && Storage::disk($media->disk)->exists($media->path);
             $size = $valid ? @getimagesize(Storage::disk($media->disk)->path($media->path)) : false;
             throw_unless($size !== false && $size[0] > 0 && $size[1] > 0,
-                UnverifiedDraftMediaException::class, 'Файл ручной фотографии недоступен или повреждён. Загрузите его заново.');
+                UnverifiedDraftMediaException::class, __('Файл ручной фотографии недоступен или повреждён. Загрузите его заново.'));
         }
     }
 

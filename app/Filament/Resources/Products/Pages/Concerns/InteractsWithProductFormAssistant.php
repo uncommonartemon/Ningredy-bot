@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\Pages\Concerns;
 
+use App\Filament\Support\LocalizedName;
 use App\Models\AiRun;
 use App\Models\AttributeDefinition;
 use App\Models\Product;
@@ -203,7 +204,7 @@ trait InteractsWithProductFormAssistant
         if (str_contains($path, '.attributes.')) {
             $parts = explode('.', $path);
             $id = $this->data['variants'][$parts[1]]['attributes'][$parts[3]]['attribute_definition_id'] ?? null;
-            $label = is_numeric($id) ? AttributeDefinition::find($id)?->label : ($this->productAiPendingCatalog[$id]['label'] ?? null);
+            $label = is_numeric($id) ? LocalizedName::of(AttributeDefinition::find($id)) : ($this->productAiPendingCatalog[$id]['label'] ?? null);
 
             return $label ?: __('Характеристики');
         }

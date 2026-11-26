@@ -69,9 +69,10 @@ class EditCategory extends EditRecord
             ->modalDescription(fn (): string => __('Приведение меняет только запись значений: вариант из примера, число с единицей. Недостающее у товара бот доищет по просьбе в чате: «допиши в товар #15 буферизацию».'))
             ->schema(function (): array {
                 $standard = app(CategoryStandard::class);
-                $lines = array_map(fn (array $row): string => '#'.$row['id'].' '.e(mb_substr($row['title'], 0, 70)).' — '.$row['filled'].' '.__('из').' '.$row['total']
-                    .($row['missing'] === [] ? '' : '; '.__('нет').': '.e(implode(', ', $row['missing'])))
-                    .($row['inexact'] === [] ? '' : '; '.__('неточно').': '.e(implode(', ', $row['inexact']))), $standard->productReport($this->getRecord()));
+                $lines = array_map(fn (array $row): string => '#'.$row['id'].' '.e(mb_substr($row['title'], 0, 70)).' — '
+                    .e(__(':filled из :total', ['filled' => $row['filled'], 'total' => $row['total']]))
+                    .($row['missing'] === [] ? '' : '; '.e(__('нет: :names', ['names' => implode(', ', $row['missing'])])))
+                    .($row['inexact'] === [] ? '' : '; '.e(__('неточно: :names', ['names' => implode(', ', $row['inexact'])]))), $standard->productReport($this->getRecord()));
                 $changes = $standard->standardizeValues($this->getRecord(), false);
 
                 return [

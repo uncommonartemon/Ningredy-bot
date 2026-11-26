@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Filament\Support\LocalizedName;
 use App\Models\AttributeGroup;
 use App\Models\Category;
 use App\Models\Product;
@@ -116,9 +117,8 @@ final class ProductAttributeFilters
     private function label(object $definition): string
     {
         $translations = json_decode((string) ($definition->translations ?? ''), true);
-        $translated = is_array($translations) ? ($translations[app()->getLocale()] ?? null) : null;
 
-        return is_string($translated) && trim($translated) !== '' ? $translated : (string) $definition->label;
+        return LocalizedName::pick(is_array($translations) ? $translations : [], (string) $definition->label);
     }
 
     private function optionLabel(object $value): string

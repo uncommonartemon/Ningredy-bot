@@ -7,6 +7,7 @@ use App\Filament\Schemas\ProductCategoryActions;
 use App\Filament\Schemas\ProductCommercialAction;
 use App\Filament\Schemas\ProductSaleActions;
 use App\Filament\Support\CharacteristicsFilter;
+use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Models\Category;
 use App\Models\Product;
@@ -28,7 +29,7 @@ class ProductsTable
 {
     public static function configure(Table $table): Table
     {
-        return $table->modifyQueryUsing(fn ($query) => $query->with(['defaultVariant', 'category', 'brand']))
+        return $table->modifyQueryUsing(fn ($query) => $query->with(['defaultVariant', 'category.translations', 'brand']))
             ->extraAttributes(['class' => 'products-table-compact'])
             ->reorderableColumns()
             ->defaultSort('id', 'desc')->columns([
@@ -49,7 +50,7 @@ class ProductsTable
                     ->tooltip(fn (Product $record): string => implode(' · ', array_filter([
                         $record->defaultVariant?->sku, __('product-table.primary_variant'),
                     ])))->toggleable(),
-                TextColumn::make('category.name')->label(__('Категория'))->sortable()->toggleable(),
+                TextColumn::make('category.name')->label(__('Категория'))->formatStateUsing(LocalizedName::ofRelation('category'))->sortable()->toggleable(),
                 TextColumn::make('defaultVariant.price')->label(__('Цена'))->numeric(decimalPlaces: 2)
                     ->suffix(fn (Product $record): string => filled($record->defaultVariant?->currency) ? ' '.$record->defaultVariant->currency : '')
                     ->tooltip(__('product-table.primary_variant'))->placeholder('—')->alignEnd()->toggleable(),
@@ -88,7 +89,8 @@ class ProductsTable
                 TextColumn::make('updated_at')->label(__('Изменён'))->since()->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])->filters([
                 SelectFilter::make('status')->label(__('Статус'))->options(ProductOptions::statuses()),
-                SelectFilter::make('category_id')->label(__('Категория'))->relationship('category', 'name')
+                SelectFilter::make('category_id')->label(__('Категория'))
+                    ->options(fn (): array => LocalizedName::options(Category::query()->orderBy('sort_order')->orderBy('id')))
                     // A category lists the kinds under it too, as on the storefront: «Комплектующие» shows the SSDs.
                     ->query(fn (Builder $query, array $data): Builder => blank($data['value'] ?? null) ? $query
                         : $query->whereIn('category_id', Category::treeIdsBySlug((string) Category::query()->whereKey($data['value'])->value('slug'))))
