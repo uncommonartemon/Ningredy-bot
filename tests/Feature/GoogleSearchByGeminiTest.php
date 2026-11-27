@@ -10,7 +10,6 @@ use App\Ai\Tools\ManageSearchSettings;
 use App\Ai\Tools\ReadWebPage;
 use App\Ai\Tools\SearchGoogle;
 use App\Filament\Pages\AiSettingsPage;
-use App\Models\AiOperation;
 use App\Models\AiRun;
 use App\Models\AppSetting;
 use App\Models\ProductSourceAttempt;
@@ -322,7 +321,7 @@ class GoogleSearchByGeminiTest extends TestCase
         $this->assertSame('off', $this->googleCheck()['state']);
     }
 
-    public function test_the_chat_reads_and_changes_the_switch_and_model_and_writes_the_key_without_ever_reading_it(): void
+    public function test_the_chat_reads_and_changes_the_switch_and_model_but_a_key_is_entered_only_in_the_admin(): void
     {
         $update = $this->update();
         $tool = new ManageSearchSettings($update);
@@ -330,17 +329,19 @@ class GoogleSearchByGeminiTest extends TestCase
         $shown = json_decode((string) $tool->handle(new Request(['action' => 'show'])), true);
         $this->assertTrue($shown['settings']['google_search_by_gemini']);
         $this->assertSame('gemini-3.5-flash-lite', $shown['settings']['google_search_model']);
-        $this->assertSame('not_set', $shown['settings']['gemini_api_key']);
+        $this->assertSame('not_set', $shown['gemini_api_key_source']);
         $this->assertSame('openai', $shown['google_search_by']);
 
-        $saved = (string) $tool->handle(new Request(['action' => 'set', 'setting' => 'gemini_api_key', 'value' => self::FAKE_KEY]));
-        $this->assertTrue(json_decode($saved, true)['ok']);
-        $this->assertStringNotContainsString(self::FAKE_KEY, $saved);
-        $this->assertSame(self::FAKE_KEY, app(AiSettings::class)->geminiApiKey());
-        $this->assertStringNotContainsString(self::FAKE_KEY, json_encode(AiOperation::query()->get()->toArray()));
+        // A key typed into the chat would stay in the message log and in the conversation sent to a model.
+        $refusedKey = json_decode((string) $tool->handle(new Request(['action' => 'set', 'setting' => 'gemini_api_key', 'value' => self::FAKE_KEY])), true);
+        $this->assertFalse($refusedKey['ok']);
+        $this->assertNull(app(AiSettings::class)->geminiApiKey());
+
+        // Saved in the admin: show says where it comes from and never returns it.
+        app(AiSettings::class)->saveGeminiApiKey(self::FAKE_KEY);
         $shown = (string) $tool->handle(new Request(['action' => 'show']));
         $this->assertStringNotContainsString(self::FAKE_KEY, $shown);
-        $this->assertSame('admin', json_decode($shown, true)['settings']['gemini_api_key']);
+        $this->assertSame('admin', json_decode($shown, true)['gemini_api_key_source']);
         $this->assertSame('gemini', json_decode($shown, true)['google_search_by']);
 
         $this->assertTrue(json_decode((string) $tool->handle(new Request(['action' => 'set', 'setting' => 'google_search_model', 'value' => 'gemini-2.5-flash-lite'])), true)['ok']);
