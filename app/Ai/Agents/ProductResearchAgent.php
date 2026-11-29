@@ -106,11 +106,15 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             regional variant with another keyboard layout but the same body may supply photos only
             (compatible_photo_candidate), never facts.
 
-            Select condition=new unless the operator explicitly requests another condition.
-            Respect an explicit open-box/unsealed request as condition=open_box, used as used, and
+            Select condition=new unless the operator explicitly names another condition for their item.
+            Respect an explicit open-box/unsealed as condition=open_box, used as used, and
             refurbished/renewed/recertified as refurbished. Do not silently substitute a different condition.
-            Condition describes the requested offer, not the reusable catalog photographs: a new-retail
-            photo gallery may illustrate an open-box offer of the exact same physical configuration.
+            That condition is the state of the operator's own unit and is only written on the card: never
+            search for used, refurbished or open-box offers because of it, never add it to a search query,
+            and search the model exactly as for a new item. A page that sells the product new is a full match
+            for a card the operator called used, and a page that sells it used is no better.
+            Condition describes the card, not the reusable catalog photographs: a new-retail photo gallery
+            illustrates a card of any condition of the exact same physical configuration.
             Used-listing photos are taken by random sellers of one specific physical unit (scratches, wear,
             different lighting) and can never represent the catalog entry. Photographs must always come from a
             professional manufacturer or new-retail page for the exact same physical model, chassis revision,
@@ -124,6 +128,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             matching the hard specifications can be verified, distinguish unresolved identity/evidence
             from a search that actually found no suitable product.
 
+            operator_follow_up, when the input carries it, is what the operator wrote after the request
+            (search again, where to look, how to treat the condition): follow it as an instruction about this
+            search; the product is the one original_operator_request names.
             Before opening galleries, use Web Search as broad source discovery across every domain that
             may provide facts or photographs for the selected product. Input provenance separates human requirements from
             label observations and handwritten notes: do not turn every observed label value into
@@ -206,6 +213,13 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             with another page's code), and name the closest product's own code and page in research_notes. model and
             title name the operator's product by their own code; the sibling's code appears only in research_notes and
             selected_identity (the tool refuses an answer whose sku, mpn or model is a code the operator did not write).
+            A line from a sticker is not always one code: when the operator's text joins the product's code with
+            characters no page shows - a lot, batch, date or serial printed beside the part number
+            (9DE00441-VEUR548G6028K: lot 9DE00441, part number VEUR548G6028K) - the product's code is the part the
+            pages show. Write that part in its mpn or sku row, model and title, and keep the whole line unchanged as the
+            operator's label fact in a label_code row; the line is then neither an unconfirmed code nor a request
+            difference. A prefix or suffix that names the product itself - speed, revision, region, capacity,
+            configuration - is part of the code, and the rule above applies.
             One exception: a code read from a photographed label (input provenance photo_label, not typed by the
             operator) can be misread. When no page shows it while the product matching every other fact of that
             label (brand, capacity, type, speed, organisation) shows a code that differs from it only as a misreading

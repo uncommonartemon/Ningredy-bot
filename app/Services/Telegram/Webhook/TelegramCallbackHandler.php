@@ -21,6 +21,7 @@ use App\Models\TelegramUpdate;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\CharacteristicAudit;
 use App\Services\Catalog\FormProposals;
+use App\Services\Products\CardTranslationState;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductGalleryRecipeRouter;
 use App\Services\Products\ProductSourcePriority;
@@ -36,6 +37,7 @@ use App\Services\Telegram\TelegramCatalogDeletion;
 use App\Services\Telegram\TelegramClient;
 use App\Services\Telegram\TelegramDatabaseOperator;
 use App\Services\Telegram\TelegramDraftEditor;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
@@ -681,6 +683,17 @@ class TelegramCallbackHandler
             $update->update(['status' => 'completed', 'error' => null, 'processed_at' => now()]);
 
             return;
+        } catch (QueryException $exception) {
+            // A refusal of the database is the server's, not the operator's words: it goes to the log,
+            // and the chat gets its cause without the query or the machine's paths (#454 on the second
+            // installation sent both and logged nothing).
+            report($exception);
+            $cause = trim((string) preg_replace('/\s*\(Connection:.*$/s', '', $exception->getMessage()));
+            $this->telegram->answerCallbackQuery($callbackId, 'Товар не добавлен: ошибка базы данных.');
+            $this->telegram->sendMessage($chatId, '⚠️ Товар не добавлен: база данных отказала в записи ('.mb_substr($cause, 0, 200).'). Ошибка записана в журнал.');
+            $update->update(['status' => 'rejected', 'error' => mb_substr($exception->getMessage(), 0, 5000), 'processed_at' => now()]);
+
+            return;
         } catch (\RuntimeException $exception) {
             $this->telegram->answerCallbackQuery($callbackId, mb_substr($exception->getMessage(), 0, 180));
             $this->telegram->sendMessage($chatId, '⚠️ '.$exception->getMessage());
@@ -707,10 +720,13 @@ class TelegramCallbackHandler
         ]);
 
         $update->update(['status' => 'completed', 'processed_at' => now()]);
+        // A card added before its translation is ready says so (decision of 2026-11-27): the
+        // translation is queued with the approval and reaches the site by itself.
+        $translation = $approved ? app(CardTranslationState::class)->pendingNote($product->fresh()) : null;
         $result = $approved
             ? ($draft->isManualUpload() && data_get($draft->manualIntake(), 'target_product_id')
-                ? "✅ Изменения товара #{$product->id} сохранены. Операция #{$operation->id}."
-                : "✅ Товар #{$product->id} добавлен в каталог и активен. Операция #{$operation->id}.")
+                ? "✅ Изменения товара #{$product->id} сохранены."
+                : "✅ Товар #{$product->id} добавлен в каталог и активен.").($translation === null ? '' : ' '.$translation)." Операция #{$operation->id}."
             : "✖ Черновик #{$draft->id} отклонён. Операция #{$operation->id}.";
         $this->telegram->answerCallbackQuery($callbackId, $result);
 

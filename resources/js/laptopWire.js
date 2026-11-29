@@ -7,13 +7,14 @@ const W = 3.2; // width (x), depth (z) and the back edge the lid turns on
 const D = 2.2;
 const HINGE = -D / 2;
 
-const loop = (points) => points.map((point, index) => [point, points[(index + 1) % points.length]]);
-const flat = (x0, z0, x1, z1, y) => loop([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]);
-const slab = (x0, z0, x1, z1, y0, y1) => [
+// The shapes every drawing here is made of; the parts in flight behind the page use them too.
+export const loop = (points) => points.map((point, index) => [point, points[(index + 1) % points.length]]);
+export const flat = (x0, z0, x1, z1, y) => loop([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]);
+export const slab = (x0, z0, x1, z1, y0, y1) => [
     ...flat(x0, z0, x1, z1, y0), ...flat(x0, z0, x1, z1, y1),
     ...[[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [[x, y0, z], [x, y1, z]]),
 ];
-const ring = (cx, cz, radius, y, sides = 20) => loop(Array.from({ length: sides }, (_, index) => {
+export const ring = (cx, cz, radius, y, sides = 20) => loop(Array.from({ length: sides }, (_, index) => {
     const angle = (index / sides) * Math.PI * 2;
     return [cx + Math.cos(angle) * radius, y, cz + Math.sin(angle) * radius];
 }));

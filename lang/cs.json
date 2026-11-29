@@ -906,5 +906,22 @@
     "Ключ Gemini не задан.": "Klíč Gemini není nastaven.",
     "Модель Gemini для поиска": "Model Gemini pro vyhledávání",
     "Цена в USD за 1 млн токенов и за 1000 поисков Google. У Gemini 3 и новее платится каждый поисковый запрос модели, у 2.5 — каждый запрос с поиском. Бесплатный остаток Google (5000 поисков в месяц для Gemini 3+) в журнале не вычитается.": "Ceny v USD za 1 mil. tokenů a za 1000 vyhledávání Google. Gemini 3 a novější účtuje každý vyhledávací dotaz modelu, 2.5 každý požadavek s vyhledáváním. Bezplatná kvóta Google (5000 vyhledávání měsíčně pro Gemini 3+) se v deníku neodečítá.",
-    "Ключ Gemini сброшен на .env": "Klíč Gemini obnoven z .env"
+    "Ключ Gemini сброшен на .env": "Klíč Gemini obnoven z .env",
+    "Витрина": "Výloha",
+    "Главная страница сайта": "Úvodní stránka webu",
+    "Товары на главной": "Produkty na úvodní stránce",
+    "Название, бренд, модель или код": "Název, značka, model nebo kód",
+    "Таких товаров нет": "Žádné takové produkty",
+    "Первые три — карточки на первом экране сайта; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.": "První tři jsou karty na první obrazovce webu; všechny vybrané produkty jdou v tomto pořadí jako první v řadě nových produktů. Produkt stažený z prodeje nebo bez fotografie web přeskočí. Když není vybráno nic, úvodní stránka sama vezme nejnovější produkty s fotografiemi.",
+    "Сохранить витрину": "Uložit výlohu",
+    "Витрина сохранена": "Výloha uložena",
+    "без цены": "bez ceny",
+    "в продаже": "v prodeji",
+    "снят с продажи": "stažen z prodeje",
+    "с фото": "s fotografií",
+    "без фото": "bez fotografie",
+    "в товаре #:id: :count": "v produktu #:id: :count",
+    "Черновик подтверждён: его фото перенесены в товар.": "Koncept byl schválen: jeho fotografie byly přesunuty k produktu.",
+    "Все найденные источники просмотрены": "Všechny nalezené zdroje byly prohlédnuty",
+    "Без перевода": "Bez překladu"
 }

@@ -906,5 +906,22 @@
     "Ключ Gemini не задан.": "No Gemini key is set.",
     "Модель Gemini для поиска": "Gemini model for search",
     "Цена в USD за 1 млн токенов и за 1000 поисков Google. У Gemini 3 и новее платится каждый поисковый запрос модели, у 2.5 — каждый запрос с поиском. Бесплатный остаток Google (5000 поисков в месяц для Gemini 3+) в журнале не вычитается.": "Prices in USD per 1M tokens and per 1,000 Google searches. Gemini 3 and newer bill every search query the model runs; 2.5 bills every request with a search. Google's free allowance (5,000 searches a month for Gemini 3+) is not subtracted in the log.",
-    "Ключ Gemini сброшен на .env": "Gemini key reset to .env"
+    "Ключ Gemini сброшен на .env": "Gemini key reset to .env",
+    "Витрина": "Showcase",
+    "Главная страница сайта": "The site's start page",
+    "Товары на главной": "Products on the start page",
+    "Название, бренд, модель или код": "Title, brand, model or code",
+    "Таких товаров нет": "No such products",
+    "Первые три — карточки на первом экране сайта; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.": "The first three are the cards on the first screen of the site; all chosen products lead the row of new products, in this order. A product taken off sale or without a photo is skipped on the site. With nothing chosen, the start page takes the newest products with photos by itself.",
+    "Сохранить витрину": "Save the showcase",
+    "Витрина сохранена": "Showcase saved",
+    "без цены": "no price",
+    "в продаже": "on sale",
+    "снят с продажи": "off sale",
+    "с фото": "with a photo",
+    "без фото": "no photo",
+    "в товаре #:id: :count": "in product #:id: :count",
+    "Черновик подтверждён: его фото перенесены в товар.": "The draft was approved: its photos moved to the product.",
+    "Все найденные источники просмотрены": "All sources found were looked at",
+    "Без перевода": "Untranslated"
 }

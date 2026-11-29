@@ -315,9 +315,11 @@ class ProductDraftWorkflow
                 'product_type' => $productType,
                 'status' => $targetId ? $product->status : 'published',
                 'title' => $draft->title,
-                'model' => $draft->model,
+                // A known product keeps its model code when the card writes it inside a sticker's line.
+                'model' => $product->exists && ! $targetId && filled($draft->model)
+                    ? ProductCatalogIdentity::keptCode($product->model, $draft->model) : $draft->model,
                 'description' => $normalizedDescription['description'],
-                'translations' => CatalogLocales::textTranslations($draft->translations),
+                'translations' => self::keptTranslations($product->translations, CatalogLocales::textTranslations($draft->translations)),
                 'confidence' => max((float) $product->confidence, (float) $draft->confidence),
                 'is_active' => $targetId ? $product->is_active : true,
                 'published_at' => $product->published_at ?: now(),
@@ -368,6 +370,27 @@ class ProductDraftWorkflow
 
             return $product;
         });
+    }
+
+    /**
+     * The card's translations over the ones the product or configuration already has. The same
+     * product comes in again, and a card whose check of facts never ran comes with no translation:
+     * replacing wiped the sleeping card's paid translations, and its page stood in English until
+     * they were made again. A kept translation of a text the card changes is dropped on save
+     * (InvalidatesStaleTextTranslations), so only translations of the current text stay.
+     *
+     * @param  array<string, mixed>|null  $current
+     * @param  array<string, array<string, string>>|null  $card
+     * @return array<string, mixed>|null
+     */
+    private static function keptTranslations(?array $current, ?array $card): ?array
+    {
+        $kept = is_array($current) ? $current : [];
+        foreach ($card ?? [] as $locale => $fields) {
+            $kept[$locale] = [...(is_array($kept[$locale] ?? null) ? $kept[$locale] : []), ...$fields];
+        }
+
+        return $kept === [] ? $card : $kept;
     }
 
     public function reject(
@@ -456,12 +479,14 @@ class ProductDraftWorkflow
 
         $variant->fill([
             'name' => $targetVariantId ? $variant->name : ($draft->color ?: ProductVariant::DEFAULT_NAME),
-            'sku' => $identifiers->get('sku') ?? ($keepCodes ? $variant->sku : null),
-            'mpn' => $identifiers->get('mpn') ?? ($keepCodes ? $variant->mpn : null),
+            // A card joined to a known item may write its code as the line a sticker prints around
+            // it (a lot or serial with the part number): the stored code stays (decision of 2026-11-22).
+            'sku' => $keepCodes ? ProductCatalogIdentity::keptCode($variant->sku, $identifiers->get('sku')) : $identifiers->get('sku'),
+            'mpn' => $keepCodes ? ProductCatalogIdentity::keptCode($variant->mpn, $identifiers->get('mpn')) : $identifiers->get('mpn'),
             'gtin' => ($identifiers->get('gtin') ?: $identifiers->get('ean') ?: $identifiers->get('upc')) ?: ($keepCodes ? $variant->gtin : null),
             'color' => $draft->color,
             'condition' => $draft->condition ?? 'new',
-            'translations' => CatalogLocales::textTranslations($draft->translations),
+            'translations' => self::keptTranslations($variant->translations, CatalogLocales::textTranslations($draft->translations)),
             'currency' => $commercial['currency'] ?? ($variant->currency ?: 'CZK'),
             'stock_status' => match (true) {
                 $firstItem => 'in_stock',
@@ -473,7 +498,19 @@ class ProductDraftWorkflow
             ...(array_key_exists('price_amount', $commercial) ? ['price' => $commercial['price_amount']] : []),
             ...(isset($commercial['quantity']) ? ['quantity' => $commercial['quantity']] : ($firstItem ? ['quantity' => 1] : [])),
             ...(array_key_exists('warranty_months', $commercial) ? ['warranty_months' => $commercial['warranty_months']] : []),
-        ])->save();
+        ]);
+        // One EAN is one item in one condition, and the catalog holds it once. A card whose other
+        // codes say it is not the item already holding its EAN stops here with both named, instead
+        // of the database refusing the row (#454 on the second installation, decision of 2026-11-22).
+        if (filled($variant->gtin)) {
+            $holder = ProductVariant::query()->with('product:id,title')->where('gtin', $variant->gtin)->where('condition', $variant->condition)
+                ->when($variant->exists, fn ($query) => $query->whereKeyNot($variant->id))->first();
+            throw_if($holder !== null, \RuntimeException::class, 'Товар не добавлен: EAN '.$variant->gtin.' уже у товара #'.$holder?->product_id
+                .' «'.$holder?->product?->title.'»'.(filled($holder?->mpn) ? ', артикул '.$holder?->mpn : '')
+                .'. Коды этой карточки с ним не сходятся, а один EAN — это один товар. Проверьте EAN и артикул в карточке или откройте товар #'
+                .$holder?->product_id.'.');
+        }
+        $variant->save();
 
         return $variant;
     }
@@ -614,6 +651,14 @@ class ProductDraftWorkflow
             }
             $valueTranslations = array_filter(array_map(fn (array $items): ?string => $items[$attributeKey]['value'] ?? null, $translations));
             $belongsToVariant = $variantScoped || $isVariantAttribute;
+            $current = ($belongsToVariant ? $variant->attributes() : $product->attributes())
+                ->where('attribute_definition_id', $definition->id)->first();
+            if ($current !== null && trim((string) $current->value) === trim((string) $rawValue)) {
+                // The same value again, as when the same product comes in again: its translations
+                // stay where the card brings none, the card's own win.
+                $valueTranslations = [...array_filter((array) ($current->translations ?? []),
+                    fn (mixed $text): bool => is_string($text) && trim($text) !== ''), ...$valueTranslations];
+            }
             $owner = $belongsToVariant ? $variant->attributes() : $product->attributes();
             $typedFields = ['numeric_value' => $numericValue, 'unit' => $unit];
             if ($variantScoped) {
@@ -638,8 +683,8 @@ class ProductDraftWorkflow
                     'value' => trim((string) $rawValue),
                     'normalized_value' => Str::lower(trim((string) $rawValue)),
                     ...$typedFields,
-                    // Replaced, not merged: a translation of an older value
-                    // must not survive next to a new English value.
+                    // Replaced, not merged, when the value is new: a translation of an
+                    // older value must not survive next to a new English value.
                     'translations' => $valueTranslations === [] ? null : $valueTranslations,
                 ],
             );
