@@ -4,7 +4,8 @@
 // real web. Telegram is faked; the database and the photos live in this worktree's scratch
 // folder. The bot's database is only read, once, for its non-secret search settings, so the
 // search runs with the same models, budgets and limits as in real use.
-// Usage: php whole-search.php "<request text>" [--no-icecat]
+// Usage: php whole-search.php "<request text>" [--no-icecat] [--google=gemini|openai]
+// --google chooses who searches Google for this run; Gemini needs GEMINI_API_KEY in the environment.
 
 use App\Jobs\ProcessTelegramMessage;
 use App\Models\AppSetting;
@@ -64,7 +65,7 @@ $bot = preg_match('/^worktree (.+)$/m', $list, $match) === 1 ? trim($match[1]) :
 $botDatabase = $bot !== null && realpath($bot) !== realpath($root) ? $bot.'/database/database.sqlite' : null;
 if ($botDatabase !== null && is_file($botDatabase)) {
     $live = new PDO('sqlite:'.$botDatabase, null, null, [PDO::SQLITE_ATTR_OPEN_FLAGS => PDO::SQLITE_OPEN_READONLY]);
-    foreach ($live->query("select key, value from app_settings where key like 'ai.%' and key not like 'ai.keys.%' and key <> 'ai.openai_api_key'") as $row) {
+    foreach ($live->query("select key, value from app_settings where key like 'ai.%' and key not like 'ai.keys.%' and key not in ('ai.openai_api_key', 'ai.gemini_api_key')") as $row) {
         AppSetting::put($row['key'], $row['value']);
     }
     $live = null;
@@ -75,6 +76,16 @@ if ($botDatabase !== null && is_file($botDatabase)) {
 if (in_array('--no-icecat', $argv, true)) {
     AppSetting::put('services.icecat.enabled', '0');
 }
+foreach ($argv as $argument) {
+    if (preg_match('/^--google=(gemini|openai)$/', $argument, $google) === 1) {
+        AppSetting::put('ai.google_search_by_gemini', $google[1] === 'gemini' ? '1' : '0');
+    }
+}
+if (app(AiSettings::class)->googleSearchByGemini() && app(AiSettings::class)->geminiApiKeySource() === null) {
+    echo "google search: Gemini is switched on but GEMINI_API_KEY is not in the environment, so OpenAI's own search runs\n";
+}
+echo 'google search by: '.app(AiSettings::class)->providerFor('google_search')
+    .(app(AiSettings::class)->providerFor('google_search') === 'gemini' ? ' ('.app(AiSettings::class)->googleSearchModel().')' : '')."\n";
 
 $told = [];
 Http::fake([

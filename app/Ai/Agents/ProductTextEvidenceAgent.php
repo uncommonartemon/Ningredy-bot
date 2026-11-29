@@ -29,7 +29,12 @@ class ProductTextEvidenceAgent extends ProductResearchAgent
             Sources may have different domains. Prefer precise applicable documentation over generic authority.
             Never infer an absent material, port count, radio model or feature. Report remaining unknowns.
             Use stable snake_case keys. Search only while it can materially answer the requested gaps.
-            PROMPT."\n\n".AiAttributeGroups::instructions();
+            PROMPT."\n\n".implode("\n\n", array_filter([$this->searchInstructions(), AiAttributeGroups::instructions()]));
+    }
+
+    protected function searchStage(): string
+    {
+        return 'text_evidence';
     }
 
     public function schema(JsonSchema $schema): array

@@ -22,6 +22,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Artisan;
@@ -52,6 +53,8 @@ class AiSettingsPage extends Page implements HasForms
             'card_assembly_model' => $settings->cardAssemblyModel(),
             'card_assembly_fallback_model' => $settings->storedCardAssemblyFallbackModel(),
             'stronger_model_enabled' => $settings->strongerModelEnabled(),
+            'google_search_by_gemini' => $settings->googleSearchByGemini(),
+            'google_search_model' => $settings->googleSearchModel(),
             'image_model' => $settings->imageModel(),
             'gallery_recipe_training_model' => $settings->galleryRecipeTrainingModel()
                 ?: (string) config('services.gallery_recipe_training.model', 'gpt-5.4'),
@@ -101,6 +104,15 @@ class AiSettingsPage extends Page implements HasForms
                 ->modalHeading(__('Удалить сохранённый API-ключ?'))
                 ->modalDescription(__('Приложение вернётся к OPENAI_API_KEY из .env на сервере.'))
                 ->action('clearApiKey'),
+            Action::make('clearGeminiApiKey')
+                ->label(__('Сбросить ключ Gemini на .env'))
+                ->icon('heroicon-o-x-circle')
+                ->color('danger')
+                ->visible(fn (AiSettings $settings): bool => $settings->hasStoredGeminiApiKey())
+                ->requiresConfirmation()
+                ->modalHeading(__('Удалить сохранённый ключ Gemini?'))
+                ->modalDescription(__('Поиск в Google возьмёт GEMINI_API_KEY из .env на сервере; если его там нет, поиск пойдёт встроенным веб-поиском OpenAI.'))
+                ->action('clearGeminiApiKey'),
         ];
     }
 
@@ -168,6 +180,39 @@ class AiSettingsPage extends Page implements HasForms
                                             ->hintIcon('heroicon-o-question-mark-circle', tooltip: __('Выключено — карточки собирает только основная модель, запасная не вызывается вообще. Включено — агент восстановления может один раз позвать запасную модель, когда основная не справилась с уже собранными данными. Она в ~20 раз дороже.'))
                                             ->default(false)
                                             ->inline(false),
+                                    ])->columns(['default' => 1, 'lg' => 3]),
+                                Section::make(__('Поиск в Google через Gemini'))
+                                    ->description(__('Gemini только ищет: получает запрос и возвращает страницы, которые нашёл Google. Что искать, чтение страниц, проверку товара и карточку делают модели OpenAI. Ключ хранится в базе зашифрованным и переопределяет GEMINI_API_KEY из .env; пустое поле при сохранении ничего не меняет.')
+                                        .' '.__('Условия Google для такого поиска (Grounding with Google Search): результаты показывают пользователю вместе с подсказками поиска Google; сохранять ссылки и разбирать результаты программой условия не разрешают. Здесь поиск берёт ссылки и открывает страницы сам — включать его или нет, решает владелец ключа.'))
+                                    ->schema([
+                                        Toggle::make('google_search_by_gemini')
+                                            ->label(__('Поиск в Google выполняет Gemini'))
+                                            ->default(true)
+                                            ->live()
+                                            ->inline(false)
+                                            ->helperText(fn (Get $get, AiSettings $settings): string => match (true) {
+                                                ! $get('google_search_by_gemini') => __('Выключено: поиск товара ищет встроенным веб-поиском OpenAI, как раньше.'),
+                                                $settings->geminiApiKeySource() === null && blank($get('gemini_api_key')) => __('Ключа Gemini нет, поэтому поиск идёт по-прежнему, встроенным веб-поиском OpenAI. Впишите ключ, и поиск в Google перейдёт на Gemini.'),
+                                                default => __('Включено: исследование товара, поиск характеристик и резервный поиск фото ищут в Google через Gemini, страницы читает сервер. Если Gemini не ответил, этот запрос продолжается встроенным поиском OpenAI, а причина пишется в журнал поиска.'),
+                                            }),
+                                        TextInput::make('gemini_api_key')
+                                            ->label('Gemini API key')
+                                            ->password()
+                                            ->revealable()
+                                            ->autocomplete('new-password')
+                                            ->live(onBlur: true)
+                                            ->dehydrated(fn (?string $state): bool => filled($state))
+                                            ->helperText(fn (AiSettings $settings): string => match ($settings->geminiApiKeySource()) {
+                                                'admin' => __('Сейчас используется ключ Gemini, сохранённый в базе.'),
+                                                'env' => __('Сейчас используется GEMINI_API_KEY из .env.'),
+                                                default => __('Ключ Gemini не задан.'),
+                                            }),
+                                        Select::make('google_search_model')
+                                            ->label(__('Модель Gemini для поиска'))
+                                            ->options(fn (): array => app(AiModelCatalog::class)->options('gemini'))
+                                            ->default((string) config('services.google_search.model', 'gemini-3.5-flash-lite'))
+                                            ->required()
+                                            ->hintIcon('heroicon-o-question-mark-circle', tooltip: __('Цена в USD за 1 млн токенов и за 1000 поисков Google. У Gemini 3 и новее платится каждый поисковый запрос модели, у 2.5 — каждый запрос с поиском. Бесплатный остаток Google (5000 поисков в месяц для Gemini 3+) в журнале не вычитается.')),
                                     ])->columns(['default' => 1, 'lg' => 3]),
                             ]),
                         Tab::make(__('Поиск фотографий'))
@@ -427,6 +472,22 @@ class AiSettingsPage extends Page implements HasForms
             ->send();
     }
 
+    public function clearGeminiApiKey(AiSettings $settings): void
+    {
+        $settings->saveGeminiApiKey(null);
+
+        try {
+            Artisan::call('queue:restart');
+        } catch (Throwable) {
+            // Настройки уже сохранены; ключ читается при каждом поиске.
+        }
+
+        Notification::make()
+            ->title(__('Ключ Gemini сброшен на .env'))
+            ->success()
+            ->send();
+    }
+
     public function save(AiSettings $settings): void
     {
         $data = $this->form->getState();
@@ -434,6 +495,11 @@ class AiSettingsPage extends Page implements HasForms
         if (filled($data['openai_api_key'] ?? null)) {
             $settings->saveOpenAiApiKey($data['openai_api_key']);
         }
+        if (filled($data['gemini_api_key'] ?? null)) {
+            $settings->saveGeminiApiKey($data['gemini_api_key']);
+        }
+        $settings->saveGoogleSearchByGemini((bool) ($data['google_search_by_gemini'] ?? true));
+        $settings->saveGoogleSearchModel($data['google_search_model'] ?? null);
 
         $settings->saveModel($data['model'] ?? null);
         $settings->saveImageModel($data['image_model'] ?? null);

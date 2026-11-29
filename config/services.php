@@ -126,6 +126,19 @@ return [
         'timeout' => (int) env('AI_PRODUCT_SPECIFICATION_RECONCILIATION_TIMEOUT', 120),
     ],
 
+    // Google searches of the product pipeline, run by Gemini with Grounding with
+    // Google Search (decision of 2026-11-27). The model is chosen in «Настройки → AI»;
+    // this is its default: Gemini 3.5 Flash-Lite, the documented cost-efficient model
+    // with grounding and no announced shutdown (ai.google.dev pricing and deprecations
+    // pages, read 2026-11-27). Prices live in config/ai_model_catalog.php.
+    'google_search' => [
+        'provider' => 'gemini',
+        'model' => env('AI_GOOGLE_SEARCH_MODEL', 'gemini-3.5-flash-lite'),
+        'timeout' => (int) env('AI_GOOGLE_SEARCH_TIMEOUT', 45),
+        // At most this many result links are resolved and handed to the agent per query.
+        'max_results' => (int) env('AI_GOOGLE_SEARCH_MAX_RESULTS', 10),
+    ],
+
     'gallery_recipe_training' => [
         'provider' => 'openai',
         'model' => env('AI_GALLERY_RECIPE_TRAINING_MODEL', 'gpt-5.4'),

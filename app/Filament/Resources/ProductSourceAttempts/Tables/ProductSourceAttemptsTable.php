@@ -60,6 +60,7 @@ class ProductSourceAttemptsTable
                 SelectFilter::make('actor')->options([
                     'server' => __('Сервер'),
                     'web_search' => 'Web Search',
+                    'google_search' => 'Google (Gemini)',
                     'html' => 'HTML',
                     'html_resolver' => 'HTML resolver',
                     'downloader' => 'Downloader',

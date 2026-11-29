@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\AiRun;
 use App\Models\Category;
 use App\Models\ProductDraft;
+use App\Models\ProductSourceAttempt;
 use App\Models\TelegramUpdate;
+use App\Services\Ai\AiSettings;
+use App\Services\Ai\WebSearchTools;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\CatalogTextTranslator;
 use App\Services\ProductSearch\Codes\CodeDatabases;
@@ -39,8 +42,61 @@ class BotHealth
             $this->lastSearch(),
             $this->dictionaries(),
             $this->codeDatabases(),
+            $this->googleSearch(),
             $this->translations(),
         ];
+    }
+
+    /**
+     * Who searches Google for the product pipeline, and how it went for a week
+     * (decision of 2026-11-27): Gemini while the switch is on and a key exists,
+     * otherwise OpenAI's own web search. A request whose Gemini search failed
+     * went on with OpenAI's search; those are counted with their last cause.
+     *
+     * @return array{key: string, label: string, state: string, detail: string, hint: string}
+     */
+    private function googleSearch(): array
+    {
+        try {
+            return $this->googleSearchState(app(AiSettings::class));
+        } catch (Throwable $exception) {
+            return $this->result('google_search', 'Поиск в Google', 'unknown', $exception->getMessage(), '');
+        }
+    }
+
+    /** @return array{key: string, label: string, state: string, detail: string, hint: string} */
+    private function googleSearchState(AiSettings $settings): array
+    {
+        if (! $settings->googleSearchByGemini()) {
+            return $this->result('google_search', 'Поиск в Google', 'off',
+                'Поиск товара ищет встроенным веб-поиском OpenAI: поиск через Gemini выключен оператором.', 'Включить: «Настройки → AI».');
+        }
+        $source = $settings->geminiApiKeySource();
+        if ($source === null) {
+            return $this->result('google_search', 'Поиск в Google', 'down',
+                'Gemini не подключён: ключа нет, поэтому поиск товара ищет по-прежнему, встроенным веб-поиском OpenAI.',
+                'Впишите ключ Gemini: «Настройки → AI».');
+        }
+        $since = now()->subDays(7);
+        $served = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search')
+            ->where('status', 'completed')->where('created_at', '>=', $since)->count();
+        $fallbacks = ProductSourceAttempt::query()->where('actor', WebSearchTools::ACTOR)
+            ->where('decision', WebSearchTools::FALLBACK)->where('created_at', '>=', $since);
+        $fellBack = (clone $fallbacks)->count();
+        $lastCause = (string) ((clone $fallbacks)->latest('id')->first()?->output['reason'] ?? '');
+        $last = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search')
+            ->whereIn('status', ['completed', 'failed'])->latest('id')->first();
+        $detail = 'Gemini ('.$settings->googleSearchModel().', ключ '.($source === 'admin' ? 'из админки' : 'из .env').') ищет в Google для поиска товара. '
+            .'За 7 дней выполнено поисков: '.$served.'; запросов, перешедших на встроенный поиск OpenAI: '.$fellBack
+            .($lastCause !== '' ? ' (последняя причина: '.$lastCause.')' : '').'.';
+
+        if ($last?->status === 'failed') {
+            return $this->result('google_search', 'Поиск в Google', 'down',
+                'Последний поиск через Gemini не удался: '.$last->error.'. Такой запрос продолжает встроенный поиск OpenAI. '.$detail,
+                'Проверьте ключ и квоту Gemini: «Настройки → AI».');
+        }
+
+        return $this->result('google_search', 'Поиск в Google', 'up', $detail, '');
     }
 
     /**

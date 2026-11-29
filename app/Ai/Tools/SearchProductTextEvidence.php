@@ -100,7 +100,7 @@ class SearchProductTextEvidence implements Tool
         $searchItems = [];
         try {
             $response = app(StreamingProductResearch::class)->prompt(
-                ProductTextEvidenceAgent::make(), $prompt, $provider, $model,
+                ProductTextEvidenceAgent::make(telegramUpdateId: $updateId), $prompt, $provider, $model,
                 $this->enforceSearchBudget ? $time->timeoutFor($updateId, $settings->productResearchTimeoutSeconds())
                     : $time->assemblyTimeoutFor($updateId, $settings->productResearchTimeoutSeconds()),
                 $settings->productResearchIdleTimeoutSeconds(),

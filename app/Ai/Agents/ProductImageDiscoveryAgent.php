@@ -2,7 +2,7 @@
 
 namespace App\Ai\Agents;
 
-use App\Services\Ai\AiSettings;
+use App\Services\Ai\WebSearchTools;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Attributes\MaxTokens;
 use Laravel\Ai\Contracts\Agent;
@@ -11,7 +11,6 @@ use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
-use Laravel\Ai\Providers\Tools\WebSearch;
 use Stringable;
 
 #[MaxTokens(self::MAX_OUTPUT_TOKENS)]
@@ -22,6 +21,12 @@ class ProductImageDiscoveryAgent implements Agent, HasProviderOptions, HasStruct
     public const int MAX_OUTPUT_TOKENS = 12_000;
 
     public const int MAX_WEB_SEARCH_CALLS = 6;
+
+    /** Pages one answer may read itself while Gemini does the searching. */
+    public const int MAX_PAGE_READS = 8;
+
+    /** The request the agent works for: its search journal says whether Google is searched by Gemini. */
+    public function __construct(public ?int $telegramUpdateId = null) {}
 
     public function instructions(): Stringable|string
     {
@@ -60,18 +65,22 @@ class ProductImageDiscoveryAgent implements Agent, HasProviderOptions, HasStruct
             Record the actual search queries you used in queries_tried, including language/market terms.
             This history is passed to the next attempt so it can choose a different strategy after empty results.
             Do not report queries you did not actually run.
-            PROMPT;
+            PROMPT.$this->searchInstructions();
+    }
+
+    /** How this answer searches: empty while OpenAI's own web search does it. */
+    private function searchInstructions(): string
+    {
+        $search = app(WebSearchTools::class)->instructions($this->telegramUpdateId, self::MAX_WEB_SEARCH_CALLS, self::MAX_PAGE_READS, forPhotos: true);
+
+        return $search === '' ? '' : "\n\n".$search;
     }
 
     public function tools(): iterable
     {
-        $country = app(AiSettings::class)->productSearchCountry();
-
-        return [
-            $country === null
-                ? new WebSearch
-                : (new WebSearch)->location(country: $country),
-        ];
+        // OpenAI's own web search, or Google through Gemini with a page reader (decision of 2026-11-27).
+        return app(WebSearchTools::class)->tools('image_discovery', $this->telegramUpdateId,
+            self::MAX_WEB_SEARCH_CALLS, self::MAX_PAGE_READS);
     }
 
     public function providerOptions(Lab|string $provider): array

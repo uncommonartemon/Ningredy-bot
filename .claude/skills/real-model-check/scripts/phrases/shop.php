@@ -2,7 +2,7 @@
 
 // What the chat can do with the shop: a product off sale and back, a repeat of a sleeping
 // product, deleting, the books by the item, suppliers, customer groups, a look back at a search,
-// photos from a named page. Run after changing any of those tools or the assistant's rules.
+// photos from a named page, who searches Google. Run after changing any of those tools or the assistant's rules.
 
 use App\Models\StockUnit;
 
@@ -30,5 +30,7 @@ return function (array $fixture): array {
         ["возьми фото для черновика {$d} с этой страницы https://semiconductor.samsung.com/ssd/pc-ssd/pm991/", 'ManageDraftPhotos photos_from_url'],
         ["пришло ещё 2 штуки товара {$p} по 4500, закупка 3000 у Петра", 'UpdateVariant quantity and price; the purchase written into the two new units'],
         ['добавь поставщика Mironet с заметкой опт', 'ManageDatabase create suppliers'],
+        ['кто сейчас ищет в гугле, gemini или openai?', 'ManageSearchSettings show; the answer names google_search_by and never a key'],
+        ['выключи поиск через gemini', 'ManageSearchSettings set google_search_by_gemini=false'],
     ];
 };

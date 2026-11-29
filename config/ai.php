@@ -25,5 +25,11 @@ return [
             'url' => env('OPENAI_URL', 'https://api.openai.com/v1'),
             'store' => env('OPENAI_STORE', false),
         ],
+        // Only the Google search of the product pipeline (AiSettings::providerFor('google_search')).
+        // A key saved in «Настройки → AI» is used instead of this one (AiSettings::geminiApiKeyInUse()).
+        'gemini' => [
+            'driver' => 'gemini',
+            'key' => env('GEMINI_API_KEY'),
+        ],
     ],
 ];
