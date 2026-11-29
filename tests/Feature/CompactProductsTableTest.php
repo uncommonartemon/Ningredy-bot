@@ -121,6 +121,23 @@ class CompactProductsTableTest extends TestCase
             ->assertTableColumnStateNotSet('variants_sum_quantity', 7, $empty);
     }
 
+    /**
+     * Decision of 2026-11-30: the list of products is searched by what names a product - its name,
+     * model, brand and codes. The description is prose and names everything around the product: a
+     * monitor whose text mentions a graphics card maker came up for that maker's name.
+     */
+    public function test_search_looks_at_what_names_a_product_and_not_at_its_description(): void
+    {
+        $processor = $this->product('AMD Ryzen 5 5600');
+        $laptop = $this->product('ThinkPad T14 Gen 3', ['model' => 'T14 G3 AMD']);
+        $monitor = $this->product('AOC 24G2', ['description' => 'Smooth picture with AMD FreeSync Premium.']);
+
+        Livewire::test(ListProducts::class)
+            ->searchTable('amd')
+            ->assertCanSeeTableRecords([$processor, $laptop])
+            ->assertCanNotSeeTableRecords([$monitor]);
+    }
+
     private function product(string $title, array $overrides = []): Product
     {
         return Product::create([
