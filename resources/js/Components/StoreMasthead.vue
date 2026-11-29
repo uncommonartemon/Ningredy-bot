@@ -1,20 +1,121 @@
 <script setup>
-import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { gsap } from 'gsap';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LocaleSwitcher from './LocaleSwitcher.vue';
+import { BRAND } from '../brand';
+import { nextHeaderState } from '../headerScroll';
 import { useI18n } from '../i18n';
+import '../../css/header.css';
 
-// The header every storefront page shares: home and the catalog, without a logo (decision of 2026-10-11).
+// The header every storefront page shares (decision of 2026-11-30, replacing the header without a
+// logo of 2026-10-11): the wordmark, the way around the site, how to reach the shop, the language.
+// It comes in once, on the first page opened in a tab, like a device switching on: a line is drawn,
+// the letters rise, READY fills and its light goes on. After that it follows the scroll: compact
+// once the page has moved, gone on the way down, back on any way up.
 const { t } = useI18n();
-const path = computed(() => usePage().url.split('?')[0]);
+const page = usePage();
+const path = computed(() => page.url.split('?')[0]);
+// The one way to reach the shop the header has room for: the phone when there is one.
+const contact = computed(() => {
+    const channels = page.props.shop?.channels || [];
+    return channels.find((channel) => channel.kind === 'phone') || channels[0] || null;
+});
+const head = BRAND.head.toUpperCase().split('');
+const tail = BRAND.tail.toUpperCase().split('');
+const root = ref(null);
+const bar = ref(null);
+const compact = ref(false);
+const busy = ref(false);
+let frame = 0;
+let state = { y: 0, travel: 0, hidden: false };
+let still = false;
+let stops = [];
+
+const SEEN = 'store-header-seen';
+const seen = () => { try { return window.sessionStorage.getItem(SEEN) === '1'; } catch { return true; } };
+const remember = () => { try { window.sessionStorage.setItem(SEEN, '1'); } catch { /* a private window: the header simply comes in again */ } };
+
+const move = (hidden) => {
+    if (still) gsap.set(bar.value, { yPercent: hidden ? -100 : 0 });
+    else gsap.to(bar.value, { yPercent: hidden ? -100 : 0, duration: hidden ? 0.4 : 0.55, ease: hidden ? 'power3.in' : 'power3.out', overwrite: true });
+};
+const follow = () => {
+    frame = 0;
+    if (!root.value) return;
+    const next = nextHeaderState(state, window.scrollY, document.documentElement.scrollHeight - window.innerHeight);
+    if (next.hidden !== state.hidden) move(next.hidden);
+    compact.value = next.compact;
+    root.value.style.setProperty('--progress', next.progress.toFixed(4));
+    state = next;
+};
+const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow); };
+// Whoever walks the page with a keyboard finds the header where it is.
+const onFocus = () => {
+    if (!state.hidden) return;
+    state = { ...state, hidden: false, travel: 0 };
+    move(false);
+};
+// READY fills again under the pointer: the mark of the shop is that things here are made ready.
+const charge = () => {
+    if (still) return;
+    gsap.fromTo(root.value.querySelector('.store-header__fill'), { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.5, ease: 'power2.inOut', overwrite: true });
+};
+
+onMounted(() => {
+    const element = root.value;
+    const find = gsap.utils.selector(element);
+    still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    state = { y: window.scrollY, travel: 0, hidden: false };
+    follow();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    element.addEventListener('focusin', onFocus);
+    // The light blinks while the next page is on its way.
+    stops = [router.on('start', () => { busy.value = true; }), router.on('finish', () => { busy.value = false; })];
+
+    if (still || seen()) return;
+    remember();
+    gsap.timeline({ defaults: { ease: 'power3.out' } })
+        .from(find('.store-header__line'), { scaleX: 0, duration: 0.9, ease: 'power3.inOut' }, 0)
+        .from(find('.store-header__letter'), { yPercent: 118, duration: 0.7, stagger: 0.04 }, 0.1)
+        .fromTo(find('.store-header__fill'), { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.6, ease: 'power2.inOut' }, 0.62)
+        .fromTo(find('.store-header__led'), { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.3 }, 1.16)
+        .fromTo(find('.store-header__led'), { boxShadow: '0 0 0 0 rgba(82, 246, 218, .9)' }, { boxShadow: '0 0 0 16px rgba(82, 246, 218, 0)', duration: 0.9, ease: 'power2.out', clearProps: 'boxShadow' }, 1.16)
+        .from(find('.store-header__nav a'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, 0.45)
+        .from(find('.store-header__side > *'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, 0.6);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener('scroll', onScroll);
+    root.value?.removeEventListener('focusin', onFocus);
+    cancelAnimationFrame(frame);
+    stops.forEach((stop) => stop());
+    gsap.killTweensOf(bar.value);
+});
 </script>
 
 <template>
-    <header class="catalog-masthead">
-        <nav :aria-label="t('navigation')">
-            <Link href="/" :aria-current="path === '/' ? 'page' : undefined">{{ t('home.link') }}</Link>
-            <Link href="/catalog" :aria-current="path === '/catalog' ? 'page' : undefined">{{ t('catalog') }}</Link>
-        </nav>
-        <LocaleSwitcher />
+    <header ref="root" :class="['store-header', { 'store-header--compact': compact }]">
+        <div ref="bar" class="store-header__bar">
+            <Link href="/" class="store-header__brand" :aria-label="BRAND.name" @mouseenter="charge">
+                <i :class="['store-header__led', { 'store-header__led--busy': busy }]" aria-hidden="true"></i>
+                <span class="store-header__word" aria-hidden="true">
+                    <span class="store-header__outline"><span v-for="(letter, index) in head" :key="index" class="store-header__letter">{{ letter }}</span></span>
+                    <span class="store-header__ready">
+                        <span class="store-header__outline"><span v-for="(letter, index) in tail" :key="index" class="store-header__letter">{{ letter }}</span></span>
+                        <span class="store-header__fill"><span v-for="(letter, index) in tail" :key="index" class="store-header__letter">{{ letter }}</span></span>
+                    </span>
+                </span>
+            </Link>
+            <nav class="store-header__nav" :aria-label="t('navigation')">
+                <Link href="/" :aria-current="path === '/' ? 'page' : undefined">{{ t('home.link') }}<i v-if="path === '/'" class="store-header__mark" aria-hidden="true"></i></Link>
+                <Link href="/catalog" :aria-current="path === '/catalog' ? 'page' : undefined">{{ t('home.catalogWord') }}<i v-if="path === '/catalog'" class="store-header__mark" aria-hidden="true"></i></Link>
+            </nav>
+            <div class="store-header__side">
+                <a v-if="contact" :href="contact.href" class="store-header__contact" :target="contact.kind === 'telegram' || contact.kind === 'whatsapp' ? '_blank' : undefined" rel="noopener">{{ contact.text }}</a>
+                <LocaleSwitcher />
+            </div>
+            <i class="store-header__line" aria-hidden="true"></i>
+            <i class="store-header__progress" aria-hidden="true"></i>
+        </div>
     </header>
 </template>
