@@ -325,11 +325,20 @@ class ProductImageVisionVerifier
         // out as the one unproven photo, said so in its reason - a readable other code
         // never does (that frame was refused above).
         if ($labelIdentity && $reviews->isEmpty()) {
-            $reviews = $this->rankReviews($reviewed->filter(fn (array $review): bool => $review['publishable']
+            $clean = $this->rankReviews($reviewed->filter(fn (array $review): bool => $review['publishable']
                 && ($review['catalog_photo'] ?? true) && ($review['physical_match'] ?? null) !== 'conflicting'
                 && $review['source_supported'] && in_array($review['marking_verdict'], ['none', 'name'], true)
-                && in_array($review['kind'], $allowedKinds, true) && ($galleryFramePolicy || $review['score'] >= $minimumScore)))
-                ->take(1)->map(fn (array $review): array => [...$review, 'identity_unproven' => true]);
+                && in_array($review['kind'], $allowedKinds, true) && ($galleryFramePolicy || $review['score'] >= $minimumScore)));
+            // The product's own gallery on a page confirmed as this exact product shows that product
+            // from several sides, label or not: all its clean frames go out, not one of them
+            // (decision of 2026-11-29; the second installation's week: 23 of 60 cards of parts
+            // ended with exactly one photo, while an exact page's gallery held five). A page that
+            // only names the line, or pictures that are not a gallery, still give one frame.
+            $ownGallery = $galleryFramePolicy
+                ? $clean->filter(fn (array $review): bool => (bool) ($candidates[$review['index'] - 1]['source_identity_confirmed'] ?? false))
+                : collect();
+            $reviews = ($ownGallery->count() > 1 ? $ownGallery->take($limit) : $clean->take(1))
+                ->map(fn (array $review): array => [...$review, 'identity_unproven' => true, 'unproven_gallery' => $ownGallery->count() > 1]);
         }
 
         // Missing or invalid entries are unresolved, not negative reviews.
@@ -346,6 +355,8 @@ class ProductImageVisionVerifier
                 'vision_reason' => match (true) {
                     (bool) ($review['identity_doubt_overruled'] ?? false) => 'Принят по странице-источнику: она называет эту линейку, '
                         .'а Vision сомневался только в точном суффиксе модели. '.$review['reason'],
+                    (bool) ($review['unproven_gallery'] ?? false) => 'Фото без прочитанного кода из галереи страницы, подтверждённой как точный товар: '
+                        .'ни один кадр не показал наклейку. '.$review['reason'],
                     (bool) ($review['identity_unproven'] ?? false) => 'Единственное фото без прочитанного кода: взято со страницы с точным кодом, '
                         .'потому что ни один кадр не подтвердил деталь по наклейке. '.$review['reason'],
                     ($review['marking_verdict'] ?? 'none') === 'match' => 'Код на наклейке совпадает с запрошенным: '.$review['observed_marking'].'. '.$review['reason'],

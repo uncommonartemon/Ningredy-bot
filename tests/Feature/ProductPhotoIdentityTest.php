@@ -180,6 +180,83 @@ class ProductPhotoIdentityTest extends TestCase
         $this->assertTrue($checked[1]['photo_visual_review']['labelled_neighbour']);
     }
 
+    /**
+     * Decision of 2026-11-29. The second installation's week: 23 of 60 cards of parts ended with
+     * exactly one photo, because a retail kit, a processor or an external drive rarely shows a
+     * readable label, while the exact page's own gallery held five clean frames.
+     */
+    public function test_the_own_gallery_of_a_page_confirmed_exact_goes_out_whole_without_a_label(): void
+    {
+        $draft = $this->componentDraft();
+        GalleryFrameReviewAgent::fake(fn (): array => ['non_product_frames' => [], 'uncertain_content_frames' => [], 'foreign_text_frames' => [], 'reason' => 'Clean'])
+            ->preventStrayPrompts();
+        ProductImageVisionAgent::fake(fn (): array => ['images' => [
+            $this->review(1, exactMatch: true, marking: '', reason: 'The drive from above; no code is readable.'),
+            $this->review(2, exactMatch: true, marking: '', reason: 'The connector side.'),
+            $this->review(3, exactMatch: true, marking: '', reason: 'The drive at an angle.'),
+        ]])->preventStrayPrompts();
+        $reseller = ['title' => 'BC501 512GB', 'url' => 'https://reseller.example/bc501', 'type' => 'retailer'];
+        $exact = [...$reseller, '_photo_applicability' => ProductPhotoApplicability::bind($draft, $reseller, ['verdict' => 'exact', 'plausible_target' => true, 'reason' => 'Exact.'])];
+        $frames = fn (array $page): array => [$this->frame('https://reseller.example/g1.jpg', $page), $this->frame('https://reseller.example/g2.jpg', $page),
+            $this->frame('https://reseller.example/g3.jpg', $page)];
+
+        $whole = app(ProductImageVisionVerifier::class)->checkedGalleryFrames($frames($exact), $draft);
+
+        $this->assertSame(['https://reseller.example/g1.jpg', 'https://reseller.example/g2.jpg', 'https://reseller.example/g3.jpg'], array_column($whole, 'source_url'));
+        foreach ($whole as $frame) {
+            $this->assertTrue($frame['photo_visual_review']['identity_unproven']);
+            $this->assertStringContainsString('из галереи страницы, подтверждённой как точный товар', $frame['vision_reason']);
+        }
+
+        // A page that was not confirmed as the exact product - here only the pictures' addresses name the
+        // code - still gives one frame, as the last resort.
+        $named = fn (int $n): array => $this->frame("https://reseller.example/img/HFM512GDJTNG-8310A-{$n}.jpg", $reseller);
+        $one = app(ProductImageVisionVerifier::class)->checkedGalleryFrames([$named(1), $named(2), $named(3)], $draft);
+        $this->assertCount(1, $one);
+        $this->assertStringContainsString('Единственное фото без прочитанного кода', $one[0]['vision_reason']);
+    }
+
+    /**
+     * The real answer of the photo check for #454 on the second installation (2026-11-22): the
+     * gallery of a page confirmed as the exact memory kit, eight frames, four of them clean and
+     * four their duplicates, no label readable under the heat spreaders. One frame went out then.
+     */
+    public function test_the_real_gallery_of_a_kit_without_a_readable_label_gives_its_four_clean_frames(): void
+    {
+        $draft = $this->componentDraft('VEUR548G6028K', 'Patriot Viper Elite 5 Ultra RGB 48GB DDR5-6000 CL28 Memory Kit');
+        $answer = json_decode((string) file_get_contents(base_path('tests/Fixtures/vision-gallery-without-label.json')), true, flags: JSON_THROW_ON_ERROR);
+        GalleryFrameReviewAgent::fake(fn (): array => ['non_product_frames' => [], 'uncertain_content_frames' => [], 'foreign_text_frames' => [], 'reason' => 'Clean'])
+            ->preventStrayPrompts();
+        ProductImageVisionAgent::fake(fn (): array => $answer)->preventStrayPrompts();
+        $shop = ['title' => '48GB (2 x 24GB) Viper Elite 5 Ultra RGB DDR5 6000MT/s CL28', 'url' => 'https://shop.example/viper-elite-5-ultra-rgb', 'type' => 'retailer'];
+        $exact = [...$shop, '_photo_applicability' => ProductPhotoApplicability::bind($draft, $shop, ['verdict' => 'exact', 'plausible_target' => true, 'reason' => 'Exact.'])];
+        $frames = array_map(fn (int $number): array => $this->frame("https://shop.example/gallery/{$number}.jpg", $exact), range(1, 8));
+
+        $checked = app(ProductImageVisionVerifier::class)->checkedGalleryFrames($frames, $draft);
+
+        $this->assertSame(array_map(fn (int $number): string => "https://shop.example/gallery/{$number}.jpg", [1, 2, 3, 4]), array_column($checked, 'source_url'));
+        $this->assertTrue(collect($checked)->every(fn (array $frame): bool => $frame['photo_visual_review']['identity_unproven']));
+    }
+
+    public function test_a_frame_with_another_code_never_rides_along_with_an_exact_pages_gallery(): void
+    {
+        $draft = $this->componentDraft();
+        GalleryFrameReviewAgent::fake(fn (): array => ['non_product_frames' => [], 'uncertain_content_frames' => [], 'foreign_text_frames' => [], 'reason' => 'Clean'])
+            ->preventStrayPrompts();
+        ProductImageVisionAgent::fake(fn (): array => ['images' => [
+            $this->review(1, exactMatch: true, marking: '', reason: 'No code is readable.'),
+            $this->review(2, exactMatch: true, marking: 'KXG60ZNV512G', reason: 'Another drive: its label reads KXG60ZNV512G.'),
+            $this->review(3, exactMatch: true, marking: '', reason: 'No code is readable.'),
+        ]])->preventStrayPrompts();
+        $reseller = ['title' => 'BC501 512GB', 'url' => 'https://reseller.example/bc501', 'type' => 'retailer'];
+        $exact = [...$reseller, '_photo_applicability' => ProductPhotoApplicability::bind($draft, $reseller, ['verdict' => 'exact', 'plausible_target' => true, 'reason' => 'Exact.'])];
+
+        $checked = app(ProductImageVisionVerifier::class)->checkedGalleryFrames([$this->frame('https://reseller.example/g1.jpg', $exact),
+            $this->frame('https://reseller.example/g2.jpg', $exact), $this->frame('https://reseller.example/g3.jpg', $exact)], $draft);
+
+        $this->assertSame(['https://reseller.example/g1.jpg', 'https://reseller.example/g3.jpg'], array_column($checked, 'source_url'));
+    }
+
     public function test_a_sibling_suffix_on_the_label_is_kept_with_a_notice(): void
     {
         $draft = $this->componentDraft('SDBPNPZ-256G-1002', 'WD PC SN530 256GB');

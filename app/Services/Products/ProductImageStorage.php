@@ -2566,6 +2566,12 @@ class ProductImageStorage
             || ! collect($result->candidates)->every(fn (array $frame): bool => (bool) data_get($frame, 'photo_visual_review.identity_unproven', false))) {
             return false;
         }
+        // Several frames without a code are the own gallery of a page confirmed as the exact
+        // product (decision of 2026-11-29): that is the card's gallery, not a last resort, and
+        // the search does not go on looking for a label.
+        if (count($result->candidates) > 1) {
+            return false;
+        }
         // Two pages confirmed as the exact product that show no readable label say the shops
         // do not photograph it: the wait ends and the card goes out with what there is (live
         // report 2026-11-27, #690: six exact pages in a row were held, and a card with one
