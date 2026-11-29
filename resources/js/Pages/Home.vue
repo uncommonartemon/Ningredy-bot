@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AccountLink from '../Components/AccountLink.vue';
 import CategoryIcon from '../Components/CategoryIcon.vue';
@@ -9,6 +10,7 @@ import DecodeText from '../Components/DecodeText.vue';
 import HomeSearch from '../Components/Home/HomeSearch.vue';
 import LaptopWire from '../Components/Home/LaptopWire.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
+import { railState } from '../depthField';
 import { dragRow } from '../dragRow';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
@@ -20,6 +22,9 @@ gsap.registerPlugin(ScrollTrigger);
 // scroll whose one job is to open the catalog, and its hook is the price. A laptop drawn in lines
 // stays behind the page; scrolling opens it, takes it apart and closes it again. Every number and
 // price shown comes from the catalog as it is; nothing is promised that the shop did not decide.
+// Around the laptop the page has depth (decision of 2026-11-28): registration marks far behind,
+// loose parts in flight at their own pace, a rail beside the page that follows the scroll, and a
+// scroll that glides under a mouse wheel. All of it is tied to the scroll; nothing runs by itself.
 const props = defineProps({
     plates: { type: Array, required: true },
     arrivals: { type: Array, required: true },
@@ -35,6 +40,9 @@ const root = ref(null);
 const wire = ref(null);
 const track = ref(null);
 const dock = ref(null);
+// The rail beside the page: a tick where each section begins and a mark that follows the scroll.
+const railLine = ref(null);
+const rail = reactive({ ticks: [], index: 0 });
 const number = (value) => new Intl.NumberFormat(localeTag.value).format(value);
 const padded = (value) => String(value).padStart(2, '0');
 const updated = computed(() => (props.stats.updated_at
@@ -122,6 +130,7 @@ onMounted(async () => {
     await nextTick();
     const scope = root.value;
     const pose = wire.value.pose;
+    const field = wire.value.field;
     const render = wire.value.render;
     const find = (selector) => scope.querySelector(selector);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -139,22 +148,40 @@ onMounted(async () => {
     document.addEventListener('focusin', keepClear);
 
     media = gsap.matchMedia(scope);
-    media.add({ motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)' }, (context) => {
-        const { motion, wide } = context.conditions;
+    media.add({ motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)', mouse: '(hover: hover) and (pointer: fine)' }, (context) => {
+        const { motion, wide, mouse } = context.conditions;
         const rest = wide ? { x: 0.2, y: -0.03, scale: 1.3 } : { x: 0, y: -0.2, scale: 0.9 };
         Object.assign(pose, { open: 106, close: 0, explode: 0, yaw: -0.62, pitch: 0.36, alpha: 1, fade: 1, lookX: 0, lookY: 0, ...rest });
+        Object.assign(field, { scroll: 0, max: 1, power: 0, parts: true });
         if (!motion) {
-            // A still page: the laptop stands open and faint behind the first screen.
+            // A still page: the laptop stands open and faint behind the first screen, on its marks;
+            // nothing flies, because nothing may follow the scroll.
             pose.alpha = 0.45;
+            Object.assign(field, { power: 0.6, parts: false });
             render();
             return undefined;
         }
 
-        // The one entrance: the lid opens while the three lines rise into place.
+        // A mouse wheel moves the page in steps; gliding between them is what lets the layers
+        // behind keep their distance. A finger already scrolls smoothly and is left alone.
+        let glide;
+        let glideTick;
+        if (mouse) {
+            glide = new Lenis({ lerp: 0.12 });
+            glide.on('scroll', ScrollTrigger.update);
+            glideTick = (time) => glide.raf(time * 1000);
+            gsap.ticker.add(glideTick);
+            gsap.ticker.lagSmoothing(0);
+        }
+        // The glide already eases the scroll; easing each scene again on top of it would smear them.
+        const scrub = (seconds) => (glide ? true : seconds);
+
+        // The one entrance: the lid opens while the three lines rise into place and the depth comes up.
         pose.open = 0;
         pose.fade = 0;
         gsap.timeline({ defaults: { ease: 'power3.out' }, onUpdate: render })
             .to(pose, { fade: 1, duration: 0.6 }, 0)
+            .to(field, { power: 1, duration: 1.4, ease: 'power2.out' }, 0.2)
             .to(pose, { open: 106, duration: 1.5, ease: 'power2.inOut' }, 0.05)
             .from('.hero__word-inner', { yPercent: 108, duration: 0.9, stagger: 0.1 }, 0.05)
             .from('.hero__plate', { autoAlpha: 0, scale: 0.86, duration: 0.7, stagger: 0.09 }, 0.55)
@@ -162,7 +189,32 @@ onMounted(async () => {
 
         // From here on the scroll is the clock. No scene holds the page in place: every section is
         // passed like any other, so each one below is measured where it stands.
-        const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 0.6 } })
+        // The depth follows the scroll over the whole page: the parts in flight, the marks behind
+        // them, the rail beside the page, and a slight lean of the poster words with the scroll's speed.
+        let tops = [];
+        const measure = () => {
+            field.max = Math.max(1, ScrollTrigger.maxScroll(window));
+            tops = gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY);
+            Object.assign(rail, railState(tops, field.max, window.scrollY));
+        };
+        const lean = gsap.quickTo(gsap.utils.toArray('.way__word, .gallery__head h2, .outro__link > span', scope), 'skewY', { duration: 0.6, ease: 'power3.out' });
+        const settle = () => lean(0);
+        ScrollTrigger.create({ start: 0, end: 'max',
+            onUpdate: (self) => {
+                field.scroll = self.scroll();
+                const { index } = railState(tops, field.max, field.scroll);
+                if (index !== rail.index) rail.index = index;
+                railLine.value?.style.setProperty('--at', (field.scroll / field.max).toFixed(4));
+                lean(gsap.utils.clamp(-1.6, 1.6, self.getVelocity() / -900));
+                render();
+            } });
+        ScrollTrigger.addEventListener('refresh', measure);
+        ScrollTrigger.addEventListener('scrollEnd', settle);
+        measure();
+
+        // On a narrow screen the drawing lies under the text itself, so it is kept fainter there.
+        const dim = wide ? 1 : 0.6;
+        const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: scrub(0.6) } })
             .to('.hero__word--0', { xPercent: -5 }, 0)
             .to('.hero__word--1', { xPercent: 6 }, 0)
             .to('.hero__word--2', { xPercent: -3 }, 0)
@@ -172,30 +224,43 @@ onMounted(async () => {
 
         const turn = (trigger, start, end, from, to) => {
             if (!find(trigger)) return;
-            gsap.fromTo(pose, from, { ...to, ease: 'none', immediateRender: false, onUpdate: render, scrollTrigger: { trigger, start, end, scrub: 0.8 } });
+            gsap.fromTo(pose, from, { ...to, ease: 'none', immediateRender: false, onUpdate: render, scrollTrigger: { trigger, start, end, scrub: scrub(0.8) } });
         };
         const side = wide ? 0.27 : 0;
-        turn('.hero', 'top top', 'bottom top', { yaw: -0.62, pitch: 0.36, alpha: 1, ...rest }, { yaw: -1.05, pitch: 0.52, alpha: 0.5, x: 0, y: 0, scale: 1 });
+        turn('.hero', 'top top', 'bottom top', { yaw: -0.62, pitch: 0.36, alpha: 1, ...rest }, { yaw: -1.05, pitch: 0.52, alpha: 0.5 * dim, x: 0, y: 0, scale: 1 });
         turn('.manifesto', 'top 80%', 'bottom 40%', { explode: 0, yaw: -1.05 }, { explode: 1, yaw: -0.25 });
-        turn('.ways', 'top 70%', 'bottom 30%', { yaw: -0.25, pitch: 0.52, alpha: 0.5 }, { yaw: 0.85, pitch: 0.3, alpha: 0.3 });
-        turn('.gallery', 'top 90%', 'top 20%', { alpha: 0.3 }, { alpha: 0.05 });
-        turn('.index', 'top 90%', 'top 30%', { alpha: 0.05, x: 0, yaw: 0.85 }, { alpha: 0.32, x: side, yaw: 1.5 });
-        turn('.outro', 'top 95%', 'bottom bottom', { explode: 1, close: 0, x: side, yaw: 1.5, pitch: 0.3, alpha: 0.32, scale: 1 },
+        turn('.ways', 'top 70%', 'bottom 30%', { yaw: -0.25, pitch: 0.52, alpha: 0.5 * dim }, { yaw: 0.85, pitch: 0.3, alpha: 0.3 * dim });
+        turn('.gallery', 'top 90%', 'top 20%', { alpha: 0.3 * dim }, { alpha: 0.05 });
+        turn('.index', 'top 90%', 'top 30%', { alpha: 0.05, x: 0, yaw: 0.85 }, { alpha: 0.32 * dim, x: side, yaw: 1.5 });
+        turn('.outro', 'top 95%', 'bottom bottom', { explode: 1, close: 0, x: side, yaw: 1.5, pitch: 0.3, alpha: 0.32 * dim, scale: 1 },
             { explode: 0, close: 1, x: 0, yaw: Math.PI * 2 - 0.62, pitch: 0.44, alpha: 0.75, scale: 1.25 });
 
         gsap.fromTo('.manifesto__word', { opacity: 0.14 }, { opacity: 1, stagger: 0.1, ease: 'none',
             scrollTrigger: { trigger: '.manifesto', start: 'top 72%', end: 'bottom 58%', scrub: true } });
 
         gsap.utils.toArray('.way', scope).forEach((way, index) => {
-            gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: way, start: 'top 88%', end: 'top 28%', scrub: 0.5 } })
+            gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: way, start: 'top 88%', end: 'top 28%', scrub: scrub(0.5) } })
                 .fromTo(way.querySelector('.way__fill'), { clipPath: 'inset(-20% 100% -20% 0)' }, { clipPath: 'inset(-20% 0% -20% 0)' }, 0)
                 .fromTo(way.querySelector('.way__word'), { xPercent: (index % 2 ? 1 : -1) * (wide ? 5 : 2) }, { xPercent: 0 }, 0)
                 .fromTo(way.querySelector('.way__body'), { autoAlpha: 0.12, y: 26 }, { autoAlpha: 1, y: 0 }, 0.35);
         });
 
+        // The newest products come up one after another as their row arrives: each card grows
+        // from its foot, so the row never needs more room than it has.
+        if (find('.gallery__item')) {
+            gsap.timeline({ scrollTrigger: { trigger: '.gallery', start: 'top 92%', end: 'top 34%', scrub: scrub(0.6) } })
+                .fromTo('.gallery__item', { scale: 0.86, autoAlpha: 0.2, transformOrigin: '50% 100%' }, { scale: 1, autoAlpha: 1, ease: 'none', stagger: 0.14 }, 0);
+        }
+
         gsap.utils.toArray('.index__row', scope).forEach((row, index) => {
             gsap.fromTo(row, { xPercent: index % 2 ? 7 : 3, autoAlpha: 0.2 }, { xPercent: 0, autoAlpha: 1, ease: 'none',
-                scrollTrigger: { trigger: row, start: 'top 96%', end: 'top 62%', scrub: 0.5 } });
+                scrollTrigger: { trigger: row, start: 'top 96%', end: 'top 62%', scrub: scrub(0.5) } });
+            // The category's icon is drawn as its row comes in, by the same scroll.
+            const strokes = row.querySelectorAll('.category-icon path');
+            if (strokes.length) {
+                gsap.fromTo(strokes, { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: 'none',
+                    scrollTrigger: { trigger: row, start: 'top 94%', end: 'top 56%', scrub: scrub(0.5) } });
+            }
         });
 
         // The brands run by themselves and take their speed and direction from the scroll.
@@ -212,18 +277,41 @@ onMounted(async () => {
 
         if (find('.outro__link')) {
             gsap.fromTo('.outro__link', { yPercent: 28, autoAlpha: 0.2 }, { yPercent: 0, autoAlpha: 1, ease: 'none',
-                scrollTrigger: { trigger: '.outro', start: 'top 92%', end: 'top 38%', scrub: 0.5 } });
+                scrollTrigger: { trigger: '.outro', start: 'top 92%', end: 'top 38%', scrub: scrub(0.5) } });
         }
 
+        // The pointer turns the whole scene a little, each layer by its distance: the laptop, the
+        // parts and the marks on the canvas, and the product plates in front of them.
         let look;
-        if (wide) {
-            look = (event) => gsap.to(pose, { lookX: event.clientX / window.innerWidth - 0.5, lookY: event.clientY / window.innerHeight - 0.5,
-                duration: 0.9, ease: 'power2.out', overwrite: 'auto', onUpdate: render });
+        if (wide && mouse) {
+            const plates = gsap.utils.toArray('.hero__plate', scope).map((plate, index) => {
+                const near = [1, 0.55, 0.8][index % 3];
+                const to = (property) => gsap.quickTo(plate, property, { duration: 0.9, ease: 'power3.out' });
+                gsap.set(plate, { transformPerspective: 900 });
+                return { near, x: to('x'), turn: to('rotationY'), nod: to('rotationX') };
+            });
+            look = (event) => {
+                const lookX = event.clientX / window.innerWidth - 0.5;
+                const lookY = event.clientY / window.innerHeight - 0.5;
+                gsap.to(pose, { lookX, lookY, duration: 0.9, ease: 'power2.out', overwrite: 'auto', onUpdate: render });
+                plates.forEach((plate) => {
+                    plate.x(-lookX * 34 * plate.near);
+                    plate.turn(lookX * 10 * plate.near);
+                    plate.nod(-lookY * 8 * plate.near);
+                });
+            };
             window.addEventListener('pointermove', look, { passive: true });
         }
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
+            ScrollTrigger.removeEventListener('refresh', measure);
+            ScrollTrigger.removeEventListener('scrollEnd', settle);
+            if (glide) {
+                gsap.ticker.remove(glideTick);
+                gsap.ticker.lagSmoothing(500, 33);
+                glide.destroy();
+            }
         };
     });
     // Photos change the page's height as they load; the scroll positions are measured again then.
@@ -348,6 +436,11 @@ onBeforeUnmount(() => {
         </section>
 
         <footer class="catalog-footer"><Link href="/catalog">{{ t('home.openCatalog') }}</Link><AccountLink /></footer>
+
+        <aside v-if="rail.ticks.length > 2" ref="railLine" class="home-rail" aria-hidden="true">
+            <span class="home-rail__count">{{ padded(rail.index + 1) }}<i>/</i>{{ padded(rail.ticks.length) }}</span>
+            <span class="home-rail__track"><i v-for="(tick, index) in rail.ticks" :key="index" :class="{ passed: index <= rail.index }" :style="{ top: `${tick * 100}%` }"></i><b></b></span>
+        </aside>
 
         <Link ref="dock" href="/catalog" :class="['home-dock', { 'home-dock--shown': dockShown }]" :aria-hidden="dockShown ? undefined : 'true'" :tabindex="dockShown ? undefined : -1">
             <span>{{ t('home.catalogWord') }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
