@@ -7,6 +7,7 @@ import CatalogPagination from '../../Components/CatalogPagination.vue';
 import CatalogToolbar from '../../Components/CatalogToolbar.vue';
 import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
+import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
@@ -195,6 +196,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 </section>
             </div>
         </div>
+        <StoreContacts />
         <footer class="catalog-footer"><span>{{ t('catalog') }}</span><AccountLink /></footer>
     </main>
 </template>
