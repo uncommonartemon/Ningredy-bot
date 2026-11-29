@@ -14,11 +14,13 @@ use App\Models\ProductDraft;
 use App\Models\ProductVariant;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Services\BotHealth;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\CatalogTextTranslator;
 use App\Services\Telegram\DraftTelegramPresenter;
 use App\Services\Telegram\TelegramClient;
 use Database\Seeders\StarterCatalogSeeder;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
@@ -45,15 +47,16 @@ class CatalogLanguagesTest extends TestCase
 
         CatalogLocales::save(['cs', 'ru'], ['uk', 'en'], 'ru');
 
-        $this->assertSame(['cs' => 'Čeština', 'ru' => 'Русский'], CatalogLocales::contentTranslations());
+        // A storefront language is always translated into (decision of 2026-11-27), ticked or not.
+        $this->assertSame(['cs' => 'Čeština', 'uk' => 'Українська', 'ru' => 'Русский'], CatalogLocales::contentTranslations());
         $this->assertSame(['uk', 'en'], CatalogLocales::storefrontLocales());
         $this->assertSame('ru', CatalogLocales::telegramCardLocale());
 
         // A Telegram language the bot no longer makes falls back to one it does.
         CatalogLocales::save(['cs'], ['cs'], 'ru');
         $this->assertSame('cs', CatalogLocales::telegramCardLocale());
-        // No translation at all: the card stays in its English source.
-        CatalogLocales::save([], ['cs'], 'cs');
+        // No translation at all, with only the English storefront: the card stays in its English source.
+        CatalogLocales::save([], ['en'], 'cs');
         $this->assertSame([], CatalogLocales::contentTranslations());
         $this->assertSame('en', CatalogLocales::telegramCardLocale());
     }
@@ -126,9 +129,11 @@ class CatalogLanguagesTest extends TestCase
         CatalogTranslationAgent::fake(function (string $prompt) use (&$requests): array {
             $requests[] = json_decode($prompt, true);
             $translations = [];
-            foreach ($requests[0]['items'] as $item) {
+            foreach (end($requests)['items'] as $item) {
                 foreach ($item['locales'] as $locale) {
-                    $translations[] = ['locale' => $locale, 'id' => $item['id'], 'text' => strtoupper($locale).': '.$item['text']];
+                    // A name typed in Russian is answered in the language's own script.
+                    $text = $locale !== 'uk' && preg_match('/\p{Cyrillic}/u', $item['text']) === 1 ? $item['id'] : $item['text'];
+                    $translations[] = ['locale' => $locale, 'id' => $item['id'], 'text' => strtoupper($locale).': '.$text];
                 }
             }
 
@@ -144,12 +149,17 @@ class CatalogLanguagesTest extends TestCase
         $this->assertSame('UK: Lenovo ThinkPad E14 laptop', $product->translations['uk']['title']);
         $value = $product->attributes()->with('definition')->where('value', 'Intel Core i5')->sole();
         $this->assertSame('UK: Intel Core i5', $value->translations['uk']);
-        $this->assertSame('UK: Processor', $value->definition->translations['uk']);
         // Codes and numbers are not sent: "16 GB" reads the same everywhere.
         $ids = array_column($requests[0]['items'], 'id');
         $this->assertNotContains('value.'.$product->attributes()->where('value', '16 GB')->value('id'), $ids);
         $this->assertGreaterThan(0, $filled);
         $this->assertDatabaseHas('ai_runs', ['status' => 'completed']);
+        // A characteristic's name is shared by every product: it is not asked once per card but by
+        // the names' request for the whole catalog, which the card's job makes at once.
+        $this->assertNotContains('label.'.$value->attribute_definition_id, $ids);
+        (new TranslateProductText($product->id))->handle(app(CatalogTextTranslator::class));
+        $this->assertSame('UK: Processor', $value->definition->fresh()->translations['uk']);
+        $this->assertCount(2, $requests);
 
         // Live 2026-11-01: a variant's translations are the product's text for that variant, never a
         // translation of its configuration name (every Ukrainian card read «Базова конфігурація»).
@@ -159,10 +169,67 @@ class CatalogLanguagesTest extends TestCase
         $this->assertSame('CS: Fast laptop for work.', $variant->translations['cs']['description']);
         $this->assertNotContains('variant.'.$variant->id.'.title', $ids);
 
-        // Nothing is missing any more: no second paid call.
+        // Nothing is missing any more: no further paid call.
         $this->assertSame([], app(CatalogTextTranslator::class)->pendingProductIds());
         $this->assertSame(0, app(CatalogTextTranslator::class)->translate($product->fresh()));
-        $this->assertCount(1, $requests);
+        $this->assertCount(2, $requests);
+    }
+
+    /**
+     * Fourteen searched cards stood untranslated, most at the ends of evening sessions: a
+     * translation was made only when something asked for it, one failed or interrupted
+     * request was the only one, and nothing said so. The scheduler asks again, the same
+     * texts not more than once in six hours, and the status page names the cards.
+     */
+    public function test_a_translation_that_failed_is_asked_again_by_the_scheduler_after_a_wait(): void
+    {
+        $product = $this->product();
+        CatalogTranslationAgent::fake(fn () => throw new \RuntimeException('provider timeout'))->preventStrayPrompts();
+        (new TranslateProductText($product->id))->handle(app(CatalogTextTranslator::class));
+        $this->assertDatabaseHas('ai_runs', ['status' => 'failed']);
+        $health = collect(app(BotHealth::class)->checks())->firstWhere('key', 'translations');
+        $this->assertSame('down', $health['state']);
+        $this->assertStringContainsString('#'.$product->id, $health['detail']);
+
+        Queue::fake();
+        // The same texts are not asked again every ten minutes ...
+        $this->artisan('catalog:translate-missing --due')->assertSuccessful();
+        Queue::assertNotPushed(TranslateProductText::class);
+        // ... but after the wait they are, by the catch-up the scheduler runs.
+        $this->travel(6)->hours();
+        $this->travel(1)->minutes();
+        $this->artisan('catalog:translate-missing --due')->assertSuccessful();
+        Queue::assertPushed(TranslateProductText::class, fn (TranslateProductText $job): bool => $job->productId === $product->id && $job->onlyIfDue);
+        $this->assertTrue(collect(app(Schedule::class)->events())->contains(fn ($event): bool => str_contains((string) $event->command, 'catalog:translate-missing --due')));
+    }
+
+    public function test_a_queued_catch_up_is_skipped_when_the_same_texts_were_asked_meanwhile_and_new_texts_are_asked_at_once(): void
+    {
+        $product = $this->product();
+        $asked = 0;
+        CatalogTranslationAgent::fake(function (string $prompt) use (&$asked): array {
+            // The card's own texts; the names beside them are the names' request, with its own wait.
+            $asked += (int) str_contains($prompt, '"product.title"');
+
+            // The model leaves everything unfilled.
+            return ['translations' => []];
+        })->preventStrayPrompts();
+        $translator = app(CatalogTextTranslator::class);
+
+        (new TranslateProductText($product->id, onlyIfDue: true))->handle($translator);
+        // A second copy queued behind a long search: nothing new to ask.
+        (new TranslateProductText($product->id, onlyIfDue: true))->handle($translator);
+        $this->assertSame(1, $asked);
+        $this->assertSame([], $translator->dueProductIds());
+        $this->assertSame([$product->id], $translator->pendingProductIds());
+
+        // A new title is new text: asked at once.
+        $product->update(['title' => 'Lenovo ThinkPad E14 Gen 6 laptop']);
+        $this->assertSame([$product->id], $translator->dueProductIds());
+        // The admin's button and a request from the chat always ask.
+        (new TranslateProductText($product->id))->handle($translator);
+        (new TranslateProductText($product->id))->handle($translator);
+        $this->assertSame(3, $asked);
     }
 
     public function test_the_admin_page_saves_the_languages_and_queues_the_missing_translations(): void

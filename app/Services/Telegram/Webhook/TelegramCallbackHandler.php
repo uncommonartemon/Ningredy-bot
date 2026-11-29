@@ -21,6 +21,7 @@ use App\Models\TelegramUpdate;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\CharacteristicAudit;
 use App\Services\Catalog\FormProposals;
+use App\Services\Products\CardTranslationState;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductGalleryRecipeRouter;
 use App\Services\Products\ProductSourcePriority;
@@ -317,6 +318,34 @@ class TelegramCallbackHandler
         }
         if (preg_match('/^df:(all|find|write|set|ok):(\d+)(?::(\d+))?(?::(\d+))?$/', $data, $field) === 1) {
             $this->answerFormField($field, $chatId, $update, $callbackId);
+
+            return;
+        }
+        // The kind of a product placed in a node that has kinds (decision of 2026-11-25).
+        if (preg_match('/^draft:kind:(\d+)$/', $data, $kindMenu) === 1) {
+            $draft = ProductDraft::query()->find((int) $kindMenu[1]);
+            if ($draft?->status === 'pending_review') {
+                $menu = app(DraftFormActions::class)->kindMenu($draft);
+                $this->telegram->sendMessage($chatId, $menu['text'], $menu['keyboard']);
+            }
+            $this->answerAndClose($callbackId, $update, $draft?->status === 'pending_review' ? 'Выберите вид.' : 'Черновик уже обработан.');
+
+            return;
+        }
+        if (preg_match('/^dk:(\d+):(\d+)$/', $data, $kind) === 1) {
+            $draft = ProductDraft::query()->find((int) $kind[1]);
+            if ($draft?->status !== 'pending_review' || ! app(DraftAccess::class)->belongsToContext($draft, $update)) {
+                $this->answerAndClose($callbackId, $update, 'Черновик уже обработан.');
+
+                return;
+            }
+            try {
+                $answer = app(DraftFormActions::class)->chooseKind($draft, $update, (int) $kind[2]);
+                $this->draftPresenter->sendReview($this->telegram, $chatId, $draft->fresh());
+            } catch (\RuntimeException $exception) {
+                $answer = $exception->getMessage();
+            }
+            $this->answerAndClose($callbackId, $update, mb_substr($answer, 0, 190));
 
             return;
         }
@@ -691,10 +720,13 @@ class TelegramCallbackHandler
         ]);
 
         $update->update(['status' => 'completed', 'processed_at' => now()]);
+        // A card added before its translation is ready says so (decision of 2026-11-27): the
+        // translation is queued with the approval and reaches the site by itself.
+        $translation = $approved ? app(CardTranslationState::class)->pendingNote($product->fresh()) : null;
         $result = $approved
             ? ($draft->isManualUpload() && data_get($draft->manualIntake(), 'target_product_id')
-                ? "✅ Изменения товара #{$product->id} сохранены. Операция #{$operation->id}."
-                : "✅ Товар #{$product->id} добавлен в каталог и активен. Операция #{$operation->id}.")
+                ? "✅ Изменения товара #{$product->id} сохранены."
+                : "✅ Товар #{$product->id} добавлен в каталог и активен.").($translation === null ? '' : ' '.$translation)." Операция #{$operation->id}."
             : "✖ Черновик #{$draft->id} отклонён. Операция #{$operation->id}.";
         $this->telegram->answerCallbackQuery($callbackId, $result);
 

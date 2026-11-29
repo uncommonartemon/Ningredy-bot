@@ -2,15 +2,14 @@
 
 namespace App\Ai\Agents;
 
-use App\Models\Category;
 use App\Services\Ai\AiSettings;
+use App\Services\Catalog\CatalogMap;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductSourceTypes;
 use App\Services\Products\ProductTextEvidenceContract;
 use App\Services\ProductSearch\Catalogs\ReferenceSites;
 use App\Services\ProductSearch\Research\ResearchSourceRoles;
-use Database\Seeders\StarterCatalogSeeder;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Attributes\MaxTokens;
 use Laravel\Ai\Attributes\Strict;
@@ -46,28 +45,19 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
      */
     public function instructions(): Stringable|string
     {
-        $categories = $this->categoryList();
-        $attributeGroups = AiAttributeGroups::instructions();
+        $map = app(CatalogMap::class);
 
-        return <<<PROMPT
-            Always classify the product into exactly one category from this exact list (return its
-            slug in the "category" field, never invent a new one - pick the closest match):
-            {$categories}
-
-            category and product_type (defined below) describe the same product from two different angles and
-            must never contradict each other - e.g. a motherboard, GPU, RAM module, cooler, or other separate
-            part is product_type=component, so its category must be whichever entry above is for components or
-            parts, never one meant for complete laptops or complete desktop computers. Decide product_type first
-            using its explicit rule below, then choose the category consistent with that decision - do not pick
-            category independently and risk it disagreeing with product_type. When a category is listed as a
-            kind of another (an SSD under components), choose the kind. A category may list required
-            specifications: write each one you find under exactly that key; one you cannot find on any page
-            is left out, never guessed or filled from a similar product - the card will say it is missing.
-
-            {$this->researchInstructions()}
-
-            {$attributeGroups}
-            PROMPT;
+        // The catalog map is the same text every agent that places a product reads (decision of
+        // 2026-11-25); the forms by slug and the sentence about deciding the type first are research's.
+        return implode("\n\n", array_filter([
+            $map->forAgents(),
+            'Return one slug of the map in "category", never a new one. Decide product_type first by its rule below'
+                .' (a motherboard, GPU, memory module or cooler is a component, never a laptop or a desktop), then take'
+                .' the deepest node of that type that fits.',
+            $map->formsForAgents(),
+            $this->researchInstructions(),
+            AiAttributeGroups::instructions(),
+        ]));
     }
 
     private function researchInstructions(): string
@@ -98,11 +88,15 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             regional variant with another keyboard layout but the same body may supply photos only
             (compatible_photo_candidate), never facts.
 
-            Select condition=new unless the operator explicitly requests another condition.
-            Respect an explicit open-box/unsealed request as condition=open_box, used as used, and
+            Select condition=new unless the operator explicitly names another condition for their item.
+            Respect an explicit open-box/unsealed as condition=open_box, used as used, and
             refurbished/renewed/recertified as refurbished. Do not silently substitute a different condition.
-            Condition describes the requested offer, not the reusable catalog photographs: a new-retail
-            photo gallery may illustrate an open-box offer of the exact same physical configuration.
+            That condition is the state of the operator's own unit and is only written on the card: never
+            search for used, refurbished or open-box offers because of it, never add it to a search query,
+            and search the model exactly as for a new item. A page that sells the product new is a full match
+            for a card the operator called used, and a page that sells it used is no better.
+            Condition describes the card, not the reusable catalog photographs: a new-retail photo gallery
+            illustrates a card of any condition of the exact same physical configuration.
             Used-listing photos are taken by random sellers of one specific physical unit (scratches, wear,
             different lighting) and can never represent the catalog entry. Photographs must always come from a
             professional manufacturer or new-retail page for the exact same physical model, chassis revision,
@@ -116,6 +110,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             matching the hard specifications can be verified, distinguish unresolved identity/evidence
             from a search that actually found no suitable product.
 
+            operator_follow_up, when the input carries it, is what the operator wrote after the request
+            (search again, where to look, how to treat the condition): follow it as an instruction about this
+            search; the product is the one original_operator_request names.
             Before opening galleries, use Web Search as broad source discovery across every domain that
             may provide facts or photographs for the selected product. Input provenance separates human requirements from
             label observations and handwritten notes: do not turn every observed label value into
@@ -293,25 +290,6 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             PROMPT;
     }
 
-    private function categoryList(): string
-    {
-        return Category::query()
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->with(['parent:id,slug', 'requiredAttributeDefinitions'])
-            ->get(['id', 'parent_id', 'slug', 'name', 'product_type_affinity', 'product_search_hint'])
-            ->map->productSearchPromptLine()
-            ->implode("\n            ");
-    }
-
-    /** @return array<int, string> */
-    private function categorySlugs(): array
-    {
-        // An empty list is a schema no answer can satisfy: the provider closes the
-        // request unread (live 2026-11-01, after a cleanup removed every category).
-        return Category::query()->where('is_active', true)->pluck('slug')->all() ?: array_keys(StarterCatalogSeeder::CATEGORIES);
-    }
-
     /**
      * Get the tools available to the agent.
      *
@@ -350,7 +328,7 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
                 ->enum(['laptop', 'desktop', 'component', 'other'])
                 ->nullable()->required(),
             'category' => $schema->string()
-                ->enum($this->categorySlugs())
+                ->enum(app(CatalogMap::class)->slugs())
                 ->nullable()->required(),
             'color' => $schema->string()->max(255)->nullable()->required(),
             'condition' => $schema->string()->enum(ProductCondition::VALUES)->required(),

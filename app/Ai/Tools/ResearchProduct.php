@@ -7,7 +7,6 @@ use App\Ai\Tools\Concerns\RecordsOperations;
 use App\Jobs\ContinueDraftGallerySearch;
 use App\Models\AiRun;
 use App\Models\AttributeValue;
-use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductDraft;
 use App\Models\ProductSourceAttempt;
@@ -20,8 +19,9 @@ use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Ai\ProductSearchTimeBudget;
 use App\Services\Ai\StreamingProductResearch;
 use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\CatalogPlacement;
 use App\Services\Products\ProductCatalogIdentity;
-use App\Services\Products\ProductCategoryResolver;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductImageCandidateDiscovery;
 use App\Services\Products\ProductImageResolver;
@@ -83,6 +83,12 @@ class ResearchProduct implements Tool
     /** The query of the current call, so validation can tell the operator's codes from a page's. */
     private string $query = '';
 
+    /** The condition the operator named for the item (used, refurbished, open box), if any. */
+    private ?string $statedCondition = null;
+
+    /** @var array{text: string, message_ids: list<int>, follow_up: ?string, unmatched: list<string>}|null */
+    private ?array $searchRequest = null;
+
     public function description(): Stringable|string
     {
         return 'Search the internet for a real product, verify its data and create a pending catalog draft. Use for explicit web searches or after local catalog search returns no suitable match.';
@@ -93,8 +99,18 @@ class ResearchProduct implements Tool
         if ($this->isCancelled()) {
             return $this->cancelledResult();
         }
-        $query = trim((string) $request->string('query'));
+        // The condition of the operator's item is written on the card when it is saved; the
+        // search looks for the model as for a new one (decision of 2026-11-27, live #705: the
+        // query ended in "used", the pages sold the module new, and the card was refused).
+        [$query, $this->statedCondition] = ProductCondition::fromSearchQuery(
+            trim((string) $request->string('query')),
+            in_array($request['condition'] ?? null, ProductCondition::VALUES, true) ? (string) $request['condition'] : null,
+        );
         $this->query = $query;
+        // The product request may be in earlier messages, the current one only an instruction
+        // about the search (live #635, #706); the assistant names them, the server finds them.
+        $this->searchRequest = ProductInputContext::rememberSearchRequest($this->update, array_values(array_filter(
+            (array) ($request['request_messages'] ?? []), 'is_string')));
         // Live #247: the assistant called this tool twice with the same query in
         // one turn; the second call bought the research again and only then met
         // the draft the first one had made. The same request asking the same
@@ -511,6 +527,11 @@ class ResearchProduct implements Tool
                 return $this->json($notFound);
             }
 
+            // The card carries the condition the operator named; an observed offer's other
+            // condition stays a request difference. A condition row among the facts is the
+            // offer's, not the product's: the card's condition is its own field.
+            $data['condition'] = $this->statedCondition ?? $data['condition'] ?? 'new';
+            $data['specifications'] = ProductCondition::withoutConditionRows($data['specifications'] ?? []);
             $catalogIdentity = app(ProductCatalogIdentity::class);
             $existingProduct = $catalogIdentity->find($data, $data['condition'] ?? 'new', activeOnly: true);
 
@@ -577,6 +598,7 @@ class ResearchProduct implements Tool
                         'model' => $data['model'],
                         'product_type' => $data['product_type'] ?? null,
                         'category' => $data['category'] ?? null,
+                        'category_placement' => $data['category_placement'] ?? null,
                         'color' => $data['color'],
                         'condition' => $data['condition'] ?? 'new',
                         'description' => $data['description'],
@@ -860,9 +882,7 @@ class ResearchProduct implements Tool
             'brand' => ['nullable', 'string', 'max:255'],
             'model' => ['nullable', 'string', 'max:255'],
             'product_type' => ['nullable', 'in:laptop,desktop,component,other'],
-            'category' => ['nullable', 'string', Rule::in(
-                Category::query()->where('is_active', true)->pluck('slug'),
-            )],
+            'category' => ['nullable', 'string', Rule::in(app(CatalogMap::class)->slugs())],
             'color' => ['nullable', 'string', 'max:255'],
             'condition' => ['sometimes', 'required', Rule::in(ProductCondition::VALUES)],
             'description' => ['nullable', 'string', 'max:5000'],
@@ -984,17 +1004,21 @@ class ResearchProduct implements Tool
                 'primary_source' => ['required', 'array'],
             ], ['primary_source.required' => 'The found result has no unblocked source that identifies the exact product. Keep observed URLs and facts and add the page or record that shows this exact product; do not invent or relabel its source type.'])->validate();
 
-            $category = app(ProductCategoryResolver::class)->resolve($data['product_type'] ?? null, $data['category'] ?? null);
-            $issues = app(ProductResearchConfigurationGuard::class)->issues($data, trim($this->query.' '.(string) $this->update->text), $this->typedByOperator());
-            if (! $category) {
-                $issues[] = 'Category and product_type are incompatible or ambiguous in the live category configuration.';
+            // One placement rule for the search and the approval (decision of 2026-11-25): what the
+            // server settled instead of the agent is kept with the draft and shown on its card.
+            $placement = app(CatalogPlacement::class)->place($data['product_type'] ?? null, $data['category'] ?? null);
+            $issues = app(ProductResearchConfigurationGuard::class)->issues($data,
+                trim($this->query.' '.(string) ($this->searchRequest['text'] ?? '').' '.(string) $this->update->text), $this->typedByOperator());
+            if ($placement->problem() !== null) {
+                $issues[] = $placement->problem();
             }
             if ($issues !== []) {
                 // These failures share the same retained response, budget and
                 // cancellation-aware recovery as transport/schema failures.
                 throw ValidationException::withMessages(['configuration' => $issues]);
             }
-            $data['category'] = $category->slug;
+            $data['category'] = $placement->slug();
+            $data['category_placement'] = $placement->record();
         }
 
         return $data;
@@ -1184,11 +1208,13 @@ class ResearchProduct implements Tool
     private function typedByOperator(): string
     {
         $payload = (array) ($this->update->payload ?? []);
+        // The request the search was started for, when it came from earlier messages.
+        $request = (string) ($this->searchRequest['text'] ?? '');
         if (data_get($payload, 'message.photo') === null) {
-            return trim($this->query.' '.(string) $this->update->text);
+            return trim($this->query.' '.$request.' '.(string) $this->update->text);
         }
 
-        return trim((string) data_get($payload, 'message.caption', '').' '.(string) data_get($payload, PhotoReadingCheck::PAYLOAD_KEY.'.correction', ''));
+        return trim($request.' '.(string) data_get($payload, 'message.caption', '').' '.(string) data_get($payload, PhotoReadingCheck::PAYLOAD_KEY.'.correction', ''));
     }
 
     private function primarySource(array $sources): ?array
@@ -1218,7 +1244,18 @@ class ResearchProduct implements Tool
                 'The product exactly as the user described it: brand, model, and the specs/identifiers they '
                 .'actually stated. Do not add a model year, generation, suffix, or any other identifying detail '
                 .'the user did not mention - an invented detail can steer the downstream search toward the wrong '
-                .'product. Do not repeat the same term multiple times or wrap it in quotes.'
+                .'product. Do not repeat the same term multiple times or wrap it in quotes. Never add the item\'s '
+                .'condition (used, refurbished, open box): the model is searched as for a new item; pass the condition in condition.'
+            ),
+            'condition' => $schema->string()->enum(ProductCondition::VALUES)->description(
+                'The condition the operator named for their item (used, refurbished, open_box), written on the card when it is '
+                .'saved. Omit it when they named none: the card is new.'
+            ),
+            'request_messages' => $schema->array()->items($schema->string())->description(
+                'When the product was named in earlier messages of this chat and the current message only adds an instruction '
+                .'(search again, where to look, how to treat the condition), copy those earlier messages here exactly as the '
+                .'operator wrote them, and the current message too if it also names the product. Omit when the current message '
+                .'alone is the request.'
             ),
         ];
     }

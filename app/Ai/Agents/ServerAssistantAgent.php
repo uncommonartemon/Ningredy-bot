@@ -15,6 +15,7 @@ use App\Ai\Tools\ManageCharacteristicDictionary;
 use App\Ai\Tools\ManageDatabase;
 use App\Ai\Tools\ManageDraftPhotos;
 use App\Ai\Tools\ManageSearchSettings;
+use App\Ai\Tools\ManageStorefrontShowcase;
 use App\Ai\Tools\PrepareProductDeletion;
 use App\Ai\Tools\QueryDatabase;
 use App\Ai\Tools\RefindProductPhotos;
@@ -31,6 +32,7 @@ use App\Ai\Tools\UpdateVariant;
 use App\Ai\Tools\UpscaleProductPhoto;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
+use App\Services\Catalog\CatalogMap;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Products\ProductSearchIntentDetector;
@@ -120,6 +122,12 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               update that row, to take it away, delete the row). A group is made to be sent to people: after creating
               one, give its sign-up link in the same answer - public_url from GetSystemStatus plus /account/join/ plus
               the new row's invite_code (QueryDatabase if the result did not return it).
+            - What a buyer reads is in the shop's languages, and the bot translates it by itself within minutes: a card's
+              title and description (products.translations), a configuration's name and colour (product_variants.translations),
+              a value (attribute_values.translations), and the names beside them - a characteristic's and a group's
+              translations, a category's category_translations rows, a brand's country (brands.country_translations,
+              locale → name). The operator correcting one translation («по-чешски страна бренда Tchaj-wan») is an update
+              of that field in that language; leave the other languages as they are.
             - The shop's own books are in the same tools: stock_units, one row per physical item of a product_variant
               (its number `code`, serial_number, purchase_price, purchased_at, supplier, note, status in_stock / sold /
               written_off, sold_at, sold_price). A variant's quantity is the number of its units in stock: raising or
@@ -140,6 +148,11 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               visible in the admin under «Справочники».
             - Ban or unban a site, show or change the search budget, time limit, search country: ManageSearchSettings.
               Never answer that you cannot ban a site or set a budget.
+            - Which products the site's start page shows first («витрина», «товары на главной», «поставь на главную»): ManageStorefrontShowcase.
+            - Where products go is the catalog map at the end of these instructions; a product's category_id comes from it.
+              A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
+              категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
+              to the kind that fits with ManageDatabase update products category_id (its product_type follows the category).
 
             Adding specifications to a product already in the catalog:
             - "Добавь скорость / допиши характеристики в товар #N" → AddProductSpecifications with that product_id
@@ -284,6 +297,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - «найди заново», «поищи ещё раз», «ищи снова», «новый поиск», «тот черновик не подходит», в том числе в подписи к фото
               наклейки, — прямая просьба искать заново: сразу ResearchProduct с товаром из сообщения, даже если черновик уже есть.
               Старый черновик остаётся, назови его номер в ответе одной фразой.
+            - Если товар назван в прежних сообщениях, а текущее только добавляет указание (искать заново, где искать, как
+              записать состояние), передай в ResearchProduct request_messages: те прежние
+              сообщения оператора дословно, как он их написал (и текущее, если оно тоже называет товар). Тогда поиск и сборка
+              карточки получают запрос о товаре, а текущее сообщение — как указание оператора. Если товар назван в текущем
+              сообщении, request_messages не нужен.
+            - Состояние товара оператора (б/у, восстановленный, распакованный — на любом языке) передавай в
+              ResearchProduct отдельным полем condition и не пиши его в query: модель ищется так же, как новый товар, а
+              состояние записывается в карточку при сохранении. Без явного состояния condition не передавай — карточка новая.
             - Интернет-исследование создаёт черновик. Готовый черновик приложение само отправляет альбомом
               с фотографиями, описанием и кнопками. Не пересказывай карточку и не придумывай текстовое меню.
             - Если ResearchProduct вернул status=found и text_only_result=true, карточка согласована, но пригодных
@@ -358,7 +379,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - draft_id — ID созданного интернет-исследованием черновика, иначе null;
             - product_ids — ID товаров из локального ответа;
             - operation_ids — ID выполненных или ожидающих подтверждения операций.
-            PROMPT;
+            PROMPT."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
     }
 
     public function tools(): iterable
@@ -381,6 +402,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),
             new ManageSearchSettings($this->update),
+            new ManageStorefrontShowcase($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ReviewProductDraft($this->update, app(ProductDraftWorkflow::class)),
             new ManageDraftPhotos($this->update),

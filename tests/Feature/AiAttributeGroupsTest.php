@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\StoreProductImages;
+use App\Jobs\TranslateProductText;
 use App\Models\AiRun;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
@@ -28,7 +29,9 @@ class AiAttributeGroupsTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
-        Queue::fake([StoreProductImages::class]);
+        // The card's translation job is queued by the approval, not run here: it names a new group in
+        // the shop's languages (CatalogNames), which these tests of the approval's own writes do not watch.
+        Queue::fake([StoreProductImages::class, TranslateProductText::class]);
     }
 
     public function test_a_new_attribute_receives_its_proposed_group_only_when_the_draft_is_approved(): void
@@ -55,6 +58,9 @@ class AiAttributeGroupsTest extends TestCase
         $this->assertSame(0, $group->sort_order);
         $this->assertSame($group->id, $definition->attribute_group_id);
         $this->assertFalse($definition->is_variant);
+        // A second product without the characteristic: a value every product shares would be no filter.
+        Product::query()->create(['title' => 'Another product', 'category_id' => $product->category_id,
+            'product_type' => $product->product_type, 'status' => 'published', 'is_active' => true]);
         $catalog = $this->get('/catalog')->assertOk()->viewData('page')['props'];
         $this->assertContains('gpu_bus_width', array_column($catalog['facets']['attributes'], 'key'));
         $this->assertDatabaseHas('attribute_values', ['product_id' => $product->id,

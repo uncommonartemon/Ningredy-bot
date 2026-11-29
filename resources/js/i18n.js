@@ -17,13 +17,21 @@ const messages = {
         pageTitle: 'Electronics catalog', catalog: 'Electronics catalog', search: 'Search products…',
         filters: 'Filters', filtersActive: 'active', selectedOptions: 'selected', reset: 'Reset', resetFilters: 'Reset filters',
         category: 'Category', price: 'Price', from: 'from', to: 'to', apply: 'Apply', sorting: 'Sorting',
-        sortNewest: 'Newest first', sortPriceAsc: 'Price: low to high', sortPriceDesc: 'Price: high to low', sortTitle: 'By title',
+        sortNewest: 'Newest', sortPriceAsc: 'Cheapest', sortPriceDesc: 'Most expensive', sortTitle: 'By title',
         grid: 'Grid', list: 'List', emptyTitle: 'No products found', emptyText: 'Change or reset the filters.',
-        perPage: 'per page',
+        perPage: 'per page', breadcrumbs: 'You are here', subcategories: 'Subcategories', moreCount: '{n} more', showLess: 'Show less',
         priceUnavailable: 'Price not available', tech: 'Electronics', pagination: 'Catalog pagination', language: 'Interface language',
         stock: { in_stock: 'In stock', out_of_stock: 'Out of stock', preorder: 'Pre-order', unknown: 'Check availability' },
-        facets: { brands: 'Brand', types: 'Type', countries: 'Brand country', colors: 'Color', stock: 'Availability' },
+        facets: { brands: 'Brand', types: 'Type', countries: 'Brand country', colors: 'Color', stock: 'Availability', condition: 'Condition' },
         types: { laptop: 'Laptop', desktop: 'Desktop PC', component: 'Component', other: 'Other electronics' },
+        photoNotice: {
+            otherConfiguration: 'The photos show another configuration in the same body; this product’s configuration is in its specifications.',
+            keyboard: {
+                differs: 'The keyboard layout in the photos differs from this product’s.',
+                unverified: 'The keyboard layout in the photos could not be checked against this product’s.',
+            },
+            markings: 'Processor or graphics stickers in the photos may differ from the product configuration.',
+        },
         account: {
             partnerLogin: 'Partner sign-in', partners: 'For partners', signInTitle: 'Sign in',
             signInLead: 'Sign in to see the prices of your group.', email: 'Email', password: 'Password', signIn: 'Sign in',
@@ -36,6 +44,23 @@ const messages = {
             join: 'Create the account', haveAccount: 'Already registered? Sign in', accountTitle: 'Your account', group: 'Group',
             groupPrices: 'You see the prices of your group.', regularPrices: 'You see the ordinary prices.',
             toCatalog: 'To the catalog', signOut: 'Sign out', yourPrice: 'Your price',
+        },
+        home: {
+            link: 'Home', title: 'Restored and new laptops and parts',
+            words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
+            lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
+            manifesto: 'Ningredy restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
+            ways: {
+                restored: { word: 'Restored', text: 'Laptops and devices after restoration: checked, working and clearly cheaper than new.', link: 'See the restored' },
+                new: { word: 'New', text: 'New models at prices worth comparing with any shop.', link: 'See the new' },
+                parts: { word: 'Parts', text: 'SSDs, memory, processors and more: every item with its exact code and specifications.', link: 'See the parts' },
+            },
+            searchPlaceholder: 'Model, code or part number', searchHint: 'Press / to search', searchAll: 'Show all results',
+            searchNone: 'Nothing found. Try a shorter model name or a code.', searching: 'Searching…',
+            statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
+            emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
+            arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
+            catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
         },
         attributes: {
             cpu: 'Processor', gpu: 'Graphics card', ram: 'Memory', storage: 'Storage',
@@ -70,12 +95,16 @@ const messages = {
         apply: 'Použít',
         sorting: 'Řazení',
         sortNewest: 'Nejnovější',
-        sortPriceAsc: 'Cena: nejnižší',
-        sortPriceDesc: 'Cena: nejvyšší',
+        sortPriceAsc: 'Nejlevnější',
+        sortPriceDesc: 'Nejdražší',
         sortTitle: 'Podle názvu',
         grid: 'Mřížka',
         list: 'Seznam',
         perPage: 'na stránku',
+        breadcrumbs: 'Jste zde',
+        subcategories: 'Podkategorie',
+        moreCount: 'Dalších {n}',
+        showLess: 'Zobrazit méně',
         emptyTitle: 'Nebyly nalezeny žádné produkty',
         emptyText: 'Upravte nebo vymažte filtry.',
         priceUnavailable: 'Cena není uvedena',
@@ -89,10 +118,18 @@ const messages = {
             unknown: 'Ověřit dostupnost',
         },
         facets: {
-            brands: 'Značka', types: 'Typ', countries: 'Země značky', colors: 'Barva', stock: 'Dostupnost',
+            brands: 'Značka', types: 'Typ', countries: 'Země značky', colors: 'Barva', stock: 'Dostupnost', condition: 'Stav',
         },
         types: {
             laptop: 'Notebook', desktop: 'Stolní počítač', component: 'Komponenta', other: 'Ostatní technika',
+        },
+        photoNotice: {
+            otherConfiguration: 'Fotografie zachycují jinou konfiguraci ve stejném provedení; konfigurace tohoto produktu je uvedena v parametrech.',
+            keyboard: {
+                differs: 'Rozložení klávesnice na fotografiích se liší od rozložení tohoto produktu.',
+                unverified: 'Rozložení klávesnice na fotografiích nebylo možné porovnat s rozložením tohoto produktu.',
+            },
+            markings: 'Nálepky procesoru nebo grafiky na fotografiích se mohou lišit od konfigurace produktu.',
         },
         account: {
             partnerLogin: 'Přihlášení pro partnery', partners: 'Pro partnery', signInTitle: 'Přihlášení',
@@ -106,6 +143,23 @@ const messages = {
             join: 'Vytvořit účet', haveAccount: 'Už máte účet? Přihlaste se', accountTitle: 'Váš účet', group: 'Skupina',
             groupPrices: 'Vidíte ceny své skupiny.', regularPrices: 'Vidíte běžné ceny.',
             toCatalog: 'Do katalogu', signOut: 'Odhlásit se', yourPrice: 'Vaše cena',
+        },
+        home: {
+            link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
+            words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
+            lead: 'Repasované i nové notebooky a komponenty za ceny, které stojí za vidění. Stačí nahlédnout do katalogu.',
+            manifesto: 'Ningredy repasuje notebooky a prodává nové za ceny, které jinde hledáte těžko. Každý kontrolujeme do posledního part numberu. Nevěřte nám na slovo — otevřete katalog a porovnejte.',
+            ways: {
+                restored: { word: 'Repasované', text: 'Notebooky a technika po repasi: zkontrolované, funkční a znatelně levnější než nové.', link: 'Zobrazit repasované' },
+                new: { word: 'Nové', text: 'Nové modely za ceny, které stojí za porovnání s kterýmkoli obchodem.', link: 'Zobrazit nové' },
+                parts: { word: 'Díly', text: 'SSD, paměti, procesory a další — každá položka s přesným kódem a parametry.', link: 'Zobrazit díly' },
+            },
+            searchPlaceholder: 'Model, kód nebo part number', searchHint: 'Stiskněte / pro hledání', searchAll: 'Zobrazit všechny výsledky',
+            searchNone: 'Nic nenalezeno. Zkuste kratší název modelu nebo kód.', searching: 'Hledám…',
+            statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
+            emptyBench: 'Katalog se plní. Nové produkty se zde objeví hned po potvrzení.',
+            arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
+            catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
         },
         attributes: {
             cpu: 'Procesor', gpu: 'Grafická karta', ram: 'Operační paměť', storage: 'Úložiště',
@@ -139,13 +193,17 @@ const messages = {
         to: 'до',
         apply: 'Застосувати',
         sorting: 'Сортування',
-        sortNewest: 'Спочатку нові',
-        sortPriceAsc: 'Ціна: дешевші',
-        sortPriceDesc: 'Ціна: дорожчі',
+        sortNewest: 'Найновіші',
+        sortPriceAsc: 'Найдешевші',
+        sortPriceDesc: 'Найдорожчі',
         sortTitle: 'За назвою',
         grid: 'Сітка',
         list: 'Список',
         perPage: 'на сторінці',
+        breadcrumbs: 'Ви тут',
+        subcategories: 'Підкатегорії',
+        moreCount: 'Ще {n}',
+        showLess: 'Згорнути',
         emptyTitle: 'Товарів не знайдено',
         emptyText: 'Змініть або скиньте фільтри.',
         priceUnavailable: 'Ціну не вказано',
@@ -159,10 +217,18 @@ const messages = {
             unknown: 'Уточнити наявність',
         },
         facets: {
-            brands: 'Бренд', types: 'Тип', countries: 'Країна бренду', colors: 'Колір', stock: 'Наявність',
+            brands: 'Бренд', types: 'Тип', countries: 'Країна бренду', colors: 'Колір', stock: 'Наявність', condition: 'Стан',
         },
         types: {
             laptop: 'Ноутбук', desktop: 'Готовий ПК', component: 'Комплектуюча', other: 'Інша техніка',
+        },
+        photoNotice: {
+            otherConfiguration: 'На фото інша комплектація в тому самому корпусі; комплектацію цього товару наведено в характеристиках.',
+            keyboard: {
+                differs: 'Розкладка клавіатури на фото відрізняється від розкладки цього товару.',
+                unverified: 'Розкладку клавіатури на фото не вдалося звірити з розкладкою цього товару.',
+            },
+            markings: 'Наліпки процесора чи відеокарти на фото можуть відрізнятися від комплектації товару.',
         },
         account: {
             partnerLogin: 'Вхід для партнерів', partners: 'Партнерам', signInTitle: 'Вхід',
@@ -176,6 +242,23 @@ const messages = {
             join: 'Створити акаунт', haveAccount: 'Вже зареєстровані? Увійдіть', accountTitle: 'Ваш акаунт', group: 'Група',
             groupPrices: 'Ви бачите ціни своєї групи.', regularPrices: 'Ви бачите звичайні ціни.',
             toCatalog: 'До каталогу', signOut: 'Вийти', yourPrice: 'Ваша ціна',
+        },
+        home: {
+            link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
+            words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
+            lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
+            manifesto: 'Ningredy відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
+            ways: {
+                restored: { word: 'Відновлені', text: 'Ноутбуки й техніка після відновлення: перевірені, робочі й помітно дешевші за нові.', link: 'Дивитися відновлені' },
+                new: { word: 'Нові', text: 'Нові моделі за цінами, які варто порівняти з будь-яким магазином.', link: 'Дивитися нові' },
+                parts: { word: 'Деталі', text: 'SSD, пам’ять, процесори й інше — кожна позиція з точним кодом і характеристиками.', link: 'Дивитися деталі' },
+            },
+            searchPlaceholder: 'Модель, код або парт-номер', searchHint: 'Натисніть / для пошуку', searchAll: 'Показати всі результати',
+            searchNone: 'Нічого не знайдено. Спробуйте коротшу назву моделі або код.', searching: 'Шукаю…',
+            statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
+            emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
+            arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
+            catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
         },
         attributes: {
             cpu: 'Процесор', gpu: 'Відеокарта', ram: 'Оперативна пам’ять', storage: 'Накопичувач',
@@ -256,6 +339,9 @@ const productCount = (count) => {
 
 const localeTag = computed(() => ({ cs: 'cs-CZ', uk: 'uk-UA', en: 'en-US' })[locale.value] || 'en-US');
 
+// "5 more" under a folded list: the number set in the visitor's language.
+const moreCount = (count) => t('moreCount').replace('{n}', new Intl.NumberFormat(localeTag.value).format(count));
+
 // A product's own text is written in English and translated into the languages the
 // admin chose (operator, 2026-11-01: Czech and Ukrainian). The shown language is the
 // interface's own when the bot translates into it; a field without that translation
@@ -296,16 +382,38 @@ const facetOptionLabel = (option) => translatedValue(option?.translations) || op
 const attributeGroupName = (group) => pickName(group?.translations, group?.name);
 
 // "15,6 inch" is spelled out in the value already; a unit is added only to a
-// bare number, so a value is never followed by its own unit twice.
+// bare number, so a value is never followed by its own unit twice. A bare number
+// with a translation was translated with its unit (a unit typed in Cyrillic, «16 ГБ»):
+// the translation carries the unit in the visitor's language.
 const attributeUnit = (attribute) => (attribute?.unit && /^[\d\s.,]+$/.test(String(attribute?.value ?? ''))
+    && ! translatedValue(attribute?.translations)
     ? attribute.unit
     : null);
+
+// A configuration's own words, its name and its colour, in the visitor's language.
+const variantText = (variant, field) => translatedText(variant?.translations, field) || variant?.[field] || null;
+
+// A brand's country is a name typed in the admin; it is named like a category.
+const countryName = (brand) => pickName(brand?.country_translations, brand?.country);
+
+// What the shop says under a photo. The server sends facts, not sentences: the reviewers'
+// notes are written for the operator in Russian and once stood under the gallery as they were.
+const photoNoticeLines = (notice) => {
+    if (! notice) return [];
+
+    return [
+        notice.other_configuration ? t('photoNotice.otherConfiguration') : '',
+        notice.keyboard ? t(`photoNotice.keyboard.${notice.keyboard}`, '') : '',
+        notice.markings_may_differ ? t('photoNotice.markings') : '',
+    ].filter(Boolean);
+};
 
 if (typeof document !== 'undefined') document.documentElement.lang = locale.value;
 
 export { configureCatalogLocales };
 
 export const useI18n = () => ({
-    locale, localeTag, setLocale, t, productCount, categoryName, storefrontLocales,
+    locale, localeTag, setLocale, t, productCount, moreCount, categoryName, storefrontLocales,
     contentLocale, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, facetLabel, facetOptionLabel,
+    photoNoticeLines, variantText, countryName,
 });

@@ -35,7 +35,11 @@ duplicates one of these; add a token instead.
 | `--violet` `#9277ff` / `--blue` `#50a8ff` | ambient gradients and data accents only, never CTAs |
 
 Type: **Space Grotesk** (`--display`) for headings, numbers and anything that
-should read as machined; **Manrope** for body. Never a third family.
+should read as machined; **Manrope** for body. Space Grotesk has no Cyrillic, so it
+must not carry text that is translated into Ukrainian. The start page sets its poster
+type in **Sofia Sans Extra Condensed** (Latin, Czech and Cyrillic; files in
+`resources/fonts`); its lowercase Cyrillic uses Bulgarian letterforms, so use it in
+capitals only.
 
 ## Rules that are not negotiable
 
@@ -48,9 +52,10 @@ should read as machined; **Manrope** for body. Never a third family.
    of elevation, not from heavy borders or drop shadows.
 4. **Numbers are typeset.** Prices, specs and counts use `--display` with
    tabular figures so columns line up while filtering.
-5. **Nothing moves without a reason.** Motion explains a change of state — a
-   filter applied, a page swapped, a card opened. Decorative loops are limited
-   to the ambient background glows that already exist.
+5. **Nothing moves without a reason.** In the catalog and on product pages motion
+   explains a change of state — a filter applied, a page swapped, a card opened.
+   The start page is the exception by decision of 2026-11-25: it is a scene the
+   visitor's scroll drives (see "The start page" below).
 6. **Empty states carry the same weight as full ones.** A catalog with no
    matches still shows structure, not a bare sentence.
 
@@ -95,3 +100,41 @@ ends or the next navigation will find two elements claiming one name.
 - [ ] `prefers-reduced-motion` produces a still, usable page.
 - [ ] No text below 13px, no contrast below WCAG AA on `--bg`.
 - [ ] A screen with one product and a screen with fifty both look deliberate.
+
+## The start page
+
+Decision of 2026-11-25: the start page is expressive where the catalog is restrained.
+Decision of 2026-11-27: its one job is to open the catalog, and the hook is the price. Prices
+and counts on it are the catalog's own (`StorefrontHome`), every way in opens the catalog
+already filtered to exactly what it counted, and it promises nothing the shop did not decide.
+
+- The scroll is the clock. Scenes are GSAP ScrollTrigger timelines with `scrub`; the only
+  things that move by themselves are the entrance, the row of brands (which takes its speed
+  and direction from the scroll) and the product row while a pointer rests near its edge.
+- One drawing runs behind everything: the line laptop (`resources/js/laptopWire.js`,
+  `Components/Home/LaptopWire.vue`). The page owns its pose and ties it to the scroll.
+  It is plain canvas; do not add a 3D library for it.
+- No scene holds the page in place (decision of 2026-11-27): every section is scrolled past
+  like any other, so each scene below is measured where it stands. The row of new products is
+  an ordinary slider in the flow (`resources/js/dragRow.js`): swiped, dragged with the mouse
+  (a drag never opens a card, a click does), moved slowly toward a side while the pointer rests
+  in its outer eighth, reached by the keyboard and by previous/next buttons. Should a pinned
+  scene ever come back, create it before the scenes below it, or they fire early.
+- Poster type is huge (10-25vw), capitals, one family. Each line is shrunk until it fits its
+  box (`fitPoster` in `Pages/Home.vue`): Ukrainian and Czech words are longer than English
+  ones. Outline text filling with colour as it crosses the screen is the page's one repeated
+  device; do not add a second.
+- Photos still sit on light plates and nothing is laid over them; a line never runs under a plate.
+- The catalog is one press away: a fixed «Catalog» button appears once the first screen is
+  gone and leaves when the last link is on screen (a bar across the bottom on a phone).
+- Categories are shown by icons, not photos: one set of line icons on a 24-unit grid
+  (`resources/js/categoryIcons.js`, `Components/CategoryIcon.vue`). A new icon joins that
+  set in the same hand: one stroke, round joins, no fill. Do not mix in another icon style.
+- `prefers-reduced-motion` gets a still page: no scrub, no running row, and the product row
+  moves only when dragged, swiped or reached by the keyboard (no glide, no edge movement).
+- All motion is set up inside `gsap.matchMedia` and reverted when the page is left.
+
+## References
+
+Ideas borrowed from other sites, with their sources, are in [references.md](references.md).
+To collect new ones, screenshot the sites with `scripts/shoot-refs.mjs` and look before borrowing.

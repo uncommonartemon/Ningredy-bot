@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\Ai\AiSettings;
 use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\AttributeKeeper;
+use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Telegram\TelegramCatalogDraftMedia;
 use App\Services\Telegram\TelegramCatalogEditor;
@@ -41,7 +42,6 @@ class ProductDraftWorkflow
     public function __construct(
         private readonly ProductPublicDescription $publicDescription,
         private readonly AiSettings $settings,
-        private readonly ProductCategoryResolver $categoryResolver,
     ) {}
 
     public function approve(
@@ -268,11 +268,15 @@ class ProductDraftWorkflow
             $productType = in_array($draft->product_type, ['laptop', 'desktop', 'component', 'other'], true)
                 ? $draft->product_type
                 : $this->guessProductType($draft);
-            $category = $this->categoryResolver->resolve($productType, $draft->category);
+            // The same placement the card showed before «Добавить» (decision of 2026-11-25).
+            $placement = app(CatalogPlacement::class)->place($productType, $draft->category);
+            $category = $placement->category;
             throw_unless(
                 $category,
                 \RuntimeException::class,
-                'No single active category is configured for product type '.$productType.'.',
+                'Категория не определена: '.($placement->candidates === []
+                    ? 'в каталоге нет активной категории для типа товара «'.$productType.'».'
+                    : 'для типа товара «'.$productType.'» подходят несколько разделов ('.implode(', ', $placement->candidates).'). Выберите категорию в черновике.'),
             );
 
             $brand = $this->resolveBrand($draft->brand);
@@ -315,7 +319,7 @@ class ProductDraftWorkflow
                 'model' => $product->exists && ! $targetId && filled($draft->model)
                     ? ProductCatalogIdentity::keptCode($product->model, $draft->model) : $draft->model,
                 'description' => $normalizedDescription['description'],
-                'translations' => CatalogLocales::textTranslations($draft->translations),
+                'translations' => self::keptTranslations($product->translations, CatalogLocales::textTranslations($draft->translations)),
                 'confidence' => max((float) $product->confidence, (float) $draft->confidence),
                 'is_active' => $targetId ? $product->is_active : true,
                 'published_at' => $product->published_at ?: now(),
@@ -356,14 +360,37 @@ class ProductDraftWorkflow
             ChooseCardHighlights::dispatch($product->id)->afterCommit();
             // What the product has beyond its category's form is put to the operator (decision of 2026-11-13).
             ProposeFormAdditions::dispatch($product->id, (string) ($draft->telegramUpdate?->chat_id ?: $draft->telegram_review_chat_id) ?: null, $this->heldBack)->afterCommit();
-            // A correction in the operator's words dropped the translations of what it
-            // changed: the published card gets them back from its English text.
-            if (filled($draft->translations) && app(CatalogTextTranslator::class)->lacksTranslations($product->fresh())) {
+            // What the card lacks in a shop language is translated from its English text. A
+            // correction in the operator's words drops what it changed; a card whose check of
+            // facts never ran comes with no translation at all, and such cards used to be
+            // published untranslated with nothing asking for them again.
+            if (app(CatalogTextTranslator::class)->lacksTranslations($product->fresh())) {
                 TranslateProductText::dispatch($product->id)->afterCommit();
             }
 
             return $product;
         });
+    }
+
+    /**
+     * The card's translations over the ones the product or configuration already has. The same
+     * product comes in again, and a card whose check of facts never ran comes with no translation:
+     * replacing wiped the sleeping card's paid translations, and its page stood in English until
+     * they were made again. A kept translation of a text the card changes is dropped on save
+     * (InvalidatesStaleTextTranslations), so only translations of the current text stay.
+     *
+     * @param  array<string, mixed>|null  $current
+     * @param  array<string, array<string, string>>|null  $card
+     * @return array<string, mixed>|null
+     */
+    private static function keptTranslations(?array $current, ?array $card): ?array
+    {
+        $kept = is_array($current) ? $current : [];
+        foreach ($card ?? [] as $locale => $fields) {
+            $kept[$locale] = [...(is_array($kept[$locale] ?? null) ? $kept[$locale] : []), ...$fields];
+        }
+
+        return $kept === [] ? $card : $kept;
     }
 
     public function reject(
@@ -459,7 +486,7 @@ class ProductDraftWorkflow
             'gtin' => ($identifiers->get('gtin') ?: $identifiers->get('ean') ?: $identifiers->get('upc')) ?: ($keepCodes ? $variant->gtin : null),
             'color' => $draft->color,
             'condition' => $draft->condition ?? 'new',
-            'translations' => CatalogLocales::textTranslations($draft->translations),
+            'translations' => self::keptTranslations($variant->translations, CatalogLocales::textTranslations($draft->translations)),
             'currency' => $commercial['currency'] ?? ($variant->currency ?: 'CZK'),
             'stock_status' => match (true) {
                 $firstItem => 'in_stock',
@@ -624,6 +651,14 @@ class ProductDraftWorkflow
             }
             $valueTranslations = array_filter(array_map(fn (array $items): ?string => $items[$attributeKey]['value'] ?? null, $translations));
             $belongsToVariant = $variantScoped || $isVariantAttribute;
+            $current = ($belongsToVariant ? $variant->attributes() : $product->attributes())
+                ->where('attribute_definition_id', $definition->id)->first();
+            if ($current !== null && trim((string) $current->value) === trim((string) $rawValue)) {
+                // The same value again, as when the same product comes in again: its translations
+                // stay where the card brings none, the card's own win.
+                $valueTranslations = [...array_filter((array) ($current->translations ?? []),
+                    fn (mixed $text): bool => is_string($text) && trim($text) !== ''), ...$valueTranslations];
+            }
             $owner = $belongsToVariant ? $variant->attributes() : $product->attributes();
             $typedFields = ['numeric_value' => $numericValue, 'unit' => $unit];
             if ($variantScoped) {
@@ -648,8 +683,8 @@ class ProductDraftWorkflow
                     'value' => trim((string) $rawValue),
                     'normalized_value' => Str::lower(trim((string) $rawValue)),
                     ...$typedFields,
-                    // Replaced, not merged: a translation of an older value
-                    // must not survive next to a new English value.
+                    // Replaced, not merged, when the value is new: a translation of an
+                    // older value must not survive next to a new English value.
                     'translations' => $valueTranslations === [] ? null : $valueTranslations,
                 ],
             );
