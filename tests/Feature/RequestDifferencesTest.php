@@ -152,11 +152,32 @@ class RequestDifferencesTest extends TestCase
                 && ! str_contains($text, 'Модель: в запросе')
                 && ! str_contains($text, 'Код из запроса не найден');
         });
-        $this->assertSame(['read' => 'PVWR532G600C30K', 'page' => 'PVVR532G600C30K'], ProductRequestContext::stored($draft->fresh())['misread']);
+        $this->assertSame(['read' => 'PVWR532G600C30K', 'page' => 'PVVR532G600C30K', 'typed' => false], ProductRequestContext::stored($draft->fresh())['misread']);
 
         // The next research answer without a misreading takes the line away.
         ProductRequestContext::rememberDifferences($update, ['request_differences' => [], 'unconfirmed_operator_codes' => []]);
         $this->assertNull(ProductRequestContext::stored($draft->fresh())['misread']);
+    }
+
+    /** Decision of 2026-11-29: a typed code with a look-alike slip is said as typed, not as read from a label. */
+    public function test_a_typed_code_with_a_look_alike_slip_is_named_as_typed(): void
+    {
+        [$update, $draft] = $this->draft(photoCount: 1);
+        ProductRequestContext::rememberDifferences($update, [
+            'request_differences' => [['requirement' => 'model', 'requested' => 'M321R2GA3EBO-CWMXJ', 'found' => 'M321R2GA3EB0-CWMXJ', 'evidence' => 'Every page names EB0.']],
+            'unconfirmed_operator_codes' => ['M321R2GA3EBO-CWMXJ'],
+        ], ['M321R2GA3EBO-CWMXJ', 'M321R2GA3EB0-CWMXJ', true]);
+        Http::fake(fn () => Http::response(['ok' => true, 'result' => ['message_id' => 71]]));
+
+        app(DraftTelegramPresenter::class)->sendControls(app(TelegramClient::class), '98765', $draft->fresh());
+
+        Http::assertSent(function (Request $request): bool {
+            $text = (string) ($request['text'] ?? '');
+
+            return str_ends_with($request->url(), '/sendMessage')
+                && str_contains($text, '⚠️ Код набран как «M321R2GA3EBO-CWMXJ», такого нет ни на одной странице; у производителя и на страницах — «M321R2GA3EB0-CWMXJ», отличие только в похожих знаках.')
+                && ! str_contains($text, 'Код с этикетки') && ! str_contains($text, 'Не совпадает с запросом');
+        });
     }
 
     public function test_a_request_without_differences_shows_no_notice(): void

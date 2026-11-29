@@ -115,7 +115,7 @@ final class ProductRequestContext
             ->map(fn (mixed $code): ?string => self::text($code))->filter()->values()->all();
         $fresh = $update->fresh() ?? $update;
         $payload = is_array($fresh->payload) ? $fresh->payload : [];
-        $misread = $misread === null ? null : ['read' => (string) $misread[0], 'page' => (string) $misread[1]];
+        $misread = $misread === null ? null : ['read' => (string) $misread[0], 'page' => (string) $misread[1], 'typed' => (bool) ($misread[2] ?? false)];
         if (($payload[self::DIFFERENCES_KEY] ?? []) === $differences && ($payload[self::UNCONFIRMED_CODES_KEY] ?? []) === $codes
             && ($payload[self::MISREAD_KEY] ?? null) === $misread) {
             return;
@@ -137,7 +137,8 @@ final class ProductRequestContext
             'differences' => array_values(array_filter(is_array($payload[self::DIFFERENCES_KEY] ?? null) ? $payload[self::DIFFERENCES_KEY] : [], 'is_array')),
             'codes' => array_values(array_filter(is_array($payload[self::UNCONFIRMED_CODES_KEY] ?? null) ? $payload[self::UNCONFIRMED_CODES_KEY] : [], 'is_string')),
             'misread' => is_array($payload[self::MISREAD_KEY] ?? null) && filled($payload[self::MISREAD_KEY]['read'] ?? null)
-                ? ['read' => (string) $payload[self::MISREAD_KEY]['read'], 'page' => (string) ($payload[self::MISREAD_KEY]['page'] ?? '')] : null,
+                ? ['read' => (string) $payload[self::MISREAD_KEY]['read'], 'page' => (string) ($payload[self::MISREAD_KEY]['page'] ?? ''),
+                    'typed' => (bool) ($payload[self::MISREAD_KEY]['typed'] ?? false)] : null,
         ];
     }
 
@@ -175,6 +176,11 @@ final class ProductRequestContext
         return $this->originalRequest;
     }
 
+    public function operatorFollowUp(): ?string
+    {
+        return self::text($this->inputContext['operator_follow_up'] ?? null);
+    }
+
     public function operatorHint(): ?string
     {
         return $this->operatorHint;
@@ -201,6 +207,9 @@ final class ProductRequestContext
                 : self::STATUS_PROVIDED,
             'selected_product' => $this->selectedProduct,
             'operator_hint' => $this->operatorHint,
+            // What the operator said after the request (search again, how to treat the
+            // condition): an instruction about this search, never the product itself.
+            ...(filled($this->inputContext['operator_follow_up'] ?? null) ? ['operator_follow_up' => $this->inputContext['operator_follow_up']] : []),
             'input_evidence' => $this->inputContext['input_evidence'] ?? [],
             'search_keys' => $this->inputContext['search_keys'] ?? [],
             'search_plan' => $this->inputContext['search_plan'] ?? [],

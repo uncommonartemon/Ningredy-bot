@@ -359,7 +359,7 @@ class AddProductSpecifications implements Tool
         $searchItems = [];
         try {
             $response = app(StreamingProductResearch::class)->prompt(
-                ProductTextEvidenceAgent::make(), $prompt, $provider, $model,
+                ProductTextEvidenceAgent::make(telegramUpdateId: $updateId), $prompt, $provider, $model,
                 $time->timeoutFor($updateId, $settings->productResearchTimeoutSeconds()),
                 $settings->productResearchIdleTimeoutSeconds(),
                 function ($event) use (&$searchItems, $run): void {

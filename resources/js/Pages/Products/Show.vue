@@ -1,16 +1,18 @@
 <script setup>
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
+import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import ProductGallery from '../../Components/ProductGallery.vue';
 import { useI18n } from '../../i18n';
 import { groupAttributeBlocks, orderedAttributes } from '../../attributeGroups';
 import { backToCatalog } from '../../navigationTransitions';
+import { contactHref } from '../../shopHours';
 import '../../../css/product.css';
 
 const props = defineProps({ product: { type: Object, required: true } });
-const { locale, localeTag, t, categoryName, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName } = useI18n();
+const { locale, localeTag, t, categoryName, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, variantText, countryName } = useI18n();
 const requestedVariant = props.product.variants.findIndex((item) => item.id === props.product.selected_variant_id);
 const selectedVariant = ref(requestedVariant >= 0 ? requestedVariant : Math.max(0, props.product.variants.findIndex((item) => item.is_default)));
 const productCopy = {
@@ -41,9 +43,16 @@ const variant = computed(() => props.product.variants[selectedVariant.value] || 
 // The visitor's language from the variant or the product, then the main shop language
 // from either, then the English source.
 const title = computed(() => translatedText([variant.value?.translations, props.product.translations], 'title') || props.product.title);
+// The ways to reach the shop about this product (decision of 2026-11-29); none while the shop has set no contacts.
+const page = usePage();
+const channels = computed(() => page.props.shop?.channels || []);
+const writeTo = (channel) => contactHref(channel,
+    `${t('contact.interest')} ${title.value}${variant.value?.sku ? ` (${variant.value.sku})` : ''} — ${window.location.href}`, title.value);
 const description = computed(() => translatedText([variant.value?.translations, props.product.translations], 'description') || props.product.description);
-// The default configuration has no name of its own: it is named in the visitor's language.
-const variantName = (item) => (item?.is_base_configuration ? copy.value.baseConfiguration : item?.name);
+// The default configuration has no name of its own: it is named in the visitor's language;
+// any other name and the colour are a card's own words, translated like its title.
+const variantName = (item) => (item?.is_base_configuration ? copy.value.baseConfiguration : variantText(item, 'name'));
+const color = computed(() => variantText(variant.value, 'color'));
 const paragraphs = computed(() => (description.value || '').split(/\n\s*\n/).filter((part) => part.trim()));
 const conditionLabel = computed(() => variant.value?.condition ? t(`condition.${variant.value.condition}`, variant.value.condition) : null);
 const gallery = computed(() => {
@@ -64,10 +73,10 @@ const highlights = computed(() => {
 const facts = computed(() => [
     [copy.value.model, props.product.model], ['SKU', variant.value?.sku], ['MPN', variant.value?.mpn], ['GTIN', variant.value?.gtin],
     [copy.value.category, categoryName(props.product.category)], [copy.value.type, t(`types.${props.product.type}`, props.product.type)],
-    [copy.value.color, variant.value?.color], [copy.value.condition, conditionLabel.value],
+    [copy.value.color, color.value], [copy.value.condition, conditionLabel.value],
     [copy.value.quantity, variant.value?.quantity],
     [copy.value.warranty, hasValue(variant.value?.warranty_months) ? `${variant.value.warranty_months} ${copy.value.months}` : null],
-    [copy.value.country, props.product.brand?.country],
+    [copy.value.country, countryName(props.product.brand)],
 ].filter(([, value]) => hasValue(value)));
 const hasDiscount = computed(() => hasValue(variant.value?.price) && Number(variant.value?.compare_at_price) > Number(variant.value.price));
 const formatPrice = (value, currency) => {
@@ -121,7 +130,7 @@ const jumpTo = (id) => {
                 <div class="product-show__badges">
                     <span :class="['stock', `stock--${variant?.stock_status || 'unknown'}`]">{{ t(`stock.${variant?.stock_status || 'unknown'}`) }}</span>
                     <span v-if="conditionLabel" class="product-show__condition">{{ conditionLabel }}</span>
-                    <span v-if="variant?.color" class="product-show__color">{{ variant.color }}</span>
+                    <span v-if="color" class="product-show__color">{{ color }}</span>
                 </div>
             </header>
             <ProductGallery :key="`${product.id}-${variant?.id || 'shared'}`" class="product-show__gallery" :media="gallery" :title="title" />
@@ -132,7 +141,7 @@ const jumpTo = (id) => {
                         <legend>{{ copy.configuration }}</legend>
                         <label v-for="(item, index) in product.variants" :key="item.id" :class="{ active: selectedVariant === index }">
                             <input v-model="selectedVariant" type="radio" name="product-variant" :value="index" @change="selectVariant" />
-                            <span>{{ variantName(item) || item.sku || item.color || `#${item.id}` }}</span><span class="product-show__variant-check" aria-hidden="true">✓</span>
+                            <span>{{ variantName(item) || item.sku || variantText(item, 'color') || `#${item.id}` }}</span><span class="product-show__variant-check" aria-hidden="true">✓</span>
                         </label>
                     </fieldset>
                     <div v-else-if="variantName(variant)" class="product-show__configuration"><span>{{ copy.configuration }}</span><strong>{{ variantName(variant) }}</strong></div>
@@ -142,7 +151,14 @@ const jumpTo = (id) => {
                     <div class="product-show__section-heading"><h2>{{ copy.highlights }}</h2><button type="button" @click="jumpTo('product-specifications')">{{ copy.allSpecs }} <span aria-hidden="true">↗</span></button></div>
                     <dl><div v-for="attribute in highlights" :key="attribute.key"><dt>{{ attributeLabel(attribute) }}</dt><dd>{{ attributeValue(attribute) }}<small v-if="attributeUnit(attribute)"> {{ attributeUnit(attribute) }}</small></dd></div></dl>
                 </section>
-                <nav class="product-show__section-nav" :aria-label="copy.onPage">
+                <div v-if="channels.length" class="product-show__contact">
+                    <p>{{ t('contact.ask') }}</p>
+                    <div class="product-show__contact-links">
+                        <a v-for="(channel, index) in channels" :key="channel.kind" :href="writeTo(channel)" :class="{ primary: index === 0 }"
+                            :target="channel.kind === 'telegram' || channel.kind === 'whatsapp' ? '_blank' : undefined" rel="noopener">{{ t(`contact.by.${channel.kind}`) }}</a>
+                    </div>
+                </div>
+                <nav v-if="[description, allAttributes.length, facts.length].filter(Boolean).length > 1" class="product-show__section-nav" :aria-label="copy.onPage">
                     <button v-if="description" type="button" @click="jumpTo('product-description')">{{ copy.description }} <span aria-hidden="true">↓</span></button>
                     <button v-if="allAttributes.length" type="button" @click="jumpTo('product-specifications')">{{ copy.specifications }} <span aria-hidden="true">↓</span></button>
                     <button v-if="facts.length" type="button" @click="jumpTo('product-details')">{{ copy.details }} <span aria-hidden="true">↓</span></button>
@@ -164,6 +180,7 @@ const jumpTo = (id) => {
                 </section>
             </div>
         </div>
+        <StoreContacts />
         <footer class="catalog-footer"><Link href="/catalog">{{ copy.back }} <span aria-hidden="true">↗</span></Link><AccountLink /></footer>
     </main>
 </template>

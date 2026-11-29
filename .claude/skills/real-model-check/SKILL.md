@@ -29,7 +29,7 @@ Sets live in `scripts/phrases/`:
 
 | Set | Covers |
 |---|---|
-| `shop` | off sale and back, a repeat, deletion, stock units, suppliers, customer groups, a look back at a search, photos from a named page |
+| `shop` | off sale and back, a repeat, deletion, stock units, suppliers, customer groups, a look back at a search, photos from a named page, who searches Google |
 | `drafts` | showing and correcting drafts, more photos, when a paid search starts, changing a product |
 
 For each phrase it prints the tools the model called with their arguments, the answer, what Telegram would have received, and at the end what the database holds. Read all three: the right tool with a wrong argument, or a right action with a misleading answer, are both findings.
@@ -46,6 +46,8 @@ php ${CLAUDE_SKILL_DIR}/scripts/whole-search.php "WD Blue SN570 WDS500G3B0C" --n
 ```
 
 Run it in the background. It prints the draft, every photo with where it came from and why it was taken, what the operator would have been told, and the journal. Then open the photo files and look at them: a photo of the wrong part looks fine in a log.
+
+Who searches Google is chosen per run: `--google=gemini` (needs `GEMINI_API_KEY` in the environment; the bot's stored key is never copied) or `--google=openai` (OpenAI's own web search). To compare the two, run the same product once each way, one after the other, and compare time, cost by model, the pages the journal's `google_search` lines list, photos and the card.
 
 ### 3. One request through the running bot (the bot's own cost and time)
 

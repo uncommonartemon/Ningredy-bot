@@ -115,6 +115,103 @@ class AiSettings
         AppSetting::put('ai.openai_api_key', $key !== '' ? Crypt::encryptString($key) : null);
     }
 
+    /**
+     * The Gemini key, stored like the OpenAI one: encrypted in app_settings and
+     * overriding GEMINI_API_KEY from .env (see AppServiceProvider::boot()).
+     * Null when nothing is stored, so callers fall back to the .env value.
+     */
+    public function geminiApiKey(): ?string
+    {
+        try {
+            $encrypted = AppSetting::valueFor('ai.gemini_api_key');
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! is_string($encrypted) || $encrypted === '') {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($encrypted);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    public function hasStoredGeminiApiKey(): bool
+    {
+        return $this->geminiApiKey() !== null;
+    }
+
+    public function saveGeminiApiKey(?string $key): void
+    {
+        $key = trim((string) $key);
+
+        AppSetting::put('ai.gemini_api_key', $key !== '' ? Crypt::encryptString($key) : null);
+    }
+
+    /**
+     * The key the search uses, read at call time: the stored one, else
+     * GEMINI_API_KEY from .env (config/ai.php). Never shown anywhere.
+     */
+    public function geminiApiKeyInUse(): ?string
+    {
+        $key = $this->geminiApiKey() ?? config('ai.providers.gemini.key');
+
+        return is_string($key) && trim($key) !== '' ? trim($key) : null;
+    }
+
+    /** Where the Gemini key in use comes from: 'admin', 'env', or null when there is none. */
+    public function geminiApiKeySource(): ?string
+    {
+        if ($this->hasStoredGeminiApiKey()) {
+            return 'admin';
+        }
+
+        return $this->geminiApiKeyInUse() !== null ? 'env' : null;
+    }
+
+    /**
+     * The operator's switch (decision of 2026-11-27): Google searches of the
+     * product pipeline are run by Gemini, everything else stays with OpenAI.
+     * On unless explicitly turned off; without a key it changes nothing.
+     */
+    public function googleSearchByGemini(): bool
+    {
+        try {
+            $value = AppSetting::valueFor('ai.google_search_by_gemini');
+        } catch (Throwable) {
+            return true;
+        }
+
+        return $value === null || filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function saveGoogleSearchByGemini(bool $enabled): void
+    {
+        AppSetting::put('ai.google_search_by_gemini', $enabled ? '1' : '0');
+    }
+
+    /** The Gemini model that runs the searches; the default is in config/services.php (google_search). */
+    public function googleSearchModel(): string
+    {
+        try {
+            $model = AppSetting::valueFor('ai.google_search_model');
+        } catch (Throwable) {
+            $model = null;
+        }
+
+        return $this->models->has('gemini', $model)
+            ? $model
+            : (string) config('services.google_search.model', 'gemini-3.5-flash-lite');
+    }
+
+    public function saveGoogleSearchModel(?string $model): void
+    {
+        AppSetting::put('ai.google_search_model', $this->models->has('gemini', $model) ? $model : null);
+    }
+
     public function imageModel(): ?string
     {
         $model = AppSetting::valueFor('ai.image_model');
@@ -674,13 +771,27 @@ class AiSettings
         );
     }
 
+    /**
+     * Who does a role. Every role is OpenAI's except the Google search of the
+     * product pipeline, which is Gemini's while the switch is on and a key
+     * exists; otherwise the agents search with OpenAI's own web search, as
+     * before the switch.
+     */
     public function providerFor(string $role): string
     {
+        if ($role === 'google_search') {
+            return $this->googleSearchByGemini() && $this->geminiApiKeySource() !== null ? 'gemini' : 'openai';
+        }
+
         return 'openai';
     }
 
     public function modelFor(string $role): string
     {
+        if ($role === 'google_search') {
+            return $this->providerFor($role) === 'gemini' ? $this->googleSearchModel() : $this->modelFor('product_research');
+        }
+
         if ($role === 'image_upscale') {
             return $this->imageModel() ?: (string) config('services.image_upscale.model');
         }

@@ -15,6 +15,8 @@ use App\Ai\Tools\ManageCharacteristicDictionary;
 use App\Ai\Tools\ManageDatabase;
 use App\Ai\Tools\ManageDraftPhotos;
 use App\Ai\Tools\ManageSearchSettings;
+use App\Ai\Tools\ManageShopContacts;
+use App\Ai\Tools\ManageStorefrontShowcase;
 use App\Ai\Tools\PrepareProductDeletion;
 use App\Ai\Tools\QueryDatabase;
 use App\Ai\Tools\RefindProductPhotos;
@@ -121,6 +123,12 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               update that row, to take it away, delete the row). A group is made to be sent to people: after creating
               one, give its sign-up link in the same answer - public_url from GetSystemStatus plus /account/join/ plus
               the new row's invite_code (QueryDatabase if the result did not return it).
+            - What a buyer reads is in the shop's languages, and the bot translates it by itself within minutes: a card's
+              title and description (products.translations), a configuration's name and colour (product_variants.translations),
+              a value (attribute_values.translations), and the names beside them - a characteristic's and a group's
+              translations, a category's category_translations rows, a brand's country (brands.country_translations,
+              locale → name). The operator correcting one translation («по-чешски страна бренда Tchaj-wan») is an update
+              of that field in that language; leave the other languages as they are.
             - The shop's own books are in the same tools: stock_units, one row per physical item of a product_variant
               (its number `code`, serial_number, purchase_price, purchased_at, supplier, note, status in_stock / sold /
               written_off, sold_at, sold_price). A variant's quantity is the number of its units in stock: raising or
@@ -141,6 +149,13 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               visible in the admin under «Справочники».
             - Ban or unban a site, show or change the search budget, time limit, search country: ManageSearchSettings.
               Never answer that you cannot ban a site or set a budget.
+            - «Ищи в Google через Gemini / выключи Gemini», the Gemini model: ManageSearchSettings google_search_by_gemini,
+              google_search_model (Gemini only searches Google for the product search). The Gemini key is entered only in
+              the admin («Настройки → AI»); show says only whether it is set and where it comes from.
+            - Which products the site's start page shows first («витрина», «товары на главной», «поставь на главную»): ManageStorefrontShowcase.
+            - How a visitor reaches the shop («контакты», «телефон на сайте», «часы работы», «адрес магазина», «IČO»): ManageShopContacts.
+              The site shows them at the foot of every page and under a product's price; while none is set a product page has no way to
+              write or call - say so when asked why.
             - Where products go is the catalog map at the end of these instructions; a product's category_id comes from it.
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
@@ -258,6 +273,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               ResearchProduct. Другая комплектация, цвет, состояние или артикул той же модели — не совпадение:
               ищи, а ID похожего товара верни в product_ids с response_type catalog_results и одной фразой в
               message, чем он отличается. Не отвечай на запрос найти товар обычным текстом без этих шагов.
+            - Код с наклейки бывает длиннее артикула: рядом печатают номер партии, дату или серийный номер
+              («9DE00441-VEUR548G6028K» — партия 9DE00441 и артикул VEUR548G6028K). code_part_match=true: код
+              товара из каталога (matched_code) стоит в коде оператора целой частью, остаток (extra_in_query) у
+              товара не записан. Если остаток — такая партия, дата или серийный номер, это тот же товар:
+              ResearchProduct не вызывай, ответь catalog_results с его ID и скажи, что код с наклейки содержит его
+              артикул. Если остаток меняет сам товар (скорость, ревизия, регион, объём, комплектация) — это другой
+              товар: ищи. exact_code_match по EAN при артикуле оператора, который отличается только такой частью
+              с наклейки, — тоже тот же товар, а не «другой артикул».
             - Отдельный штрихкод (EAN/UPC/GTIN — 8, 12, 13 или 14 цифр) или артикул производителя без других
               слов — тоже запрос найти товар: те же шаги, без уточняющего вопроса. Передай код в ResearchProduct
               как есть; приложение само проверит его по базам товаров.
@@ -281,6 +304,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - «найди заново», «поищи ещё раз», «ищи снова», «новый поиск», «тот черновик не подходит», в том числе в подписи к фото
               наклейки, — прямая просьба искать заново: сразу ResearchProduct с товаром из сообщения, даже если черновик уже есть.
               Старый черновик остаётся, назови его номер в ответе одной фразой.
+            - Если товар назван в прежних сообщениях, а текущее только добавляет указание (искать заново, где искать, как
+              записать состояние), передай в ResearchProduct request_messages: те прежние
+              сообщения оператора дословно, как он их написал (и текущее, если оно тоже называет товар). Тогда поиск и сборка
+              карточки получают запрос о товаре, а текущее сообщение — как указание оператора. Если товар назван в текущем
+              сообщении, request_messages не нужен.
+            - Состояние товара оператора (б/у, восстановленный, распакованный — на любом языке) передавай в
+              ResearchProduct отдельным полем condition и не пиши его в query: модель ищется так же, как новый товар, а
+              состояние записывается в карточку при сохранении. Без явного состояния condition не передавай — карточка новая.
             - Интернет-исследование создаёт черновик. Готовый черновик приложение само отправляет альбомом
               с фотографиями, описанием и кнопками. Не пересказывай карточку и не придумывай текстовое меню.
             - Если ResearchProduct вернул status=found и text_only_result=true, карточка согласована, но пригодных
@@ -378,6 +409,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),
             new ManageSearchSettings($this->update),
+            new ManageStorefrontShowcase($this->update),
+            new ManageShopContacts($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ReviewProductDraft($this->update, app(ProductDraftWorkflow::class)),
             new ManageDraftPhotos($this->update),

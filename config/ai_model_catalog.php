@@ -45,5 +45,26 @@ return [
                 'deepseek-v4-flash' => ['label' => 'DeepSeek V4 Flash', 'input_per_million' => 0.14, 'cached_input_per_million' => 0.0028, 'output_per_million' => 0.28, 'source_url' => 'https://api-docs.deepseek.com/quick_start/pricing'],
             ],
         ],
+        // Gemini runs only the Google search of the product pipeline (decision of 2026-11-27).
+        // Paid tier, Standard, text input, from ai.google.dev/gemini-api/docs/pricing on 2026-11-27.
+        // Output includes thinking tokens. search_per_thousand is the Grounding with Google Search
+        // charge per 1,000 search_unit: Gemini 3 and newer bill each search query the model runs,
+        // 2.5 bills each grounded prompt. The free allowance (5,000 queries a month shared by the
+        // Gemini 3+ models, or 1,500 prompts a day for 2.5) is not subtracted: the journal shows the
+        // list price, an upper bound of the bill. Change a price here when the page changes.
+        'gemini' => [
+            'label' => 'Google Gemini',
+            'models' => [
+                'gemini-3.5-flash-lite' => ['label' => 'Gemini 3.5 Flash-Lite', 'input_per_million' => 0.30, 'cached_input_per_million' => 0.03, 'output_per_million' => 2.50,
+                    'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
+                'gemini-3.1-flash-lite' => ['label' => 'Gemini 3.1 Flash-Lite', 'input_per_million' => 0.25, 'cached_input_per_million' => 0.025, 'output_per_million' => 1.50,
+                    'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
+                // Its token price rises to $1.50 / $0.15 / $7.50 on 2027-01-01 (same page).
+                'gemini-3.6-flash' => ['label' => 'Gemini 3.6 Flash', 'input_per_million' => 0.75, 'cached_input_per_million' => 0.075, 'output_per_million' => 3.75,
+                    'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
+                'gemini-2.5-flash-lite' => ['label' => 'Gemini 2.5 Flash-Lite', 'input_per_million' => 0.10, 'cached_input_per_million' => 0.01, 'output_per_million' => 0.40,
+                    'search_per_thousand' => 35.00, 'search_unit' => 'prompt', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
+            ],
+        ],
     ],
 ];

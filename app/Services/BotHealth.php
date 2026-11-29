@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\AiRun;
 use App\Models\Category;
 use App\Models\ProductDraft;
+use App\Models\ProductSourceAttempt;
 use App\Models\TelegramUpdate;
+use App\Services\Ai\AiSettings;
+use App\Services\Ai\WebSearchTools;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\CatalogTextTranslator;
 use App\Services\ProductSearch\Codes\CodeDatabases;
@@ -42,8 +45,61 @@ class BotHealth
             $this->lastSearch(),
             $this->dictionaries(),
             $this->codeDatabases(),
+            $this->googleSearch(),
             $this->translations(),
         ];
+    }
+
+    /**
+     * Who searches Google for the product pipeline, and how it went for a week
+     * (decision of 2026-11-27): Gemini while the switch is on and a key exists,
+     * otherwise OpenAI's own web search. A request whose Gemini search failed
+     * went on with OpenAI's search; those are counted with their last cause.
+     *
+     * @return array{key: string, label: string, state: string, detail: string, hint: string}
+     */
+    private function googleSearch(): array
+    {
+        try {
+            return $this->googleSearchState(app(AiSettings::class));
+        } catch (Throwable $exception) {
+            return $this->result('google_search', 'Поиск в Google', 'unknown', $exception->getMessage(), '');
+        }
+    }
+
+    /** @return array{key: string, label: string, state: string, detail: string, hint: string} */
+    private function googleSearchState(AiSettings $settings): array
+    {
+        if (! $settings->googleSearchByGemini()) {
+            return $this->result('google_search', 'Поиск в Google', 'off',
+                'Поиск товара ищет встроенным веб-поиском OpenAI: поиск через Gemini выключен оператором.', 'Включить: «Настройки → AI».');
+        }
+        $source = $settings->geminiApiKeySource();
+        if ($source === null) {
+            return $this->result('google_search', 'Поиск в Google', 'down',
+                'Gemini не подключён: ключа нет, поэтому поиск товара ищет по-прежнему, встроенным веб-поиском OpenAI.',
+                'Впишите ключ Gemini: «Настройки → AI».');
+        }
+        $since = now()->subDays(7);
+        $served = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search')
+            ->where('status', 'completed')->where('created_at', '>=', $since)->count();
+        $fallbacks = ProductSourceAttempt::query()->where('actor', WebSearchTools::ACTOR)
+            ->where('decision', WebSearchTools::FALLBACK)->where('created_at', '>=', $since);
+        $fellBack = (clone $fallbacks)->count();
+        $lastCause = (string) ((clone $fallbacks)->latest('id')->first()?->output['reason'] ?? '');
+        $last = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search')
+            ->whereIn('status', ['completed', 'failed'])->latest('id')->first();
+        $detail = 'Gemini ('.$settings->googleSearchModel().', ключ '.($source === 'admin' ? 'из админки' : 'из .env').') ищет в Google для поиска товара. '
+            .'За 7 дней выполнено поисков: '.$served.'; запросов, перешедших на встроенный поиск OpenAI: '.$fellBack
+            .($lastCause !== '' ? ' (последняя причина: '.$lastCause.')' : '').'.';
+
+        if ($last?->status === 'failed') {
+            return $this->result('google_search', 'Поиск в Google', 'down',
+                'Последний поиск через Gemini не удался: '.$last->error.'. Такой запрос продолжает встроенный поиск OpenAI. '.$detail,
+                'Проверьте ключ и квоту Gemini: «Настройки → AI».');
+        }
+
+        return $this->result('google_search', 'Поиск в Google', 'up', $detail, '');
     }
 
     /**
@@ -124,17 +180,38 @@ class BotHealth
     {
         try {
             $connection = (string) config('queue.default');
+            $database = $connection === 'database';
+            // The database queue's size() counts the job a worker holds as well;
+            // only jobs nobody has taken are waiting.
             $waiting = collect(['assistant', 'default', 'voice', 'media'])
-                ->mapWithKeys(fn (string $queue): array => [$queue => Queue::connection($connection)->size($queue)]);
+                ->mapWithKeys(fn (string $queue): array => [$queue => $database
+                    ? DB::table('jobs')->where('queue', $queue)->whereNull('reserved_at')->count()
+                    : Queue::connection($connection)->size($queue)]);
             $total = $waiting->sum();
-            $oldestSeconds = $connection === 'database'
-                ? $this->oldestQueuedJobAgeInSeconds()
-                : null;
+            $oldestSeconds = $database ? $this->oldestWaitingJobAgeInSeconds() : null;
+            $busy = $database ? $this->jobInHand() : null;
+            // A live worker gives a job back after retry_after; one held longer
+            // was taken by a worker that has stopped since.
+            if ($busy !== null && $busy['seconds'] > (int) config('queue.connections.database.retry_after', 2220)) {
+                return $this->result(
+                    'worker',
+                    'Обработчик задач',
+                    'down',
+                    'Задачу '.($busy['request'] !== null ? 'запроса #'.$busy['request'] : $busy['job']).' взяли '.$this->humanSeconds($busy['seconds'])
+                        .' назад и не закончили: обработчик, который её взял, остановился.',
+                    'Похоже, воркер не запущен. Запустите start-ningredy.bat или команду: php artisan queue:work --queue=assistant,default',
+                );
+            }
+            $busyText = $busy === null ? '' : 'Обработчик занят '.($busy['request'] !== null ? 'запросом #'.$busy['request'] : 'задачей '.$busy['job'])
+                .' уже '.$this->humanSeconds($busy['seconds']).'.';
 
-            // A backlog on its own is just work in progress. A backlog whose
-            // head has been sitting there for ten minutes is a worker nobody
-            // started - the single most common way a handover looks broken.
-            if ($oldestSeconds !== null && $oldestSeconds > self::STALLED_QUEUE_MINUTES * 60) {
+            // A backlog on its own is just work in progress. A job nobody has
+            // picked up for ten minutes while no job is in hand is a worker
+            // nobody started - the single most common way a handover looks broken.
+            // A job in hand is a running worker: a long search holds the one
+            // worker for twenty minutes, and the job queued behind it waits for
+            // that, not for somebody to start anything (live report 2026-11-27).
+            if ($oldestSeconds !== null && $oldestSeconds > self::STALLED_QUEUE_MINUTES * 60 && $busy === null) {
                 return $this->result(
                     'worker',
                     __('Обработчик задач'),
@@ -150,10 +227,11 @@ class BotHealth
                 'worker',
                 __('Обработчик задач'),
                 'up',
-                $total === 0
+                trim($busyText.' '.($total === 0
                     ? __('Очередь пуста, за сутки обработано запросов: :count.', ['count' => $recent])
-                    : __('В очереди задач: :count (:queues).', ['count' => $total,
-                        'queues' => $waiting->filter()->map(fn (int $size, string $queue): string => $queue.': '.$size)->implode(', ')]),
+                    : rtrim(__('В очереди задач: :count (:queues).', ['count' => $total,
+                        'queues' => $waiting->filter()->map(fn (int $size, string $queue): string => $queue.': '.$size)->implode(', ')]), '.')
+                        .($oldestSeconds !== null && $oldestSeconds >= 60 ? ', '.__('самая старая ждёт :time', ['time' => $this->humanSeconds($oldestSeconds)]) : '').'.')),
                 '',
             );
         } catch (Throwable $exception) {
@@ -299,20 +377,48 @@ class BotHealth
         }
     }
 
-    private function oldestQueuedJobAgeInSeconds(): ?int
+    /**
+     * How long the oldest job that a worker could take has been waiting. A job a
+     * worker holds has `reserved_at` set and is not waiting; a delayed job waits
+     * only from the moment it became available.
+     */
+    private function oldestWaitingJobAgeInSeconds(): ?int
     {
-        $oldest = DB::table('jobs')->min('created_at');
+        $now = time();
+        $oldest = DB::table('jobs')->whereNull('reserved_at')->where('available_at', '<=', $now)->min('available_at');
 
         // Laravel stores this as a unix timestamp, and diffInMinutes is signed
         // in Carbon 3 - subtracting the two integers cannot be read backwards.
-        return $oldest === null ? null : max(0, time() - (int) $oldest);
+        return $oldest === null ? null : max(0, $now - (int) $oldest);
+    }
+
+    /**
+     * The job a worker took longest ago and still holds: the request it serves
+     * (read from the job's own properties) and how long it has been at it.
+     *
+     * @return array{request: ?int, job: string, seconds: int}|null
+     */
+    private function jobInHand(): ?array
+    {
+        $job = DB::table('jobs')->whereNotNull('reserved_at')->orderBy('reserved_at')->first(['payload', 'reserved_at']);
+        if ($job === null) {
+            return null;
+        }
+        $payload = json_decode((string) $job->payload, true);
+        $command = is_array($payload) ? (string) ($payload['data']['command'] ?? '') : '';
+        $request = preg_match('/s:\d+:"(?:telegramUpdateId|updateId)";i:(\d+);/', $command, $match) === 1 ? (int) $match[1] : null;
+        $name = is_array($payload) ? class_basename((string) ($payload['displayName'] ?? '')) : '';
+
+        return ['request' => $request, 'job' => $name !== '' ? $name : '—', 'seconds' => max(0, time() - (int) $job->reserved_at)];
     }
 
     private function humanSeconds(int $seconds): string
     {
-        return $seconds >= 3600
-            ? __(':hours ч :minutes мин', ['hours' => intdiv($seconds, 3600), 'minutes' => intdiv($seconds % 3600, 60)])
-            : __(':minutes мин', ['minutes' => intdiv($seconds, 60)]);
+        return match (true) {
+            $seconds >= 3600 => __(':hours ч :minutes мин', ['hours' => intdiv($seconds, 3600), 'minutes' => intdiv($seconds % 3600, 60)]),
+            $seconds >= 60 => __(':minutes мин', ['minutes' => intdiv($seconds, 60)]),
+            default => __(':seconds с', ['seconds' => $seconds]),
+        };
     }
 
     /** @return array{key: string, label: string, state: string, detail: string, hint: string} */

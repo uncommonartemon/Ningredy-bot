@@ -46,19 +46,26 @@ const messages = {
             toCatalog: 'To the catalog', signOut: 'Sign out', yourPrice: 'Your price',
         },
         home: {
-            link: 'Home', title: 'Laptops: buy, sell, repair',
-            buy: 'Buy', sell: 'Sell', repair: 'Repair',
-            lead: 'We restore laptops and sell new ones at fair prices. Parts are listed down to the last part number.',
-            manifesto: 'Ningredy is a shop that restores laptops and gives them a second life. We sell new models at fair prices, buy yours and repair what can still serve. Every item is checked down to the last part number.',
-            buyText: 'New and restored laptops and parts. Every card is the exact model with its own photos and specifications.',
-            sellText: 'We buy your laptop or parts and price them by model and condition.',
-            repairText: 'We diagnose and repair laptops and bring back to work what can still serve.',
+            link: 'Home', title: 'Restored and new laptops and parts',
+            words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
+            lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
+            manifesto: 'Ningredy restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
+            ways: {
+                restored: { word: 'Restored', text: 'Laptops and devices after restoration: checked, working and clearly cheaper than new.', link: 'See the restored' },
+                new: { word: 'New', text: 'New models at prices worth comparing with any shop.', link: 'See the new' },
+                parts: { word: 'Parts', text: 'SSDs, memory, processors and more: every item with its exact code and specifications.', link: 'See the parts' },
+            },
             searchPlaceholder: 'Model, code or part number', searchHint: 'Press / to search', searchAll: 'Show all results',
             searchNone: 'Nothing found. Try a shorter model name or a code.', searching: 'Searching…',
-            statProducts: 'In the catalog', statInStock: 'In stock', statBrands: 'Brands', statUpdated: 'Updated',
+            statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
             arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
-            catalogWord: 'Catalog', scroll: 'Scroll',
+            catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
+        },
+        contact: {
+            title: 'Contacts', phone: 'Phone', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Address', hours: 'Opening hours',
+            ask: 'Interested? Write or call.', interest: 'Hello, I am interested in',
+            by: { telegram: 'Write on Telegram', whatsapp: 'Write on WhatsApp', phone: 'Call', email: 'Send an e-mail' },
         },
         attributes: {
             cpu: 'Processor', gpu: 'Graphics card', ram: 'Memory', storage: 'Storage',
@@ -143,19 +150,26 @@ const messages = {
             toCatalog: 'Do katalogu', signOut: 'Odhlásit se', yourPrice: 'Vaše cena',
         },
         home: {
-            link: 'Úvod', title: 'Notebooky: koupit, prodat, opravit',
-            buy: 'Koupit', sell: 'Prodat', repair: 'Opravit',
-            lead: 'Repasujeme notebooky a prodáváme nové za férové ceny. Komponenty popisujeme do posledního part numberu.',
-            manifesto: 'Ningredy je obchod, který repasuje notebooky a dává jim druhý život. Nové modely prodáváme za férové ceny, ty vaše vykupujeme a opravujeme, co ještě může sloužit. Každou položku kontrolujeme do posledního part numberu.',
-            buyText: 'Nové i repasované notebooky a komponenty. Každá karta je přesný model s vlastními fotografiemi a parametry.',
-            sellText: 'Vykoupíme váš notebook nebo komponenty a oceníme je podle modelu a stavu.',
-            repairText: 'Diagnostikujeme a opravujeme notebooky a vracíme do práce, co ještě může sloužit.',
+            link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
+            words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
+            lead: 'Repasované i nové notebooky a komponenty za ceny, které stojí za vidění. Stačí nahlédnout do katalogu.',
+            manifesto: 'Ningredy repasuje notebooky a prodává nové za ceny, které jinde hledáte těžko. Každý kontrolujeme do posledního part numberu. Nevěřte nám na slovo — otevřete katalog a porovnejte.',
+            ways: {
+                restored: { word: 'Repasované', text: 'Notebooky a technika po repasi: zkontrolované, funkční a znatelně levnější než nové.', link: 'Zobrazit repasované' },
+                new: { word: 'Nové', text: 'Nové modely za ceny, které stojí za porovnání s kterýmkoli obchodem.', link: 'Zobrazit nové' },
+                parts: { word: 'Díly', text: 'SSD, paměti, procesory a další — každá položka s přesným kódem a parametry.', link: 'Zobrazit díly' },
+            },
             searchPlaceholder: 'Model, kód nebo part number', searchHint: 'Stiskněte / pro hledání', searchAll: 'Zobrazit všechny výsledky',
             searchNone: 'Nic nenalezeno. Zkuste kratší název modelu nebo kód.', searching: 'Hledám…',
-            statProducts: 'V katalogu', statInStock: 'Skladem', statBrands: 'Značky', statUpdated: 'Aktualizováno',
+            statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
             emptyBench: 'Katalog se plní. Nové produkty se zde objeví hned po potvrzení.',
             arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
-            catalogWord: 'Katalog', scroll: 'Posouvejte',
+            catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
+        },
+        contact: {
+            title: 'Kontakty', phone: 'Telefon', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Adresa', hours: 'Otevírací doba',
+            ask: 'Máte zájem? Napište nebo zavolejte.', interest: 'Dobrý den, mám zájem o',
+            by: { telegram: 'Napsat na Telegram', whatsapp: 'Napsat na WhatsApp', phone: 'Zavolat', email: 'Napsat e-mail' },
         },
         attributes: {
             cpu: 'Procesor', gpu: 'Grafická karta', ram: 'Operační paměť', storage: 'Úložiště',
@@ -240,19 +254,26 @@ const messages = {
             toCatalog: 'До каталогу', signOut: 'Вийти', yourPrice: 'Ваша ціна',
         },
         home: {
-            link: 'Головна', title: 'Ноутбуки: купити, продати, полагодити',
-            buy: 'Купити', sell: 'Продати', repair: 'Полагодити',
-            lead: 'Відновлюємо ноутбуки й продаємо нові за чесними цінами. Комплектуючі описуємо до останнього парт-номера.',
-            manifesto: 'Ningredy — магазин, який відновлює ноутбуки й дає їм друге життя. Нові моделі продаємо за чесними цінами, ваші викуповуємо, а те, що ще послужить, ремонтуємо. Кожну позицію перевіряємо до останнього парт-номера.',
-            buyText: 'Нові та відновлені ноутбуки й комплектуючі. Кожна картка — точна модель із власними фото й характеристиками.',
-            sellText: 'Викупимо ваш ноутбук або комплектуючі й оцінимо за моделлю та станом.',
-            repairText: 'Діагностуємо й ремонтуємо ноутбуки та повертаємо до роботи те, що ще послужить.',
+            link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
+            words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
+            lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
+            manifesto: 'Ningredy відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
+            ways: {
+                restored: { word: 'Відновлені', text: 'Ноутбуки й техніка після відновлення: перевірені, робочі й помітно дешевші за нові.', link: 'Дивитися відновлені' },
+                new: { word: 'Нові', text: 'Нові моделі за цінами, які варто порівняти з будь-яким магазином.', link: 'Дивитися нові' },
+                parts: { word: 'Деталі', text: 'SSD, пам’ять, процесори й інше — кожна позиція з точним кодом і характеристиками.', link: 'Дивитися деталі' },
+            },
             searchPlaceholder: 'Модель, код або парт-номер', searchHint: 'Натисніть / для пошуку', searchAll: 'Показати всі результати',
             searchNone: 'Нічого не знайдено. Спробуйте коротшу назву моделі або код.', searching: 'Шукаю…',
-            statProducts: 'У каталозі', statInStock: 'У наявності', statBrands: 'Бренди', statUpdated: 'Оновлено',
+            statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
-            catalogWord: 'Каталог', scroll: 'Гортайте',
+            catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
+        },
+        contact: {
+            title: 'Контакти', phone: 'Телефон', email: 'Пошта', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Адреса', hours: 'Години роботи',
+            ask: 'Зацікавило? Напишіть або зателефонуйте.', interest: 'Добрий день, цікавить',
+            by: { telegram: 'Написати в Telegram', whatsapp: 'Написати у WhatsApp', phone: 'Зателефонувати', email: 'Написати на пошту' },
         },
         attributes: {
             cpu: 'Процесор', gpu: 'Відеокарта', ram: 'Оперативна пам’ять', storage: 'Накопичувач',
@@ -376,10 +397,19 @@ const facetOptionLabel = (option) => translatedValue(option?.translations) || op
 const attributeGroupName = (group) => pickName(group?.translations, group?.name);
 
 // "15,6 inch" is spelled out in the value already; a unit is added only to a
-// bare number, so a value is never followed by its own unit twice.
+// bare number, so a value is never followed by its own unit twice. A bare number
+// with a translation was translated with its unit (a unit typed in Cyrillic, «16 ГБ»):
+// the translation carries the unit in the visitor's language.
 const attributeUnit = (attribute) => (attribute?.unit && /^[\d\s.,]+$/.test(String(attribute?.value ?? ''))
+    && ! translatedValue(attribute?.translations)
     ? attribute.unit
     : null);
+
+// A configuration's own words, its name and its colour, in the visitor's language.
+const variantText = (variant, field) => translatedText(variant?.translations, field) || variant?.[field] || null;
+
+// A brand's country is a name typed in the admin; it is named like a category.
+const countryName = (brand) => pickName(brand?.country_translations, brand?.country);
 
 // What the shop says under a photo. The server sends facts, not sentences: the reviewers'
 // notes are written for the operator in Russian and once stood under the gallery as they were.
@@ -400,5 +430,5 @@ export { configureCatalogLocales };
 export const useI18n = () => ({
     locale, localeTag, setLocale, t, productCount, moreCount, categoryName, storefrontLocales,
     contentLocale, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, facetLabel, facetOptionLabel,
-    photoNoticeLines,
+    photoNoticeLines, variantText, countryName,
 });

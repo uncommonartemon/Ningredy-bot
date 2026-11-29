@@ -2,7 +2,7 @@
 
 namespace App\Ai\Agents;
 
-use App\Services\Ai\AiSettings;
+use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
@@ -19,7 +19,6 @@ use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
-use Laravel\Ai\Providers\Tools\WebSearch;
 use Stringable;
 
 #[Strict]
@@ -40,6 +39,18 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
     // Web Search section.
     public const int MAX_WEB_SEARCH_CALLS = 12;
 
+    /** Pages one answer may read itself while Gemini does the searching (OpenAI's search read them inside its own calls). */
+    public const int MAX_PAGE_READS = 20;
+
+    /** The request the agent works for: its search journal says whether Google is searched by Gemini. */
+    public function __construct(public ?int $telegramUpdateId = null) {}
+
+    /** The stage named in the journal and the cost rows of its searches. */
+    protected function searchStage(): string
+    {
+        return 'product_research';
+    }
+
     /**
      * Get the instructions that the agent should follow.
      */
@@ -56,8 +67,15 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
                 .' the deepest node of that type that fits.',
             $map->formsForAgents(),
             $this->researchInstructions(),
+            $this->searchInstructions(),
             AiAttributeGroups::instructions(),
         ]));
+    }
+
+    /** How this answer searches: empty while OpenAI's own web search does it. */
+    protected function searchInstructions(): string
+    {
+        return app(WebSearchTools::class)->instructions($this->telegramUpdateId, self::MAX_WEB_SEARCH_CALLS, self::MAX_PAGE_READS);
     }
 
     private function researchInstructions(): string
@@ -88,11 +106,15 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             regional variant with another keyboard layout but the same body may supply photos only
             (compatible_photo_candidate), never facts.
 
-            Select condition=new unless the operator explicitly requests another condition.
-            Respect an explicit open-box/unsealed request as condition=open_box, used as used, and
+            Select condition=new unless the operator explicitly names another condition for their item.
+            Respect an explicit open-box/unsealed as condition=open_box, used as used, and
             refurbished/renewed/recertified as refurbished. Do not silently substitute a different condition.
-            Condition describes the requested offer, not the reusable catalog photographs: a new-retail
-            photo gallery may illustrate an open-box offer of the exact same physical configuration.
+            That condition is the state of the operator's own unit and is only written on the card: never
+            search for used, refurbished or open-box offers because of it, never add it to a search query,
+            and search the model exactly as for a new item. A page that sells the product new is a full match
+            for a card the operator called used, and a page that sells it used is no better.
+            Condition describes the card, not the reusable catalog photographs: a new-retail photo gallery
+            illustrates a card of any condition of the exact same physical configuration.
             Used-listing photos are taken by random sellers of one specific physical unit (scratches, wear,
             different lighting) and can never represent the catalog entry. Photographs must always come from a
             professional manufacturer or new-retail page for the exact same physical model, chassis revision,
@@ -106,6 +128,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             matching the hard specifications can be verified, distinguish unresolved identity/evidence
             from a search that actually found no suitable product.
 
+            operator_follow_up, when the input carries it, is what the operator wrote after the request
+            (search again, where to look, how to treat the condition): follow it as an instruction about this
+            search; the product is the one original_operator_request names.
             Before opening galleries, use Web Search as broad source discovery across every domain that
             may provide facts or photographs for the selected product. Input provenance separates human requirements from
             label observations and handwritten notes: do not turn every observed label value into
@@ -188,14 +213,22 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             with another page's code), and name the closest product's own code and page in research_notes. model and
             title name the operator's product by their own code; the sibling's code appears only in research_notes and
             selected_identity (the tool refuses an answer whose sku, mpn or model is a code the operator did not write).
+            A line from a sticker is not always one code: when the operator's text joins the product's code with
+            characters no page shows - a lot, batch, date or serial printed beside the part number
+            (9DE00441-VEUR548G6028K: lot 9DE00441, part number VEUR548G6028K) - the product's code is the part the
+            pages show. Write that part in its mpn or sku row, model and title, and keep the whole line unchanged as the
+            operator's label fact in a label_code row; the line is then neither an unconfirmed code nor a request
+            difference. A prefix or suffix that names the product itself - speed, revision, region, capacity,
+            configuration - is part of the code, and the rule above applies.
             One exception: a code read from a photographed label (input provenance photo_label, not typed by the
             operator) can be misread. When no page shows it while the product matching every other fact of that
             label (brand, capacity, type, speed, organisation) shows a code that differs from it only as a misreading
             would (a few characters such as 4/A, 1/I/l, 0/O, 5/S, 8/B, 6/G, or one character more or less), fill
             label_code_misread with both codes and name the product by the page code in model, title and its mpn or
             sku row; still list the label reading in unconfirmed_operator_codes and in request_differences (requirement
-            model) so the operator sees it. A code the operator typed is never treated so; otherwise label_code_misread
-            is null. When even
+            model) so the operator sees it. A code the operator typed is treated so in one case only: it has ten
+            characters or more and differs from the page code in nothing but characters that look alike (0/O, 1/I/l,
+            5/S, 8/B, 6/G, 2/Z) - M321R2GA3EBO typed for M321R2GA3EB0. Otherwise label_code_misread is null. When even
             the exact model suffix is on no page but a sibling configuration of the same model line is (another
             regional suffix or SKU of the same chassis: 14-fm0001na for a requested 14-fm0001nn), that sibling is the
             closest observed product - select it the same way and say so; unresolved is for the case where no
@@ -283,13 +316,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
      */
     public function tools(): iterable
     {
-        $country = app(AiSettings::class)->productSearchCountry();
-
-        return [
-            $country === null
-                ? new WebSearch
-                : (new WebSearch)->location(country: $country),
-        ];
+        // OpenAI's own web search, or Google through Gemini with a page reader (decision of 2026-11-27).
+        return app(WebSearchTools::class)->tools($this->searchStage(), $this->telegramUpdateId,
+            self::MAX_WEB_SEARCH_CALLS, self::MAX_PAGE_READS);
     }
 
     public function providerOptions(Lab|string $provider): array

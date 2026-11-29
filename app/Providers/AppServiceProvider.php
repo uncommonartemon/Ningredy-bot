@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\Ai\AiSettings;
+use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\ProductAttributeFilters;
@@ -44,6 +45,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ProductAttributeFilters::class);
         // Every path that names a characteristic reads the dictionary; once per request, again after a change.
         $this->app->scoped(AttributeDictionary::class);
+        // A request whose Google search fell back to OpenAI's own search stays there for the whole job.
+        $this->app->scoped(WebSearchTools::class);
     }
 
     /**

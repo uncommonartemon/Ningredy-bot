@@ -7,6 +7,7 @@ import CatalogPagination from '../../Components/CatalogPagination.vue';
 import CatalogToolbar from '../../Components/CatalogToolbar.vue';
 import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
+import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
@@ -57,7 +58,8 @@ const chipGroups = computed(() => {
         if (!form[key]?.length) return;
         const facet = props.facets.columns.find((item) => item.key === key);
         groups.push({ key, label: t(`facets.${key}`, facet?.label || key), chips: form[key].map((value) => {
-            const label = facet?.options.find((option) => option.value === value)?.label || value;
+            const option = facet?.options.find((item) => item.value === value);
+            const label = option ? facetOptionLabel(option) : value;
             return { key, value, label: NAMED_VALUES.includes(key) ? t(`${key}.${value}`, label) : label };
         }) });
     };
@@ -194,6 +196,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 </section>
             </div>
         </div>
+        <StoreContacts />
         <footer class="catalog-footer"><span>{{ t('catalog') }}</span><AccountLink /></footer>
     </main>
 </template>
