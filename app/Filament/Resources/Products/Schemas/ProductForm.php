@@ -245,6 +245,10 @@ class ProductForm
                         TextInput::make('note')->hiddenLabel()->maxLength(2000),
                     ])
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)
+                    // A new configuration opens with one item in stock, and that item has its row at once: the
+                    // serial number, the purchase price and the supplier are written where the product is
+                    // created (decision of 2026-11-30; the table used to open empty beside a quantity of one).
+                    ->default(fn (): array => StockUnitRows::resize([], 1))
                     // A row added is an item that came in, a row taken away is that item out of the stock:
                     // the quantity follows either way.
                     ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? []))),

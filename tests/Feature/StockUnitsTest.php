@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
 use App\Filament\Resources\Suppliers\Pages\ManageSuppliers;
@@ -122,6 +123,34 @@ class StockUnitsTest extends TestCase
         $this->assertSame(2, $variant->fresh()->quantity);
         $this->assertSame([StockUnit::SOLD, '1000.00'], [$first->fresh()->status, $first->fresh()->sold_price]);
         $this->assertSame(2, $variant->stockUnits()->inStock()->count());
+    }
+
+    /**
+     * Decision of 2026-11-30: a product is created with its item in the hand, so the form that
+     * creates it opens with that item's row - the table used to stand empty beside a quantity of one.
+     */
+    public function test_the_form_that_creates_a_product_opens_with_a_row_for_its_item(): void
+    {
+        $this->admin();
+        Supplier::query()->create(['name' => 'Petr']);
+        $page = Livewire::test(CreateProduct::class)->set('data.category_id', Category::where('slug', 'laptops')->value('id'));
+        $key = array_key_first($page->get('data.variants'));
+
+        $rows = $page->get("data.variants.$key.stock_units");
+        $this->assertCount(1, $rows);
+        $this->assertSame('1', (string) $page->get("data.variants.$key.quantity"));
+        $row = array_key_first($rows);
+        $this->assertMatchesRegularExpression('/^U-\d{6}$/', $rows[$row]['code']);
+
+        $page->set("data.variants.$key.stock_units.$row.serial_number", 'PF4XK21A')
+            ->set("data.variants.$key.stock_units.$row.purchase_price", '8200')
+            ->set("data.variants.$key.stock_units.$row.supplier", 'Petr')
+            ->fillForm(['title' => 'ThinkPad T14 Gen 3'])
+            ->call('create')->assertHasNoFormErrors();
+
+        $unit = StockUnit::query()->sole();
+        $this->assertSame([$rows[$row]['code'], 'PF4XK21A', '8200.00', 'Petr'], [$unit->code, $unit->serial_number, (string) $unit->purchase_price, $unit->supplier]);
+        $this->assertSame(1, (int) ProductVariant::query()->sole()->quantity);
     }
 
     public function test_a_unit_is_added_by_its_own_button_even_when_nothing_is_in_stock(): void
