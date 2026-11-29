@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Filament\Support\LocalizedName;
 use App\Jobs\TranslateProductText;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
@@ -175,7 +176,8 @@ class CategoryStandard
                 continue;
             }
             $name = $cells[0];
-            if (in_array(mb_strtolower($name), ['параметр', 'parameter', 'характеристика', 'name'], true)) {
+            // The heading row, in any language of the admin (its example in the paste dialog is translated).
+            if (in_array(mb_strtolower($name), ['параметр', 'parameter', 'parametr', 'характеристика', 'name', 'název', 'назва'], true)) {
                 continue;
             }
             $lines[] = ['name' => $name, 'example' => $cells[1] ?? null, 'is_required' => self::required($cells[2] ?? ''), 'section' => $section];
@@ -435,7 +437,7 @@ class CategoryStandard
         if ($form->isEmpty()) {
             return [];
         }
-        $locale = CatalogLocales::telegramCardLocale();
+        // Read in the admin's category page: names in its interface language.
         $report = [];
         $products = Product::query()->whereIn('category_id', $this->treeIds($category))->with(['attributes.definition', 'variants.attributes.definition'])
             ->latest('id')->limit(200)->get();
@@ -452,9 +454,9 @@ class CategoryStandard
                 $value = $values[$definition->key] ?? null;
                 $variants = self::variants($definition->pivot->example);
                 if ($value === null) {
-                    $missing[] = self::name($definition, $locale);
+                    $missing[] = (string) LocalizedName::of($definition);
                 } elseif ($variants !== [] && self::variant($value, $variants) === null) {
-                    $inexact[] = self::name($definition, $locale).' «'.mb_substr($value, 0, 30).'»';
+                    $inexact[] = LocalizedName::of($definition).' «'.mb_substr($value, 0, 30).'»';
                 }
             }
             $report[] = ['id' => (int) $product->id, 'title' => (string) $product->title, 'filled' => $form->count() - count($missing),

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Categories\Tables;
 
+use App\Filament\Support\LocalizedName;
 use App\Models\Category;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
@@ -13,11 +14,12 @@ class CategoriesTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('translations')->withCount('products'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['translations', 'parent.translations'])->withCount('products'))
             ->defaultSort('sort_order')
             ->columns([
                 TextColumn::make('id')->label('#')->sortable()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('name')->label('English name')->searchable()->sortable(),
+                TextColumn::make('name')->label(__('Название'))->formatStateUsing(fn (Category $record): string => (string) LocalizedName::of($record))
+                    ->searchable()->sortable(),
                 TextColumn::make('slug')->label('Slug')->searchable()->sortable(),
                 TextColumn::make('product_type_affinity')
                     ->label(__('Тип товара'))
@@ -34,7 +36,7 @@ class CategoriesTable
                         ->map(fn ($translation): string => strtoupper($translation->locale).': '.$translation->name)
                         ->implode(' · '))
                     ->wrap(),
-                TextColumn::make('parent.name')->label(__('Родитель'))->placeholder('—'),
+                TextColumn::make('parent.name')->label(__('Родитель'))->formatStateUsing(LocalizedName::ofRelation('parent'))->placeholder('—'),
                 TextColumn::make('gallery_search_strategy')
                     ->label(__('Фото-поиск'))
                     ->badge()

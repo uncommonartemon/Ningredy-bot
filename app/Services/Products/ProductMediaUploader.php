@@ -27,7 +27,7 @@ final class ProductMediaUploader
         foreach ($photos as $index => $photo) {
             $size = $photo instanceof UploadedFile ? @getimagesize($photo->getRealPath()) : false;
             if ($size === false || $size[0] < 1 || $size[1] < 1) {
-                throw ValidationException::withMessages(["new_photos.{$index}" => 'Не удалось прочитать изображение.']);
+                throw ValidationException::withMessages(["new_photos.{$index}" => __('Не удалось прочитать изображение.')]);
             }
             $dimensions[$index] = $size;
         }
@@ -46,7 +46,7 @@ final class ProductMediaUploader
                 foreach ($photos as $index => $photo) {
                     $path = $photo->store("products/{$product->id}", 'public');
                     if (! is_string($path) || $path === '') {
-                        throw new RuntimeException('Не удалось сохранить фотографию.');
+                        throw new RuntimeException(__('Не удалось сохранить фотографию.'));
                     }
                     $storedPaths[] = $path;
                     $primary = ! $hasPrimary && $index === 0;

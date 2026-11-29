@@ -62,10 +62,12 @@ class AiModelCatalog
             $cached = $this->formatPrice($details['cached_input_per_million'] ?? null);
             $output = $this->formatPrice($details['output_per_million'] ?? null);
 
-            $options[$model] = "{$label} — \${$input} вход / \${$cached} кеш / \${$output} выход"
+            $options[$model] = __(':model — $:input вход / $:cached кеш / $:output выход',
+                ['model' => $label, 'input' => $input, 'cached' => $cached, 'output' => $output])
                 .(is_numeric($details['search_per_thousand'] ?? null)
-                    ? ' / $'.$this->formatPrice($details['search_per_thousand']).' за 1000 '
-                        .(($details['search_unit'] ?? 'query') === 'prompt' ? 'запросов с поиском' : 'поисков Google')
+                    ? ' / '.(($details['search_unit'] ?? 'query') === 'prompt'
+                        ? __('$:price за 1000 запросов с поиском', ['price' => $this->formatPrice($details['search_per_thousand'])])
+                        : __('$:price за 1000 поисков Google', ['price' => $this->formatPrice($details['search_per_thousand'])]))
                     : '');
         }
 

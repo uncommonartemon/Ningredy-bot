@@ -34,16 +34,9 @@ class TelegramUpdatesTable
                 TextColumn::make('status')
                     ->label(__('Статус'))
                     ->badge()
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'processed' => __('Обработано'),
-                        'received' => __('Получено'),
-                        'delivering' => __('Отправляется ответ'),
-                        'failed' => __('Ошибка'),
-                        'cancelled' => __('Отменено'),
-                        default => $state,
-                    })
+                    ->formatStateUsing(fn (string $state): string => TelegramUpdate::statusLabels()[$state] ?? $state)
                     ->color(fn (string $state): string => match ($state) {
-                        'processed' => 'success',
+                        'processed', 'completed' => 'success',
                         'received' => 'gray',
                         'delivering' => 'gray',
                         'failed' => 'danger',
@@ -68,13 +61,7 @@ class TelegramUpdatesTable
                 TextColumn::make('error')->label(__('Ошибка'))->limit(50)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('status')->label(__('Статус'))->options([
-                    'processed' => __('Обработано'),
-                    'received' => __('Получено'),
-                    'delivering' => __('Отправляется ответ'),
-                    'failed' => __('Ошибка'),
-                    'cancelled' => __('Отменено'),
-                ]),
+                SelectFilter::make('status')->label(__('Статус'))->options(fn (): array => TelegramUpdate::statusLabels()),
                 Filter::make('chat_id')
                     ->schema([
                         TextInput::make('value')->label('Chat ID'),

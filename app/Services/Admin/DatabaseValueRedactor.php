@@ -11,6 +11,12 @@ class DatabaseValueRedactor
 
     private ?array $configuredSecrets = null;
 
+    /** A redacted value as the admin shows it: the marker stays one string inside, and reads in the interface language. */
+    public static function shown(?string $value): ?string
+    {
+        return $value === null ? null : str_replace(self::HIDDEN, __(self::HIDDEN), $value);
+    }
+
     public function hiddenColumn(string $table, string $column): bool
     {
         return $this->secretKey($column)

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Categories\Schemas;
 
 use App\Filament\Schemas\RelatedCatalogForms;
 use App\Filament\Support\CategoryStandardFields;
+use App\Filament\Support\LocalizedName;
 use App\Models\Category;
 use App\Services\Catalog\CatalogNames;
 use App\Services\Products\CatalogLocales;
@@ -52,7 +53,8 @@ class CategoryForm
                                     ->required(),
                                 Select::make('parent_id')
                                     ->label(__('Родительская категория'))
-                                    ->relationship('parent', 'name', modifyQueryUsing: fn ($query, ?Category $record) => $query->whereNotIn('id', $record?->excludedParentIds() ?? []))
+                                    ->relationship('parent', 'name', modifyQueryUsing: fn ($query, ?Category $record) => $query->with('translations')->whereNotIn('id', $record?->excludedParentIds() ?? []))
+                                    ->getOptionLabelFromRecordUsing(fn (Category $record): string => (string) LocalizedName::of($record))
                                     ->rules([fn (?Category $record): \Closure => function (string $attribute, $value, \Closure $fail) use ($record): void {
                                         if (filled($value) && ! ($record ?? new Category)->acceptsParent((int) $value)) {
                                             $fail(__('Категория не может быть родителем самой себя или своего предка.'));

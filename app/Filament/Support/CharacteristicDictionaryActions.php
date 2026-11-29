@@ -28,9 +28,9 @@ final class CharacteristicDictionaryActions
     public static function merge(): Action
     {
         return Action::make('mergeCharacteristic')->label(__('Объединить с…'))->icon('heroicon-o-arrows-pointing-in')->color('gray')
-            ->modalHeading(fn (AttributeDefinition $record): string => __('Объединить «:name» с другой характеристикой', ['name' => __($record->label)]))
+            ->modalHeading(fn (AttributeDefinition $record): string => __('Объединить «:name» с другой характеристикой', ['name' => LocalizedName::of($record)]))
             ->modalDescription(fn (AttributeDefinition $record): string => __('Значения (:count) переедут в выбранную характеристику, а «:name» станет её другим названием: бот больше не создаст её отдельно. Где у товара уже есть значение выбранной характеристики, остаётся оно.',
-                ['count' => $record->values()->count(), 'name' => __($record->label)]))
+                ['count' => $record->values()->count(), 'name' => LocalizedName::of($record)]))
             ->schema([
                 Select::make('into')->label(__('Оставить характеристику'))->required()->searchable()
                     ->options(fn (AttributeDefinition $record): array => array_filter(array_map(

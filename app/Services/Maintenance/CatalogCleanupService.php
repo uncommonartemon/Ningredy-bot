@@ -78,13 +78,13 @@ class CatalogCleanupService
     public function prepare(string $preset, array $options, User $actor): array
     {
         $actor = $this->authorize($actor);
-        $this->assert(in_array($preset, self::PRESETS, true), 'preset', 'Неизвестный режим очистки.');
-        $this->assert(array_diff(array_keys($options), ['dictionaries', 'recipes_history']) === [], 'options', 'Неизвестная настройка очистки.');
+        $this->assert(in_array($preset, self::PRESETS, true), 'preset', __('Неизвестный режим очистки.'));
+        $this->assert(array_diff(array_keys($options), ['dictionaries', 'recipes_history']) === [], 'options', __('Неизвестная настройка очистки.'));
         foreach ($options as $value) {
-            $this->assert(is_bool($value), 'options', 'Настройки очистки должны быть true/false.');
+            $this->assert(is_bool($value), 'options', __('Настройки очистки должны быть true/false.'));
         }
         $options += ['dictionaries' => false, 'recipes_history' => false];
-        $this->assert($preset === 'test_data' || ! $options['dictionaries'] && ! $options['recipes_history'], 'options', 'Дополнительные словари и рецепты выбираются только для общей тестовой очистки.');
+        $this->assert($preset === 'test_data' || ! $options['dictionaries'] && ! $options['recipes_history'], 'options', __('Дополнительные словари и рецепты выбираются только для общей тестовой очистки.'));
 
         return DB::transaction(function () use ($preset, $options, $actor): array {
             $deletes = $this->deleteTables($preset, $options);
@@ -127,9 +127,9 @@ class CatalogCleanupService
         $actor = $this->authorize($actor);
         $signature = $plan['signature'] ?? '';
         unset($plan['signature']);
-        $this->assert(is_string($signature) && hash_equals($this->signature($plan), $signature), 'plan', 'План очистки изменён. Откройте подтверждение заново.');
+        $this->assert(is_string($signature) && hash_equals($this->signature($plan), $signature), 'plan', __('План очистки изменён. Откройте подтверждение заново.'));
         $this->assert(($plan['version'] ?? null) === 1 && ($plan['actor_id'] ?? null) === $actor->id
-            && is_string($plan['plan_id'] ?? null) && Str::isUuid($plan['plan_id']), 'plan', 'План принадлежит другому администратору или имеет неподдерживаемый формат.');
+            && is_string($plan['plan_id'] ?? null) && Str::isUuid($plan['plan_id']), 'plan', __('План принадлежит другому администратору или имеет неподдерживаемый формат.'));
 
         return Cache::lock('admin-cleanup:'.$plan['plan_id'], 300)->block(5, function () use ($plan, $actor): array {
             // The audit starts outside the mutation transaction and survives a rollback.
@@ -143,7 +143,7 @@ class CatalogCleanupService
             }
             $operation->update(['status' => 'running', 'error' => null]);
             try {
-                $this->assert(is_int($plan['expires_at'] ?? null) && $plan['expires_at'] > now()->getTimestamp(), 'plan', 'Подтверждение очистки устарело. Откройте его заново.');
+                $this->assert(is_int($plan['expires_at'] ?? null) && $plan['expires_at'] > now()->getTimestamp(), 'plan', __('Подтверждение очистки устарело. Откройте его заново.'));
                 $this->assert(($plan['blockers'] ?? []) === [], 'cleanup', implode(' ', $plan['blockers'] ?? []));
                 $result = DB::transaction(function () use ($plan, $actor, $operation): array {
                     $this->authorize($actor);
@@ -152,7 +152,7 @@ class CatalogCleanupService
                     foreach ($plan['tables'] as $table => $expected) {
                         $actual = $this->snapshot($table, $expected['delete'], lock: true);
                         $this->assert($actual['ids'] === $expected['ids'] && hash_equals($expected['fingerprint'], $actual['fingerprint']),
-                            'plan', 'Данные изменились после предпросмотра ('.$table.'). Ничего не удалено; откройте подтверждение заново.');
+                            'plan', __('Данные изменились после предпросмотра (:table). Ничего не удалено; откройте подтверждение заново.', ['table' => $table]));
                     }
                     $deleted = [];
                     foreach ($this->deleteTables($plan['preset'], $plan['options']) as $table) {
@@ -179,7 +179,7 @@ class CatalogCleanupService
                 $operation->refresh();
                 if ($operation->status === 'completed') {
                     $result = $operation->result;
-                    $result['cleanup_warning'] = 'Данные удалены, но завершить очистку файлов не удалось. Проверьте очередь media и журнал; повтор этой операции не удалит данные заново.';
+                    $result['cleanup_warning'] = __('Данные удалены, но завершить очистку файлов не удалось. Проверьте очередь media и журнал; повтор этой операции не удалит данные заново.');
                     $operation->update(['result' => $result, 'error' => mb_substr($exception->getMessage(), 0, 2000)]);
 
                     return $result;
@@ -195,7 +195,7 @@ class CatalogCleanupService
     {
         $current = $actor->exists ? User::query()->find($actor->id) : null;
         if (! $current || ! $current->canAccessPanel(Filament::getPanel('admin'))) {
-            throw new AuthorizationException('Очистка данных доступна только администратору панели.');
+            throw new AuthorizationException(__('Очистка данных доступна только администратору панели.'));
         }
 
         return $current;
@@ -283,9 +283,9 @@ class CatalogCleanupService
             if (isset(self::MODELS[$table])) {
                 $model = self::MODELS[$table];
                 $rows = $model::query()->whereKey($batch)->orderBy('id')->lockForUpdate()->get();
-                $this->assert($rows->count() === count($batch), 'cleanup', 'Выбранные записи изменились во время очистки ('.$table.'). Изменения отменены.');
+                $this->assert($rows->count() === count($batch), 'cleanup', __('Выбранные записи изменились во время очистки (:table). Изменения отменены.', ['table' => $table]));
                 foreach ($rows as $row) {
-                    $this->assert($row->delete() !== false, 'cleanup', 'Модель запретила удаление записи ('.$table.'). Изменения отменены.');
+                    $this->assert($row->delete() !== false, 'cleanup', __('Модель запретила удаление записи (:table). Изменения отменены.', ['table' => $table]));
                     $deleted++;
                 }
             } elseif ($table === 'attribute_definition_category') {
@@ -298,7 +298,7 @@ class CatalogCleanupService
                 $deleted += DB::table($table)->whereIn('id', $batch)->delete();
             }
         }
-        $this->assert($deleted === count($ids), 'cleanup', 'Удалено не всё из согласованной выборки ('.$table.'). Изменения отменены.');
+        $this->assert($deleted === count($ids), 'cleanup', __('Удалено не всё из согласованной выборки (:table). Изменения отменены.', ['table' => $table]));
 
         return $deleted;
     }
@@ -315,21 +315,21 @@ class CatalogCleanupService
             ->where(fn ($query) => $query->where('created_at', '>=', $recentSince)->orWhere('updated_at', '>=', $recentSince))
             ->orderBy('id')->limit(10)->pluck('id')->all();
         if ($activeUpdates !== []) {
-            $reasons[] = 'Есть активные Telegram-запросы: #'.implode(', #', $activeUpdates).'. Завершите или отмените их и дождитесь остановки обработки.';
+            $reasons[] = __('Есть активные Telegram-запросы: :ids. Завершите или отмените их и дождитесь остановки обработки.', ['ids' => '#'.implode(', #', $activeUpdates)]);
         }
         $activeRuns = AiRun::query()->whereIn('status', ['queued', 'running'])
             ->where(fn ($query) => $query->where('created_at', '>=', $recentSince)->orWhere('started_at', '>=', $recentSince)
                 ->orWhere('updated_at', '>=', $recentSince)->orWhere('last_activity_at', '>=', $recentSince))
             ->orderBy('id')->limit(10)->pluck('id')->all();
         if ($activeRuns !== []) {
-            $reasons[] = 'Есть работающие/ожидающие AI-запуски: #'.implode(', #', $activeRuns).'. Дождитесь завершения, включая помощник формы.';
+            $reasons[] = __('Есть работающие/ожидающие AI-запуски: :ids. Дождитесь завершения, включая помощник формы.', ['ids' => '#'.implode(', #', $activeRuns)]);
         }
         $activeOperations = AiOperation::query()->whereIn('status', ['pending', 'queued', 'running', 'processing'])
             ->when($ownOperation, fn ($query) => $query->whereKeyNot($ownOperation))
             ->where(fn ($query) => $query->where('created_at', '>=', $recentSince)->orWhere('updated_at', '>=', $recentSince))
             ->orderBy('id')->limit(10)->pluck('id')->all();
         if ($activeOperations !== []) {
-            $reasons[] = 'Есть незавершённые операции: #'.implode(', #', $activeOperations).'. Очистка не выполняется из-под работающего задания.';
+            $reasons[] = __('Есть незавершённые операции: :ids. Очистка не выполняется из-под работающего задания.', ['ids' => '#'.implode(', #', $activeOperations)]);
         }
         if (Schema::hasTable('jobs')) {
             $jobIds = [];
@@ -344,7 +344,7 @@ class CatalogCleanupService
                 }
             }
             if ($jobIds !== []) {
-                $reasons[] = 'В очереди есть задания: #'.implode(', #', $jobIds).'. Завершите/отмените обработку; очередь очисткой не удаляется.';
+                $reasons[] = __('В очереди есть задания: :ids. Завершите/отмените обработку; очередь очисткой не удаляется.', ['ids' => '#'.implode(', #', $jobIds)]);
             }
         }
         $draftIds = [];
@@ -365,7 +365,7 @@ class CatalogCleanupService
             }
         }
         if ($draftIds !== []) {
-            $reasons[] = 'Черновики заняты поиском или редактированием: #'.implode(', #', $draftIds).'. Дождитесь завершения активного шага.';
+            $reasons[] = __('Черновики заняты поиском или редактированием: :ids. Дождитесь завершения активного шага.', ['ids' => '#'.implode(', #', $draftIds)]);
         }
 
         return $reasons;
@@ -374,7 +374,7 @@ class CatalogCleanupService
     private function signature(array $plan): string
     {
         $key = (string) config('app.key');
-        $this->assert($key !== '', 'configuration', 'Для подтверждения очистки нужен настроенный APP_KEY.');
+        $this->assert($key !== '', 'configuration', __('Для подтверждения очистки нужен настроенный APP_KEY.'));
 
         return hash_hmac('sha256', json_encode($plan, JSON_THROW_ON_ERROR), $key);
     }

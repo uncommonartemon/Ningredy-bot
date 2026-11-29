@@ -4,7 +4,9 @@ namespace App\Filament\Resources\AttributeDefinitions\Tables;
 
 use App\Filament\Schemas\RelatedCatalogForms;
 use App\Filament\Support\CharacteristicDictionaryActions;
+use App\Filament\Support\LocalizedName;
 use App\Models\AttributeDefinition;
+use App\Models\AttributeGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -27,10 +29,12 @@ class AttributeDefinitionsTable
                 TextColumn::make('id')->label('#')->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('key')->label(__('Ключ'))->searchable()->sortable(),
                 TextColumn::make('label')->label(__('Название'))->searchable(['label', 'aliases'])->sortable()
+                    ->formatStateUsing(fn (AttributeDefinition $record): string => (string) LocalizedName::of($record))
                     ->description(fn (AttributeDefinition $record): ?string => $record->aliases ? __('также: :names', ['names' => implode(', ', $record->aliases)]) : null),
                 TextColumn::make('group.name')->label(__('catalog-groups.group'))->badge()->sortable()->searchable()
-                    ->placeholder(__('catalog-groups.ungrouped')),
-                TextColumn::make('data_type')->label(__('Тип'))->badge(),
+                    ->formatStateUsing(LocalizedName::ofRelation('group'))->placeholder(__('catalog-groups.ungrouped')),
+                TextColumn::make('data_type')->label(__('Тип'))->badge()
+                    ->formatStateUsing(fn (string $state): string => RelatedCatalogForms::dataTypes()[$state] ?? $state),
                 TextColumn::make('default_unit')->label(__('Единица'))->placeholder('—'),
                 IconColumn::make('is_filterable')->label(__('Фильтр'))->boolean(),
                 IconColumn::make('is_variant')->label('SKU')->boolean(),
@@ -39,9 +43,11 @@ class AttributeDefinitionsTable
                 TextColumn::make('created_at')->label(__('Создан'))->dateTime('d.m.Y H:i')->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('attribute_group_id')->label(__('catalog-groups.group'))->relationship('group', 'name')->searchable()->preload(),
+                SelectFilter::make('attribute_group_id')->label(__('catalog-groups.group'))->relationship('group', 'name')
+                    ->getOptionLabelFromRecordUsing(fn (AttributeGroup $record): string => (string) LocalizedName::of($record))->searchable()->preload(),
             ])
-            ->groups([Group::make('group.name')->label(__('catalog-groups.group'))->collapsible()])
+            ->groups([Group::make('group.name')->label(__('catalog-groups.group'))->collapsible()
+                ->getTitleFromRecordUsing(fn (AttributeDefinition $record): string => LocalizedName::of($record->group) ?? __('catalog-groups.ungrouped'))])
             ->recordActions([
                 EditAction::make(),
                 CharacteristicDictionaryActions::merge(),

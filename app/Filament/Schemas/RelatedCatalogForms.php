@@ -2,6 +2,7 @@
 
 namespace App\Filament\Schemas;
 
+use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
@@ -25,12 +26,16 @@ final class RelatedCatalogForms
         return [
             TextInput::make('label')->label(__('Название'))->required()->maxLength(255),
             self::attributeGroupSelect(),
-            Select::make('data_type')->label(__('Тип данных'))->options([
-                'text' => __('Текст'), 'number' => __('Число'), 'boolean' => __('Да/нет'),
-            ])->default('text')->required(),
+            Select::make('data_type')->label(__('Тип данных'))->options(self::dataTypes())->default('text')->required(),
             TextInput::make('default_unit')->label(__('Единица по умолчанию'))->maxLength(24),
             self::aliasesField(),
         ];
+    }
+
+    /** @return array<string, string> The kinds of value a characteristic holds, as the admin names them. */
+    public static function dataTypes(): array
+    {
+        return ['text' => __('Текст'), 'number' => __('Число'), 'boolean' => __('Да/нет')];
     }
 
     /**
@@ -51,7 +56,7 @@ final class RelatedCatalogForms
                     $other = $dictionary->all()->first(fn (AttributeDefinition $definition): bool => (int) $definition->id !== (int) $id
                         && in_array($normalized, $dictionary->names($definition), true));
                     if ($other !== null) {
-                        $fail(__('«:name» уже называет характеристику «:other».', ['name' => $name, 'other' => __($other->label)]));
+                        $fail(__('«:name» уже называет характеристику «:other».', ['name' => $name, 'other' => LocalizedName::of($other)]));
 
                         return;
                     }
@@ -96,8 +101,7 @@ final class RelatedCatalogForms
     public static function attributeGroupSelect(): Select
     {
         return Select::make('attribute_group_id')->label(__('catalog-groups.group'))
-            ->options(fn (): array => AttributeGroup::query()->orderBy('sort_order')->orderBy('name')->orderBy('id')
-                ->get()->mapWithKeys(fn (AttributeGroup $group): array => [$group->id => $group->localizedName()])->all())
+            ->options(fn (): array => LocalizedName::options(AttributeGroup::query()->orderBy('sort_order')->orderBy('name')->orderBy('id')))
             ->searchable()->preload()->placeholder(__('catalog-groups.ungrouped'))
             ->createOptionForm(self::attributeGroup())
             ->createOptionUsing(fn (array $data): int => AttributeGroup::query()->create($data)->id)
@@ -113,8 +117,8 @@ final class RelatedCatalogForms
                 mb_strtolower($definition->group?->name ?? ''), $definition->group?->id ?? 0,
                 $definition->sort_order, $definition->key,
             ])
-            ->groupBy(fn (AttributeDefinition $definition): string => $definition->group?->localizedName() ?? __('catalog-groups.ungrouped'))
-            ->map(fn ($definitions): array => $definitions->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->id => __($definition->label)])->all())
+            ->groupBy(fn (AttributeDefinition $definition): string => LocalizedName::of($definition->group) ?? __('catalog-groups.ungrouped'))
+            ->map(fn ($definitions): array => $definitions->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->id => LocalizedName::of($definition)])->all())
             ->all();
     }
 
@@ -126,7 +130,7 @@ final class RelatedCatalogForms
             Select::make('product_type_affinity')->label(__('Тип товаров категории'))
                 ->options(ProductOptions::types())->required(),
             Select::make('parent_id')->label(__('Родительская категория'))
-                ->options(fn (): array => Category::query()->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')->all())
+                ->options(fn (): array => LocalizedName::options(Category::query()->orderBy('sort_order')->orderBy('name')))
                 ->searchable()->preload(),
             self::defaultAttributes()->dehydrated(true),
             Toggle::make('is_active')->label(__('Активна'))->default(true),

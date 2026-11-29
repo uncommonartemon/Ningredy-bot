@@ -6,6 +6,7 @@ use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
 use App\Filament\Schemas\ProductTranslations;
 use App\Filament\Schemas\RelatedCatalogForms;
+use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductVariantFormState;
 use App\Filament\Support\StockUnitRows;
@@ -65,8 +66,8 @@ class ProductForm
                                     Notification::make()->success()->title(__('Название собрано. Нажмите «Сохранить», чтобы оставить его.'))->send();
                                 })),
                         Select::make('category_id')->label(__('Категория'))->relationship('category', 'name')
-                            ->options(fn ($livewire): array => Category::query()->orderBy('name')->pluck('name', 'id')->all() + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('category') : []))
-                            ->getOptionLabelUsing(fn ($value, $livewire): ?string => (method_exists($livewire, 'getProductAiOptions') ? ($livewire->getProductAiOptions('category')[$value] ?? null) : null) ?? Category::find($value)?->name)
+                            ->options(fn ($livewire): array => LocalizedName::options(Category::query()->orderBy('sort_order')->orderBy('id')) + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('category') : []))
+                            ->getOptionLabelUsing(fn ($value, $livewire): ?string => (method_exists($livewire, 'getProductAiOptions') ? ($livewire->getProductAiOptions('category')[$value] ?? null) : null) ?? LocalizedName::of(Category::find($value)))
                             ->searchable()->preload()->required()->live()->createOptionForm(RelatedCatalogForms::category())
                             ->createOptionUsing(fn (array $data): int => RelatedCatalogForms::createCategory($data))
                             ->afterStateUpdated(function (Get $get, Set $set, $state): void {

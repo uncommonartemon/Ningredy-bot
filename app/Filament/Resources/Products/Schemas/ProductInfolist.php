@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
@@ -37,7 +38,7 @@ class ProductInfolist
                 TextEntry::make('title')->label(__('Название'))->columnSpan(2),
                 TextEntry::make('brand.name')->label(__('Бренд'))->placeholder('—'),
                 TextEntry::make('model')->label(__('Модель'))->placeholder('—'),
-                TextEntry::make('category.name')->label(__('Категория')),
+                TextEntry::make('category.name')->label(__('Категория'))->formatStateUsing(LocalizedName::ofRelation('category')),
                 TextEntry::make('product_type')->label(__('Тип'))->badge()
                     ->formatStateUsing(fn ($state) => ProductOptions::types()[$state] ?? $state),
                 TextEntry::make('status')->label(__('Статус'))->badge()
@@ -91,14 +92,10 @@ class ProductInfolist
 
         return collect(AttributePresentation::values($attributes))
             ->groupBy(fn (array $attribute): string => (string) ($attribute['group']['id'] ?? 'ungrouped'))
-            ->map(function ($attributes): array {
-                $group = $attributes->first()['group'];
-                $translation = $group['translations'][app()->getLocale()] ?? null;
-
-                return [
-                    'name' => filled($translation) ? $translation : ($group['name'] ?? __('catalog-groups.ungrouped')),
-                    'attributes' => $attributes->values()->all(),
-                ];
-            })->values()->all();
+            ->map(fn ($attributes): array => [
+                'name' => LocalizedName::ofPresented($attributes->first()['group']) ?? __('catalog-groups.ungrouped'),
+                'attributes' => $attributes->map(fn (array $attribute): array => [...$attribute,
+                    'label' => LocalizedName::ofPresented($attribute, 'label', 'label_translations')])->values()->all(),
+            ])->values()->all();
     }
 }

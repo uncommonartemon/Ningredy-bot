@@ -27,14 +27,7 @@ class TelegramUpdateInfolist
                         TextEntry::make('status')
                             ->label(__('Статус'))
                             ->badge()
-                            ->formatStateUsing(fn (string $state): string => match ($state) {
-                                'processed' => __('Обработано'),
-                                'received' => __('Получено'),
-                                'delivering' => __('Отправляется ответ'),
-                                'failed' => __('Ошибка'),
-                                'cancelled' => __('Отменено'),
-                                default => $state,
-                            })
+                            ->formatStateUsing(fn (string $state): string => TelegramUpdate::statusLabels()[$state] ?? $state)
                             ->color(fn (?TelegramUpdate $record): ?string => $record?->status === 'delivering' ? 'gray' : null),
                         TextEntry::make('text')->label(__('Текст'))->placeholder('—')->columnSpanFull(),
                         TextEntry::make('reply_to_text')->label(__('В ответ на'))->placeholder('—')->columnSpanFull(),

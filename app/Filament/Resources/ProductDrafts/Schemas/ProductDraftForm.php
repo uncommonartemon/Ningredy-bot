@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ProductDrafts\Schemas;
 
 use App\Filament\Schemas\ProductTranslations;
+use App\Filament\Support\LocalizedName;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductSourceTypes;
@@ -72,7 +73,7 @@ class ProductDraftForm
                                 ->state(fn (Get $get): array => AttributePresentation::specifications(
                                     array_values($get('specifications') ?? []),
                                 )->groupBy(fn (array $specification): string => (string) ($specification['group']['id'] ?? 'ungrouped'))
-                                    ->map(fn (Collection $specifications): string => ($specifications->first()['group']['name'] ?? __('catalog-groups.ungrouped'))
+                                    ->map(fn (Collection $specifications): string => (LocalizedName::ofPresented($specifications->first()['group'] ?? null) ?? __('catalog-groups.ungrouped'))
                                         .': '.$specifications->pluck('name')->implode(', '))
                                     ->values()->all())
                                 ->listWithLineBreaks()

@@ -111,10 +111,7 @@ class BotStatus extends Page
                 ->icon(Heroicon::OutlinedBeaker)
                 ->requiresConfirmation()
                 ->modalHeading(__('Полная проверка'))
-                ->modalDescription(
-                    __('Запустит настоящий браузер и один небольшой платный запрос к AI, чтобы проверить весь путь ')
-                    .__('сбора фотографий. Занимает около минуты.'),
-                )
+                ->modalDescription(__('Запустит настоящий браузер и один небольшой платный запрос к AI, чтобы проверить весь путь сбора фотографий. Занимает около минуты.'))
                 ->modalSubmitActionLabel(__('Запустить'))
                 ->action(function (): void {
                     try {

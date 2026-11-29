@@ -20,13 +20,13 @@ class OpenAiModelCatalogSynchronizer
     public function sync(): array
     {
         if (! Schema::hasTable('ai_models')) {
-            throw new RuntimeException('Таблица ai_models отсутствует. Сначала выполните миграции.');
+            throw new RuntimeException(__('Таблица ai_models отсутствует. Сначала выполните миграции.'));
         }
 
         $apiKey = (string) config('ai.providers.openai.key');
 
         if ($apiKey === '') {
-            throw new RuntimeException('OPENAI_API_KEY не задан.');
+            throw new RuntimeException(__('OPENAI_API_KEY не задан.'));
         }
 
         $baseUrl = rtrim((string) config('ai.providers.openai.url', 'https://api.openai.com/v1'), '/');
@@ -71,7 +71,7 @@ class OpenAiModelCatalogSynchronizer
                 $response = $priceResponses[(string) $record->id] ?? null;
 
                 if (! $response instanceof Response) {
-                    throw new RuntimeException('Официальная страница не ответила.');
+                    throw new RuntimeException(__('Официальная страница не ответила.'));
                 }
 
                 $response->throw();
@@ -130,7 +130,7 @@ class OpenAiModelCatalogSynchronizer
 
         try {
             if (! $document->loadHTML($html)) {
-                throw new RuntimeException('Не удалось прочитать HTML страницы.');
+                throw new RuntimeException(__('Не удалось прочитать HTML страницы.'));
             }
         } finally {
             libxml_clear_errors();
@@ -155,7 +155,7 @@ class OpenAiModelCatalogSynchronizer
         $nodes = $xpath->query($query);
 
         if ($nodes === false) {
-            throw new RuntimeException("Не найден тариф {$label}.");
+            throw new RuntimeException(__('Не найден тариф :model.', ['model' => $label]));
         }
 
         foreach ($nodes as $node) {
@@ -166,6 +166,6 @@ class OpenAiModelCatalogSynchronizer
             }
         }
 
-        throw new RuntimeException("Не найден тариф {$label}.");
+        throw new RuntimeException(__('Не найден тариф :model.', ['model' => $label]));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Filament\Support\LocalizedName;
 use App\Models\AttributeDefinition;
 use App\Models\Category;
 use Database\Seeders\StarterCatalogSeeder;
@@ -168,9 +169,15 @@ class CatalogMap
      */
     public function options(): array
     {
+        // The admin reads the path in its interface language; agents keep the stored names (path()).
+        $categories = Category::query()->with('translations')->whereIn('id', array_keys($this->nodes()))->get()->keyBy('id');
         $options = [];
         foreach ($this->nodes() as $id => $node) {
-            $options[$id] = $this->path($node['slug']);
+            $names = [];
+            for ($at = $node; $at !== null; $at = $at['parent'] === null ? null : $this->nodes()[$at['parent']]) {
+                array_unshift($names, LocalizedName::of($categories->get($at['id'])) ?? $at['name']);
+            }
+            $options[$id] = implode(' › ', $names);
         }
 
         return $options;

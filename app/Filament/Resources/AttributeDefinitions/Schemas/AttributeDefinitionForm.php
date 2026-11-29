@@ -26,11 +26,7 @@ class AttributeDefinitionForm
                         ->schema([
                             TextInput::make('label')->label(__('Название'))->required()->maxLength(255),
                             RelatedCatalogForms::attributeGroupSelect(),
-                            Select::make('data_type')->label(__('Тип данных'))->options([
-                                'text' => __('Текст'),
-                                'number' => __('Число'),
-                                'boolean' => __('Да/нет'),
-                            ])->default('text')->required(),
+                            Select::make('data_type')->label(__('Тип данных'))->options(RelatedCatalogForms::dataTypes())->default('text')->required(),
                             TextInput::make('default_unit')->label(__('Единица по умолчанию'))->maxLength(24),
                             RelatedCatalogForms::aliasesField(),
                             Fieldset::make(__('Названия на витрине'))
