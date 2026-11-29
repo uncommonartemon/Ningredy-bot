@@ -78,7 +78,7 @@ class ProductResearchConfigurationGuard
      * page). Accepted only for a code the operator did not type themselves, and only when the two
      * codes are a few characters apart; the research names the product by the page code then.
      *
-     * @return array{0: string, 1: string}|null the label reading and the page code
+     * @return array{0: string, 1: string, 2: bool}|null the label reading, the page code, and whether the operator typed the reading
      */
     public static function misreadLabelCode(array $data, string $typedByOperator): ?array
     {
@@ -93,12 +93,25 @@ class ProductResearchConfigurationGuard
         $unconfirmed = collect((array) ($data['unconfirmed_operator_codes'] ?? []))->map(fn (mixed $code): string => $normal((string) $code));
         if (strlen($labelPlain) < 6 || strlen($pagePlain) < 6 || $labelPlain === $pagePlain
             || ! $unconfirmed->contains($labelPlain)
-            || str_contains($normal($typedByOperator), $labelPlain)
             || levenshtein($labelPlain, $pagePlain) > 3) {
             return null;
         }
+        // A code the operator typed stays theirs - unless it differs from the page code in nothing
+        // but characters that look alike (decision of 2026-11-29; the second installation's
+        // «M321R2GA3EBO» typed for Samsung's «M321R2GA3EB0»: right pages refused, assembly failed
+        // four times). Only a long code: a short one has too few characters to tell a slip by.
+        $typed = str_contains($normal($typedByOperator), $labelPlain);
+        if ($typed && (strlen($labelPlain) < 10 || self::lookAlike($labelPlain) !== self::lookAlike($pagePlain))) {
+            return null;
+        }
 
-        return [$label, $page];
+        return [$label, $page, $typed];
+    }
+
+    /** A code with the characters a person confuses folded together: O and 0, I, l and 1, S and 5, B and 8, G and 6, Z and 2. */
+    private static function lookAlike(string $code): string
+    {
+        return strtr(strtoupper($code), ['O' => '0', 'I' => '1', 'L' => '1', 'S' => '5', 'B' => '8', 'G' => '6', 'Z' => '2']);
     }
 
     private function operatorCodeIssues(array $data, Collection $specifications, string $request, string $typedByOperator): array

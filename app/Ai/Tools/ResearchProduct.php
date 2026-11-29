@@ -471,8 +471,11 @@ class ResearchProduct implements Tool
                 fn (mixed $code): bool => is_string($code) && trim($code) !== ''));
             $misread = ProductResearchConfigurationGuard::misreadLabelCode($data, $this->typedByOperator());
             if ($data['status'] === 'found' && $misread !== null) {
-                $progress->info('⚠️ Код с этикетки прочитан как '.$misread[0].' — такого нет ни на одной странице. На страницах этого товара — '
-                    .$misread[1].', всё остальное с этикетки совпадает: ищу по нему. Расхождение покажу у кнопки «Добавить».');
+                $progress->info($misread[2]
+                    ? '⚠️ Код набран как '.$misread[0].' — такого нет ни на одной странице. У товара на страницах — '.$misread[1]
+                        .', отличие только в похожих знаках (O и 0, I и 1): ищу по нему. Расхождение покажу у кнопки «Добавить».'
+                    : '⚠️ Код с этикетки прочитан как '.$misread[0].' — такого нет ни на одной странице. На страницах этого товара — '
+                        .$misread[1].', всё остальное с этикетки совпадает: ищу по нему. Расхождение покажу у кнопки «Добавить».');
                 $unconfirmedCodes = array_values(array_filter($unconfirmedCodes, fn (string $code): bool => $code !== $misread[0]));
             }
             if ($data['status'] === 'found' && $unconfirmedCodes !== []) {

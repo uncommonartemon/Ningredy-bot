@@ -226,8 +226,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             would (a few characters such as 4/A, 1/I/l, 0/O, 5/S, 8/B, 6/G, or one character more or less), fill
             label_code_misread with both codes and name the product by the page code in model, title and its mpn or
             sku row; still list the label reading in unconfirmed_operator_codes and in request_differences (requirement
-            model) so the operator sees it. A code the operator typed is never treated so; otherwise label_code_misread
-            is null. When even
+            model) so the operator sees it. A code the operator typed is treated so in one case only: it has ten
+            characters or more and differs from the page code in nothing but characters that look alike (0/O, 1/I/l,
+            5/S, 8/B, 6/G, 2/Z) - M321R2GA3EBO typed for M321R2GA3EB0. Otherwise label_code_misread is null. When even
             the exact model suffix is on no page but a sibling configuration of the same model line is (another
             regional suffix or SKU of the same chassis: 14-fm0001na for a requested 14-fm0001nn), that sibling is the
             closest observed product - select it the same way and say so; unresolved is for the case where no
