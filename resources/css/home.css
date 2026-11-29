@@ -36,7 +36,8 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 /* First screen. */
 .hero { display: flex; flex-direction: column; min-height: calc(100svh - 78px); padding: clamp(8px, 2vh, 28px) 0 clamp(24px, 3.4vh, 44px); }
-.hero__words { display: grid; margin: 0; font-size: min(15vw, 23svh, 250px); line-height: .84; }
+/* The lines stand close, but not so close that a caron of one line sits in the letters above it. */
+.hero__words { display: grid; margin: 0; font-size: min(15vw, 22svh, 250px); line-height: .89; }
 /* With plates beside them the lines keep to the left and are fitted to that room. */
 .hero--plates .hero__words { max-width: 66%; }
 .hero__word { display: block; overflow: hidden; padding-top: .1em; margin-top: -.1em; white-space: nowrap; }
@@ -55,8 +56,8 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__plate--2 { top: 46%; right: 0; rotate: -2deg; width: clamp(160px, 14vw, 240px); }
 .hero__plate-photo { position: relative; display: block; aspect-ratio: 4 / 3; }
 .hero__plate-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6%; }
-.hero__plate-caption { display: grid; gap: 1px; padding: 8px 6px 0; border-top: 1px solid #1011161f; font-size: 12px; line-height: 1.35; }
-.hero__plate-caption small { color: #5c5f6e; font-size: 11px; }
+.hero__plate-caption { display: grid; gap: 1px; padding: 8px 6px 0; border-top: 1px solid #1011161f; font-size: 13px; line-height: 1.35; }
+.hero__plate-caption small { color: #5c5f6e; font-size: 13px; }
 .hero__plate-caption strong { overflow: hidden; font: 700 13px/1.3 'Manrope Variable', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 /* The price is what the plate is for: set large in tabular figures. */
 .hero__plate-caption em { margin-top: 4px; font: 800 clamp(24px, 2vw, 32px)/1 var(--poster); font-style: normal; font-variant-numeric: tabular-nums; }
@@ -77,7 +78,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__stats { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px 0; margin: 0; }
 .hero__stats div { padding: 0 22px; border-left: 1px solid var(--line); }
 .hero__stats div:last-child { padding-right: 0; }
-.hero__stats dt { color: var(--muted); font-size: 12px; }
+.hero__stats dt { color: var(--muted); font-size: 13px; }
 .hero__stats dd { margin: 2px 0 0; font: 800 30px/1.1 var(--poster); font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 
 .home-search { position: relative; z-index: 20; }
@@ -98,7 +99,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .home-search__thumb { position: relative; height: 46px; overflow: hidden; border-radius: 8px; background: var(--plate); }
 .home-search__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 4px; }
 .home-search__name { display: grid; min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.home-search__name small { color: var(--muted); font-size: 12px; }
+.home-search__name small { color: var(--muted); font-size: 13px; }
 .home-search__item strong { font: 700 15px/1.2 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .home-search__all { width: 100%; min-height: 46px; border: 0; color: var(--accent); background: none; font-size: 13px; font-weight: 700; }
 .home-search__all:hover { background: var(--panel-soft); }
@@ -157,7 +158,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .gallery__photo { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 18px; background: var(--plate); transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
 .gallery__photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 8%; transition: transform .6s cubic-bezier(.2, .7, .2, 1); -webkit-user-drag: none; }
 .gallery__item:hover .gallery__photo img { transform: scale(1.06); }
-.gallery__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.gallery__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .gallery__title { font: 700 clamp(17px, 1.4vw, 21px)/1.3 'Manrope Variable', sans-serif; overflow-wrap: anywhere; }
 .gallery__price { font: 800 clamp(26px, 2.4vw, 36px)/1 var(--poster); font-variant-numeric: tabular-nums; }
 /* A missing price is a fact, not a headline. */
@@ -208,7 +209,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .brands__row a { font-size: clamp(56px, 9vw, 150px); line-height: 1; white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .5); transition: color .25s; }
 .brands__line:nth-of-type(odd) .brands__row a { color: var(--text); -webkit-text-stroke: 0; }
 .brands__row a:hover { color: var(--accent); -webkit-text-stroke: 0; }
-.brands__row sup { margin-left: .2em; color: var(--muted); font: 600 clamp(12px, 1vw, 16px)/1 'Manrope Variable', sans-serif; -webkit-text-stroke: 0; vertical-align: top; position: relative; top: .7em; }
+.brands__row sup { margin-left: .2em; color: var(--muted); font: 600 clamp(13px, 1vw, 16px)/1 'Manrope Variable', sans-serif; -webkit-text-stroke: 0; vertical-align: top; position: relative; top: .7em; }
 
 /* The way out is the catalog. */
 .outro { display: grid; justify-items: center; gap: 10px; min-height: 92svh; padding: 10vh 0 6vh; align-content: center; text-align: center; }
@@ -240,7 +241,26 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .home-dock:hover svg { transform: translateX(4px); }
 .home-page > .home-dock:focus-visible { outline-color: var(--text); }
 
+/* The rail beside the page: a tick where each section begins and a mark that follows the scroll. */
+.home-page > .home-rail {
+    --rail: 36vh;
+    position: fixed; z-index: 2; top: 50%; left: max(6px, calc(var(--gutter) - 34px)); display: grid; justify-items: center; gap: 14px;
+    translate: 0 -50%; color: var(--muted); pointer-events: none;
+}
+.home-rail__count { writing-mode: vertical-rl; rotate: 180deg; font: 600 13px/1 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.home-rail__count i { margin: 6px 0; font-style: normal; opacity: .5; }
+.home-rail__track { position: relative; width: 9px; height: var(--rail); border-left: 1px solid var(--line); }
+.home-rail__track i { position: absolute; left: 0; width: 5px; height: 1px; background: #4a4d60; transition: background-color .25s, width .25s; }
+.home-rail__track i.passed { width: 9px; background: var(--text); }
+.home-rail__track b { position: absolute; top: -2px; left: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); transform: translateY(calc(var(--at, 0) * var(--rail))); }
+
+/* The glide under a mouse wheel owns the scroll's easing; the browser's own must stay out of it. */
+html.lenis, html.lenis body { height: auto; }
+html.lenis.lenis-smooth { scroll-behavior: auto !important; }
+html.lenis.lenis-stopped { overflow: clip; }
+
 @media (max-width: 1099px) {
+    .home-page > .home-rail { display: none; }
     .hero__actions { grid-template-columns: minmax(0, 1fr); }
     .hero__cta { justify-self: start; }
 }

@@ -71,6 +71,23 @@ browser's **View Transitions API** for anything that crosses a page boundary.
 - Respect `prefers-reduced-motion`: transitions collapse to a plain fade, and
   ambient loops stop entirely.
 
+### The start page's scroll scene
+
+The start page is the one place where the scroll is the clock (decisions of 2026-11-25 and
+2026-11-28). Its rules replace the durations above there:
+
+- Everything behind the content lives on one canvas and is tied to the scroll: the line
+  laptop, registration marks far behind it, and parts in flight. Depth is said three ways at
+  once: pace (far is slower than the page, near is faster), size and line weight (near is
+  larger and heavier), and strength (near is fainter). Nothing there runs by itself.
+- A layer is added to `resources/js/depthField.js` as data (the flight plan), not as a new
+  animation: a part has a place in the scroll, a place across the screen and a depth.
+- A mouse wheel gets a gliding scroll (Lenis); a finger keeps the browser's own. With the
+  glide on, a scene is scrubbed directly (`scrub: true`): easing it again smears it.
+- The background stays behind the text: thin lines, never fills; fainter on a narrow screen,
+  where it lies under the text itself.
+- `prefers-reduced-motion` gets a still page: the marks stay, nothing follows the scroll.
+
 ### View transitions
 
 Inertia swaps the page component in place, so wrap navigation in
