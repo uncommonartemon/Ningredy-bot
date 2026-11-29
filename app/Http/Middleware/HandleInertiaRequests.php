@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Catalog\CustomerPricing;
+use App\Services\Catalog\ShopContacts;
 use App\Services\Products\CatalogLocales;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -27,6 +28,8 @@ class HandleInertiaRequests extends Middleware
                 'storefront' => CatalogLocales::storefrontLocales(),
                 'content' => array_keys(CatalogLocales::contentTranslations()),
             ],
+            // How a visitor reaches the shop; null while the shop has set nothing.
+            'shop' => fn (): ?array => ShopContacts::forStorefront(),
             // The signed-in customer, for the account link and the mark on their own prices.
             'customer' => function (): ?array {
                 $pricing = app(CustomerPricing::class);

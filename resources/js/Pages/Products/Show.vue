@@ -1,12 +1,14 @@
 <script setup>
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
+import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import ProductGallery from '../../Components/ProductGallery.vue';
 import { useI18n } from '../../i18n';
 import { groupAttributeBlocks, orderedAttributes } from '../../attributeGroups';
 import { backToCatalog } from '../../navigationTransitions';
+import { contactHref } from '../../shopHours';
 import '../../../css/product.css';
 
 const props = defineProps({ product: { type: Object, required: true } });
@@ -41,6 +43,11 @@ const variant = computed(() => props.product.variants[selectedVariant.value] || 
 // The visitor's language from the variant or the product, then the main shop language
 // from either, then the English source.
 const title = computed(() => translatedText([variant.value?.translations, props.product.translations], 'title') || props.product.title);
+// The ways to reach the shop about this product (decision of 2026-11-29); none while the shop has set no contacts.
+const page = usePage();
+const channels = computed(() => page.props.shop?.channels || []);
+const writeTo = (channel) => contactHref(channel,
+    `${t('contact.interest')} ${title.value}${variant.value?.sku ? ` (${variant.value.sku})` : ''} — ${window.location.href}`, title.value);
 const description = computed(() => translatedText([variant.value?.translations, props.product.translations], 'description') || props.product.description);
 // The default configuration has no name of its own: it is named in the visitor's language;
 // any other name and the colour are a card's own words, translated like its title.
@@ -144,7 +151,14 @@ const jumpTo = (id) => {
                     <div class="product-show__section-heading"><h2>{{ copy.highlights }}</h2><button type="button" @click="jumpTo('product-specifications')">{{ copy.allSpecs }} <span aria-hidden="true">↗</span></button></div>
                     <dl><div v-for="attribute in highlights" :key="attribute.key"><dt>{{ attributeLabel(attribute) }}</dt><dd>{{ attributeValue(attribute) }}<small v-if="attributeUnit(attribute)"> {{ attributeUnit(attribute) }}</small></dd></div></dl>
                 </section>
-                <nav class="product-show__section-nav" :aria-label="copy.onPage">
+                <div v-if="channels.length" class="product-show__contact">
+                    <p>{{ t('contact.ask') }}</p>
+                    <div class="product-show__contact-links">
+                        <a v-for="(channel, index) in channels" :key="channel.kind" :href="writeTo(channel)" :class="{ primary: index === 0 }"
+                            :target="channel.kind === 'telegram' || channel.kind === 'whatsapp' ? '_blank' : undefined" rel="noopener">{{ t(`contact.by.${channel.kind}`) }}</a>
+                    </div>
+                </div>
+                <nav v-if="[description, allAttributes.length, facts.length].filter(Boolean).length > 1" class="product-show__section-nav" :aria-label="copy.onPage">
                     <button v-if="description" type="button" @click="jumpTo('product-description')">{{ copy.description }} <span aria-hidden="true">↓</span></button>
                     <button v-if="allAttributes.length" type="button" @click="jumpTo('product-specifications')">{{ copy.specifications }} <span aria-hidden="true">↓</span></button>
                     <button v-if="facts.length" type="button" @click="jumpTo('product-details')">{{ copy.details }} <span aria-hidden="true">↓</span></button>
@@ -166,6 +180,7 @@ const jumpTo = (id) => {
                 </section>
             </div>
         </div>
+        <StoreContacts />
         <footer class="catalog-footer"><Link href="/catalog">{{ copy.back }} <span aria-hidden="true">↗</span></Link><AccountLink /></footer>
     </main>
 </template>

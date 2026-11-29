@@ -9,6 +9,7 @@ import CategoryIcon from '../Components/CategoryIcon.vue';
 import DecodeText from '../Components/DecodeText.vue';
 import HomeSearch from '../Components/Home/HomeSearch.vue';
 import LaptopWire from '../Components/Home/LaptopWire.vue';
+import StoreContacts from '../Components/StoreContacts.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
 import { railState } from '../depthField';
 import { dragRow } from '../dragRow';
@@ -435,6 +436,7 @@ onBeforeUnmount(() => {
             <p v-if="catalogNote" class="outro__count">{{ catalogNote }}</p>
         </section>
 
+        <StoreContacts />
         <footer class="catalog-footer"><Link href="/catalog">{{ t('home.openCatalog') }}</Link><AccountLink /></footer>
 
         <aside v-if="rail.ticks.length > 2" ref="railLine" class="home-rail" aria-hidden="true">

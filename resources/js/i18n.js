@@ -62,6 +62,11 @@ const messages = {
             arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
             catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
         },
+        contact: {
+            title: 'Contacts', phone: 'Phone', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Address', hours: 'Opening hours',
+            ask: 'Interested? Write or call.', interest: 'Hello, I am interested in',
+            by: { telegram: 'Write on Telegram', whatsapp: 'Write on WhatsApp', phone: 'Call', email: 'Send an e-mail' },
+        },
         attributes: {
             cpu: 'Processor', gpu: 'Graphics card', ram: 'Memory', storage: 'Storage',
             display: 'Display', screen_size: 'Screen size', refresh_rate: 'Refresh rate',
@@ -161,6 +166,11 @@ const messages = {
             arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
             catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
         },
+        contact: {
+            title: 'Kontakty', phone: 'Telefon', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Adresa', hours: 'Otevírací doba',
+            ask: 'Máte zájem? Napište nebo zavolejte.', interest: 'Dobrý den, mám zájem o',
+            by: { telegram: 'Napsat na Telegram', whatsapp: 'Napsat na WhatsApp', phone: 'Zavolat', email: 'Napsat e-mail' },
+        },
         attributes: {
             cpu: 'Procesor', gpu: 'Grafická karta', ram: 'Operační paměť', storage: 'Úložiště',
             display: 'Displej', screen_size: 'Úhlopříčka', refresh_rate: 'Obnovovací frekvence',
@@ -259,6 +269,11 @@ const messages = {
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
             catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
+        },
+        contact: {
+            title: 'Контакти', phone: 'Телефон', email: 'Пошта', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Адреса', hours: 'Години роботи',
+            ask: 'Зацікавило? Напишіть або зателефонуйте.', interest: 'Добрий день, цікавить',
+            by: { telegram: 'Написати в Telegram', whatsapp: 'Написати у WhatsApp', phone: 'Зателефонувати', email: 'Написати на пошту' },
         },
         attributes: {
             cpu: 'Процесор', gpu: 'Відеокарта', ram: 'Оперативна пам’ять', storage: 'Накопичувач',

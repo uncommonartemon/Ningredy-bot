@@ -15,6 +15,7 @@ use App\Ai\Tools\ManageCharacteristicDictionary;
 use App\Ai\Tools\ManageDatabase;
 use App\Ai\Tools\ManageDraftPhotos;
 use App\Ai\Tools\ManageSearchSettings;
+use App\Ai\Tools\ManageShopContacts;
 use App\Ai\Tools\ManageStorefrontShowcase;
 use App\Ai\Tools\PrepareProductDeletion;
 use App\Ai\Tools\QueryDatabase;
@@ -152,6 +153,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               google_search_model (Gemini only searches Google for the product search). The Gemini key is entered only in
               the admin («Настройки → AI»); show says only whether it is set and where it comes from.
             - Which products the site's start page shows first («витрина», «товары на главной», «поставь на главную»): ManageStorefrontShowcase.
+            - How a visitor reaches the shop («контакты», «телефон на сайте», «часы работы», «адрес магазина», «IČO»): ManageShopContacts.
+              The site shows them at the foot of every page and under a product's price; while none is set a product page has no way to
+              write or call - say so when asked why.
             - Where products go is the catalog map at the end of these instructions; a product's category_id comes from it.
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
@@ -406,6 +410,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new AddProductSpecifications($this->update),
             new ManageSearchSettings($this->update),
             new ManageStorefrontShowcase($this->update),
+            new ManageShopContacts($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ReviewProductDraft($this->update, app(ProductDraftWorkflow::class)),
             new ManageDraftPhotos($this->update),
