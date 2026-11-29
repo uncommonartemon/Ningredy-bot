@@ -95,6 +95,26 @@ Inertia swaps the page component in place, so wrap navigation in
 shared `view-transition-name`. The product image is the anchor: it should fly
 from its card into the product page rather than fade out and back in.
 
+A change of page shows both pages at once (decision of 2026-11-30): going deeper, the page
+being left sinks back and dims while the new one rises over it like a sheet; going back, the
+sheet slides off the page under it. The choreography lives in
+`resources/css/navigation-transitions.css` as keyframes on `::view-transition-old(root)` and
+`::view-transition-new(root)`; the kind of the change (`forward`, `back`, `results`, …) is set
+on `<html data-page-transition>` by `resources/js/navigationTransitions.js`. Do not mount two
+live pages for this (a Vue `<Transition>` around the page): each page owns the scroll, its
+ScrollTriggers and the glide, and two of them at once fight over one window.
+
+The header is captured apart (`view-transition-name: store-header`) and stays in place; the
+mark under the current link (`store-nav-mark`) is carried between links by the browser.
+
+### The header
+
+`StoreMasthead.vue` is on every storefront page. It comes in once per tab (GSAP timeline,
+`sessionStorage`), then follows the scroll by the rule in `resources/js/headerScroll.js`:
+compact once the page has moved, gone on a real move down, back on any real move up. Its
+place in the page keeps one height - the bar inside it changes, the page below never jumps.
+The shop's name comes from `resources/js/brand.js`.
+
 Names must be unique per document, so derive them from the product id
 (`view-transition-name: product-photo-42`), and clear them once the transition
 ends or the next navigation will find two elements claiming one name.

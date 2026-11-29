@@ -6,12 +6,13 @@ import '@fontsource-variable/space-grotesk';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
+import { BRAND } from './brand';
 import { navigationVisitOptions } from './navigationTransitions';
 import { configureCatalogLocales } from './i18n';
 
 createInertiaApp({
     defaults: { visitOptions: navigationVisitOptions },
-    title: (title) => (title ? `${title} — Ningredy` : 'Ningredy'),
+    title: (title) => (title ? `${title} — ${BRAND.name}` : BRAND.name),
     resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
     setup({ el, App, props, plugin }) {
         configureCatalogLocales(props.initialPage?.props?.catalogLocales);

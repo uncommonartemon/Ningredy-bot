@@ -1,15 +1,28 @@
-/* Capture after the response arrives; shared chrome stays visually stable. */
-.catalog-masthead { view-transition-name: catalog-header; }
+/* A change of page shows both pages at once (decision of 2026-11-30). Going deeper - from the
+   start page to the catalog, from the catalog to a product - the page being left sinks back and
+   dims while the new one rises over it like a sheet. Going back, the sheet slides down off the
+   page that lay under it, and that page comes forward again. The browser holds the two pictures
+   (View Transitions); nothing of the old page keeps running under the new one. The header is
+   captured apart and stays where it is; the mark under the current link (store-nav-mark) is
+   carried from one link to the other by the browser. */
 html[data-page-transition='results'] .products-stage,
 html[data-page-transition='page-next'] .products-stage,
 html[data-page-transition='page-previous'] .products-stage { view-transition-name: catalog-results; }
-::view-transition-group(root) { animation-duration: 280ms; }
-::view-transition-old(root) { animation: page-leave 170ms ease-out both; }
-::view-transition-new(root) { animation: page-enter 300ms cubic-bezier(.2,.7,.2,1) both; }
-html[data-page-transition='back']::view-transition-new(root) { animation-name: page-return; }
-::view-transition-group(catalog-header) { animation-duration: 280ms; }
-::view-transition-old(catalog-header) { display: none; }
-::view-transition-new(catalog-header) { animation: none; }
+
+::view-transition-group(root) { animation-duration: 640ms; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; animation-duration: 640ms; animation-timing-function: cubic-bezier(.7, 0, .2, 1); animation-fill-mode: both; }
+::view-transition-old(root) { z-index: 1; animation-name: page-sink; }
+::view-transition-new(root) { z-index: 2; animation-name: page-rise; }
+html[data-page-transition='back']::view-transition-old(root) { z-index: 2; animation-name: page-slide-off; }
+html[data-page-transition='back']::view-transition-new(root) { z-index: 1; animation-name: page-surface; }
+
+::view-transition-group(store-header) { animation-duration: 640ms; }
+::view-transition-old(store-header) { display: none; }
+::view-transition-new(store-header) { animation: none; }
+::view-transition-group(store-nav-mark) { animation-duration: 480ms; animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
+::view-transition-old(store-nav-mark), ::view-transition-new(store-nav-mark) { height: 100%; }
+
+/* A change inside the catalog - filters, sorting, the next page of results - moves the results only. */
 html:is([data-page-transition='results'], [data-page-transition='page-next'], [data-page-transition='page-previous'])::view-transition-old(root) { display: none; }
 html:is([data-page-transition='results'], [data-page-transition='page-next'], [data-page-transition='page-previous'])::view-transition-new(root) { animation: none; }
 ::view-transition-group(catalog-results) { animation: none; }
@@ -19,9 +32,11 @@ html[data-page-transition='page-previous']::view-transition-old(catalog-results)
 html[data-page-transition='page-previous']::view-transition-new(catalog-results) { animation-name: results-enter-reverse; }
 html[data-page-transition] :is(.catalog-cards-enter-active, .catalog-cards-leave-active, .catalog-cards-move) { transition: none; }
 html[data-page-transition] :is(.catalog-cards-enter-from, .catalog-cards-leave-to) { opacity: 1; transform: none; }
-@keyframes page-leave { to { opacity: 0; } }
-@keyframes page-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@keyframes page-return { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+
+@keyframes page-sink { to { opacity: .28; transform: scale(.93); } }
+@keyframes page-rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes page-slide-off { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes page-surface { from { opacity: .28; transform: scale(.93); } to { opacity: 1; transform: none; } }
 @keyframes results-leave { to { opacity: 0; transform: translateX(-18px); } }
 @keyframes results-enter { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 @keyframes results-leave-reverse { to { opacity: 0; transform: translateX(18px); } }
@@ -29,7 +44,7 @@ html[data-page-transition] :is(.catalog-cards-enter-from, .catalog-cards-leave-t
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
-/* The clicked product's photo lands on the gallery of its page. */
+/* The clicked product's photo lands on the gallery of its page, over both pages. */
 html[data-page-transition='forward'] .product-gallery__frame { view-transition-name: product-photo; }
-::view-transition-group(product-photo) { animation-duration: 420ms; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+::view-transition-group(product-photo) { z-index: 3; animation-duration: 640ms; animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
 ::view-transition-old(product-photo), ::view-transition-new(product-photo) { height: 100%; object-fit: contain; }

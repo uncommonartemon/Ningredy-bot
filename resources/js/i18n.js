@@ -49,7 +49,7 @@ const messages = {
             link: 'Home', title: 'Restored and new laptops and parts',
             words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
             lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
-            manifesto: 'Ningredy restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
+            manifesto: 'Ningready restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
             ways: {
                 restored: { word: 'Restored', text: 'Laptops and devices after restoration: checked, working and clearly cheaper than new.', link: 'See the restored' },
                 new: { word: 'New', text: 'New models at prices worth comparing with any shop.', link: 'See the new' },
@@ -153,7 +153,7 @@ const messages = {
             link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
             words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
             lead: 'Repasované i nové notebooky a komponenty za ceny, které stojí za vidění. Stačí nahlédnout do katalogu.',
-            manifesto: 'Ningredy repasuje notebooky a prodává nové za ceny, které jinde hledáte těžko. Každý kontrolujeme do posledního part numberu. Nevěřte nám na slovo — otevřete katalog a porovnejte.',
+            manifesto: 'Ningready repasuje notebooky a prodává nové za ceny, které jinde hledáte těžko. Každý kontrolujeme do posledního part numberu. Nevěřte nám na slovo — otevřete katalog a porovnejte.',
             ways: {
                 restored: { word: 'Repasované', text: 'Notebooky a technika po repasi: zkontrolované, funkční a znatelně levnější než nové.', link: 'Zobrazit repasované' },
                 new: { word: 'Nové', text: 'Nové modely za ceny, které stojí za porovnání s kterýmkoli obchodem.', link: 'Zobrazit nové' },
@@ -257,7 +257,7 @@ const messages = {
             link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
             words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
             lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
-            manifesto: 'Ningredy відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
+            manifesto: 'Ningready відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
             ways: {
                 restored: { word: 'Відновлені', text: 'Ноутбуки й техніка після відновлення: перевірені, робочі й помітно дешевші за нові.', link: 'Дивитися відновлені' },
                 new: { word: 'Нові', text: 'Нові моделі за цінами, які варто порівняти з будь-яким магазином.', link: 'Дивитися нові' },

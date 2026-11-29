@@ -6,7 +6,7 @@ const canAnimate = () => typeof document.startViewTransition === 'function'
 const isCatalog = (url) => url.pathname === '/catalog';
 const isHome = (url) => url.pathname === '/';
 const isStorefront = (url) => url.origin === window.location.origin
-    && (isHome(url) || isCatalog(url) || url.pathname.startsWith('/products/'));
+    && (isHome(url) || isCatalog(url) || url.pathname.startsWith('/products/') || url.pathname.startsWith('/account'));
 let activeTransition;
 // The photo of the product the visitor clicked: it flies into the product page's gallery
 // instead of fading out and back in. Only that one element carries the shared name.
