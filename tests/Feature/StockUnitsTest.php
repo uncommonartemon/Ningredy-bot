@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
+use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
 use App\Filament\Resources\Suppliers\Pages\ManageSuppliers;
 use App\Filament\Widgets\Accounting\RecentSales;
@@ -47,11 +48,17 @@ class StockUnitsTest extends TestCase
         $variant->update(['quantity' => 5]);
         $this->assertSame(5, $variant->stockUnits()->inStock()->count());
 
-        // Fewer items: the ones nobody described go first, and go without a trace.
+        // Fewer items: the ones nobody described go first. They are not erased (decision of 2026-11-30):
+        // every item the shop had stays in the history, sold at the price of that moment.
         $described = $units[1];
         $described->update(['purchase_price' => 900, 'purchased_at' => '2026-05-12', 'supplier' => 'Petr']);
         $variant->update(['quantity' => 1]);
-        $this->assertSame([$described->id], $variant->stockUnits()->pluck('id')->all());
+        $this->assertSame([$described->id], $variant->stockUnits()->inStock()->pluck('id')->all());
+        $this->assertSame(5, $variant->stockUnits()->count());
+        $gone = $variant->stockUnits()->where('status', StockUnit::SOLD)->get();
+        $this->assertCount(4, $gone);
+        $this->assertSame(['1000.00'], $gone->pluck('sold_price')->unique()->values()->all());
+        $this->assertTrue($gone->every(fn (StockUnit $unit): bool => $unit->sold_at !== null && $unit->isBlank()));
 
         // A described item that leaves is taken as sold, at the price of that moment.
         $variant->update(['quantity' => 0, 'price' => 1500]);
@@ -151,6 +158,74 @@ class StockUnitsTest extends TestCase
         $unit = StockUnit::query()->sole();
         $this->assertSame([$rows[$row]['code'], 'PF4XK21A', '8200.00', 'Petr'], [$unit->code, $unit->serial_number, (string) $unit->purchase_price, $unit->supplier]);
         $this->assertSame(1, (int) ProductVariant::query()->sole()->quantity);
+    }
+
+    /**
+     * Decision of 2026-11-30: the units are the history of purchases. The page lists every item the
+     * shop had, newest first by the day it came, says where each is now, sums what was paid, and is
+     * the place where a row that never was an item is deleted by hand.
+     */
+    public function test_the_history_of_purchases_lists_every_item_the_shop_had(): void
+    {
+        $this->travelTo('2026-11-30 12:00:00');
+        $this->admin();
+        $variant = $this->variant(quantity: 3, price: 1000);
+        [$old, $new, $undated] = $variant->stockUnits()->orderBy('id')->get()->all();
+        $old->update(['purchase_price' => 600, 'purchased_at' => '2026-05-12', 'supplier' => 'Petr', 'serial_number' => 'PF4XK21A']);
+        $new->update(['purchase_price' => 700, 'purchased_at' => '2026-11-20', 'supplier' => 'Pavel', 'purchase_document' => 'FV-2026-118']);
+        // The quantity goes down: the item nobody described leaves the stock and stays in the history.
+        $variant->update(['quantity' => 2]);
+        $this->assertSame(StockUnit::SOLD, $undated->fresh()->status);
+
+        $page = Livewire::test(ListPurchases::class)
+            // The item without a purchase date is dated by the day it was entered - today - so it is first.
+            ->assertCanSeeTableRecords([$undated, $new, $old], inOrder: true)
+            ->assertTableColumnStateSet('status', StockUnit::SOLD, $undated)
+            ->assertTableColumnStateSet('purchase_document', 'FV-2026-118', $new)
+            ->assertTableColumnSummarySet('purchase_price', 'total', 1300);
+        $this->assertSame(['all', 'in_stock', 'gone'], array_keys($page->instance()->getTabs()));
+
+        $page->set('activeTab', 'gone')->assertCanSeeTableRecords([$undated])->assertCanNotSeeTableRecords([$old, $new]);
+        $page->set('activeTab', 'all')
+            ->set('tableFilters.period', ['from' => '2026-11-01', 'until' => '2026-11-20'])
+            ->assertCanSeeTableRecords([$new])->assertCanNotSeeTableRecords([$old, $undated])
+            ->set('tableFilters.period', ['from' => null, 'until' => null])
+            ->searchTable('PF4XK21A')->assertCanSeeTableRecords([$old])->assertCanNotSeeTableRecords([$new, $undated])
+            ->searchTable();
+
+        // The paper of a purchase is written in the unit's own window.
+        $page->callAction(TestAction::make('edit')->table($old), ['purchase_document' => 'UCT-77'])->assertHasNoFormErrors();
+        $this->assertSame('UCT-77', $old->fresh()->purchase_document);
+
+        // The row that was a slip of the hand is deleted by hand; one that was in stock takes the quantity with it.
+        $page->callAction(TestAction::make('delete')->table($undated));
+        $this->assertNull(StockUnit::query()->find($undated->id));
+        $this->assertSame(2, $variant->fresh()->quantity);
+        $page->callAction(TestAction::make('delete')->table($new));
+        $this->assertSame(1, $variant->fresh()->quantity);
+
+        // The chat writes the paper too.
+        $operator = app(DatabaseOperatorService::class);
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'stock_units', 'selection' => ['ids' => [$old->id]],
+            'values' => ['purchase_document' => 'UCT-78']]]));
+        $this->assertSame('UCT-78', $old->fresh()->purchase_document);
+    }
+
+    /** A card that sleeps keeps its units, and the history says so beside the item. */
+    public function test_the_history_says_when_an_items_card_is_off_sale_or_deleted(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 1, price: 1000);
+        $variant->update(['sku' => 'PM9A1-512']);
+        $unit = $variant->stockUnits()->sole();
+        $unit->update(['purchase_price' => 600]);
+
+        Livewire::test(ListPurchases::class)->assertTableColumnHasDescription('product_title', 'PM9A1-512', $unit);
+        $variant->product->takeOffSale();
+        Livewire::test(ListPurchases::class)->assertTableColumnHasDescription('product_title', 'Снят с продажи · PM9A1-512', $unit);
+        $variant->product->delete();
+        Livewire::test(ListPurchases::class)->assertTableColumnHasDescription('product_title', 'Товар удалён из каталога', $unit->fresh());
+        $this->assertSame(StockUnit::WRITTEN_OFF, $unit->fresh()->status);
     }
 
     public function test_a_unit_is_added_by_its_own_button_even_when_nothing_is_in_stock(): void

@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One physical item (operator, 2026-11-11): its own number, what it was bought for, when and
- * from whom, and what became of it. Kept for the shop's own books; the storefront never shows it.
+ * One physical item (operator, 2026-11-11): its own number, what it was bought for, when, from
+ * whom and by which paper, and what became of it. Every item the shop had stays as a row: the
+ * rows are the history of purchases (decision of 2026-11-30). Kept for the shop's own books; the storefront never shows it.
  * A unit without a configuration is one whose product was deleted from the catalog: it stays as history.
  */
 class StockUnit extends Model
@@ -23,7 +24,7 @@ class StockUnit extends Model
     public const array STATUSES = [self::IN_STOCK, self::SOLD, self::WRITTEN_OFF];
 
     protected $fillable = [
-        'product_variant_id', 'serial_number', 'purchase_price', 'purchased_at', 'supplier', 'note', 'status', 'sold_at', 'sold_price',
+        'product_variant_id', 'serial_number', 'purchase_price', 'purchased_at', 'supplier', 'purchase_document', 'note', 'status', 'sold_at', 'sold_price',
         'product_title', 'currency',
     ];
 
@@ -84,6 +85,6 @@ class StockUnit extends Model
     public function isBlank(): bool
     {
         return blank($this->serial_number) && $this->purchase_price === null && $this->purchased_at === null
-            && blank($this->supplier) && blank($this->note);
+            && blank($this->supplier) && blank($this->purchase_document) && blank($this->note);
     }
 }

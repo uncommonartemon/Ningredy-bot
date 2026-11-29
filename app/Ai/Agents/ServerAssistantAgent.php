@@ -130,8 +130,13 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               locale → name). The operator correcting one translation («по-чешски страна бренда Tchaj-wan») is an update
               of that field in that language; leave the other languages as they are.
             - The shop's own books are in the same tools: stock_units, one row per physical item of a product_variant
-              (its number `code`, serial_number, purchase_price, purchased_at, supplier, note, status in_stock / sold /
-              written_off, sold_at, sold_price). A variant's quantity is the number of its units in stock: raising or
+              (its number `code`, serial_number, purchase_price, purchased_at, supplier, purchase_document - the number
+              of the invoice, receipt or buy-out contract - note, status in_stock / sold / written_off, sold_at,
+              sold_price). The rows are the history of purchases (the page «Закупки»): a unit that leaves through a
+              lowered quantity stays as sold at the variant's price, described or not, and nothing is erased by itself.
+              «Что мы покупали у Петра», «покажи закупки за ноябрь» is a query of stock_units by supplier or purchased_at
+              (a unit without purchased_at is dated by created_at). Delete a unit only when the operator says the row
+              is a mistake and that item never existed. A variant's quantity is the number of its units in stock: raising or
               lowering the quantity adds or removes units by itself, and changing a unit's status moves the quantity, so
               never create or delete units to change a quantity. «Купили за 900 12 мая у Петра» is an update of that unit;
               a supplier is written as a name in a list, not as it was declined in the phrase («у Петра» → Пётр).

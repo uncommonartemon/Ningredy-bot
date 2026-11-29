@@ -12,6 +12,7 @@ use App\Services\Catalog\StockUnits;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -26,6 +27,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 /**
@@ -47,7 +49,7 @@ class StockUnitResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Склад и учёт';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $recordTitleAttribute = 'code';
 
@@ -87,6 +89,8 @@ class StockUnitResource extends Resource
             SupplierSelect::make(),
             TextInput::make('purchase_price')->label(__('Цена закупки'))->numeric()->minValue(0),
             DatePicker::make('purchased_at')->label(__('Дата закупки'))->maxDate(now()),
+            TextInput::make('purchase_document')->label(__('Документ закупки'))->maxLength(120)
+                ->placeholder(__('номер счёта, чека или договора выкупа'))->columnSpanFull(),
             TextInput::make('sold_price')->label(__('Цена продажи'))->numeric()->minValue(0)
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::SOLD),
             DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now())
@@ -98,26 +102,17 @@ class StockUnitResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('variant'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('variant.product'))
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('code')->label(__('Номер'))->searchable()->sortable()->copyable()->fontFamily(FontFamily::Mono),
-                // The unit's own copy of the name: it is still there when the product is deleted.
-                TextColumn::make('product_title')->label(__('Товар'))->searchable()->limit(46)->placeholder('—')
-                    ->tooltip(fn (StockUnit $record): ?string => $record->product_title)
-                    ->description(fn (StockUnit $record): ?string => $record->product_variant_id === null
-                        ? __('Товар удалён из каталога') : $record->variant?->sku)
-                    ->url(fn (StockUnit $record): ?string => $record->variant?->product_id === null ? null
-                        : ProductResource::getUrl('edit', ['record' => $record->variant->product_id])),
+                self::productColumn(),
                 TextColumn::make('serial_number')->label(__('Серийный номер'))->searchable()->placeholder('—')->toggleable(),
-                TextColumn::make('status')->label(__('Состояние'))->badge()
-                    ->formatStateUsing(fn (string $state): string => self::statuses()[$state] ?? $state)
-                    ->color(fn (string $state): string => match ($state) {
-                        StockUnit::IN_STOCK => 'success', StockUnit::SOLD => 'info', default => 'gray',
-                    })->sortable(),
+                self::statusColumn(),
                 TextColumn::make('purchase_price')->label(__('Цена закупки'))->numeric(decimalPlaces: 2)->placeholder('—')->alignEnd()->sortable(),
                 TextColumn::make('purchased_at')->label(__('Дата закупки'))->date('d.m.Y')->placeholder('—')->sortable(),
                 TextColumn::make('supplier')->label(__('Поставщик'))->searchable()->placeholder('—')->toggleable(),
+                TextColumn::make('purchase_document')->label(__('Документ закупки'))->searchable()->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('sold_price')->label(__('Цена продажи'))->numeric(decimalPlaces: 2)->placeholder('—')->alignEnd()->sortable(),
                 TextColumn::make('sold_at')->label(__('Дата продажи'))->date('d.m.Y')->placeholder('—')->sortable(),
                 TextColumn::make('profit')->label(__('Прибыль'))->alignEnd()->placeholder('—')
@@ -137,30 +132,90 @@ class StockUnitResource extends Resource
                 SelectFilter::make('supplier')->label(__('Поставщик'))
                     ->options(fn (): array => Supplier::options()),
             ])
-            ->recordActions([
-                EditAction::make()->modalHeading(fn (StockUnit $record): string => __('Единица :code', ['code' => $record->code])),
-                ActionGroup::make([
-                    Action::make('sell')->label(__('Продана'))->icon(Heroicon::OutlinedBanknotes)
-                        ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
-                        ->schema([
-                            TextInput::make('sold_price')->label(__('Цена продажи'))->numeric()->minValue(0)->required()
-                                ->default(fn (StockUnit $record): ?string => $record->variant?->price),
-                            DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now())->default(now())->required(),
-                        ])
-                        ->action(fn (StockUnit $record, array $data) => app(StockUnits::class)->sell($record, (string) $data['sold_price'], $data['sold_at'])),
-                    Action::make('writeOff')->label(__('Списать'))->icon(Heroicon::OutlinedArchiveBoxXMark)->color('gray')
-                        ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
-                        ->requiresConfirmation()
-                        ->modalDescription(__('Единица уйдёт из наличия без продажи: потеряна, сломана, пошла на запчасти.'))
-                        ->action(fn (StockUnit $record) => app(StockUnits::class)->writeOff($record)),
-                    Action::make('restore')->label(__('Вернуть в наличие'))->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
-                        // A unit whose product was deleted has no shelf to return to.
-                        ->visible(fn (StockUnit $record): bool => $record->status !== StockUnit::IN_STOCK && $record->product_variant_id !== null)
-                        ->requiresConfirmation()
-                        ->modalDescription(__('Количество товара на сайте вырастет на одну штуку.'))
-                        ->action(fn (StockUnit $record) => app(StockUnits::class)->restore($record)),
-                ]),
-            ]);
+            ->recordActions(self::unitActions());
+    }
+
+    /** The unit's own copy of its product's name: it is still there when the product is deleted. */
+    public static function productColumn(): TextColumn
+    {
+        return TextColumn::make('product_title')->label(__('Товар'))->searchable()->limit(46)->placeholder('—')
+            ->tooltip(fn (StockUnit $record): ?string => $record->product_title)
+            ->description(fn (StockUnit $record): ?string => match (true) {
+                $record->product_variant_id === null => __('Товар удалён из каталога'),
+                // A card that sleeps is still the unit's card: the same product comes in again.
+                $record->variant?->product?->isOnSale() === false => trim(__('Снят с продажи').' · '.$record->variant->sku, ' ·'),
+                default => $record->variant?->sku,
+            })
+            ->url(fn (StockUnit $record): ?string => $record->variant?->product_id === null ? null
+                : ProductResource::getUrl('edit', ['record' => $record->variant->product_id]));
+    }
+
+    public static function statusColumn(): TextColumn
+    {
+        return TextColumn::make('status')->label(__('Состояние'))->badge()
+            ->formatStateUsing(fn (string $state): string => self::statuses()[$state] ?? $state)
+            ->color(fn (string $state): string => match ($state) {
+                StockUnit::IN_STOCK => 'success', StockUnit::SOLD => 'info', default => 'gray',
+            })->sortable();
+    }
+
+    /**
+     * What is done with one unit, the same in the stock and in the history of purchases.
+     *
+     * @return list<Action|ActionGroup>
+     */
+    public static function unitActions(): array
+    {
+        return [
+            EditAction::make()->modalHeading(fn (StockUnit $record): string => __('Единица :code', ['code' => $record->code])),
+            ActionGroup::make([
+                Action::make('sell')->label(__('Продана'))->icon(Heroicon::OutlinedBanknotes)
+                    ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
+                    ->schema([
+                        TextInput::make('sold_price')->label(__('Цена продажи'))->numeric()->minValue(0)->required()
+                            ->default(fn (StockUnit $record): ?string => $record->variant?->price),
+                        DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now())->default(now())->required(),
+                    ])
+                    ->action(fn (StockUnit $record, array $data) => app(StockUnits::class)->sell($record, (string) $data['sold_price'], $data['sold_at'])),
+                Action::make('writeOff')->label(__('Списать'))->icon(Heroicon::OutlinedArchiveBoxXMark)->color('gray')
+                    ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
+                    ->requiresConfirmation()
+                    ->modalDescription(__('Единица уйдёт из наличия без продажи: потеряна, сломана, пошла на запчасти.'))
+                    ->action(fn (StockUnit $record) => app(StockUnits::class)->writeOff($record)),
+                Action::make('restore')->label(__('Вернуть в наличие'))->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
+                    // A unit whose product was deleted has no shelf to return to.
+                    ->visible(fn (StockUnit $record): bool => $record->status !== StockUnit::IN_STOCK && $record->product_variant_id !== null)
+                    ->requiresConfirmation()
+                    ->modalDescription(__('Количество товара на сайте вырастет на одну штуку.'))
+                    ->action(fn (StockUnit $record) => app(StockUnits::class)->restore($record)),
+                // Nothing leaves the history by itself (decision of 2026-11-30), so a row that never was
+                // an item - a slip in the quantity - is taken out here, by hand.
+                DeleteAction::make()->label(__('Удалить запись'))
+                    ->modalHeading(fn (StockUnit $record): string => __('Удалить запись :code?', ['code' => $record->code]))
+                    ->modalDescription(__('Только для ошибки: такой штуки не было. Запись исчезнет из закупок и учёта; если она была в наличии, количество товара уменьшится на одну.')),
+            ]),
+        ];
+    }
+
+    /** The whole list for a spreadsheet: semicolons and a byte order mark, as Excel opens it. */
+    public static function downloadAction(): Action
+    {
+        return Action::make('download')->label(__('Скачать CSV'))->icon(Heroicon::OutlinedArrowDownTray)->color('gray')
+            ->action(fn (): StreamedResponse => response()->streamDownload(function (): void {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ['code', 'product', 'sku', 'serial_number', 'status', 'purchase_price', 'purchased_at', 'supplier',
+                    'purchase_document', 'sold_price', 'sold_at', 'currency', 'note', 'entered_at'], ';');
+                StockUnit::query()->with('variant')->orderBy('id')->chunk(500, function ($units) use ($out): void {
+                    foreach ($units as $unit) {
+                        fputcsv($out, [$unit->code, $unit->product_title, $unit->variant?->sku, $unit->serial_number,
+                            $unit->status, $unit->purchase_price, $unit->purchased_at?->toDateString(), $unit->supplier,
+                            $unit->purchase_document, $unit->sold_price, $unit->sold_at?->format('Y-m-d H:i'),
+                            $unit->variant?->currency ?? $unit->currency, $unit->note, $unit->created_at?->toDateString()], ';');
+                    }
+                });
+                fclose($out);
+            }, 'stock-units-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']));
     }
 
     public static function getPages(): array
