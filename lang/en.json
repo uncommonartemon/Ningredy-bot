@@ -923,5 +923,6 @@
     "в товаре #:id: :count": "in product #:id: :count",
     "Черновик подтверждён: его фото перенесены в товар.": "The draft was approved: its photos moved to the product.",
     "Все найденные источники просмотрены": "All sources found were looked at",
-    "Без перевода": "Untranslated"
+    "Без перевода": "Untranslated",
+    "Условия Google для такого поиска (Grounding with Google Search): результаты показывают пользователю вместе с подсказками поиска Google; сохранять ссылки и разбирать результаты программой условия не разрешают. Здесь поиск берёт ссылки и открывает страницы сам — включать его или нет, решает владелец ключа.": "Google's terms for this search (Grounding with Google Search): the results are shown to the user together with Google's search suggestions; storing the links and analysing the results by a program is not allowed by the terms. Here the search takes the links and opens the pages itself — whether to turn it on is the key owner's decision."
 }

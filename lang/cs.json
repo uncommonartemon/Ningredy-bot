@@ -923,5 +923,6 @@
     "в товаре #:id: :count": "v produktu #:id: :count",
     "Черновик подтверждён: его фото перенесены в товар.": "Koncept byl schválen: jeho fotografie byly přesunuty k produktu.",
     "Все найденные источники просмотрены": "Všechny nalezené zdroje byly prohlédnuty",
-    "Без перевода": "Bez překladu"
+    "Без перевода": "Bez překladu",
+    "Условия Google для такого поиска (Grounding with Google Search): результаты показывают пользователю вместе с подсказками поиска Google; сохранять ссылки и разбирать результаты программой условия не разрешают. Здесь поиск берёт ссылки и открывает страницы сам — включать его или нет, решает владелец ключа.": "Podmínky Googlu pro toto hledání (Grounding with Google Search): výsledky se zobrazují uživateli spolu s návrhy vyhledávání Google; ukládat odkazy a zpracovávat výsledky programem podmínky nedovolují. Zde si hledání bere odkazy a stránky otevírá samo — o zapnutí rozhoduje vlastník klíče."
 }
