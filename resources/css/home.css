@@ -23,8 +23,9 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 /* First screen. */
 .hero { display: flex; flex-direction: column; min-height: calc(100svh - 78px); padding: clamp(8px, 2vh, 28px) 0 clamp(24px, 3.4vh, 44px); }
-/* The lines stand close, but not so close that a caron of one line sits in the letters above it. */
-.hero__words { display: grid; margin: 0; font-size: min(15vw, 22svh, 250px); line-height: .89; }
+/* A line keeps the whole height of its letters: the tail of a J is not cut by the line's own edge and
+   does not reach the caron of the line below (decision of 2026-11-30). */
+.hero__words { display: grid; margin: 0; font-size: min(15vw, 20svh, 250px); line-height: 1.02; }
 /* With plates beside them the lines keep to the left and are fitted to that room. */
 .hero--plates .hero__words { max-width: 66%; }
 .hero__word { display: block; overflow: hidden; padding-top: .1em; margin-top: -.1em; white-space: nowrap; }
@@ -34,15 +35,21 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__plates { position: absolute; inset: 0; pointer-events: none; }
 .hero__plate {
     position: absolute; display: grid; width: clamp(170px, 15vw, 260px); padding: 8px 8px 12px; border-radius: 16px;
-    color: var(--ink) !important; background: var(--plate); box-shadow: 0 30px 80px #00000073; pointer-events: auto;
+    color: var(--ink) !important; background: var(--plate); box-shadow: 0 30px 80px #00000073; pointer-events: auto; transform-style: preserve-3d;
     transition: rotate .4s cubic-bezier(.2, .7, .2, 1), box-shadow .3s;
 }
 .hero__plate:hover { rotate: 0deg; box-shadow: 0 34px 90px #000000a6; }
 .hero__plate--0 { top: 4%; right: 2%; rotate: 5deg; }
 .hero__plate--1 { top: 36%; right: 17%; rotate: -6deg; width: clamp(150px, 12.5vw, 220px); }
 .hero__plate--2 { top: 46%; right: 0; rotate: -2deg; width: clamp(160px, 14vw, 240px); }
-.hero__plate-photo { position: relative; display: block; aspect-ratio: 4 / 3; }
-.hero__plate-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6%; }
+/* The photo is a tile of its own on the plate: under a pointer it lifts off and leaves its outline behind. */
+.hero__plate-photo { position: relative; display: block; aspect-ratio: 4 / 3; transform-style: preserve-3d; }
+.hero__plate-tile { position: absolute; inset: 0; border-radius: 10px; background: var(--plate); }
+.hero__plate-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6%; }
+.hero__plate-print { position: absolute; inset: 4%; border: 1px dashed #10111666; border-radius: 8px; background:
+    linear-gradient(#10111640, #10111640) center / 14px 1px no-repeat, linear-gradient(#10111640, #10111640) center / 1px 14px no-repeat; opacity: 0; visibility: hidden; }
+/* The line of the scan that passes over a plate being inspected. */
+.hero__plate-scan { position: absolute; z-index: 2; top: 0; right: 0; left: 0; height: 2px; border-radius: 2px; background: #12c7a8; box-shadow: 0 0 16px 2px #52f6da99; opacity: 0; visibility: hidden; pointer-events: none; transform: translateZ(70px); }
 .hero__plate-caption { display: grid; gap: 1px; padding: 8px 6px 0; border-top: 1px solid #1011161f; font-size: 13px; line-height: 1.35; }
 .hero__plate-caption small { color: #5c5f6e; font-size: 13px; }
 .hero__plate-caption strong { overflow: hidden; font: 700 13px/1.3 'Manrope Variable', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
@@ -228,10 +235,27 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .home-dock:hover svg { transform: translateX(4px); }
 .home-page > .home-dock:focus-visible { outline-color: var(--text); }
 
+/* The tape down the left field of the page: what the catalog holds, set on its side and running
+   against the scroll. It has the field to itself - the page's text begins to the right of it - and
+   it grows with the field: a wide screen gets large letters, not a thin strip beside a void. It
+   fades out under the header and at the bottom of the screen. */
+.home-page > .home-tape {
+    --band: calc(var(--gutter) - 18px);
+    position: fixed; z-index: 0; top: 0; bottom: 0; left: 0; width: var(--band); overflow: hidden; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 84px, #000 220px, #000 calc(100% - 150px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 84px, #000 220px, #000 calc(100% - 150px), transparent 100%);
+}
+.home-tape__run {
+    display: inline-flex; gap: 1.4em; writing-mode: vertical-rl; white-space: nowrap; will-change: transform;
+    font: 800 min(calc(var(--band) * .7), 112px) / var(--band) var(--poster); letter-spacing: .02em; text-transform: uppercase;
+    color: transparent; -webkit-text-stroke: 1px rgba(244, 247, 251, .16);
+}
+.home-tape__item b { margin-top: .5em; font-weight: 800; color: rgba(244, 247, 251, .2); -webkit-text-stroke: 0; }
+
 /* The rail beside the page: a tick where each section begins and a mark that follows the scroll. */
 .home-page > .home-rail {
     --rail: 36vh;
-    position: fixed; z-index: 2; top: 50%; left: max(6px, calc(var(--gutter) - 34px)); display: grid; justify-items: center; gap: 14px;
+    position: fixed; z-index: 2; top: 50%; right: max(6px, calc(var(--gutter) - 34px)); display: grid; justify-items: center; gap: 14px;
     translate: 0 -50%; color: var(--muted); pointer-events: none;
 }
 .home-rail__count { writing-mode: vertical-rl; rotate: 180deg; font: 600 13px/1 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
@@ -246,8 +270,14 @@ html.lenis, html.lenis body { height: auto; }
 html.lenis.lenis-smooth { scroll-behavior: auto !important; }
 html.lenis.lenis-stopped { overflow: clip; }
 
+/* Where the tape and the rail are shown, each has a field of its own beside the page: the fields
+   are never narrower than they need. The header keeps the edge it has on every other page. */
+@media (min-width: 1100px) {
+    .home-page { --edge: max(24px, calc((100vw - 1460px) / 2)); --gutter: max(76px, calc((100vw - 1460px) / 2)); padding-inline: var(--gutter); }
+    .home-page > .store-header { margin-inline: calc(var(--edge) - var(--gutter)); }
+}
 @media (max-width: 1099px) {
-    .home-page > .home-rail { display: none; }
+    .home-page > .home-rail, .home-page > .home-tape { display: none; }
     .hero__actions { grid-template-columns: minmax(0, 1fr); }
     .hero__cta { justify-self: start; }
 }

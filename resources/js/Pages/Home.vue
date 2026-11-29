@@ -12,6 +12,7 @@ import LaptopWire from '../Components/Home/LaptopWire.vue';
 import StoreContacts from '../Components/StoreContacts.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
 import { railState } from '../depthField';
+import { attachPlates } from '../heroPlates';
 import { dragRow } from '../dragRow';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
@@ -44,6 +45,16 @@ const dock = ref(null);
 // The rail beside the page: a tick where each section begins and a mark that follows the scroll.
 const railLine = ref(null);
 const rail = reactive({ ticks: [], index: 0 });
+// The tape down the left edge: what the catalog holds, set on its side and running against the
+// scroll (decision of 2026-11-30). It is written out twice, so the run has no end.
+const tapeRun = ref(null);
+const tape = computed(() => {
+    const items = props.arrivals.slice(0, 8).map((product) => ({ title: titleOf(product), price: product.price === null ? null : formatPrice(product.price, product.currency) }));
+    if (!items.length) return [];
+    const once = Array.from({ length: Math.ceil(8 / items.length) }, () => items).flat();
+
+    return [...once, ...once];
+});
 const number = (value) => new Intl.NumberFormat(localeTag.value).format(value);
 const padded = (value) => String(value).padStart(2, '0');
 const updated = computed(() => (props.stats.updated_at
@@ -193,10 +204,16 @@ onMounted(async () => {
         // The depth follows the scroll over the whole page: the parts in flight, the marks behind
         // them, the rail beside the page, and a slight lean of the poster words with the scroll's speed.
         let tops = [];
+        let tapeLoop = 0;
+        const runTape = () => {
+            if (tapeRun.value && tapeLoop > 0) tapeRun.value.style.transform = `translate3d(0, ${(((field.scroll * 0.5) % tapeLoop) - tapeLoop).toFixed(1)}px, 0)`;
+        };
         const measure = () => {
             field.max = Math.max(1, ScrollTrigger.maxScroll(window));
             tops = gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY);
             Object.assign(rail, railState(tops, field.max, window.scrollY));
+            tapeLoop = tapeRun.value ? tapeRun.value.scrollHeight / 2 : 0;
+            runTape();
         };
         const lean = gsap.quickTo(gsap.utils.toArray('.way__word, .gallery__head h2, .outro__link > span', scope), 'skewY', { duration: 0.6, ease: 'power3.out' });
         const settle = () => lean(0);
@@ -207,6 +224,7 @@ onMounted(async () => {
                 if (index !== rail.index) rail.index = index;
                 railLine.value?.style.setProperty('--at', (field.scroll / field.max).toFixed(4));
                 lean(gsap.utils.clamp(-1.6, 1.6, self.getVelocity() / -900));
+                runTape();
                 render();
             } });
         ScrollTrigger.addEventListener('refresh', measure);
@@ -284,28 +302,22 @@ onMounted(async () => {
         // The pointer turns the whole scene a little, each layer by its distance: the laptop, the
         // parts and the marks on the canvas, and the product plates in front of them.
         let look;
+        let plates;
         if (wide && mouse) {
-            const plates = gsap.utils.toArray('.hero__plate', scope).map((plate, index) => {
-                const near = [1, 0.55, 0.8][index % 3];
-                const to = (property) => gsap.quickTo(plate, property, { duration: 0.9, ease: 'power3.out' });
-                gsap.set(plate, { transformPerspective: 900 });
-                return { near, x: to('x'), turn: to('rotationY'), nod: to('rotationX') };
-            });
+            // The plates sway with the pointer's movement and come apart under it (resources/js/heroPlates.js).
+            plates = attachPlates(scope);
             look = (event) => {
                 const lookX = event.clientX / window.innerWidth - 0.5;
                 const lookY = event.clientY / window.innerHeight - 0.5;
                 gsap.to(pose, { lookX, lookY, duration: 0.9, ease: 'power2.out', overwrite: 'auto', onUpdate: render });
-                plates.forEach((plate) => {
-                    plate.x(-lookX * 34 * plate.near);
-                    plate.turn(lookX * 10 * plate.near);
-                    plate.nod(-lookY * 8 * plate.near);
-                });
+                plates.look(lookX, lookY, event.movementX || 0);
             };
             window.addEventListener('pointermove', look, { passive: true });
         }
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
+            plates?.detach();
             ScrollTrigger.removeEventListener('refresh', measure);
             ScrollTrigger.removeEventListener('scrollEnd', settle);
             if (glide) {
@@ -341,8 +353,9 @@ onBeforeUnmount(() => {
             </h1>
             <div v-if="plates.length" class="hero__plates">
                 <Link v-for="(product, index) in plates" :key="product.id" :href="product.url" :class="['hero__plate', `hero__plate--${index}`]" data-transition-scope>
-                    <span class="hero__plate-photo" data-transition-photo><img v-if="product.image" :src="product.image" :alt="titleOf(product)" decoding="async" /></span>
+                    <span class="hero__plate-photo"><i class="hero__plate-print" aria-hidden="true"></i><span class="hero__plate-tile" data-transition-photo><img v-if="product.image" :src="product.image" :alt="titleOf(product)" decoding="async" /></span></span>
                     <span class="hero__plate-caption"><small>{{ product.brand || categoryName(product.category) }}</small><strong>{{ titleOf(product) }}</strong><em v-if="product.price !== null">{{ formatPrice(product.price, product.currency) }}</em></span>
+                    <i class="hero__plate-scan" aria-hidden="true"></i>
                 </Link>
             </div>
             <div class="hero__foot">
@@ -439,8 +452,11 @@ onBeforeUnmount(() => {
         <StoreContacts />
         <footer class="catalog-footer"><Link href="/catalog">{{ t('home.openCatalog') }}</Link><AccountLink /></footer>
 
-        <aside v-if="rail.ticks.length > 2" ref="railLine" class="home-rail" aria-hidden="true">
-            <span class="home-rail__count">{{ padded(rail.index + 1) }}<i>/</i>{{ padded(rail.ticks.length) }}</span>
+        <div v-if="tape.length" class="home-tape" aria-hidden="true">
+            <div ref="tapeRun" class="home-tape__run"><span v-for="(item, index) in tape" :key="index" class="home-tape__item">{{ item.title }}<b v-if="item.price">{{ item.price }}</b></span></div>
+        </div>
+
+        <aside v-if="rail.ticks.length > 2" ref="railLine" class="home-rail" aria-hidden="true">            <span class="home-rail__count">{{ padded(rail.index + 1) }}<i>/</i>{{ padded(rail.ticks.length) }}</span>
             <span class="home-rail__track"><i v-for="(tick, index) in rail.ticks" :key="index" :class="{ passed: index <= rail.index }" :style="{ top: `${tick * 100}%` }"></i><b></b></span>
         </aside>
 
