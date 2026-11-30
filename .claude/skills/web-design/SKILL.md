@@ -162,7 +162,19 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   ones. Outline text filling with colour as it crosses the screen is the page's one repeated
   device; do not add a second.
 - Photos still sit on light plates and nothing is laid over them; a line never runs under a plate.
-- The catalog is one press away: a fixed «Catalog» button appears once the first screen is
+- The plates of the first screen answer the pointer (`resources/js/heroPlates.js`, decision of
+  2026-11-30). A plate is never simply scaled up. The pointer's movement sways the plates like
+  tags and they settle by themselves; pointing at one inspects it - the photo lifts off and
+  leaves its outline, a 2px scan line crosses once, the price counts itself again, the other
+  plates step back. The scan line is the only thing that ever crosses a photo, and only for
+  that one pass. The numbers of the sway live in `resources/js/plateMotion.js` and are tested.
+- The left field of the start page holds a tape of what the catalog sells, outline type set on
+  its side, moved by the scroll only. It has the field to itself: from 1100px the page keeps a
+  field of at least 76px on each side (tape left, rail right) and the header keeps the edge it
+  has on other pages. A new fixed element beside the page needs a field of its own the same
+  way; it does not sit on the text.
+- The three lines of the first screen keep the whole height of their letters (`line-height`
+  above 1): a tail of one line must not meet a caron of the next. Check Czech and Ukrainian.- The catalog is one press away: a fixed «Catalog» button appears once the first screen is
   gone and leaves when the last link is on screen (a bar across the bottom on a phone).
 - Categories are shown by icons, not photos: one set of line icons on a 24-unit grid
   (`resources/js/categoryIcons.js`, `Components/CategoryIcon.vue`). A new icon joins that
