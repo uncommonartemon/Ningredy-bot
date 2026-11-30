@@ -768,7 +768,6 @@
     "Удалятся карточка, конфигурации, характеристики и фото. Продажи останутся в учёте. Если такой товар может появиться снова, лучше снять его с продажи: карточка сохранится и не придётся искать заново.": "Smaže se karta, konfigurace, vlastnosti a fotky. Prodeje zůstanou v evidenci. Pokud se stejný produkt může objevit znovu, raději ho stáhněte z prodeje: karta zůstane a nebude třeba znovu hledat.",
     "Закупка новых штук": "Nákup nových kusů",
     "Добавить единицу": "Přidat kus",
-    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка с данными считается проданной по текущей цене; исправить это можно в разделе «Учёт».": "Každý kus na skladě má vlastní řádek s vlastním číslem. Kus přidáte tlačítkem „Přidat kus“ nebo zvýšením množství výše. Pro vlastní evidenci: na webu to není vidět. Odebraný řádek s údaji se počítá jako prodaný za aktuální cenu; opravit to lze v sekci „Evidence“.",
     "Поставщики": "Dodavatelé",
     "поставщик": "dodavatel",
     "поставщики": "dodavatelé",
@@ -1196,5 +1195,19 @@
     "самая старая ждёт :time": "nejstarší čeká :time",
     ":seconds с": ":seconds s",
     "$:price за 1000 запросов с поиском": "$:price za 1000 dotazů s hledáním",
-    "$:price за 1000 поисков Google": "$:price za 1000 hledání Google"
+    "$:price за 1000 поисков Google": "$:price za 1000 hledání Google",
+    "Закупки": "Nákupy",
+    "закупка": "nákup",
+    "закупки": "nákupy",
+    "Документ закупки": "Doklad o nákupu",
+    "номер счёта, чека или договора выкупа": "číslo faktury, účtenky nebo výkupní smlouvy",
+    "Удалить запись": "Smazat záznam",
+    "Удалить запись :code?": "Smazat záznam :code?",
+    "Только для ошибки: такой штуки не было. Запись исчезнет из закупок и учёта; если она была в наличии, количество товара уменьшится на одну.": "Jen pro chybu: takový kus neexistoval. Záznam zmizí z nákupů i z evidence; pokud byl skladem, množství produktu se sníží o jeden.",
+    "Снят с продажи": "Stažen z prodeje",
+    "Дата": "Datum",
+    "день записи": "den zápisu",
+    "Период": "Období",
+    "Каждая штука, которая была в магазине: что, когда, у кого и за сколько куплена и где она сейчас. Сама запись отсюда не пропадает.": "Každý kus, který v obchodě byl: co to je, kdy, od koho a za kolik byl koupen a kde je teď. Záznam odsud sám nezmizí.",
+    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка не стирается: штука уходит из наличия как проданная по текущей цене и остаётся в разделе «Закупки»; там же её можно вернуть или удалить как ошибку.": "Každý kus na skladě má vlastní řádek s vlastním číslem. Kus přidáte tlačítkem „Přidat kus“ nebo zvýšením množství výše. Pro vlastní evidenci: na webu to není vidět. Odebraný řádek se nemaže: kus odejde ze skladu jako prodaný za aktuální cenu a zůstane v sekci „Nákupy“; tam ho lze vrátit nebo smazat jako chybu."
 }

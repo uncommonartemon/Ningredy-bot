@@ -183,7 +183,7 @@ class DatabaseOperatorService
             // and leave with the configuration's quantity, so they are changed here, not created.
             'stock_units' => ['model' => StockUnit::class, 'create' => false, 'writable' => [
                 'serial_number' => $text, 'purchase_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                'purchased_at' => 'nullable|date', 'supplier' => $text, 'note' => 'nullable|string|max:2000',
+                'purchased_at' => 'nullable|date', 'supplier' => $text, 'purchase_document' => 'nullable|string|max:120', 'note' => 'nullable|string|max:2000',
                 'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
                 'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
             ]],

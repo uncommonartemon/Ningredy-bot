@@ -768,7 +768,6 @@
     "Удалятся карточка, конфигурации, характеристики и фото. Продажи останутся в учёте. Если такой товар может появиться снова, лучше снять его с продажи: карточка сохранится и не придётся искать заново.": "The card, its configurations, characteristics and photos will be deleted. Sales stay in the books. If the same product may come in again, take it off sale instead: the card is kept and nothing has to be searched for again.",
     "Закупка новых штук": "Purchase of the new items",
     "Добавить единицу": "Add a unit",
-    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка с данными считается проданной по текущей цене; исправить это можно в разделе «Учёт».": "Every item in stock is a row of its own with its own number. To add an item, press “Add a unit” or raise the quantity above. For your own books: the site does not show this. A row with data that is taken away counts as sold at the current price; this is corrected under “Books”.",
     "Поставщики": "Suppliers",
     "поставщик": "supplier",
     "поставщики": "suppliers",
@@ -1196,5 +1195,19 @@
     "самая старая ждёт :time": "the oldest has waited :time",
     ":seconds с": ":seconds s",
     "$:price за 1000 запросов с поиском": "$:price per 1000 prompts with search",
-    "$:price за 1000 поисков Google": "$:price per 1000 Google searches"
+    "$:price за 1000 поисков Google": "$:price per 1000 Google searches",
+    "Закупки": "Purchases",
+    "закупка": "purchase",
+    "закупки": "purchases",
+    "Документ закупки": "Purchase document",
+    "номер счёта, чека или договора выкупа": "number of the invoice, receipt or buy-out contract",
+    "Удалить запись": "Delete the record",
+    "Удалить запись :code?": "Delete the record :code?",
+    "Только для ошибки: такой штуки не было. Запись исчезнет из закупок и учёта; если она была в наличии, количество товара уменьшится на одну.": "Only for a mistake: there was no such item. The record leaves the purchases and the books; if it was in stock, the product’s quantity goes down by one.",
+    "Снят с продажи": "Off sale",
+    "Дата": "Date",
+    "день записи": "day of entry",
+    "Период": "Period",
+    "Каждая штука, которая была в магазине: что, когда, у кого и за сколько куплена и где она сейчас. Сама запись отсюда не пропадает.": "Every item the shop has had: what it is, when, from whom and for how much it was bought, and where it is now. A record does not leave this list by itself.",
+    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка не стирается: штука уходит из наличия как проданная по текущей цене и остаётся в разделе «Закупки»; там же её можно вернуть или удалить как ошибку.": "Every item in stock is a row of its own with its own number. To add an item, press “Add a unit” or raise the quantity above. For your own books: the site does not show this. A row that is taken away is not erased: the item leaves the stock as sold at the current price and stays under “Purchases”, where it can be put back or deleted as a mistake."
 }

@@ -35,7 +35,8 @@ class ProductsTable
             ->defaultSort('id', 'desc')->columns([
                 TextColumn::make('id')->label('#')->sortable()->toggleable(),
                 TextColumn::make('title')->label(__('Название'))
-                    ->searchable(['title', 'model', 'description'])->sortable()
+                    // What names the product, not its description: prose names everything around it (decision of 2026-11-30).
+                    ->searchable(['title', 'model'])->sortable()
                     ->extraCellAttributes(['class' => 'products-title-cell'])
                     ->extraAttributes(fn (Product $record): array => ['title' => $record->title])
                     ->tooltip(fn (Product $record): string => $record->title),

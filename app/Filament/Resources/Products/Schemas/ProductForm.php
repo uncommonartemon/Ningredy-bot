@@ -222,7 +222,7 @@ class ProductForm
     {
         // No count in the heading: after «Добавить единицу» only the table is drawn again, and a number here went stale.
         return Section::make(__('Единицы на складе'))
-            ->description(__('Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка с данными считается проданной по текущей цене; исправить это можно в разделе «Учёт».'))
+            ->description(__('Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка не стирается: штука уходит из наличия как проданная по текущей цене и остаётся в разделе «Закупки»; там же её можно вернуть или удалить как ошибку.'))
             ->schema([
                 Repeater::make('stock_units')->hiddenLabel()
                     ->table([
@@ -245,6 +245,10 @@ class ProductForm
                         TextInput::make('note')->hiddenLabel()->maxLength(2000),
                     ])
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)
+                    // A new configuration opens with one item in stock, and that item has its row at once: the
+                    // serial number, the purchase price and the supplier are written where the product is
+                    // created (decision of 2026-11-30; the table used to open empty beside a quantity of one).
+                    ->default(fn (): array => StockUnitRows::resize([], 1))
                     // A row added is an item that came in, a row taken away is that item out of the stock:
                     // the quantity follows either way.
                     ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? []))),

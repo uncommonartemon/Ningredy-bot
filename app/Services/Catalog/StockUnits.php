@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
  * unit - the books, the chat - gets the quantity moved.
  *
  * A unit that leaves because the quantity went down is taken as sold, at the configuration's
- * price and now: the shop has no orders, so this is the only trace of a sale. A unit nobody
- * wrote anything about is simply removed. The books can correct either.
+ * price and now: the shop has no orders, so this is the only trace of a sale. That holds for a
+ * unit nobody wrote anything about too (decision of 2026-11-30): every item the shop had stays
+ * in the history of purchases, and a row that was a slip of the hand is deleted there, by hand.
  *
  * The books are a history, and a sold-out product is deleted from the catalog sooner or later.
  * So a unit carries its product's name and currency itself, and what the books know about it
@@ -226,10 +227,10 @@ class StockUnits
         }
     }
 
+    /** Out of the stock and into the history: nothing the shop had is erased by a quantity. */
     private function leave(ProductVariant $variant, StockUnit $unit): void
     {
-        $unit->isBlank() ? $unit->delete()
-            : $unit->update(['status' => StockUnit::SOLD, 'sold_at' => now(), 'sold_price' => $variant->price]);
+        $unit->update(['status' => StockUnit::SOLD, 'sold_at' => now(), 'sold_price' => $variant->price]);
     }
 
     /** The service's own writes do not come back to it as changes to react to. */
