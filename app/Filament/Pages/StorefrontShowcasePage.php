@@ -2,12 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Models\Product;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\ShopContacts;
 use App\Services\Catalog\StorefrontShowcase;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -23,11 +23,9 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
-use UnitEnum;
 
 /**
  * Decision of 2026-11-27: the shop picks the products its start page shows first. The first
@@ -37,13 +35,11 @@ class StorefrontShowcasePage extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Витрина';
 
     protected static ?string $title = 'Витрина';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 5;
 

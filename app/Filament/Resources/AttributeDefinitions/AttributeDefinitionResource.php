@@ -2,29 +2,24 @@
 
 namespace App\Filament\Resources\AttributeDefinitions;
 
+use App\Filament\Clusters\Catalog;
 use App\Filament\Resources\AttributeDefinitions\Pages\CreateAttributeDefinition;
 use App\Filament\Resources\AttributeDefinitions\Pages\EditAttributeDefinition;
 use App\Filament\Resources\AttributeDefinitions\Pages\ListAttributeDefinitions;
 use App\Filament\Resources\AttributeDefinitions\Schemas\AttributeDefinitionForm;
 use App\Filament\Resources\AttributeDefinitions\Tables\AttributeDefinitionsTable;
-use App\Filament\Resources\AttributeGroups\AttributeGroupResource;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\NameSearch;
 use App\Models\AttributeDefinition;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use UnitEnum;
 
 class AttributeDefinitionResource extends Resource
 {
     protected static ?string $model = AttributeDefinition::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedListBullet;
 
     // One word for one thing (decision of 2026-12-02): the menu said «Атрибуты», every form and button «характеристики».
     protected static ?string $navigationLabel = 'Характеристики';
@@ -33,12 +28,9 @@ class AttributeDefinitionResource extends Resource
 
     protected static ?string $pluralModelLabel = 'характеристики';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Каталог';
+    protected static ?string $cluster = Catalog::class;
 
     protected static ?int $navigationSort = 3;
-
-    /** Opened from this list by a button, not from the menu. */
-    protected static array $holds = [AttributeGroupResource::class];
 
     protected static ?string $recordTitleAttribute = 'label';
 

@@ -41,12 +41,13 @@ LOOK_USER=admin LOOK_PASS=<printed password> LOOK_ALLOW_CLICKS=1 \
 ```
 
 - `LOOK_CLICK="text"` presses the first element with that text before the screenshot. It works only with `LOOK_ALLOW_CLICKS=1`, which is for the copy.
+- `LOOK_DARK=1` asks for the dark scheme. Look in the scheme the operator uses: a colour that reads on white may not read on black.
 - Stop the server when the looking is done.
 - Do not send the operator to the copy. It has a different password and demo data, and it is not their site; that has confused them before. What they should see goes to their own site with the `update-bot` skill. If a picture helps them, name the screenshot file.
 
 ## Walk the whole admin
 
-Opens every page of the menu, every tab, the create page and the first record's edit page of every list. Reports pages that failed to open, server errors behind a page and errors in the browser's console. It only navigates, so it is safe on the operator's site too.
+Opens every page of the menu, every page of a section (the tabs above a page), every tab of a list, the create page and the first record's edit page of every list. Reports pages that failed to open, server errors behind a page and errors in the browser's console. It only navigates, so it is safe on the operator's site too.
 
 ```bash
 LOOK_USER=... LOOK_PASS=... node ${CLAUDE_SKILL_DIR}/scripts/walk-admin.mjs http://127.0.0.1:8123

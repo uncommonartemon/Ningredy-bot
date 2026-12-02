@@ -2,12 +2,12 @@
 
 namespace App\Filament\Resources\CustomerGroups;
 
+use App\Filament\Clusters\Clients;
 use App\Filament\Resources\CustomerGroups\Pages\CreateCustomerGroup;
 use App\Filament\Resources\CustomerGroups\Pages\EditCustomerGroup;
 use App\Filament\Resources\CustomerGroups\Pages\ListCustomerGroups;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Models\CustomerGroup;
-use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -16,7 +16,6 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
@@ -29,13 +28,15 @@ class CustomerGroupResource extends Resource
 {
     protected static ?string $model = CustomerGroup::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
-
     protected static ?string $navigationLabel = 'Группы клиентов';
 
     protected static ?string $modelLabel = 'группа клиентов';
 
     protected static ?string $pluralModelLabel = 'группы клиентов';
+
+    protected static ?string $cluster = Clients::class;
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'name';
 

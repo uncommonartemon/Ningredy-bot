@@ -2,10 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Models\AppSetting;
 use App\Services\Telegram\TelegramWebhookManager;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -17,21 +17,17 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Throwable;
-use UnitEnum;
 
 class TelegramSettings extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPaperAirplane;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Telegram';
 
     protected static ?string $title = 'Telegram webhook';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 2;
 

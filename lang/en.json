@@ -1216,5 +1216,6 @@
     "Отличает конфигурации (SKU)": "Tells configurations apart (SKU)",
     "В фильтрах": "In filters",
     "Не используются": "Not used",
-    "Склад": "Stock"
+    "Склад": "Stock",
+    "Журнал": "Log"
 }

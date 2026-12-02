@@ -5,6 +5,7 @@
 //   LOOK_FIND              texts separated by | - reports whether each is on the page
 //   LOOK_FULL=1            a full-page screenshot instead of the first screen
 //   LOOK_WIDTH             viewport width, 1440 by default
+//   LOOK_DARK=1            the browser asks for the dark scheme, as a person's own browser may
 //   LOOK_CLICK             text of an element to press before the screenshot;
 //                          works only with LOOK_ALLOW_CLICKS=1 (your own copy, never the operator's site)
 import { createRequire } from 'node:module';
@@ -28,7 +29,10 @@ const mayClick = process.env.LOOK_ALLOW_CLICKS === '1';
 
 const browser = await chromium.launch({ headless: true });
 try {
-    const page = await (await browser.newContext({ viewport: { width: Number(process.env.LOOK_WIDTH || 1440), height: 1000 } })).newPage();
+    const page = await (await browser.newContext({
+        viewport: { width: Number(process.env.LOOK_WIDTH || 1440), height: 1000 },
+        colorScheme: process.env.LOOK_DARK === '1' ? 'dark' : 'light',
+    })).newPage();
     let serverErrors = [];
     page.on('response', (response) => {
         if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url().replace(base, '').slice(0, 90)}`);

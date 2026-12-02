@@ -2,11 +2,11 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Services\Ai\AiModelCatalog;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\OpenAiModelCatalogSynchronizer;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -27,19 +27,16 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Artisan;
 use Throwable;
-use UnitEnum;
 
 class AiSettingsPage extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCpuChip;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'AI';
 
     protected static ?string $title = 'AI и поиск фотографий';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 1;
 

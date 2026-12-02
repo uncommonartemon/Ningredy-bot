@@ -2,13 +2,12 @@
 
 namespace App\Filament\Resources\Customers;
 
-use App\Filament\Resources\CustomerGroups\CustomerGroupResource;
+use App\Filament\Clusters\Clients;
 use App\Filament\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Models\Customer;
-use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -18,7 +17,6 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -33,18 +31,15 @@ class CustomerResource extends Resource
 {
     protected static ?string $model = Customer::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
-
     protected static ?string $navigationLabel = 'Клиенты';
 
     protected static ?string $modelLabel = 'клиент';
 
     protected static ?string $pluralModelLabel = 'клиенты';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?string $cluster = Clients::class;
 
-    /** Opened from this list by a button, not from the menu. */
-    protected static array $holds = [CustomerGroupResource::class];
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'name';
 

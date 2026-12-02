@@ -2,23 +2,19 @@
 
 namespace App\Filament\Resources\TelegramUpdates;
 
+use App\Filament\Clusters\Journal;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\TelegramUpdates\Pages\ListTelegramUpdates;
 use App\Filament\Resources\TelegramUpdates\Pages\ViewTelegramUpdate;
 use App\Filament\Resources\TelegramUpdates\Schemas\TelegramUpdateInfolist;
 use App\Filament\Resources\TelegramUpdates\Tables\TelegramUpdatesTable;
 use App\Models\TelegramUpdate;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class TelegramUpdateResource extends Resource
 {
     protected static ?string $model = TelegramUpdate::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
     protected static ?string $navigationLabel = 'Telegram-журнал';
 
@@ -26,9 +22,9 @@ class TelegramUpdateResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Telegram-журнал';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
+    protected static ?string $cluster = Journal::class;
 
-    protected static ?int $navigationSort = 9;
+    protected static ?int $navigationSort = 1;
 
     public static function infolist(Schema $schema): Schema
     {

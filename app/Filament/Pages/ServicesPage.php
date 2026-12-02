@@ -2,10 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Services\ProductSearch\Codes\CodeDatabases;
 use App\Services\ProductSearch\Codes\ProductCodeLookup;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -18,8 +18,6 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
-use UnitEnum;
 
 /**
  * The outside services the bot looks products up in: each can be switched off and
@@ -30,13 +28,11 @@ class ServicesPage extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCircleStack;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Сервисы';
 
     protected static ?string $title = 'Сервисы';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 4;
 

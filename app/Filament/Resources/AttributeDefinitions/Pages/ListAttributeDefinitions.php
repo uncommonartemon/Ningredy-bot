@@ -35,6 +35,6 @@ class ListAttributeDefinitions extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), ...AttributeDefinitionResource::neighbourActions(), CharacteristicDictionaryActions::review(), $this->catalogCleanupAction('attributes')];
+        return [CreateAction::make(), CharacteristicDictionaryActions::review(), $this->catalogCleanupAction('attributes')];
     }
 }

@@ -2,23 +2,19 @@
 
 namespace App\Filament\Resources\AiOperations;
 
+use App\Filament\Clusters\Journal;
 use App\Filament\Resources\AiOperations\Pages\ListAiOperations;
 use App\Filament\Resources\AiOperations\Pages\ViewAiOperation;
 use App\Filament\Resources\AiOperations\Schemas\AiOperationInfolist;
 use App\Filament\Resources\AiOperations\Tables\AiOperationsTable;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Models\AiOperation;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class AiOperationResource extends Resource
 {
     protected static ?string $model = AiOperation::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBolt;
 
     protected static ?string $navigationLabel = 'AI-операции';
 
@@ -26,9 +22,9 @@ class AiOperationResource extends Resource
 
     protected static ?string $pluralModelLabel = 'AI-операции';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
+    protected static ?string $cluster = Journal::class;
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 3;
 
     public static function infolist(Schema $schema): Schema
     {

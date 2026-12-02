@@ -2,17 +2,15 @@
 
 namespace App\Filament\Resources\Purchases;
 
+use App\Filament\Clusters\Stock;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\StockUnits\StockUnitResource;
-use App\Filament\Resources\Suppliers\SupplierResource;
 use App\Models\StockUnit;
 use App\Models\Supplier;
-use BackedEnum;
 use Filament\Forms\Components\DatePicker;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -40,18 +38,15 @@ class PurchaseResource extends Resource
 
     protected static ?string $slug = 'purchases';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
-
     protected static ?string $navigationLabel = 'Закупки';
 
     protected static ?string $modelLabel = 'закупка';
 
     protected static ?string $pluralModelLabel = 'закупки';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?string $cluster = Stock::class;
 
-    /** Opened from this list by a button, not from the menu. */
-    protected static array $holds = [SupplierResource::class];
+    protected static ?int $navigationSort = 2;
 
     public static function canCreate(): bool
     {
