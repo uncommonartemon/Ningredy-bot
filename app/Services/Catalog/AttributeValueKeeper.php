@@ -1,0 +1,332 @@
+<?php
+
+namespace App\Services\Catalog;
+
+use App\Ai\Agents\AttributeValueKeeperAgent;
+use App\Models\AiRun;
+use App\Models\AttributeDefinition;
+use App\Models\AttributeValue;
+use App\Models\Category;
+use App\Models\Product;
+use App\Services\Ai\AiSettings;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * The keeper of values (decision of 2026-12-02): one spelling per value of a characteristic on
+ * a shelf - the products of one category. Cards are written by whoever researched them, and one
+ * fact came as «8 GB» and «8GB», as «DDR4» and «DDR4 SDRAM»; the buyer's filter then offered
+ * every spelling as a value of its own.
+ *
+ * A value is a cell of the shelf. A value that is a cell written another way takes the cell's
+ * spelling: spellings that differ only in spaces, case, dashes or the multiplication sign are
+ * joined here, without a model; the rest is put to a model, which may only choose a cell that
+ * exists. A value the shelf has not met stays as written and becomes a cell. What the model
+ * could not answer is left as it was: nothing is lost, the filter has one row more.
+ */
+class AttributeValueKeeper
+{
+    /** A longer value is prose (a list of ports, a sentence), not something a filter offers. */
+    public const int LONGEST = 60;
+
+    /** Cells of one characteristic shown to the model, the most carried first. */
+    public const int CELLS = 40;
+
+    /** Candidates in one request: the answer has to fit the model's output. */
+    public const int CANDIDATES = 80;
+
+    public function __construct(private readonly AiSettings $settings, private readonly CategoryStandard $standard) {}
+
+    /**
+     * A product that has just been written: its values that no other product of its category
+     * carries are checked against the cells of the shelf.
+     *
+     * @return list<array{category: string, key: string, name: string, from: string, to: string, rows: int, by: string}>
+     */
+    public function fileProduct(Product $product): array
+    {
+        $category = $product->category()->first();
+
+        return $category === null ? [] : $this->file($category, $product, true, true);
+    }
+
+    /**
+     * A whole shelf. Without $ask only the spellings that differ in spaces and case are joined;
+     * without $apply the changes are returned and nothing is written.
+     *
+     * @return list<array{category: string, key: string, name: string, from: string, to: string, rows: int, by: string}>
+     */
+    public function fileCategory(Category $category, bool $ask, bool $apply): array
+    {
+        return $this->file($category, null, $ask, $apply, true);
+    }
+
+    /** What two spellings of one value have in common: no case, no spaces, one dash, one multiplication sign. */
+    public static function tight(string $value): string
+    {
+        $value = mb_strtolower(trim($value));
+        $value = (string) preg_replace('/(?<=[\d\s])[x×х*](?=\s*\d)/u', '×', $value);
+        $value = strtr($value, ['–' => '-', '—' => '-', '‑' => '-', '‐' => '-', '−' => '-']);
+
+        return (string) preg_replace('/[\s\x{00A0}]+/u', '', $value);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function file(Category $category, ?Product $only, bool $ask, bool $apply, bool $rethrow = false): array
+    {
+        $shelf = $this->shelf($category);
+        $joins = [];
+        $questions = [];
+        foreach ($shelf as $definitionId => $cells) {
+            if ($cells->count() < 2) {
+                continue;
+            }
+            // Spellings of one value: the most carried one stays, the fuller of equals, the one with the proper sign.
+            foreach ($cells->groupBy(fn (array $cell): string => self::tight($cell['value'])) as $same) {
+                if ($same->count() < 2 || ($only !== null && ! $same->contains(fn (array $cell): bool => in_array($only->id, $cell['products'], true)))) {
+                    continue;
+                }
+                $kept = $same->sort(fn (array $left, array $right): int => count($right['products']) <=> count($left['products'])
+                    ?: mb_strlen($right['value']) <=> mb_strlen($left['value'])
+                    ?: str_contains($right['value'], '×') <=> str_contains($left['value'], '×') ?: strcmp($left['value'], $right['value']))->first();
+                foreach ($same as $cell) {
+                    if ($cell['normalized'] !== $kept['normalized']) {
+                        $joins[$definitionId][$cell['normalized']] = ['to' => $kept['normalized'], 'by' => 'spelling'];
+                    }
+                }
+            }
+            if (! $ask) {
+                continue;
+            }
+            $standing = $this->joined($cells, $joins[$definitionId] ?? []);
+            $candidates = $standing->filter(fn (array $cell): bool => $only === null
+                || ($cell['products'] === [$only->id] && preg_match('/^\d+(?:[.,]\d+)?\s*[\p{L}\/°%"″]{0,8}$/u', $cell['value']) !== 1));
+            if ($standing->count() < 2 || $candidates->isEmpty()) {
+                continue;
+            }
+            $questions[$definitionId] = ['cells' => $standing, 'candidates' => $candidates->values()];
+        }
+
+        foreach ($this->answers($category, $questions, $rethrow) as $definitionId => $answers) {
+            foreach ($this->withoutCircles($answers, $questions[$definitionId]['cells']) as $from => $to) {
+                $joins[$definitionId][$from] = ['to' => $to, 'by' => 'model'];
+            }
+        }
+
+        return $this->write($category, $shelf, $joins, $apply);
+    }
+
+    /**
+     * The shelf: for every filterable characteristic, its cells - a value as most cards spell it,
+     * the products that carry it and the rows that hold it.
+     *
+     * @return Collection<int, Collection<int, array{normalized: string, value: string, products: list<int>, rows: list<int>, definition: object}>>
+     */
+    private function shelf(Category $category): Collection
+    {
+        return DB::table('attribute_values')
+            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
+            ->leftJoin('product_variants', 'product_variants.id', '=', 'attribute_values.product_variant_id')
+            ->join('products', 'products.id', '=', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id)'))
+            ->where('attribute_definitions.is_filterable', true)
+            ->whereNotIn('attribute_definitions.key', AttributeDefinition::IDENTIFIER_KEYS)
+            ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
+            ->where('products.category_id', $category->id)
+            ->orderBy('attribute_values.id')
+            ->get(['attribute_values.id', 'attribute_values.value', 'attribute_values.normalized_value', 'products.id as product_id',
+                'attribute_definitions.id as definition_id', 'attribute_definitions.key', 'attribute_definitions.label'])
+            ->filter(fn (object $row): bool => mb_strlen((string) $row->value) <= self::LONGEST)
+            ->groupBy('definition_id')
+            ->map(fn (Collection $rows): Collection => $rows->groupBy(fn (object $row): string => (string) $row->normalized_value)
+                ->map(fn (Collection $same, string $normalized): array => [
+                    'normalized' => $normalized,
+                    'value' => (string) $same->countBy(fn (object $row): string => trim((string) $row->value))->sortDesc()->keys()->first(),
+                    'products' => $same->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->unique()->values()->all(),
+                    'rows' => $same->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
+                    'definition' => $same->first(),
+                ])->values());
+    }
+
+    /**
+     * The cells left once spellings are joined, each with the products of all it took in.
+     *
+     * @param  Collection<int, array<string, mixed>>  $cells
+     * @param  array<string, array{to: string, by: string}>  $joins
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function joined(Collection $cells, array $joins): Collection
+    {
+        $standing = $cells->reject(fn (array $cell): bool => isset($joins[$cell['normalized']]))->keyBy('normalized');
+        foreach ($cells as $cell) {
+            $to = $joins[$cell['normalized']]['to'] ?? null;
+            if ($to !== null && $standing->has($to)) {
+                $kept = $standing[$to];
+                $kept['products'] = array_values(array_unique([...$kept['products'], ...$cell['products']]));
+                $standing[$to] = $kept;
+            }
+        }
+
+        return $standing->sortByDesc(fn (array $cell): int => count($cell['products']))->values();
+    }
+
+    /**
+     * The model's word, read strictly: a candidate that was asked about, written as a cell that
+     * exists and is not itself.
+     *
+     * @param  array<int, array{cells: Collection, candidates: Collection}>  $questions  by definition id
+     * @return array<int, array<string, string>> definition id => normalized from => normalized to
+     */
+    private function answers(Category $category, array $questions, bool $rethrow): array
+    {
+        if ($questions === []) {
+            return [];
+        }
+        $examples = $this->standard->form($category)
+            ->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->id => $definition->pivot->example])->all();
+        $requests = [[]];
+        $asked = 0;
+        foreach ($questions as $definitionId => $question) {
+            // One characteristic is never split between requests: its candidates are judged against each other.
+            if ($asked > 0 && $asked + $question['candidates']->count() > self::CANDIDATES) {
+                $requests[] = [];
+                $asked = 0;
+            }
+            $definition = $question['cells']->first()['definition'];
+            $shown = $question['cells']->take(self::CELLS)->concat($question['candidates'])->unique('normalized')->values();
+            $requests[array_key_last($requests)][$definitionId] = array_filter([
+                'key' => (string) $definition->key, 'name' => (string) $definition->label,
+                'example' => filled($examples[$definitionId] ?? null) ? (string) $examples[$definitionId] : null,
+                'cells' => $shown->map(fn (array $cell): array => ['value' => $cell['value'], 'products' => count($cell['products'])])->all(),
+                'candidates' => $question['candidates']->pluck('value')->all(),
+            ], fn (mixed $part): bool => $part !== null);
+            $asked += $question['candidates']->count();
+        }
+
+        $answers = [];
+        foreach ($requests as $characteristics) {
+            $byKey = collect($characteristics)->mapWithKeys(fn (array $characteristic, int $definitionId): array => [$characteristic['key'] => $definitionId])->all();
+            $response = $this->ask(['category' => $category->name.' ('.$category->slug.')', 'characteristics' => array_values($characteristics)], $rethrow);
+            foreach ((array) ($response['verdicts'] ?? []) as $verdict) {
+                $definitionId = $byKey[(string) ($verdict['key'] ?? '')] ?? null;
+                if ($definitionId === null) {
+                    continue;
+                }
+                $from = $questions[$definitionId]['candidates']->firstWhere('value', (string) ($verdict['value'] ?? ''));
+                $to = $questions[$definitionId]['cells']->firstWhere('value', (string) ($verdict['write_as'] ?? ''));
+                if ($from !== null && $to !== null && $from['normalized'] !== $to['normalized']) {
+                    $answers[$definitionId][$from['normalized']] ??= $to['normalized'];
+                }
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
+     * Every join followed to the cell that stays. Where the answers go round in a circle
+     * («A is B», «B is A»), the most carried cell of the circle is the one that stays.
+     *
+     * @param  array<string, string>  $answers  from => to
+     * @param  Collection<int, array<string, mixed>>  $cells
+     * @return array<string, string>
+     */
+    private function withoutCircles(array $answers, Collection $cells): array
+    {
+        $carried = $cells->mapWithKeys(fn (array $cell): array => [$cell['normalized'] => count($cell['products'])])->all();
+        foreach (array_keys($answers) as $start) {
+            $path = [];
+            for ($at = $start; isset($answers[$at]) && ! in_array($at, $path, true); $at = $answers[$at]) {
+                $path[] = $at;
+            }
+            if (isset($answers[$at]) && ($circle = array_slice($path, (int) array_search($at, $path, true))) !== []) {
+                usort($circle, fn (string $left, string $right): int => ($carried[$right] ?? 0) <=> ($carried[$left] ?? 0) ?: strcmp($left, $right));
+                unset($answers[$circle[0]]);
+            }
+        }
+        $final = [];
+        foreach (array_keys($answers) as $from) {
+            for ($to = $answers[$from]; isset($answers[$to]); $to = $answers[$to]);
+            $final[$from] = $to;
+        }
+
+        return $final;
+    }
+
+    /**
+     * @param  Collection<int, Collection<int, array<string, mixed>>>  $shelf
+     * @param  array<int, array<string, array{to: string, by: string}>>  $joins
+     * @return list<array<string, mixed>>
+     */
+    private function write(Category $category, Collection $shelf, array $joins, bool $apply): array
+    {
+        $changes = [];
+        foreach ($joins as $definitionId => $moves) {
+            $cells = $shelf[$definitionId]->keyBy('normalized');
+            foreach ($moves as $from => $move) {
+                // A spelling joined to a cell the model then joined further ends where that cell ends.
+                for ($to = $move['to'], $steps = 0; isset($moves[$to]) && $steps < 10; $to = $moves[$to]['to'], $steps++);
+                if (! $cells->has($from) || ! $cells->has($to) || $from === $to) {
+                    continue;
+                }
+                $changes[] = ['category' => (string) $category->slug, 'key' => (string) $cells[$to]['definition']->key,
+                    'name' => (string) $cells[$to]['definition']->label, 'from' => $cells[$from]['value'], 'to' => $cells[$to]['value'],
+                    'rows' => count($cells[$from]['rows']), 'by' => $move['by']];
+                if ($apply) {
+                    $this->move($cells[$from]['rows'], $cells[$to]);
+                }
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Rows of one spelling rewritten as the cell is written. The cell's own translations come
+     * along; where it has none the value waits for the translator, as any changed value does.
+     *
+     * @param  list<int>  $rows
+     * @param  array<string, mixed>  $cell
+     */
+    private function move(array $rows, array $cell): void
+    {
+        $written = AttributeValue::query()->whereIn('id', $cell['rows'])->get()
+            ->sortByDesc(fn (AttributeValue $value): int => (trim((string) $value->value) === $cell['value'] ? 2 : 0) + (filled($value->translations) ? 1 : 0))
+            ->first();
+        if ($written === null) {
+            return;
+        }
+        AttributeValue::query()->whereIn('id', $rows)->get()->each(fn (AttributeValue $value) => $value->update([
+            'value' => $cell['value'], 'normalized_value' => $written->normalized_value,
+            'numeric_value' => $written->numeric_value, 'boolean_value' => $written->boolean_value, 'unit' => $written->unit,
+            'translations' => filled($written->translations) ? $written->translations : null,
+        ]));
+    }
+
+    /** @return array<string, mixed> the model's answer; empty when it could not be had */
+    private function ask(array $payload, bool $rethrow): array
+    {
+        $prompt = (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $run = AiRun::query()->create([
+            'provider' => $this->settings->providerFor('attribute_dictionary'), 'model' => $this->settings->modelFor('attribute_dictionary'),
+            'status' => 'running', 'prompt' => mb_substr($prompt, 0, 60000), 'started_at' => now(),
+            'activity' => ['stage' => 'attribute_values'],
+        ]);
+        try {
+            $response = (new AttributeValueKeeperAgent)->prompt($prompt, provider: $run->provider, model: $run->model,
+                timeout: (int) config('services.attribute_dictionary.values_timeout', 120));
+        } catch (Throwable $exception) {
+            $run->update(['status' => 'failed', 'error' => mb_substr($exception->getMessage(), 0, 2000), 'completed_at' => now()]);
+            if ($rethrow) {
+                throw $exception;
+            }
+            report($exception);
+
+            return [];
+        }
+        $run->update(['status' => 'completed', 'usage' => $response->usage->toArray(), 'invocation_id' => $response->invocationId,
+            'response' => $response->toArray(), 'completed_at' => now()]);
+
+        return $response->toArray();
+    }
+}
