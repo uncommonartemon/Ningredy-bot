@@ -22,6 +22,30 @@ class SqliteUnicodeTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * A pattern with «%» inside is looked for piece by piece: on a text of megabytes it neither
+     * gives up nor takes long, and an escape sign at the end of a pattern matches nothing, as in SQLite.
+     */
+    public function test_long_texts_and_the_edges_of_a_pattern(): void
+    {
+        $like = fn (string $value, string $pattern, ?string $escape = null): bool => (bool) ($escape === null
+            ? DB::selectOne('select ? like ? as found', [$value, $pattern])
+            : DB::selectOne('select ? like ? escape ? as found', [$value, $pattern, $escape]))->found;
+        $long = str_repeat('{"step":"открыта страница","note":"Paměť 16 GB","status":"ok"},', 40000);
+
+        $started = microtime(true);
+        $this->assertTrue($like('{"status":"x","note":"y","mark":"FINAL"},'.$long, '%status%note%final%'));
+        $this->assertFalse($like($long, '%status%note%zzz%'));
+        $this->assertTrue($like($long.'ŘADIČ', '%paměť%radic'));
+        $this->assertFalse($like(str_repeat('a', 2_000_000), '%a%b%'));
+        $this->assertLessThan(5.0, microtime(true) - $started);
+
+        $this->assertFalse($like('abc!', 'abc!', '!'));
+        $this->assertTrue($like('abc!', 'abc!!', '!'));
+        $this->assertFalse($like('abc', ''));
+        $this->assertTrue($like('', ''));
+    }
+
     public function test_like_ignores_the_case_of_any_letter_and_the_diacritics_of_latin_ones(): void
     {
         $like = fn (string $value, string $pattern): bool => (bool) DB::selectOne('select ? like ? as found', [$value, $pattern])->found;
@@ -34,7 +58,7 @@ class SqliteUnicodeTest extends TestCase
         $this->assertTrue($like('Pamet RAM', 'paměť%'));
         $this->assertTrue($like('Úložiště', 'uloziste'));
         // The same letter written as a letter and its mark apart, and in the middle of a long text.
-        $this->assertTrue($like("Paměť", '%pamet%'));
+        $this->assertTrue($like('Paměť', '%pamet%'));
         $this->assertTrue($like(str_repeat('Úložiště kód 512 ', 2000).'ŘADIČ'.str_repeat(' konec', 2000), '%radic%'));
         // «ё» is typed as «е»; «й» and «ї» are letters of their own.
         $this->assertTrue($like('Пётр', '%петр%'));

@@ -22,20 +22,21 @@ use WeakMap;
  *
  * MySQL's usual collations already compare this way, so the same query finds the same rows on
  * either database.
+ *
+ * A pattern is cut at its «%» signs into pieces, and the pieces are looked for one after another,
+ * each as far left as it goes - the way SQLite itself reads a pattern. One regular expression for
+ * the whole pattern would try the same places again and again, and on a long text it gives up
+ * half way and quietly answers «no».
  */
 final class SqliteUnicode
 {
-    private const string ANY = "\0%";
-
-    private const string ONE = "\0_";
-
-    /** @var array<string, array{string, string}> patterns already read: pattern and escape => the expression for text, the same for bytes */
+    /** @var array<string, array{bool, bool, list<string>, list<string>}> patterns already read => how to look for them */
     private static array $compiled = [];
 
     /** @var array<string, string>|null a Latin letter with its diacritic => the bare letter */
     private static ?array $accents = null;
 
-    /** @var array<string, string>|null a bare Latin letter => the expression for every way it is written */
+    /** @var array<string, string>|null a bare Latin letter => the same letter with each of its diacritics */
     private static ?array $writings = null;
 
     /** @var WeakMap<PDO, true>|null the connections that already carry the functions */
@@ -48,7 +49,11 @@ final class SqliteUnicode
             return;
         }
         $connection->beforeExecuting(function (string $query, array $bindings, Connection $connection): void {
-            self::teach($connection->getPdo());
+            // Right after a disconnect there is no PDO yet: Laravel opens it after this call, and the next query teaches it.
+            $pdo = $connection->getPdo();
+            if ($pdo instanceof PDO) {
+                self::teach($pdo);
+            }
         });
     }
 
@@ -73,21 +78,21 @@ final class SqliteUnicode
         if ($pattern === null || $value === null) {
             return null;
         }
-        $key = $pattern."\0".($escape ?? '');
+        $pattern = (string) $pattern;
+        $escape = $escape === null ? null : (string) $escape;
+        $key = strlen($pattern).':'.$pattern.($escape === null ? '' : '|'.$escape);
         if (! isset(self::$compiled[$key])) {
             if (count(self::$compiled) >= 256) {
                 self::$compiled = [];
             }
-            self::$compiled[$key] = self::compile((string) $pattern, $escape === null ? '' : (string) $escape);
+            self::$compiled[$key] = self::compile($pattern, $escape);
         }
-        [$letters, $bytes] = self::$compiled[$key];
+        [$open, $loose, $letters, $bytes] = self::$compiled[$key];
         $text = (string) $value;
-        // The text is read as it is, however long: the expression itself knows that a letter may
-        // be capital or carry a diacritic, so nothing is rewritten row by row.
-        $found = preg_match($letters, $text);
+        // Text that is not UTF-8 cannot be read as letters: it is compared sign by sign, as bytes.
+        $unicode = mb_check_encoding($text, 'UTF-8');
 
-        // Not text at all (bytes that are not UTF-8): compared byte by byte.
-        return (int) (($found === false ? preg_match($bytes, $text) : $found) === 1);
+        return (int) self::matches($text, $unicode ? $letters : $bytes, $open, $loose, $unicode);
     }
 
     /**
@@ -113,6 +118,33 @@ final class SqliteUnicode
         $whole = Normalizer::normalize($bare, Normalizer::FORM_C);
 
         return is_string($whole) ? $whole : $bare;
+    }
+
+    /**
+     * Whether the pieces stand in the text in their order: the first at the very start unless the
+     * pattern opened with «%», the last at the very end unless it closed with one, each as far left
+     * as it can be. A piece holds no «%», so looking for it never goes back over the text.
+     *
+     * @param  list<string>  $pieces  one regular expression each, in order
+     */
+    private static function matches(string $text, array $pieces, bool $open, bool $loose, bool $unicode): bool
+    {
+        if ($pieces === []) {
+            // Only wildcards, or nothing: «%» takes any text, an empty pattern only an empty one.
+            return $open || $loose || $text === '';
+        }
+        $at = 0;
+        $last = count($pieces) - 1;
+        foreach ($pieces as $index => $piece) {
+            $expression = '/'.($index === 0 && ! $open ? '\G' : '').'(?:'.$piece.')'.($index === $last && ! $loose ? '$' : '')
+                .($unicode ? '/isuD' : '/isD');
+            if (preg_match($expression, $text, $match, PREG_OFFSET_CAPTURE, $at) !== 1) {
+                return false;
+            }
+            $at = $match[0][1] + strlen($match[0][0]);
+        }
+
+        return true;
     }
 
     /**
@@ -142,51 +174,68 @@ final class SqliteUnicode
     }
 
     /**
-     * A LIKE pattern read once, as a regular expression over folded letters: «%» is any run of
-     * signs, «_» is one sign, the sign after ESCAPE is taken as written.
+     * A LIKE pattern read once: whether it opens and closes with «%», and the pieces between its «%»
+     * signs, each a regular expression in which «_» is one sign and every other sign is itself.
+     * After ESCAPE the next sign is taken as written; an ESCAPE sign that ends the pattern makes it
+     * match nothing, as in SQLite.
      *
-     * @return array{string, string} the expression for text, and the same for what is not UTF-8
+     * @return array{bool, bool, list<string>, list<string>} opens, closes, the pieces for text, the pieces for bytes
      */
-    private static function compile(string $pattern, string $escape): array
+    private static function compile(string $pattern, ?string $escape): array
     {
-        $text = mb_check_encoding($pattern, 'UTF-8');
-        $escape = $escape === '' ? null : ($text ? mb_substr($escape, 0, 1) : $escape[0]);
-        $pieces = [];
+        $isText = mb_check_encoding($pattern, 'UTF-8');
+        $signs = $isText ? mb_str_split($pattern) : str_split($pattern);
+        if ($escape !== null && $escape !== '') {
+            $escape = $isText && mb_check_encoding($escape, 'UTF-8') ? mb_substr($escape, 0, 1) : $escape[0];
+        } else {
+            $escape = null;
+        }
+
+        // The pattern as runs: literal text, «_» or «%».
+        $runs = [];
         $literal = '';
-        $signs = $text ? mb_str_split($pattern) : str_split($pattern);
         for ($at = 0, $count = count($signs); $at < $count; $at++) {
             $sign = $signs[$at];
-            if ($escape !== null && $sign === $escape && $at + 1 < $count) {
+            if ($escape !== null && $sign === $escape) {
+                if ($at + 1 >= $count) {
+                    return [false, false, ['(?!)'], ['(?!)']];
+                }
                 $literal .= $signs[++$at];
             } elseif ($sign === '%' || $sign === '_') {
                 if ($literal !== '') {
-                    $pieces[] = self::fold($literal);
+                    $runs[] = ['text', $literal];
                     $literal = '';
                 }
-                $wildcard = $sign === '%' ? self::ANY : self::ONE;
-                if (! ($wildcard === self::ANY && end($pieces) === self::ANY)) {
-                    $pieces[] = $wildcard;
-                }
+                $runs[] = [$sign, ''];
             } else {
                 $literal .= $sign;
             }
         }
         if ($literal !== '') {
-            $pieces[] = self::fold($literal);
+            $runs[] = ['text', $literal];
         }
 
-        // A pattern that begins or ends with «%» is simply not tied to that end of the text.
-        $open = ($pieces[0] ?? null) === self::ANY;
-        $loose = count($pieces) > 0 && end($pieces) === self::ANY;
-        $inner = array_slice($pieces, $open ? 1 : 0, $loose && count($pieces) > 1 ? -1 : null);
-        if ($open && $loose && count($pieces) === 1) {
-            $inner = [];
+        $open = ($runs[0][0] ?? null) === '%';
+        $loose = $runs !== [] && $runs[array_key_last($runs)][0] === '%';
+        $letters = $bytes = [];
+        $pieceLetters = $pieceBytes = '';
+        foreach ([...$runs, ['%', '']] as [$kind, $run]) {
+            if ($kind === '%') {
+                if ($pieceLetters !== '') {
+                    $letters[] = $pieceLetters;
+                    $bytes[] = $pieceBytes;
+                }
+                $pieceLetters = $pieceBytes = '';
+            } elseif ($kind === '_') {
+                $pieceLetters .= '.';
+                $pieceBytes .= '.';
+            } else {
+                $pieceLetters .= $isText ? self::anyWriting(self::fold($run)) : preg_quote(strtolower($run), '/');
+                $pieceBytes .= preg_quote(strtolower($run), '/');
+            }
         }
-        $build = fn (callable $word): string => '/'.($open ? '' : '^').implode('', array_map(fn (string $piece): string => match ($piece) {
-            self::ANY => '.*', self::ONE => '.', default => $word($piece),
-        }, $inner)).($loose ? '' : '$').'/isD';
 
-        return [$build(self::anyWriting(...)).'u', $build(fn (string $piece): string => preg_quote($piece, '/'))];
+        return [$open, $loose, $letters, $bytes];
     }
 
     /**
@@ -195,13 +244,19 @@ final class SqliteUnicode
      */
     private static function anyWriting(string $word): string
     {
-        self::$writings ??= collect(self::accents())->filter(fn (string $bare): bool => strlen($bare) === 1)
-            ->groupBy(fn (string $bare): string => $bare, preserveKeys: true)
-            ->map(fn ($letters, string $bare): string => '['.$bare.implode('', $letters->keys()->all()).']\p{Mn}*')->all();
+        if (self::$writings === null) {
+            $writings = [];
+            foreach (self::accents() as $letter => $bare) {
+                if (strlen($bare) === 1) {
+                    $writings[$bare] = ($writings[$bare] ?? '').$letter;
+                }
+            }
+            self::$writings = $writings;
+        }
 
         return implode('', array_map(fn (string $sign): string => match (true) {
-            isset(self::$writings[$sign]) => self::$writings[$sign],
-            $sign >= 'a' && $sign <= 'z' && strlen($sign) === 1 => $sign.'\p{Mn}*',
+            isset(self::$writings[$sign]) => '['.$sign.self::$writings[$sign].']\p{Mn}*',
+            strlen($sign) === 1 && $sign >= 'a' && $sign <= 'z' => $sign.'\p{Mn}*',
             $sign === 'е' => '[её]\p{Mn}*',
             default => preg_quote($sign, '/'),
         }, mb_str_split($word)));
