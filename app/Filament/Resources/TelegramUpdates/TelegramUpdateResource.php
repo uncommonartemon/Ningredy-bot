@@ -26,9 +26,9 @@ class TelegramUpdateResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Telegram-журнал';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Система';
+    protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 9;
 
     public static function infolist(Schema $schema): Schema
     {

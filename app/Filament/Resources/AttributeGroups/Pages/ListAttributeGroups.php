@@ -15,6 +15,6 @@ class ListAttributeGroups extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), $this->catalogCleanupAction('attribute_groups')];
+        return [CreateAction::make(), ...AttributeGroupResource::neighbourActions(), $this->catalogCleanupAction('attribute_groups')];
     }
 }

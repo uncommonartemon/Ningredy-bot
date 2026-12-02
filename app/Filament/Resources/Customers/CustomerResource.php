@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Customers;
 
+use App\Filament\Resources\CustomerGroups\CustomerGroupResource;
 use App\Filament\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
@@ -23,7 +24,6 @@ use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use UnitEnum;
 
 /**
  * The shop's customers. They sign up themselves through a group's invitation link; here
@@ -41,9 +41,10 @@ class CustomerResource extends Resource
 
     protected static ?string $pluralModelLabel = 'клиенты';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Клиенты';
+    protected static ?int $navigationSort = 6;
 
-    protected static ?int $navigationSort = 2;
+    /** Opened from this list by a button, not from the menu. */
+    protected static array $holds = [CustomerGroupResource::class];
 
     protected static ?string $recordTitleAttribute = 'name';
 

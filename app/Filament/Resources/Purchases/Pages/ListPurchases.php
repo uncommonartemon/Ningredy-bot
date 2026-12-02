@@ -38,6 +38,7 @@ class ListPurchases extends ListRecords
         return [
             Action::make('units')->label(__('Единицы склада'))->icon(Heroicon::OutlinedQueueList)->color('gray')->url(StockUnitResource::getUrl()),
             Action::make('books')->label(__('Учёт'))->icon(Heroicon::OutlinedBanknotes)->color('gray')->url(Accounting::getUrl()),
+            ...PurchaseResource::neighbourActions(),
             StockUnitResource::downloadAction(),
         ];
     }

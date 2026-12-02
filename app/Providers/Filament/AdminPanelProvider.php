@@ -60,14 +60,18 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->sidebarCollapsibleOnDesktop()
             ->unsavedChangesAlerts()
+            // The menu (decision of 2026-12-02): what is opened every day stands at the top without
+            // a group - products, drafts, stock, purchases, the books, customers. Everything else
+            // is in three folded groups, and only the group of the open page is unfolded; a list
+            // that belongs to another (the groups of characteristics, the suppliers) is reached
+            // by a button on that one.
             ->navigationGroups([
-                NavigationGroup::make()->label(fn (): string => __('Каталог')),
-                NavigationGroup::make()->label(fn (): string => __('Склад и учёт')),
-                NavigationGroup::make()->label(fn (): string => __('Клиенты')),
-                NavigationGroup::make()->label(fn (): string => __('Поиск и AI')),
-                NavigationGroup::make()->label(fn (): string => __('Настройки')),
-                NavigationGroup::make()->label(fn (): string => __('Система')),
+                NavigationGroup::make()->label(fn (): string => __('Каталог'))->collapsed(),
+                NavigationGroup::make()->label(fn (): string => __('Поиск и AI'))->collapsed(),
+                NavigationGroup::make()->label(fn (): string => __('Настройки'))->collapsed(),
             ])
+            // Which groups are folded is said by the page, not by what the browser remembers.
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn () => view('filament.scripts.menu-layout'))
             ->userMenuItems([
                 fn () => Action::make('localeRu')->label('Русский')->icon('heroicon-o-language')
                     ->url(route('admin.locale', ['locale' => 'ru']))->postToUrl(),

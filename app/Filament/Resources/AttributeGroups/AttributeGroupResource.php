@@ -13,7 +13,6 @@ use BackedEnum;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class AttributeGroupResource extends Resource
 {
@@ -26,10 +25,6 @@ class AttributeGroupResource extends Resource
     protected static ?string $modelLabel = 'catalog-groups.group';
 
     protected static ?string $pluralModelLabel = 'catalog-groups.groups';
-
-    protected static string|UnitEnum|null $navigationGroup = 'Каталог';
-
-    protected static ?int $navigationSort = 6;
 
     protected static ?string $recordTitleAttribute = 'name';
 

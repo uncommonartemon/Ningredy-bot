@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Purchases;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Resources\Suppliers\SupplierResource;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use BackedEnum;
@@ -22,7 +23,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as BaseBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Number;
-use UnitEnum;
 
 /**
  * The history of purchases (decision of 2026-11-30): every item the shop ever had, newest first -
@@ -48,9 +48,10 @@ class PurchaseResource extends Resource
 
     protected static ?string $pluralModelLabel = 'закупки';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Склад и учёт';
+    protected static ?int $navigationSort = 4;
 
-    protected static ?int $navigationSort = 2;
+    /** Opened from this list by a button, not from the menu. */
+    protected static array $holds = [SupplierResource::class];
 
     public static function canCreate(): bool
     {

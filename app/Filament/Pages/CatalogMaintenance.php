@@ -23,7 +23,7 @@ class CatalogMaintenance extends LocalizedPage implements HasForms
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTrash;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Система';
+    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
 
     protected static ?string $navigationLabel = 'Очистка данных';
 

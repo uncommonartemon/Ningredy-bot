@@ -29,7 +29,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use UnitEnum;
 
 /**
  * Every physical item the shop has or had (operator, 2026-11-11). Units appear and leave with
@@ -42,13 +41,11 @@ class StockUnitResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
 
-    protected static ?string $navigationLabel = 'Единицы склада';
+    protected static ?string $navigationLabel = 'Склад';
 
     protected static ?string $modelLabel = 'единица склада';
 
     protected static ?string $pluralModelLabel = 'единицы склада';
-
-    protected static string|UnitEnum|null $navigationGroup = 'Склад и учёт';
 
     protected static ?int $navigationSort = 3;
 

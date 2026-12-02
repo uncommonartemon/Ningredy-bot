@@ -28,7 +28,7 @@ class AiRunResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 7;
 
     public static function infolist(Schema $schema): Schema
     {
