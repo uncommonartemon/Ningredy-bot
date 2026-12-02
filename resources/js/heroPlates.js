@@ -1,6 +1,7 @@
 // The product plates of the start page's first screen under a mouse (decision of 2026-11-30).
-// They hang like tags: the pointer's movement sways them and they settle by themselves; the
-// pointer's place turns each a little, by its distance. Pointing at one inspects it the way the
+// The pointer's movement leans them the way it goes and they come back to rest in one move,
+// without swinging (decision of 2026-12-02); the pointer's place turns each a little, by its
+// distance. Pointing at one inspects it the way the
 // laptop behind the page is taken apart: the photo lifts off the plate and leaves its outline, a
 // scan line passes, the price counts itself again, and the other plates step back. A plate is
 // never simply made bigger.
@@ -32,7 +33,7 @@ export function attachPlates(scope) {
         let moving = false;
         plates.forEach((plate) => {
             // The plate being inspected stands still: it is being looked at.
-            plate.sway = swayStep(plate.sway, plate.open ? 0 : pushed * plate.near * 0.9, seconds);
+            plate.sway = swayStep(plate.sway, plate.open ? 0 : pushed * plate.near * 0.6, seconds);
             gsap.set(plate.element, { rotation: plate.sway.angle });
             if (Math.abs(plate.sway.angle) > 0.01 || Math.abs(plate.sway.velocity) > 0.05) moving = true;
         });

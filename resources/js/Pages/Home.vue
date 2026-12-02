@@ -124,15 +124,23 @@ const fitPoster = () => {
     const outro = scope.querySelector('.outro__link');
     if (outro) fitLines([outro], scope.querySelector('.outro').clientWidth);
 };
+let fittedWidth = 0;
 const refit = async () => {
     await nextTick();
+    fittedWidth = window.innerWidth;
     fitPoster();
-    ScrollTrigger.refresh();
+    // The safe refresh waits for a scroll in progress to end: measuring the page again under a
+    // moving finger sets the scroll position and stops the swipe.
+    ScrollTrigger.refresh(true);
     slider?.measure();
 };
 watch(locale, refit);
 let resized;
+// A phone hides and returns its address bar while the page is scrolled, and every time the
+// window reports a new height. Nothing fitted here depends on the height, so only a new width
+// (a turned phone, a resized window) fits the lines again.
 const onResize = () => {
+    if (window.innerWidth === fittedWidth) return;
     clearTimeout(resized);
     resized = setTimeout(refit, 120);
 };
@@ -147,6 +155,7 @@ onMounted(async () => {
     const find = (selector) => scope.querySelector(selector);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     fitPoster();
+    fittedWidth = window.innerWidth;
     document.fonts?.ready.then(refit);
     window.addEventListener('resize', onResize);
 
@@ -304,7 +313,7 @@ onMounted(async () => {
         let look;
         let plates;
         if (wide && mouse) {
-            // The plates sway with the pointer's movement and come apart under it (resources/js/heroPlates.js).
+            // The plates lean with the pointer's movement and come apart under it (resources/js/heroPlates.js).
             plates = attachPlates(scope);
             look = (event) => {
                 const lookX = event.clientX / window.innerWidth - 0.5;
