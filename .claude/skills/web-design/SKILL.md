@@ -113,7 +113,10 @@ mark under the current link (`store-nav-mark`) is carried between links by the b
 `sessionStorage`), then follows the scroll by the rule in `resources/js/headerScroll.js`:
 compact once the page has moved, gone on a real move down, back on any real move up. Its
 place in the page keeps one height - the bar inside it changes, the page below never jumps.
-The shop's name comes from `resources/js/brand.js`.
+The shop's name comes from `resources/js/brand.js`. Its mark for a browser tab and a phone's home
+screen is the letter N in the accent on the ground colour (decision of 2026-12-02): one drawing,
+`public/favicon.svg`; after changing it run `node scripts/make-site-icons.mjs`, which makes the
+`.ico` and the touch icon from it.
 
 Names must be unique per document, so derive them from the product id
 (`view-transition-name: product-photo-42`), and clear them once the transition
