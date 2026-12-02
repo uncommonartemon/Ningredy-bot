@@ -33,6 +33,8 @@ class CategoryResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static ?int $globalSearchSort = 4;
+
     public static function form(Schema $schema): Schema
     {
         return CategoryForm::configure($schema);

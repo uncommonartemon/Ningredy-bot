@@ -2,10 +2,12 @@
 
 namespace App\Filament\Support;
 
+use App\Filament\Resources\Products\Tables\ProductsTable;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\User;
 use App\Services\Catalog\ProductAttributeFilters;
+use App\Services\Products\ProductCondition;
 
 final class ProductTablePreferences
 {
@@ -34,12 +36,20 @@ final class ProductTablePreferences
     {
         $normalized = [];
 
-        foreach (['status' => ProductOptions::statuses(), 'product_type' => ProductOptions::types()] as $name => $options) {
-            $value = is_array($filters[$name] ?? null) ? ($filters[$name]['value'] ?? null) : null;
+        $condition = is_array($filters['condition'] ?? null) ? ($filters['condition']['value'] ?? null) : null;
+        if (is_string($condition) && array_key_exists($condition, ProductCondition::options())) {
+            $normalized['condition'] = ['value' => $condition];
+        }
 
-            if (is_string($value) && array_key_exists($value, $options)) {
-                $normalized[$name] = ['value' => $value];
-            }
+        // The edges of the price as the form holds them: text, written without a tail of zeros.
+        $price = array_map(fn (float $edge): string => rtrim(rtrim(number_format($edge, 2, '.', ''), '0'), '.'), ProductsTable::priced($filters['price'] ?? null));
+        if ($price !== []) {
+            $normalized['price'] = $price;
+        }
+
+        // From the address of the page a switch comes as text.
+        if (in_array(is_array($filters['unpriced'] ?? null) ? ($filters['unpriced']['isActive'] ?? null) : null, [true, 1, '1', 'true'], true)) {
+            $normalized['unpriced'] = ['isActive' => true];
         }
 
         foreach (['category_id' => Category::class, 'brand_id' => Brand::class] as $name => $model) {
@@ -48,19 +58,6 @@ final class ProductTablePreferences
             if ((is_int($value) || is_string($value)) && preg_match('/^[1-9][0-9]{0,17}$/D', (string) $value)
                 && $model::query()->whereKey($value)->exists()) {
                 $normalized[$name] = ['value' => (string) $value];
-            }
-        }
-
-        foreach (['is_active', 'is_featured'] as $name) {
-            $value = is_array($filters[$name] ?? null) ? ($filters[$name]['value'] ?? null) : null;
-            $value = match ($value) {
-                true, 1, '1', 'true' => true,
-                false, 0, '0', 'false' => false,
-                default => null,
-            };
-
-            if ($value !== null) {
-                $normalized[$name] = ['value' => $value];
             }
         }
 

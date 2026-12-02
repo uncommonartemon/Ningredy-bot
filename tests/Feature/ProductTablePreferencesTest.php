@@ -12,6 +12,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
 
+/**
+ * The list of products remembers the filters applied, per account. Since 2026-12-02 the filters
+ * say what a product is (category, brand, condition, price, characteristics); where it stands -
+ * on the site, off sale, out of stock - is the tabs of the list.
+ */
 class ProductTablePreferencesTest extends TestCase
 {
     use RefreshDatabase;
@@ -19,79 +24,80 @@ class ProductTablePreferencesTest extends TestCase
     public function test_applied_filters_survive_logout_and_a_new_session_and_filter_the_records(): void
     {
         $user = $this->admin();
-        $published = $this->product('Published laptop', 'published');
-        $draft = $this->product('Draft laptop', 'draft');
+        $new = $this->product('New laptop', 'new');
+        $used = $this->product('Used laptop', 'used');
 
         Livewire::test(ListProducts::class)
-            ->set('tableDeferredFilters.status.value', 'draft')
+            ->set('tableDeferredFilters.condition.value', 'used')
             ->call('applyTableFilters')
-            ->assertCanSeeTableRecords([$draft])
-            ->assertCanNotSeeTableRecords([$published]);
-        $this->assertSame(['status' => ['value' => 'draft']], $user->fresh()->product_table_filters);
+            ->assertCanSeeTableRecords([$used])
+            ->assertCanNotSeeTableRecords([$new]);
+        $this->assertSame(['condition' => ['value' => 'used']], $user->fresh()->product_table_filters);
 
         $this->app['auth']->guard()->logout();
         session()->invalidate();
         $this->actingAs($user->fresh());
 
         Livewire::test(ListProducts::class)
-            ->assertSet('tableFilters.status.value', 'draft')
-            ->assertSet('tableDeferredFilters.status.value', 'draft')
-            ->assertCanSeeTableRecords([$draft])
-            ->assertCanNotSeeTableRecords([$published]);
+            ->assertSet('tableFilters.condition.value', 'used')
+            ->assertSet('tableDeferredFilters.condition.value', 'used')
+            ->assertCanSeeTableRecords([$used])
+            ->assertCanNotSeeTableRecords([$new]);
     }
 
     public function test_unapplied_changes_are_not_saved_or_used_on_return(): void
     {
         $user = $this->admin();
-        Livewire::test(ListProducts::class)->filterTable('status', 'published');
+        Livewire::test(ListProducts::class)->filterTable('condition', 'new');
 
-        Livewire::test(ListProducts::class)->set('tableDeferredFilters.status.value', 'archived')
-            ->assertSet('tableFilters.status.value', 'published');
+        Livewire::test(ListProducts::class)->set('tableDeferredFilters.condition.value', 'refurbished')
+            ->assertSet('tableFilters.condition.value', 'new');
 
-        $this->assertSame(['status' => ['value' => 'published']], $user->fresh()->product_table_filters);
-        Livewire::test(ListProducts::class)->assertSet('tableDeferredFilters.status.value', 'published');
+        $this->assertSame(['condition' => ['value' => 'new']], $user->fresh()->product_table_filters);
+        Livewire::test(ListProducts::class)->assertSet('tableDeferredFilters.condition.value', 'new');
     }
 
     public function test_preferences_belong_to_the_authenticated_user_even_in_the_same_session(): void
     {
         $first = $this->admin();
-        $page = Livewire::test(ListProducts::class)->filterTable('status', 'draft');
-        session()->put($page->instance()->getTableFiltersSessionKey(), ['status' => ['value' => 'archived']]);
+        $page = Livewire::test(ListProducts::class)->filterTable('condition', 'used');
+        session()->put($page->instance()->getTableFiltersSessionKey(), ['condition' => ['value' => 'refurbished']]);
         session()->put('other-table-filters', ['keep' => true]);
 
         $second = $this->admin('second-operator');
-        Livewire::test(ListProducts::class)->assertSet('tableFilters.status.value', null)
-            ->filterTable('status', 'published');
+        Livewire::test(ListProducts::class)->assertSet('tableFilters.condition.value', null)
+            ->filterTable('condition', 'new');
 
-        $this->assertSame(['status' => ['value' => 'draft']], $first->fresh()->product_table_filters);
-        $this->assertSame(['status' => ['value' => 'published']], $second->fresh()->product_table_filters);
+        $this->assertSame(['condition' => ['value' => 'used']], $first->fresh()->product_table_filters);
+        $this->assertSame(['condition' => ['value' => 'new']], $second->fresh()->product_table_filters);
         $this->assertSame(['keep' => true], session()->get('other-table-filters'));
 
         config(['services.admin.name' => $first->name]);
         $this->actingAs($first->fresh());
-        Livewire::test(ListProducts::class)->assertSet('tableFilters.status.value', 'draft');
+        Livewire::test(ListProducts::class)->assertSet('tableFilters.condition.value', 'used');
     }
 
     public function test_explicit_url_filters_override_saved_filters_without_merging_them(): void
     {
         $user = $this->admin();
-        Livewire::test(ListProducts::class)->filterTable('status', 'draft')->filterTable('product_type', 'laptop');
+        $brand = Brand::create(['name' => 'Filter brand']);
+        Livewire::test(ListProducts::class)->filterTable('condition', 'used')->filterTable('brand_id', $brand->id);
 
-        Livewire::withQueryParams(['filters' => ['status' => ['value' => 'archived']]])
+        Livewire::withQueryParams(['filters' => ['condition' => ['value' => 'refurbished']]])
             ->test(ListProducts::class)
-            ->assertSet('tableFilters.status.value', 'archived')
-            ->assertSet('tableFilters.product_type.value', null);
+            ->assertSet('tableFilters.condition.value', 'refurbished')
+            ->assertSet('tableFilters.brand_id.value', null);
 
-        $this->assertSame(['status' => ['value' => 'archived']], $user->fresh()->product_table_filters);
+        $this->assertSame(['condition' => ['value' => 'refurbished']], $user->fresh()->product_table_filters);
     }
 
     public function test_explicit_empty_url_filters_clear_preferences(): void
     {
         $user = $this->admin();
-        Livewire::test(ListProducts::class)->filterTable('status', 'draft');
+        Livewire::test(ListProducts::class)->filterTable('condition', 'used');
 
         Livewire::withQueryParams(['filters' => []])->test(ListProducts::class)
-            ->assertSet('tableFilters.status.value', null);
+            ->assertSet('tableFilters.condition.value', null);
         $this->assertSame([], $user->fresh()->product_table_filters);
     }
 
@@ -99,17 +105,17 @@ class ProductTablePreferencesTest extends TestCase
     {
         $user = $this->admin();
         $page = Livewire::test(ListProducts::class)
-            ->filterTable('status', 'draft')->filterTable('is_active', false)
-            ->removeTableFilter('status');
+            ->filterTable('condition', 'used')->filterTable('unpriced')
+            ->removeTableFilter('condition');
 
-        $this->assertSame(['is_active' => ['value' => false]], $user->fresh()->product_table_filters);
-        Livewire::test(ListProducts::class)->assertSet('tableFilters.is_active.value', false);
+        $this->assertSame(['unpriced' => ['isActive' => true]], $user->fresh()->product_table_filters);
+        Livewire::test(ListProducts::class)->assertSet('tableFilters.unpriced.isActive', true);
 
         $page->resetTableFilters();
         $this->assertSame([], $user->fresh()->product_table_filters);
         session()->flush();
-        Livewire::test(ListProducts::class)->assertSet('tableFilters.status.value', null)
-            ->assertSet('tableFilters.is_active.value', null);
+        Livewire::test(ListProducts::class)->assertSet('tableFilters.condition.value', null)
+            ->assertSet('tableFilters.unpriced.isActive', null);
     }
 
     public function test_all_filters_restore_and_untrusted_or_stale_values_are_discarded(): void
@@ -119,39 +125,60 @@ class ProductTablePreferencesTest extends TestCase
         $category = Category::where('slug', 'laptops')->sole();
         $brand = Brand::create(['name' => 'Filter brand']);
         $filters = [
-            'status' => ['value' => 'published'], 'product_type' => ['value' => 'laptop'],
+            'condition' => ['value' => 'used'], 'price' => ['from' => '100', 'until' => '2500.5'], 'unpriced' => ['isActive' => true],
             'category_id' => ['value' => (string) $category->id], 'brand_id' => ['value' => (string) $brand->id],
-            'is_active' => ['value' => true], 'is_featured' => ['value' => false],
         ];
         Livewire::test(ListProducts::class)->set('tableDeferredFilters', $filters + [
             'user_id' => $other->id, 'is_admin' => ['value' => true],
+            // Filters the list no longer has are not kept either.
+            'status' => ['value' => 'draft'], 'is_active' => ['value' => false],
         ])->call('applyTableFilters');
         $this->assertSame($filters, $user->fresh()->product_table_filters);
         $this->assertNull($other->fresh()->product_table_filters);
         $this->assertFalse($other->fresh()->is_admin);
 
         session()->flush();
-        $page = Livewire::test(ListProducts::class);
-        foreach ($filters as $name => $state) {
-            $page->assertSet("tableFilters.{$name}.value", $state['value']);
-        }
+        Livewire::test(ListProducts::class)
+            ->assertSet('tableFilters.condition.value', 'used')
+            ->assertSet('tableFilters.price.from', '100')->assertSet('tableFilters.price.until', '2500.5')
+            ->assertSet('tableFilters.unpriced.isActive', true)
+            ->assertSet('tableFilters.category_id.value', (string) $category->id)
+            ->assertSet('tableFilters.brand_id.value', (string) $brand->id);
 
         $brand->delete();
         Livewire::withQueryParams(['filters' => [
-            'status' => ['value' => 'not-a-status'], 'product_type' => ['value' => ['laptop']],
+            'condition' => ['value' => 'not-a-condition'], 'price' => ['from' => 'cheap', 'until' => '-5'],
             'category_id' => ['value' => '-1'], 'brand_id' => ['value' => $brand->id],
-            'is_active' => ['value' => 'false'], 'is_featured' => ['value' => 'invalid'],
+            'unpriced' => ['isActive' => 'true'],
         ]])->test(ListProducts::class)->assertSet('tableFilters.brand_id.value', null)
-            ->assertSet('tableFilters.status.value', null)->assertSet('tableFilters.is_active.value', false);
-        $this->assertSame(['is_active' => ['value' => false]], $user->fresh()->product_table_filters);
+            ->assertSet('tableFilters.condition.value', null)->assertSet('tableFilters.price.from', null)->assertSet('tableFilters.price.until', null)
+            ->assertSet('tableFilters.unpriced.isActive', true);
+        $this->assertSame(['unpriced' => ['isActive' => true]], $user->fresh()->product_table_filters);
+    }
+
+    public function test_the_price_filter_takes_either_edge_and_products_without_a_price_are_found_apart(): void
+    {
+        $this->admin();
+        $cheap = $this->product('Cheap', 'used', 900);
+        $dear = $this->product('Dear', 'used', 25000);
+        $unpriced = $this->product('Not priced yet', 'used', null);
+
+        Livewire::test(ListProducts::class)->filterTable('price', ['from' => '1000'])
+            ->assertCanSeeTableRecords([$dear])->assertCanNotSeeTableRecords([$cheap, $unpriced])
+            ->assertSee('Цена от 1000');
+        Livewire::test(ListProducts::class)->filterTable('price', ['from' => '500', 'until' => '900'])
+            ->assertCanSeeTableRecords([$cheap])->assertCanNotSeeTableRecords([$dear, $unpriced]);
+        // The list remembers what was applied: the price is taken off before the next look.
+        Livewire::test(ListProducts::class)->resetTableFilters()->filterTable('unpriced')
+            ->assertCanSeeTableRecords([$unpriced])->assertCanNotSeeTableRecords([$cheap, $dear]);
     }
 
     public function test_explicit_url_changes_do_not_reset_search_or_permissions(): void
     {
         $this->admin();
-        Livewire::withQueryParams(['search' => 'Needle', 'filters' => ['status' => ['value' => 'draft']]])
+        Livewire::withQueryParams(['search' => 'Needle', 'filters' => ['condition' => ['value' => 'used']]])
             ->test(ListProducts::class)->assertSet('tableSearch', 'Needle')
-            ->assertSet('tableFilters.status.value', 'draft');
+            ->assertSet('tableFilters.condition.value', 'used');
 
         $regular = User::factory()->create(['is_admin' => false]);
         $this->actingAs($regular)->get('/admin/products')->assertForbidden();
@@ -165,15 +192,20 @@ class ProductTablePreferencesTest extends TestCase
         $this->actingAs($user);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::bootCurrentPanel();
+        app()->setLocale('ru');
 
         return $user;
     }
 
-    private function product(string $title, string $status): Product
+    private function product(string $title, string $condition, ?int $price = 1000): Product
     {
-        return Product::create([
-            'title' => $title, 'status' => $status, 'product_type' => 'laptop',
+        $product = Product::create([
+            'title' => $title, 'status' => 'published', 'is_active' => true, 'product_type' => 'laptop',
             'category_id' => Category::where('slug', 'laptops')->sole()->id,
         ]);
+        $product->variants()->create(['condition' => $condition, 'price' => $price, 'currency' => 'CZK', 'quantity' => 0,
+            'stock_status' => 'unknown', 'is_default' => true, 'is_active' => true]);
+
+        return $product;
     }
 }

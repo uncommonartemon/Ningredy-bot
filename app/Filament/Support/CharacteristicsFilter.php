@@ -58,6 +58,19 @@ final class CharacteristicsFilter
     }
 
     /**
+     * This filter with nothing chosen: every field there, each with an empty list. Never a bare
+     * empty array - that reaches the browser as a list, and a list silently loses the values
+     * chosen in its fields before «Применить фильтры» is pressed (seen on 2026-12-02: a
+     * characteristic chosen right after a category was not applied).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function blank(): array
+    {
+        return array_map(fn (): array => [], app(ProductAttributeFilters::class)->labels());
+    }
+
+    /**
      * The values chosen in this filter's fields: key => non-empty list of values.
      *
      * @return array<string, list<string>>

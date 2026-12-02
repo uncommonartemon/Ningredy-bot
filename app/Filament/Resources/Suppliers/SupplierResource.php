@@ -40,6 +40,8 @@ class SupplierResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static ?int $globalSearchSort = 8;
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(1)->components([

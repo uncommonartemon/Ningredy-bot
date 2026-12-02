@@ -33,6 +33,8 @@ class ReferenceSiteResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'domain';
 
+    protected static ?int $globalSearchSort = 20;
+
     public static function form(Schema $schema): Schema
     {
         return ReferenceSiteForm::configure($schema);

@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\Login;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Filament\Support\SearchHint;
 use App\Http\Middleware\SetAdminLocale;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
@@ -19,6 +20,7 @@ use Filament\PanelProvider;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -37,7 +39,9 @@ class AdminPanelProvider extends PanelProvider
         Table::configureUsing(fn (Table $table): Table => $table
             ->paginationPageOptions([25, 50, 100, 'all'])
             ->defaultPaginationPageOption(50)
-            ->persistRecordsPerPageInSession(false));
+            ->persistRecordsPerPageInSession(false)
+            // A list's search box names the columns it looks at, instead of a bare «Поиск» (SearchHint).
+            ->searchPlaceholder(fn (HasTable $livewire): string => SearchHint::of($livewire->getTable())));
         // The product page's compact sections, everywhere in the panel.
         Section::configureUsing(fn (Section $section): Section => $section->compact());
     }
@@ -74,6 +78,7 @@ class AdminPanelProvider extends PanelProvider
                     ->url(route('admin.locale', ['locale' => 'en']))->postToUrl(),
             ])
             ->maxContentWidth(Width::Full)
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('filament.styles.search'))
             ->renderHook(PanelsRenderHook::STYLES_AFTER,
                 fn () => view('filament.styles.compact-products-table'), scopes: [ListProducts::class])
             ->renderHook(PanelsRenderHook::STYLES_AFTER,

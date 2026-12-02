@@ -27,6 +27,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
@@ -52,6 +53,30 @@ class StockUnitResource extends Resource
     protected static ?int $navigationSort = 3;
 
     protected static ?string $recordTitleAttribute = 'code';
+
+    protected static ?int $globalSearchSort = 3;
+
+    /** By its number, by the serial number on the item, by its product and by who it was bought from. */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['code', 'serial_number', 'product_title', 'supplier'];
+    }
+
+    /** @return array<string, string> */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        return array_filter([
+            __('Товар') => $record->product_title,
+            __('Серийный номер') => $record->serial_number,
+            __('Состояние') => self::statuses()[$record->status] ?? null,
+        ], fn (?string $detail): bool => filled($detail));
+    }
+
+    /** The list opens on «В наличии»; a unit sold or written off is not there, so the link names the tab of all. */
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        return self::getUrl('index', ['tab' => 'all', 'search' => $record->code]);
+    }
 
     /** How many units in stock still lack a purchase price: what the books wait for. */
     public static function getNavigationBadge(): ?string

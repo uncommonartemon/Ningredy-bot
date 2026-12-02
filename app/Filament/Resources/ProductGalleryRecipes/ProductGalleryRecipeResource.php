@@ -34,6 +34,8 @@ class ProductGalleryRecipeResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'domain';
 
+    protected static ?int $globalSearchSort = 23;
+
     public static function getNavigationBadge(): ?string
     {
         $count = ProductGalleryRecipe::query()

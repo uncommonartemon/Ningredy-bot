@@ -33,6 +33,8 @@ class BrandResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static ?int $globalSearchSort = 5;
+
     public static function form(Schema $schema): Schema
     {
         return BrandForm::configure($schema);

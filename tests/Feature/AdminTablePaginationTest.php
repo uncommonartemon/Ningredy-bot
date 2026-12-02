@@ -72,14 +72,17 @@ class AdminTablePaginationTest extends TestCase
         }
         $published = Product::create(['title' => 'Published laptop', 'category_id' => $category->id,
             'status' => 'published', 'product_type' => 'laptop']);
+        // The one product with a price: the filter «Без цены» leaves the sixty-one others.
+        $published->variants()->create(['condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'quantity' => 0,
+            'stock_status' => 'unknown', 'is_default' => true, 'is_active' => true]);
 
-        $page = Livewire::test(ListProducts::class)->filterTable('status', 'draft');
+        $page = Livewire::test(ListProducts::class)->filterTable('unpriced');
         $key = $page->instance()->getTablePerPageSessionKey();
         session()->put($key, 15);
 
         $page = Livewire::test(ListProducts::class)
             ->assertSet('tableRecordsPerPage', 50)
-            ->assertSet('tableFilters.status.value', 'draft')
+            ->assertSet('tableFilters.unpriced.isActive', true)
             ->assertCanNotSeeTableRecords([$published]);
         $this->assertCount(50, $page->instance()->getTableRecords());
         $this->assertSame(2, $page->instance()->getTableRecords()->lastPage());
@@ -88,8 +91,8 @@ class AdminTablePaginationTest extends TestCase
         $this->assertCount(25, $page->instance()->getTableRecords());
 
         Livewire::test(ListProducts::class)->assertSet('tableRecordsPerPage', 50)
-            ->assertSet('tableFilters.status.value', 'draft');
-        $this->assertSame(['status' => ['value' => 'draft']], auth()->user()->fresh()->product_table_filters);
+            ->assertSet('tableFilters.unpriced.isActive', true);
+        $this->assertSame(['unpriced' => ['isActive' => true]], auth()->user()->fresh()->product_table_filters);
     }
 
     public function test_dashboard_and_relation_tables_also_show_their_complete_records(): void
