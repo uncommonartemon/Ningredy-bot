@@ -2,9 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Models\User;
-use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -13,21 +13,17 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
-use UnitEnum;
 
 class CatalogMaintenance extends LocalizedPage implements HasForms
 {
     use InteractsWithCatalogCleanup;
     use InteractsWithForms;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTrash;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Очистка данных';
 
     protected static ?string $title = 'Очистка данных';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 90;
 

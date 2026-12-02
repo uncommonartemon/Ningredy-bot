@@ -1,5 +1,6 @@
-// Walks the whole admin panel in a real browser: every page of the menu, every tab, the create
-// page and the first record's edit page of every list. It only navigates. Reports what failed
+// Walks the whole admin panel in a real browser: every page of the menu, every page of a section
+// (the tabs above a page), every tab of a list, the create page and the first record's edit page
+// of every list. It only navigates. Reports what failed
 // to open, server errors behind a page and errors in the browser's console.
 // Usage: node walk-admin.mjs <base url> [only paths containing this]
 // Environment: LOOK_USER, LOOK_PASS - the admin sign-in.
@@ -80,17 +81,28 @@ try {
 
     await open('/admin', 'home');
     const menu = await page.locator('a.fi-sidebar-item-btn[href]').evaluateAll((links) => links.map((link) => [link.getAttribute('href'), link.textContent.trim().replace(/\s+/g, ' ')]));
-    const pages = [...new Map(menu.filter(([href]) => href && href.startsWith(`${base}/admin`)).map(([href, label]) => [href.replace(base, ''), label])).entries()]
-        .filter(([item]) => item.includes(only));
+    const listed = new Map(menu.filter(([href]) => href && href.startsWith(`${base}/admin`)).map(([href, label]) => [href.replace(base, ''), label]));
+    // A line of the menu may be a section: its pages stand as tabs above the page and join the list.
+    const sectionTabs = '.fi-page-sub-navigation-tabs a.fi-tabs-item[href]';
+    for (const [item, label] of [...listed.entries()]) {
+        await page.goto(base + item, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+        const inside = await page.locator(sectionTabs).evaluateAll((links) => links.map((link) => [link.getAttribute('href'), link.textContent.trim().replace(/\s+/g, ' ')])).catch(() => []);
+        for (const [href, name] of inside) {
+            const address = (href ?? '').replace(base, '');
+            if (address.startsWith('/admin') && !listed.has(address)) listed.set(address, `${label} / ${name}`);
+        }
+    }
+    const pages = [...listed.entries()].filter(([item]) => item.includes(only));
+    const ownTabs = '.fi-tabs:not(.fi-page-sub-navigation-tabs) .fi-tabs-item';
     for (const [item, label] of pages) {
         if (!(await open(item, label))) continue;
-        const tabs = await page.locator('.fi-tabs .fi-tabs-item').allInnerTexts().catch(() => []);
+        const tabs = await page.locator(ownTabs).allInnerTexts().catch(() => []);
         for (const tab of tabs.slice(0, 8)) {
             const name = tab.trim().split('\n')[0];
             if (!name) continue;
             consoleErrors = [];
             badResponses = [];
-            await page.locator('.fi-tabs .fi-tabs-item', { hasText: name }).first().click().catch(() => {});
+            await page.locator(ownTabs, { hasText: name }).first().click().catch(() => {});
             await page.waitForTimeout(900);
             const text = (await page.locator('body').innerText().catch(() => '')).slice(0, 3000);
             if (broken.test(text) || badResponses.length) {

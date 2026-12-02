@@ -12,6 +12,6 @@ class ListCustomers extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), ...CustomerResource::neighbourActions()];
+        return [CreateAction::make()];
     }
 }

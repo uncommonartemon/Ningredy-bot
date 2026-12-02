@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\StockUnits;
 
+use App\Filament\Clusters\Stock;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
@@ -9,7 +10,6 @@ use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Services\Catalog\StockUnits;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -39,15 +39,15 @@ class StockUnitResource extends Resource
 {
     protected static ?string $model = StockUnit::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
-
-    protected static ?string $navigationLabel = 'Склад';
+    protected static ?string $navigationLabel = 'Единицы склада';
 
     protected static ?string $modelLabel = 'единица склада';
 
     protected static ?string $pluralModelLabel = 'единицы склада';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?string $cluster = Stock::class;
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'code';
 

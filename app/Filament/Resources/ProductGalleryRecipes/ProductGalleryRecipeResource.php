@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ProductGalleryRecipes;
 
+use App\Filament\Clusters\Search;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\ProductGalleryRecipes\Pages\EditProductGalleryRecipe;
 use App\Filament\Resources\ProductGalleryRecipes\Pages\ListProductGalleryRecipes;
@@ -9,19 +10,13 @@ use App\Filament\Resources\ProductGalleryRecipes\Pages\ViewProductGalleryRecipe;
 use App\Filament\Resources\ProductGalleryRecipes\Schemas\ProductGalleryRecipeForm;
 use App\Filament\Resources\ProductGalleryRecipes\Schemas\ProductGalleryRecipeInfolist;
 use App\Filament\Resources\ProductGalleryRecipes\Tables\ProductGalleryRecipesTable;
-use App\Filament\Resources\ProductGalleryRecipeVersions\ProductGalleryRecipeVersionResource;
 use App\Models\ProductGalleryRecipe;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class ProductGalleryRecipeResource extends Resource
 {
     protected static ?string $model = ProductGalleryRecipe::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPhoto;
 
     protected static ?string $navigationLabel = 'Рецепты галерей';
 
@@ -29,12 +24,9 @@ class ProductGalleryRecipeResource extends Resource
 
     protected static ?string $pluralModelLabel = 'рецепты галерей';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
+    protected static ?string $cluster = Search::class;
 
     protected static ?int $navigationSort = 2;
-
-    /** Opened from this list by a button, not from the menu. */
-    protected static array $holds = [ProductGalleryRecipeVersionResource::class];
 
     protected static ?string $recordTitleAttribute = 'domain';
 

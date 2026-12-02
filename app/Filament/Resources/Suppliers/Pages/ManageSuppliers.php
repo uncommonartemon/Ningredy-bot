@@ -12,6 +12,6 @@ class ManageSuppliers extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), ...SupplierResource::neighbourActions()];
+        return [CreateAction::make()];
     }
 }

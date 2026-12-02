@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Categories;
 
+use App\Filament\Clusters\Catalog;
 use App\Filament\Resources\Categories\Pages\CreateCategory;
 use App\Filament\Resources\Categories\Pages\EditCategory;
 use App\Filament\Resources\Categories\Pages\ListCategories;
@@ -9,17 +10,12 @@ use App\Filament\Resources\Categories\Schemas\CategoryForm;
 use App\Filament\Resources\Categories\Tables\CategoriesTable;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Models\Category;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class CategoryResource extends Resource
 {
     protected static ?string $model = Category::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolder;
 
     protected static ?string $navigationLabel = 'Категории';
 
@@ -27,7 +23,7 @@ class CategoryResource extends Resource
 
     protected static ?string $pluralModelLabel = 'категории';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Каталог';
+    protected static ?string $cluster = Catalog::class;
 
     protected static ?int $navigationSort = 1;
 

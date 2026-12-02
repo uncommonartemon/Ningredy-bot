@@ -2,14 +2,10 @@
 
 namespace App\Filament\Resources\StockUnits\Pages;
 
-use App\Filament\Pages\Accounting;
-use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Models\StockUnit;
-use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListStockUnits extends ListRecords
@@ -39,10 +35,6 @@ class ListStockUnits extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            Action::make('purchases')->label(__('Закупки'))->icon(Heroicon::OutlinedClipboardDocumentList)->color('gray')->url(PurchaseResource::getUrl()),
-            Action::make('books')->label(__('Учёт'))->icon(Heroicon::OutlinedBanknotes)->color('gray')->url(Accounting::getUrl()),
-            StockUnitResource::downloadAction(),
-        ];
+        return [StockUnitResource::downloadAction()];
     }
 }

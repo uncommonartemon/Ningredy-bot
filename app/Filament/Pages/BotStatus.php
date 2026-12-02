@@ -2,10 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Services\BotHealth;
 use App\Services\Support\DiagnosticReport;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -16,7 +16,6 @@ use Filament\Support\Enums\FontFamily;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Artisan;
 use Throwable;
-use UnitEnum;
 
 /**
  * The screen someone opens to answer "is it working".
@@ -28,13 +27,11 @@ use UnitEnum;
  */
 class BotStatus extends Page
 {
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHeart;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Состояние';
 
     protected static ?string $title = 'Состояние бота';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 0;
 

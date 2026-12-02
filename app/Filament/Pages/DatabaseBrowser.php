@@ -2,10 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Http\Middleware\AdminerAccess;
 use App\Services\Admin\DatabaseBrowser as Browser;
 use App\Services\Admin\DatabaseValueRedactor;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -21,20 +21,17 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Livewire\Attributes\Url;
-use UnitEnum;
 
 class DatabaseBrowser extends LocalizedPage implements HasForms, HasTable
 {
     use InteractsWithForms;
     use InteractsWithTable;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCircleStack;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Обзор БД';
 
     protected static ?string $title = 'Обзор БД';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 80;
 

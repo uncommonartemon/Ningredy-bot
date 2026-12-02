@@ -21,6 +21,7 @@ use App\Services\Ai\AiSettings;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\Testing\TestAction;
+use Filament\Clusters\Cluster;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Resources\Pages\EditRecord;
@@ -101,6 +102,10 @@ class AdminEveryButtonTest extends TestCase
                 }
             }
             foreach (Filament::getPanel('admin')->getPages() as $page) {
+                // A section is a line of the menu, not a page: it leads to its first page and has no buttons.
+                if (is_subclass_of($page, Cluster::class)) {
+                    continue;
+                }
                 $this->pressHeader($page, [], class_basename($page), $destructivePass);
                 if (! $destructivePass && method_exists($page, 'save')) {
                     $this->press(class_basename($page), 'save', fn () => Livewire::test($page)->call('save'));

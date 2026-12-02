@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AttributeGroups;
 
+use App\Filament\Clusters\Catalog;
 use App\Filament\Resources\AttributeGroups\Pages\CreateAttributeGroup;
 use App\Filament\Resources\AttributeGroups\Pages\EditAttributeGroup;
 use App\Filament\Resources\AttributeGroups\Pages\ListAttributeGroups;
@@ -9,22 +10,22 @@ use App\Filament\Resources\AttributeGroups\Schemas\AttributeGroupForm;
 use App\Filament\Resources\AttributeGroups\Tables\AttributeGroupsTable;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Models\AttributeGroup;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
 class AttributeGroupResource extends Resource
 {
     protected static ?string $model = AttributeGroup::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleGroup;
-
     protected static ?string $navigationLabel = 'catalog-groups.groups';
 
     protected static ?string $modelLabel = 'catalog-groups.group';
 
     protected static ?string $pluralModelLabel = 'catalog-groups.groups';
+
+    protected static ?string $cluster = Catalog::class;
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'name';
 

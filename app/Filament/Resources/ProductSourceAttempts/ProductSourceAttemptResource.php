@@ -2,23 +2,19 @@
 
 namespace App\Filament\Resources\ProductSourceAttempts;
 
+use App\Filament\Clusters\Journal;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\ProductSourceAttempts\Pages\ListProductSourceAttempts;
 use App\Filament\Resources\ProductSourceAttempts\Pages\ViewProductSourceAttempt;
 use App\Filament\Resources\ProductSourceAttempts\Schemas\ProductSourceAttemptInfolist;
 use App\Filament\Resources\ProductSourceAttempts\Tables\ProductSourceAttemptsTable;
 use App\Models\ProductSourceAttempt;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class ProductSourceAttemptResource extends Resource
 {
     protected static ?string $model = ProductSourceAttempt::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCommandLine;
 
     protected static ?string $navigationLabel = 'Попытки источников';
 
@@ -26,9 +22,9 @@ class ProductSourceAttemptResource extends Resource
 
     protected static ?string $pluralModelLabel = 'попытки источников';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
+    protected static ?string $cluster = Journal::class;
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 4;
 
     public static function infolist(Schema $schema): Schema
     {

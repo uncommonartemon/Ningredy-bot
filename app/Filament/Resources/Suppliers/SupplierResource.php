@@ -2,16 +2,15 @@
 
 namespace App\Filament\Resources\Suppliers;
 
+use App\Filament\Clusters\Stock;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Suppliers\Pages\ManageSuppliers;
 use App\Models\Supplier;
-use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,13 +24,15 @@ class SupplierResource extends Resource
 {
     protected static ?string $model = Supplier::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTruck;
-
     protected static ?string $navigationLabel = 'Поставщики';
 
     protected static ?string $modelLabel = 'поставщик';
 
     protected static ?string $pluralModelLabel = 'поставщики';
+
+    protected static ?string $cluster = Stock::class;
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'name';
 

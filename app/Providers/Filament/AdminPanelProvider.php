@@ -13,7 +13,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -58,20 +57,11 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            // The left panel is the whole frame, as in Filament's own demo (decision of 2026-12-02):
+            // the name, the search, the menu and the person's own menu at the bottom; no bar on top.
+            ->topbar(false)
             ->sidebarCollapsibleOnDesktop()
             ->unsavedChangesAlerts()
-            // The menu (decision of 2026-12-02): what is opened every day stands at the top without
-            // a group - products, drafts, stock, purchases, the books, customers. Everything else
-            // is in three folded groups, and only the group of the open page is unfolded; a list
-            // that belongs to another (the groups of characteristics, the suppliers) is reached
-            // by a button on that one.
-            ->navigationGroups([
-                NavigationGroup::make()->label(fn (): string => __('Каталог'))->collapsed(),
-                NavigationGroup::make()->label(fn (): string => __('Поиск и AI'))->collapsed(),
-                NavigationGroup::make()->label(fn (): string => __('Настройки'))->collapsed(),
-            ])
-            // Which groups are folded is said by the page, not by what the browser remembers.
-            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn () => view('filament.scripts.menu-layout'))
             ->userMenuItems([
                 fn () => Action::make('localeRu')->label('Русский')->icon('heroicon-o-language')
                     ->url(route('admin.locale', ['locale' => 'ru']))->postToUrl(),
@@ -90,12 +80,17 @@ class AdminPanelProvider extends PanelProvider
                 fn () => view('filament.styles.compact-product-attributes'), scopes: [CreateProduct::class, EditProduct::class])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
+            // The menu is nine lines without groups (decision of 2026-12-02): the dashboard, products
+            // and drafts, and six sections whose pages are tabs above the page (Clusters\Section).
+            ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')
             ->pages([
                 Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([])
-            ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
+            // The box names its key, the first of the two: Ctrl+K is what the shop's own computers have.
+            ->globalSearchKeyBindings(['ctrl+k', 'command+k'])
+            ->globalSearchFieldKeyBindingSuffix()
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

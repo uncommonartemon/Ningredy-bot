@@ -8,9 +8,4 @@ use Filament\Resources\Pages\ListRecords;
 class ListProductGalleryRecipes extends ListRecords
 {
     protected static string $resource = ProductGalleryRecipeResource::class;
-
-    protected function getHeaderActions(): array
-    {
-        return ProductGalleryRecipeResource::neighbourActions();
-    }
 }

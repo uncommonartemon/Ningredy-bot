@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Brands;
 
+use App\Filament\Clusters\Catalog;
 use App\Filament\Resources\Brands\Pages\CreateBrand;
 use App\Filament\Resources\Brands\Pages\EditBrand;
 use App\Filament\Resources\Brands\Pages\ListBrands;
@@ -9,17 +10,12 @@ use App\Filament\Resources\Brands\Schemas\BrandForm;
 use App\Filament\Resources\Brands\Tables\BrandsTable;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Models\Brand;
-use BackedEnum;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class BrandResource extends Resource
 {
     protected static ?string $model = Brand::class;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
 
     protected static ?string $navigationLabel = 'Бренды';
 
@@ -27,7 +23,7 @@ class BrandResource extends Resource
 
     protected static ?string $pluralModelLabel = 'бренды';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Каталог';
+    protected static ?string $cluster = Catalog::class;
 
     protected static ?int $navigationSort = 2;
 

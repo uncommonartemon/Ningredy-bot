@@ -2,13 +2,13 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Jobs\TranslateCatalogNames;
 use App\Jobs\TranslateProductText;
 use App\Services\Catalog\CatalogNames;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\CatalogTextTranslator;
-use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -22,7 +22,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use UnitEnum;
 
 /**
  * Operator, 2026-11-01: the shop speaks Czech and Ukrainian; English is the text the
@@ -34,13 +33,11 @@ class CatalogLanguagesPage extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedLanguage;
-
-    protected static string|UnitEnum|null $navigationGroup = 'Настройки';
-
     protected static ?string $navigationLabel = 'Языки каталога';
 
     protected static ?string $title = 'Языки каталога';
+
+    protected static ?string $cluster = Settings::class;
 
     protected static ?int $navigationSort = 3;
 
