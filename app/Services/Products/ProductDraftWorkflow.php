@@ -7,6 +7,7 @@ use App\Exceptions\MissingDraftMediaException;
 use App\Exceptions\UnreconciledDraftSpecificationsException;
 use App\Exceptions\UnverifiedDraftMediaException;
 use App\Jobs\ChooseCardHighlights;
+use App\Jobs\FileCharacteristicValues;
 use App\Jobs\ProposeFormAdditions;
 use App\Jobs\StoreProductImages;
 use App\Jobs\TranslateProductText;
@@ -177,6 +178,7 @@ class ProductDraftWorkflow
         $specifications = array_filter($specifications, fn (mixed $specification): bool => ! is_array($specification)
             || ! in_array($specification['key'] ?? null, $renamed, true) || ! $present->has($specification['key']));
         $this->syncAttributes($product, $variant, $category, $specifications, variantScoped: $configuration !== null);
+        FileCharacteristicValues::dispatch($product->id)->afterCommit();
 
         return array_values(array_filter(array_map(fn (mixed $specification): ?string => is_array($specification) ? ($specification['key'] ?? null) : null, $specifications)));
     }
@@ -359,6 +361,8 @@ class ProductDraftWorkflow
 
             StoreProductImages::dispatch($product->id, $variant->id, $draft->id)->afterCommit();
             ChooseCardHighlights::dispatch($product->id)->afterCommit();
+            // A value the category already holds in another spelling takes that spelling (decision of 2026-12-02).
+            FileCharacteristicValues::dispatch($product->id)->afterCommit();
             // What the product has beyond its category's form is put to the operator (decision of 2026-11-13).
             ProposeFormAdditions::dispatch($product->id, (string) ($draft->telegramUpdate?->chat_id ?: $draft->telegram_review_chat_id) ?: null, $this->heldBack)->afterCommit();
             // What the card lacks in a shop language is translated from its English text. A
