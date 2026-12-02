@@ -1,0 +1,19 @@
+# Runs once each time the bot is started, before any worker: what was still
+# queued belongs to the run that was stopped, and fresh workers must not replay
+# it. The command itself refuses to touch anything when a bot is already
+# working. A worker that systemd restarts on its own does not run it again.
+
+[Unit]
+Description=Ningredy: clear the interrupted work of the previous run
+PartOf=ningredy.target
+Before=ningredy-assistant.service ningredy-voice.service ningredy-media.service ningredy-scheduler.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/ningredy
+StateDirectory=ningredy
+Environment=HOME=/var/lib/ningredy
+ExecStart=/usr/bin/php artisan bot:clear-stale

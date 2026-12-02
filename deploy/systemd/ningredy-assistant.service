@@ -1,0 +1,24 @@
+[Unit]
+Description=Ningredy queue worker: the assistant and product search
+PartOf=ningredy.target
+After=network-online.target ningredy-clear-stale.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/ningredy
+# A writable home for the browser the worker launches (fonts cache, profile).
+StateDirectory=ningredy
+Environment=HOME=/var/lib/ningredy
+# The same flags as the Windows launcher (run-queue-worker.bat).
+ExecStart=/usr/bin/php artisan queue:work --queue=assistant,default --sleep=2 --timeout=2160 --max-time=86400
+Restart=always
+RestartSec=5
+# Stop asks the worker to finish the job in hand; after a minute it and the
+# browser it started are ended. An interrupted request is shown to its owner
+# on the next start (bot:clear-stale).
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=yes

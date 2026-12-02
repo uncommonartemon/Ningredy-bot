@@ -29,13 +29,4 @@ AI не получает shell или SQL-доступ. Инструменты L
 
 ## systemd
 
-```bash
-sudo cp deploy/systemd/ningredy-worker@.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now ningredy-worker@assistant.service
-sudo systemctl enable --now ningredy-worker@voice.service
-sudo systemctl enable --now ningredy-worker@media.service
-sudo systemctl enable --now ningredy-worker@default.service
-```
-
-После deploy используйте `php artisan migrate --force`, `php artisan optimize` и `php artisan queue:restart`.
+Службы бота для сервера Linux лежат в `deploy/systemd/`: `ningredy.target` объединяет три очереди и планировщик. Установка, запуск и обновление описаны в разделе «Linux» в [README](../README.md).

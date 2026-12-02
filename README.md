@@ -161,16 +161,28 @@ composer dev
 
 ## Linux
 
-Шаблон `deploy/systemd/ningredy-worker@.service` запускает отдельные worker-ы:
+Сервер на Linux: nginx и php-fpm отдают сайт и админку, systemd ведёт бота. Файлы лежат в `deploy/` и рассчитаны на проект в `/srv/ningredy`, код принадлежит пользователю, который обновляет, а сайт и очереди работают под `www-data` (ему нужна запись в `storage`, `bootstrap/cache` и `database`).
 
 ```bash
-sudo systemctl enable --now ningredy-worker@assistant.service
-sudo systemctl enable --now ningredy-worker@voice.service
-sudo systemctl enable --now ningredy-worker@media.service
-sudo systemctl enable --now ningredy-worker@default.service
+# сайт
+sudo cp deploy/php-fpm/ningredy.conf /etc/php/8.5/fpm/pool.d/ningredy.conf
+sudo cp deploy/nginx/ningredy.conf /etc/nginx/sites-available/ningredy
+sudo ln -sf ../sites-available/ningredy /etc/nginx/sites-enabled/ningredy
+sudo systemctl reload php8.5-fpm nginx
+
+# бот: три очереди (assistant+default, voice, media) и планировщик
+sudo cp deploy/systemd/ningredy* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now ningredy.target   # запуск сейчас и вместе с машиной
+sudo systemctl stop ningredy.target           # остановить бота; сайт и админка остаются
+journalctl -u 'ningredy-*' -f                 # что пишут очереди
 ```
 
-Для production предпочтительны PostgreSQL/MySQL и Redis. Текущий SQLite настроен на WAL и подходит для одного небольшого локального сервера.
+При каждом запуске `ningredy.target` один раз выполняется `bot:clear-stale`, как в окне запуска на Windows. На сервере без экрана в `.env` нужно `PRODUCT_IMAGE_BROWSER_HEADLESS=true`; браузер ставится командой `npx playwright-core install --with-deps chromium`, а если он лежит не в домашней папке пользователя очередей — путь задаёт `PLAYWRIGHT_BROWSERS_PATH` там же.
+
+Обновление — `scripts/update-server.sh`: сохраняет `.env`, проверенный снимок SQLite и `storage/app` в папку рядом с проектом, ставит версию из `origin/main`, зависимости, миграции и сборку. При работающем боте останавливается; с `--restart` сам останавливает и запускает бота, `--check` только показывает, что придёт. `npm ci` на Linux выполняется с `--ignore-scripts`: `postinstall` ставит ярлык панели Windows.
+
+Текущий SQLite настроен на WAL и подходит для одного сервера; на MySQL и PostgreSQL код не проверялся.
 
 ## Границы AI
 
