@@ -8,6 +8,7 @@ use App\Models\ProductDraftMedia;
 use App\Models\ProductMedia;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\ProductSearchCancellation;
+use App\Services\Support\ImageDecoder;
 use App\Services\Vision\VisionCallContext;
 use App\Services\Vision\VisionImagePreparer;
 use App\Services\Vision\VisionService;
@@ -97,7 +98,7 @@ class ProductPhotoEnhancer
             $dimensions = @getimagesizefromstring($generatedBytes);
             throw_unless($dimensions && $this->encoder->isSafeToDecode($dimensions[0], $dimensions[1]),
                 RuntimeException::class, 'Generated image exceeds safe decoding limits.');
-            $image = @imagecreatefromstring($generatedBytes);
+            $image = ImageDecoder::fromString($generatedBytes);
             throw_unless($image instanceof GdImage, RuntimeException::class, 'The AI did not return a usable image.');
             if ($purpose === 'unmark') {
                 $image = $this->onlyOverTheOverlays($media, $image, $overlays);
@@ -229,7 +230,7 @@ class ProductPhotoEnhancer
      */
     private function onlyOverTheOverlays(ProductMedia|ProductDraftMedia $media, GdImage $cleaned, array $boxes): GdImage
     {
-        $original = @imagecreatefromstring((string) Storage::disk($media->disk)->get($media->path));
+        $original = ImageDecoder::fromString((string) Storage::disk($media->disk)->get($media->path));
         throw_unless($original instanceof GdImage, RuntimeException::class, 'Не удалось прочитать исходное фото: оно не изменено.');
         if (! imageistruecolor($original)) {
             imagepalettetotruecolor($original);

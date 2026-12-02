@@ -7,6 +7,7 @@ use App\Models\ProductGalleryRecipe;
 use App\Services\Ai\AiSettings;
 use App\Services\Products\BrowserProductGalleryExtractor;
 use App\Services\Products\ProductImageResolver;
+use App\Services\Support\ImageDecoder;
 use App\Services\Vision\VisionCallContext;
 use App\Services\Vision\VisionImagePreparer;
 use App\Services\Vision\VisionService;
@@ -229,6 +230,18 @@ class SmokeCheck extends Command
             }
 
             return 'curl, gd, mbstring, fileinfo, openssl';
+        });
+
+        $this->check('php reads AVIF photographs', function (): string {
+            // Shops serve AVIF, and a PHP whose GD was built without it loses every such
+            // photograph without a word: the size is read, the decode returns false.
+            $reader = ImageDecoder::avifReader();
+
+            if ($reader === null) {
+                throw new \RuntimeException('This PHP cannot decode AVIF: its GD has no AVIF support and ImageMagick is absent. Install the imagick extension (Ubuntu: php-imagick), then restart php-fpm and the workers.');
+            }
+
+            return $reader === 'gd' ? 'gd decodes AVIF itself' : 'gd cannot, ImageMagick decodes AVIF for it';
         });
 
         $this->check('the settings the bot cannot start without are set', function (): string {

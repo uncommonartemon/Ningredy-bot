@@ -16,6 +16,7 @@ use App\Services\Ai\OpenAiHeavyOperationGate;
 use App\Services\Ai\ProductSearchTimeBudget;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Products\ProductImageVisionVerifier;
+use App\Services\Support\ImageDecoder;
 use App\Services\Vision\VisionCallContext;
 use App\Services\Vision\VisionImagePreparer;
 use App\Services\Vision\VisionResponse;
@@ -24,6 +25,7 @@ use App\Services\Vision\VisionTimeBudgetExceeded;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Tools\Request as ToolRequest;
+use Tests\Support\AvifSample;
 use Tests\TestCase;
 
 class VisionServiceTest extends TestCase
@@ -183,12 +185,10 @@ class VisionServiceTest extends TestCase
 
     public function test_avif_is_converted_even_when_the_http_header_claims_png(): void
     {
-        $image = imagecreatetruecolor(32, 16);
-        ob_start();
-        imageavif($image);
-        $bytes = ob_get_clean();
-        imagedestroy($image);
-        $prepared = app(VisionImagePreparer::class)->prepare(['bytes' => $bytes, 'mime_type' => 'image/png']);
+        if (ImageDecoder::avifReader() === null) {
+            $this->markTestSkipped('This PHP has neither GD with AVIF nor ImageMagick.');
+        }
+        $prepared = app(VisionImagePreparer::class)->prepare(['bytes' => AvifSample::bytes(), 'mime_type' => 'image/png']);
 
         $this->assertSame('image/webp', $prepared['mime_type']);
         $this->assertSame('image/webp', getimagesizefromstring($prepared['bytes'])['mime']);

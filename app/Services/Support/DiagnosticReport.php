@@ -339,7 +339,7 @@ final class DiagnosticReport
     private function smallPhoto(string $disk, string $path): ?string
     {
         try {
-            $image = imagecreatefromstring((string) Storage::disk($disk)->get($path));
+            $image = ImageDecoder::fromString((string) Storage::disk($disk)->get($path));
             if ($image === false) {
                 return null;
             }
