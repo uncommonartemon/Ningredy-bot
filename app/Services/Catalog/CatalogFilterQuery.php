@@ -64,15 +64,24 @@ class CatalogFilterQuery
         }
     }
 
+    /**
+     * Configurations the typed words name (decision of 2026-12-02). A buyer types words in any
+     * order - «thinkpad lenovo 16gb» - so every word must be somewhere: in a code of the
+     * configuration, in a value of its characteristics or its product's, in the product's name or
+     * model, its brand or its category in any language. The description is prose that names
+     * everything around the product, and is not looked at.
+     *
+     * The whole text typed as an exact code of a configuration finds that configuration alone.
+     */
     private function variantSearch(Builder $query, string $search): void
     {
         $exact = mb_strtolower(trim($search));
-        $term = '%'.addcslashes(trim($search), '%_\\').'%';
-        $query->where(function (Builder $match) use ($exact, $term): void {
+        $words = ProductSearch::words($search);
+        $query->where(function (Builder $match) use ($exact, $words): void {
             $match->where(fn (Builder $identifier) => $identifier
                 ->whereRaw('LOWER(sku) = ?', [$exact])->orWhereRaw('LOWER(mpn) = ?', [$exact])
                 ->orWhereRaw('LOWER(gtin) = ?', [$exact]))
-                ->orWhere(function (Builder $fallback) use ($exact, $term): void {
+                ->orWhere(function (Builder $fallback) use ($exact, $words): void {
                     // An exact active identifier wins over generic product text.
                     $fallback->whereNotExists(fn (QueryBuilder $sibling) => $sibling
                         ->selectRaw('1')->from('product_variants as identifier_variants')
@@ -81,14 +90,25 @@ class CatalogFilterQuery
                         ->where(fn (QueryBuilder $id) => $id
                             ->whereRaw('LOWER(identifier_variants.sku) = ?', [$exact])
                             ->orWhereRaw('LOWER(identifier_variants.mpn) = ?', [$exact])
-                            ->orWhereRaw('LOWER(identifier_variants.gtin) = ?', [$exact])))
-                        ->where(fn (Builder $text) => $text
-                            ->where('sku', 'like', $term)->orWhere('mpn', 'like', $term)->orWhere('gtin', 'like', $term)
-                            ->orWhereHas('attributes', fn (Builder $attribute) => $attribute->where('value', 'like', $term))
-                            ->orWhereHas('product', fn (Builder $product) => $product
-                                ->where(fn (Builder $fields) => $fields->where('title', 'like', $term)
-                                    ->orWhere('model', 'like', $term)->orWhere('description', 'like', $term)
-                                    ->orWhereHas('brand', fn (Builder $brand) => $brand->where('name', 'like', $term)))));
+                            ->orWhereRaw('LOWER(identifier_variants.gtin) = ?', [$exact])));
+                    foreach ($words as $word) {
+                        // «%» and «_» typed by a buyer are signs, not wildcards.
+                        $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word).'%';
+                        $tight = str_replace(' ', '', $term);
+                        $has = fn (Builder $in, string $column, string $boolean = 'and'): Builder => $in
+                            ->whereRaw($in->getQuery()->getGrammar()->wrap($in->qualifyColumn($column))." like ? escape '!'", [$term], $boolean);
+                        // «16gb» is written «16 GB» in a value: a value is also compared without its spaces.
+                        $value = fn (Builder $attribute): Builder => $attribute->where(fn (Builder $either): Builder => $has($either, 'value')
+                            ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight]));
+                        $fallback->where(fn (Builder $text): Builder => $has($has($has($text, 'sku'), 'mpn', 'or'), 'gtin', 'or')
+                            ->orWhereHas('attributes', $value)
+                            ->orWhereHas('product', fn (Builder $product): Builder => $product
+                                ->where(fn (Builder $fields): Builder => $has($has($fields, 'title'), 'model', 'or')
+                                    ->orWhereHas('brand', fn (Builder $brand): Builder => $has($brand, 'name'))
+                                    ->orWhereHas('category', fn (Builder $category): Builder => $category->where(fn (Builder $name): Builder => $has($name, 'name')
+                                        ->orWhereHas('translations', fn (Builder $translation): Builder => $has($translation, 'name'))))
+                                    ->orWhereHas('attributes', fn (Builder $attribute): Builder => $value($attribute->whereNull('product_variant_id'))))));
+                    }
                 });
         });
     }
