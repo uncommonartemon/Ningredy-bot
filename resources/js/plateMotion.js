@@ -1,18 +1,24 @@
-// The arithmetic of the start page's product plates under a mouse: how a plate sways and how its
+// The arithmetic of the start page's product plates under a mouse: how a plate leans and how its
 // price counts itself again. Kept apart from the page so it can be checked without a browser.
 
+/** The most a plate ever leans, in degrees. */
+export const LEAN_LIMIT = 3;
+
 /**
- * One step of a plate's sway: a spring that pulls it back to rest and loses its swing on the way.
+ * One step of a plate's lean (decision of 2026-12-02, in place of the swinging tag of 2026-11-30):
+ * the pointer's movement leans the plate the way it goes, and the plate comes back to rest in one
+ * move. The spring is damped past the point where it could swing, so it never crosses to the other
+ * side by itself.
  * @param {{angle: number, velocity: number}} state degrees and degrees per second
  * @param {number} push what the pointer added since the last step
  * @param {number} seconds the length of the step
  * @returns {{angle: number, velocity: number}}
  */
-export function swayStep(state, push, seconds, stiffness = 46, damping = 6.5) {
+export function swayStep(state, push, seconds, stiffness = 60, damping = 19) {
     const velocity = state.velocity + push + (-stiffness * state.angle - damping * state.velocity) * seconds;
-    const angle = Math.max(-6, Math.min(6, state.angle + velocity * seconds));
+    const angle = Math.max(-LEAN_LIMIT, Math.min(LEAN_LIMIT, state.angle + velocity * seconds));
 
-    return { angle, velocity: Math.abs(angle) === 6 ? 0 : velocity };
+    return { angle, velocity: Math.abs(angle) === LEAN_LIMIT ? 0 : velocity };
 }
 
 /**
