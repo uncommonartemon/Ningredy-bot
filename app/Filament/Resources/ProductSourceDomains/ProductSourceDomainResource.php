@@ -33,6 +33,8 @@ class ProductSourceDomainResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'domain';
 
+    protected static ?int $globalSearchSort = 22;
+
     public static function form(Schema $schema): Schema
     {
         return ProductSourceDomainForm::configure($schema);

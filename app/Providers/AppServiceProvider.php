@@ -12,7 +12,11 @@ use App\Services\Playwright\BrowserRunner;
 use App\Services\Playwright\PlaywrightRunner;
 use App\Services\Products\BrowserProductImageTransferStore;
 use App\Services\Products\ProductImageResolver;
+use App\Services\Support\SqliteUnicode;
 use App\Services\Support\WorkerMemory;
+use Illuminate\Database\Events\ConnectionEstablished;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -54,6 +58,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Before the first query: SQLite learns to compare Cyrillic and accented letters without their
+        // case (App\Services\Support\SqliteUnicode), for every connection opened from here on.
+        Event::listen(ConnectionEstablished::class, fn (ConnectionEstablished $event) => SqliteUnicode::attach($event->connection));
+        foreach (DB::getConnections() as $connection) {
+            SqliteUnicode::attach($connection);
+        }
+
         if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
             Http::globalOptions([
                 'curl' => [

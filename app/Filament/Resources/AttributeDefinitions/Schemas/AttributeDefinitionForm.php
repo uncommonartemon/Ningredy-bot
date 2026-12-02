@@ -22,7 +22,7 @@ class AttributeDefinitionForm
             ->columns(1)
             ->components([
                 Grid::make(['default' => 1, 'lg' => 3])->schema([
-                    Section::make(__('Атрибут'))
+                    Section::make(__('Характеристика'))
                         ->schema([
                             TextInput::make('label')->label(__('Название'))->required()->maxLength(255),
                             RelatedCatalogForms::attributeGroupSelect(),
@@ -38,7 +38,7 @@ class AttributeDefinitionForm
                     Section::make(__('Поведение'))
                         ->schema([
                             Toggle::make('is_filterable')->label(__('Показывать в фильтрах'))->default(true),
-                            Toggle::make('is_variant')->label(__('Атрибут конфигурации (SKU)'))->default(true),
+                            Toggle::make('is_variant')->label(__('Отличает конфигурации (SKU)'))->default(true),
                             TextInput::make('sort_order')->label(__('Порядок'))->numeric()->minValue(0)->default(0),
                         ]),
                 ]),

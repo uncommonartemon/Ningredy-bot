@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Models\Product;
+use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\ShopContacts;
 use App\Services\Catalog\StorefrontShowcase;
 use BackedEnum;
@@ -137,13 +138,8 @@ class StorefrontShowcasePage extends Page implements HasForms
     /** @return Collection<int, Product> products whose title, brand, model or a code holds the words */
     private function found(string $search): Collection
     {
-        $term = '%'.addcslashes(trim($search), '%_\\').'%';
-
-        return Product::query()
-            ->where(fn (Builder $match) => $match->where('title', 'like', $term)->orWhere('model', 'like', $term)
-                ->orWhereHas('brand', fn (Builder $brand) => $brand->where('name', 'like', $term))
-                ->orWhereHas('variants', fn (Builder $variant) => $variant
-                    ->where(fn (Builder $code) => $code->where('sku', 'like', $term)->orWhere('mpn', 'like', $term)->orWhere('gtin', 'like', $term))))
+        // The same search as the list of products has (ProductSearch): the words in any order.
+        return app(ProductSearch::class)->apply(Product::query(), $search)
             ->orderByDesc('is_active')->orderByDesc('published_at')->orderByDesc('id')
             ->limit(self::SEARCH_RESULTS)->get();
     }

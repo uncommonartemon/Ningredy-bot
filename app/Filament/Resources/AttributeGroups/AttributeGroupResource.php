@@ -33,6 +33,8 @@ class AttributeGroupResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static ?int $globalSearchSort = 7;
+
     public static function form(Schema $schema): Schema
     {
         return AttributeGroupForm::configure($schema);

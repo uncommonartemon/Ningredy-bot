@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Filament\Support\CharacteristicsFilter;
 use App\Filament\Support\ProductTablePreferences;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
@@ -68,7 +69,8 @@ class ProductCharacteristicFiltersTest extends TestCase
 
         // Another category: other fields, and nothing from the previous one stays chosen.
         $page->set('tableDeferredFilters.category_id.value', (string) $this->category('components'))
-            ->assertSet('tableDeferredFilters.characteristics', [])
+            // Emptied field by field: a bare empty array reaches the browser as a list and loses what is chosen next.
+            ->assertSet('tableDeferredFilters.characteristics', CharacteristicsFilter::blank())
             ->call('applyTableFilters')
             ->assertCanSeeTableRecords([$ssd])->assertCanNotSeeTableRecords([$big, $small]);
         $this->assertArrayNotHasKey('characteristics', $user->fresh()->product_table_filters);

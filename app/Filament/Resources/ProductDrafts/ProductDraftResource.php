@@ -35,6 +35,8 @@ class ProductDraftResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
+    protected static ?int $globalSearchSort = 2;
+
     public static function getNavigationBadge(): ?string
     {
         $count = ProductDraft::query()->where('status', 'pending_review')->count();

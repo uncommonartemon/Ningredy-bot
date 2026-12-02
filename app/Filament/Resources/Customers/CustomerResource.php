@@ -47,6 +47,8 @@ class CustomerResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static ?int $globalSearchSort = 9;
+
     public static function form(Schema $schema): Schema
     {
         return $schema->dense()->columns(1)->components([

@@ -44,6 +44,12 @@ abstract class LocalizedResource extends Resource
         return __(parent::getPluralModelLabel());
     }
 
+    /** In the search above the page a kind of record shows a short list: the right one is among the first, or the words are too few. */
+    public static function getGlobalSearchResultsLimit(): int
+    {
+        return 8;
+    }
+
     /** A category, a group or a characteristic is titled by its name in the interface language. */
     public static function getRecordTitle(?Model $record): string|Htmlable|null
     {
