@@ -54,6 +54,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)
             ->brandName('Ningredy')
+            ->favicon('/favicon.svg')
             ->colors([
                 'primary' => Color::Amber,
             ])
