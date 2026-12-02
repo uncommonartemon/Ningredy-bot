@@ -9,6 +9,7 @@ use App\Filament\Resources\ProductGalleryRecipes\Pages\ViewProductGalleryRecipe;
 use App\Filament\Resources\ProductGalleryRecipes\Schemas\ProductGalleryRecipeForm;
 use App\Filament\Resources\ProductGalleryRecipes\Schemas\ProductGalleryRecipeInfolist;
 use App\Filament\Resources\ProductGalleryRecipes\Tables\ProductGalleryRecipesTable;
+use App\Filament\Resources\ProductGalleryRecipeVersions\ProductGalleryRecipeVersionResource;
 use App\Models\ProductGalleryRecipe;
 use BackedEnum;
 use Filament\Schemas\Schema;
@@ -31,6 +32,9 @@ class ProductGalleryRecipeResource extends Resource
     protected static string|UnitEnum|null $navigationGroup = 'Поиск и AI';
 
     protected static ?int $navigationSort = 2;
+
+    /** Opened from this list by a button, not from the menu. */
+    protected static array $holds = [ProductGalleryRecipeVersionResource::class];
 
     protected static ?string $recordTitleAttribute = 'domain';
 

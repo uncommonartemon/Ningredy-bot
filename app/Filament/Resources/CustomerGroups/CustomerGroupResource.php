@@ -20,7 +20,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
-use UnitEnum;
 
 /**
  * Groups of customers with prices of their own (operator, 2026-11-11). A group's
@@ -37,10 +36,6 @@ class CustomerGroupResource extends Resource
     protected static ?string $modelLabel = 'группа клиентов';
 
     protected static ?string $pluralModelLabel = 'группы клиентов';
-
-    protected static string|UnitEnum|null $navigationGroup = 'Клиенты';
-
-    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'name';
 

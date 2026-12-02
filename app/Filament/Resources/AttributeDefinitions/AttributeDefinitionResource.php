@@ -7,6 +7,7 @@ use App\Filament\Resources\AttributeDefinitions\Pages\EditAttributeDefinition;
 use App\Filament\Resources\AttributeDefinitions\Pages\ListAttributeDefinitions;
 use App\Filament\Resources\AttributeDefinitions\Schemas\AttributeDefinitionForm;
 use App\Filament\Resources\AttributeDefinitions\Tables\AttributeDefinitionsTable;
+use App\Filament\Resources\AttributeGroups\AttributeGroupResource;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\NameSearch;
@@ -34,7 +35,10 @@ class AttributeDefinitionResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Каталог';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 3;
+
+    /** Opened from this list by a button, not from the menu. */
+    protected static array $holds = [AttributeGroupResource::class];
 
     protected static ?string $recordTitleAttribute = 'label';
 

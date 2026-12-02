@@ -15,7 +15,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use UnitEnum;
 
 /**
  * Who the shop buys from (operator, 2026-11-11). The list the forms pick a supplier from;
@@ -33,10 +32,6 @@ class SupplierResource extends Resource
     protected static ?string $modelLabel = 'поставщик';
 
     protected static ?string $pluralModelLabel = 'поставщики';
-
-    protected static string|UnitEnum|null $navigationGroup = 'Склад и учёт';
-
-    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'name';
 

@@ -15,7 +15,6 @@ use BackedEnum;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class ProductDraftResource extends Resource
 {
@@ -23,13 +22,11 @@ class ProductDraftResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentCheck;
 
-    protected static ?string $navigationLabel = 'Черновики AI';
+    protected static ?string $navigationLabel = 'Черновики';
 
     protected static ?string $modelLabel = 'черновик';
 
     protected static ?string $pluralModelLabel = 'черновики AI';
-
-    protected static string|UnitEnum|null $navigationGroup = 'Каталог';
 
     protected static ?int $navigationSort = 2;
 

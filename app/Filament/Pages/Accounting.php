@@ -10,7 +10,6 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
-use UnitEnum;
 
 /**
  * The accountant's page (operator, 2026-11-11): the shop's own books at a glance. A second
@@ -22,16 +21,11 @@ class Accounting extends Dashboard
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 5;
 
     public static function getNavigationLabel(): string
     {
         return __('Учёт');
-    }
-
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return __('Склад и учёт');
     }
 
     public function getTitle(): string
