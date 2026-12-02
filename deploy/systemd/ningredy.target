@@ -1,0 +1,18 @@
+# The bot as one thing: three queue workers and the scheduler.
+#
+#   sudo systemctl start ningredy.target     start the bot
+#   sudo systemctl stop ningredy.target      stop the bot
+#   sudo systemctl enable ningredy.target    start it with the machine
+#   systemctl list-dependencies ningredy.target
+#
+# The web side (nginx, php-fpm) is not part of it: the shop's pages and the
+# admin panel stay up while the bot is stopped.
+
+[Unit]
+Description=Ningredy bot (queue workers and scheduler)
+Wants=ningredy-clear-stale.service ningredy-assistant.service ningredy-voice.service ningredy-media.service ningredy-scheduler.service
+After=network-online.target
+Wants=network-online.target
+
+[Install]
+WantedBy=multi-user.target

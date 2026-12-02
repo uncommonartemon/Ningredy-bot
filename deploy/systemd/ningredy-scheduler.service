@@ -1,0 +1,18 @@
+[Unit]
+Description=Ningredy scheduler (queue health, request guard, catalog upkeep)
+PartOf=ningredy.target
+After=network-online.target ningredy-clear-stale.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/ningredy
+StateDirectory=ningredy
+Environment=HOME=/var/lib/ningredy
+ExecStart=/usr/bin/php artisan schedule:work
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+NoNewPrivileges=yes
