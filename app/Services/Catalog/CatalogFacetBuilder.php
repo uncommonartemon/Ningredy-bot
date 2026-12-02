@@ -67,7 +67,12 @@ class CatalogFacetBuilder
         $category = $filters['category'] ?? '';
         $chosen = $this->ways()->find($category);
         // The category is the page, not a filter: the path to it and the kinds under it are links.
-        $tiles = $this->ways()->choice($chosen);
+        // With words typed, the tiles say where the words were found (decision of 2026-12-02):
+        // each counts what the search finds in it, and one tile alone still says where that is.
+        $search = (string) ($filters['search'] ?? '');
+        $tiles = $search === '' ? $this->ways()->choice($chosen) : $this->ways()->counting($this->products(['search' => $search])
+            ->selectRaw('products.category_id, COUNT(*) as products')->groupBy('products.category_id')->toBase()->pluck('products', 'category_id')
+            ->map(fn (mixed $count): int => (int) $count))->choice($chosen);
         $categoryProducts = $this->products($this->normalize(['category' => $category]))->count();
         // A ticked filter stays where it can be unticked, whatever the rule says of it.
         $offered = fn (array $ticked, Collection $rows, int $carriers): bool => $ticked !== []
@@ -133,7 +138,7 @@ class CatalogFacetBuilder
         return [
             'trail' => $chosen === null ? [] : $this->ways()->trail($chosen)->map(fn (Category $step): array => CategoryWays::name($step))->values()->all(),
             // One tile is no choice: the strip is left out rather than offering the only way on.
-            'tiles' => $tiles->count() < 2 ? [] : $tiles->map(fn (array $entry): array => [
+            'tiles' => $search === '' && $tiles->count() < 2 ? [] : $tiles->map(fn (array $entry): array => [
                 ...CategoryWays::name($entry['category']),
                 'count' => $entry['count'],
                 'icons' => $this->ways()->icons($entry['category']),

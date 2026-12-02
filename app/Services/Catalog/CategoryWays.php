@@ -28,6 +28,17 @@ final class CategoryWays
             ->map(fn (mixed $count): int => (int) $count));
     }
 
+    /**
+     * The same categories counting other products: those a search has found, so the ways on
+     * lead to where they are.
+     *
+     * @param  Collection<int, int>  $filed  category id => products filed straight under it
+     */
+    public function counting(Collection $filed): self
+    {
+        return new self($this->categories, $filed);
+    }
+
     /** @return Collection<int, Category> */
     public static function activeCategories(): Collection
     {

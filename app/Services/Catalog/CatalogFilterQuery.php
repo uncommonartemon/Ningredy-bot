@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Models\AttributeValue;
 use App\Models\Category;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -67,9 +68,15 @@ class CatalogFilterQuery
     /**
      * Configurations the typed words name (decision of 2026-12-02). A buyer types words in any
      * order - «thinkpad lenovo 16gb» - so every word must be somewhere: in a code of the
-     * configuration, in a value of its characteristics or its product's, in the product's name or
-     * model, its brand or its category in any language. The description is prose that names
+     * configuration, in the product's name or model, its brand or its category in any language,
+     * or in a value of a characteristic its card shows first. The description is prose that names
      * everything around the product, and is not looked at.
+     *
+     * A characteristic counts only when the card shows it first (decision of 2026-12-02, later the
+     * same day): those say what the product is - the capacity and the type of a memory module,
+     * the processor of a laptop. Every other one says what the product works with, and a
+     * processor came up for «ddr3» because it supports that memory. A product whose card has not
+     * been chosen yet is read by all its characteristics, so it can be found meanwhile.
      *
      * The whole text typed as an exact code of a configuration finds that configuration alone.
      */
@@ -98,7 +105,7 @@ class CatalogFilterQuery
                         $has = fn (Builder $in, string $column, string $boolean = 'and'): Builder => $in
                             ->whereRaw($in->getQuery()->getGrammar()->wrap($in->qualifyColumn($column))." like ? escape '!'", [$term], $boolean);
                         // «16gb» is written «16 GB» in a value: a value is also compared without its spaces.
-                        $value = fn (Builder $attribute): Builder => $attribute->where(fn (Builder $either): Builder => $has($either, 'value')
+                        $value = fn (Builder $attribute): Builder => $this->shownOnCard($attribute)->where(fn (Builder $either): Builder => $has($either, 'value')
                             ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight]));
                         $fallback->where(fn (Builder $text): Builder => $has($has($has($text, 'sku'), 'mpn', 'or'), 'gtin', 'or')
                             ->orWhereHas('attributes', $value)
@@ -111,5 +118,29 @@ class CatalogFilterQuery
                     }
                 });
         });
+    }
+
+    /**
+     * Values of the characteristics their product's card shows first (`card_attribute_keys`), and
+     * every value of a product whose card names none. Asked of the value's own row, so it reads
+     * the same for a characteristic of the product and for one of a configuration.
+     *
+     * @param  Builder<AttributeValue>  $values
+     * @return Builder<AttributeValue>
+     */
+    private function shownOnCard(Builder $values): Builder
+    {
+        $quoted = $values->getConnection()->getDriverName() === 'sqlite'
+            ? "'\"' || named.key || '\"'" : "concat('\"', named.key, '\"')";
+
+        return $values->whereExists(fn (QueryBuilder $card) => $card->selectRaw('1')
+            ->from('products as card')->join('attribute_definitions as named', 'named.id', '=', $values->qualifyColumn('attribute_definition_id'))
+            ->where(fn (QueryBuilder $owner) => $owner
+                ->whereColumn('card.id', $values->qualifyColumn('product_id'))
+                ->orWhereIn('card.id', fn (QueryBuilder $variant) => $variant->select('owner.product_id')
+                    ->from('product_variants as owner')->whereColumn('owner.id', $values->qualifyColumn('product_variant_id'))))
+            ->where(fn (QueryBuilder $chosen) => $chosen
+                ->whereNull('card.card_attribute_keys')->orWhereIn('card.card_attribute_keys', ['[]', 'null', ''])
+                ->orWhereRaw("instr(card.card_attribute_keys, {$quoted}) > 0")));
     }
 }

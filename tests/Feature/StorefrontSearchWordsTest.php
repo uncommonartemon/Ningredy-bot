@@ -44,6 +44,62 @@ class StorefrontSearchWordsTest extends TestCase
         $this->assertSame([], $found('%'));
     }
 
+    /**
+     * Decision of 2026-12-02: «ddr3» brought up processors, because a processor's characteristics
+     * name the memory it supports. A characteristic names a product only when its card shows it
+     * first: those say what the product is, the rest what it works with.
+     */
+    public function test_a_characteristic_names_a_product_only_when_its_card_shows_it(): void
+    {
+        ['laptop' => $laptop, 'memory' => $memory] = $this->catalog();
+        $type = AttributeDefinition::query()->updateOrCreate(['key' => 'memory_type'], ['label' => 'Тип памяти', 'data_type' => 'text']);
+        $processor = Product::query()->create(['title' => 'Intel Core i7-4770', 'category_id' => Category::query()->where('slug', 'cpu')->firstOrFail()->id,
+            'product_type' => 'component', 'status' => 'published', 'is_active' => true, 'published_at' => now(), 'card_attribute_keys' => ['core_count', 'socket']]);
+        $processor->variants()->create(['condition' => 'used', 'currency' => 'CZK', 'quantity' => 1, 'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true, 'price' => 900]);
+        AttributeValue::query()->create(['attribute_definition_id' => $type->id, 'product_id' => $processor->id, 'value' => 'DDR3-1333/1600']);
+        AttributeValue::query()->create(['attribute_definition_id' => $type->id, 'product_id' => $memory->id, 'value' => 'DDR5']);
+        AttributeValue::query()->create(['attribute_definition_id' => $type->id, 'product_variant_id' => $laptop->variants()->firstOrFail()->id, 'value' => 'DDR5 SO-DIMM']);
+        $memory->update(['card_attribute_keys' => ['ram', 'memory_type']]);
+        $laptop->update(['card_attribute_keys' => ['cpu', 'ram']]);
+        $found = fn (string $search): array => collect($this->get('/catalog?search='.urlencode($search))->assertOk()
+            ->viewData('page')['props']['products']['data'])->pluck('id')->sort()->values()->all();
+
+        // The processor supports that memory; it is not that memory.
+        $this->assertSame([], $found('ddr3'));
+        $this->getJson('/search/suggest?q=ddr3')->assertOk()->assertJsonPath('total', 0);
+        // The memory module's card shows its type; the laptop's card does not show its memory's type.
+        $this->assertSame([$memory->id], $found('ddr5'));
+        $this->assertSame([], $found('so-dimm'));
+        // What the laptop's card shows still names it, a characteristic of the product or of a configuration.
+        $this->assertSame([$laptop->id], $found('ryzen 16gb'));
+        // The processor is found by what it is.
+        $this->assertSame([$processor->id], $found('i7-4770'));
+
+        // A card nobody has chosen yet is read whole, so the product can be found meanwhile.
+        $processor->update(['card_attribute_keys' => null]);
+        $this->assertSame([$processor->id], $found('ddr3'));
+        $processor->update(['card_attribute_keys' => []]);
+        $this->assertSame([$processor->id], $found('ddr3'));
+    }
+
+    /** With words typed, the tiles say where they were found and carry the words into the kind. */
+    public function test_the_tiles_of_a_search_count_what_it_found_in_each_kind(): void
+    {
+        ['laptop' => $laptop, 'memory' => $memory] = $this->catalog();
+        $second = Product::query()->create(['title' => 'Kingston ValueRAM 8 GB DDR4', 'category_id' => $memory->category_id, 'brand_id' => $memory->brand_id,
+            'product_type' => 'component', 'status' => 'published', 'is_active' => true, 'published_at' => now()]);
+        $second->variants()->create(['condition' => 'new', 'currency' => 'CZK', 'quantity' => 1, 'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true, 'price' => 500]);
+        $tiles = fn (string $query): array => collect($this->get('/catalog'.$query)->assertOk()->viewData('page')['props']['facets']['tiles'])
+            ->pluck('count', 'slug')->all();
+
+        // Without words: the whole shop, as before.
+        $this->assertSame(1, $tiles('')['laptops']);
+        // With words: only where they were found, with the number found; one place alone is still named.
+        $this->assertSame(['ram' => 2], $tiles('?search=kingston'));
+        $this->assertSame(['ram' => 1], $tiles('?search=ddr5'));
+        $this->assertSame([], $tiles('?search=nothing-like-this'));
+    }
+
     public function test_suggestions_answer_the_same_words(): void
     {
         ['laptop' => $laptop] = $this->catalog();
