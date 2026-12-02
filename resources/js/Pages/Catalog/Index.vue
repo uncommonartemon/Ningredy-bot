@@ -176,7 +176,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                     </div>
                     <button type="button" class="clear-filters" @click="resetFilters">{{ t('resetFilters') }}</button>
                 </div>
-                <CategoryTiles v-if="facets.tiles?.length" :key="current?.slug || ''" :tiles="facets.tiles" />
+                <CategoryTiles v-if="facets.tiles?.length" :key="current?.slug || ''" :tiles="facets.tiles" :search="filters.search || ''" />
                 <p v-if="requestError" class="catalog-error" role="alert">{{ requestError }}</p>
                 <section id="catalog-results" class="products-stage" :class="{ loading }" :aria-label="t('catalog')" :aria-busy="loading" tabindex="-1">
                     <CatalogToolbar v-model="form" :view="view" :total="products.total" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="view = $event" @open-filters="mobileFiltersOpen = true" />

@@ -6,9 +6,11 @@ import { useI18n } from '../i18n';
 
 // The kinds under the category as small tiles: its icon, its name and how many products it
 // holds. A tile is a plain link to the kind, which starts its page without the filters of this
-// one. The strip keeps to a few rows (the stylesheet says how many, --tile-rows) so the products
+// one. The words of a search are not a filter of the page: they are what the visitor asked for,
+// the tiles then count what was found in each kind, and the link carries the words along.
+// The strip keeps to a few rows (the stylesheet says how many, --tile-rows) so the products
 // stay near the top; the rest unfold in place.
-const props = defineProps({ tiles: { type: Array, required: true } });
+const props = defineProps({ tiles: { type: Array, required: true }, search: { type: String, default: '' } });
 const { t, categoryName, productCount, moreCount, localeTag } = useI18n();
 const grid = ref(null);
 const capacity = ref(Infinity);
@@ -23,7 +25,7 @@ const measure = () => {
 const foldable = computed(() => props.tiles.length > capacity.value);
 // The last cell of the last row is the link that unfolds the rest.
 const shown = computed(() => (foldable.value && !expanded.value ? props.tiles.slice(0, capacity.value - 1) : props.tiles));
-const href = (tile) => `/catalog?${new URLSearchParams({ category: tile.slug })}`;
+const href = (tile) => `/catalog?${new URLSearchParams({ category: tile.slug, ...(props.search ? { search: props.search } : {}) })}`;
 const count = (value) => new Intl.NumberFormat(localeTag.value).format(value);
 onMounted(() => {
     measure();
