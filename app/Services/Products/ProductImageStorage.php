@@ -27,6 +27,7 @@ use App\Services\ProductSearch\Recovery\ProductCardRecoverySupervisor;
 use App\Services\ProductSearch\Research\ResearchSourceRoles;
 use App\Services\ProductSearch\SourceQueueBuilder;
 use App\Services\ProductSearch\Supervision\SearchProgressSupervisor;
+use App\Services\Support\ImageDecoder;
 use App\Services\Support\WorkerMemory;
 use GdImage;
 use Illuminate\Support\Collection;
@@ -2767,7 +2768,7 @@ class ProductImageStorage
 
         foreach ($pending as $media) {
             $bytes = rescue(fn (): string|false => Storage::disk($media->disk)->get($media->path), false, false);
-            $image = is_string($bytes) && $bytes !== '' ? @imagecreatefromstring($bytes) : false;
+            $image = is_string($bytes) && $bytes !== '' ? ImageDecoder::fromString($bytes) : false;
 
             if (! $image instanceof GdImage) {
                 // A frame whose file is gone cannot be verified from here, and
@@ -4140,7 +4141,7 @@ class ProductImageStorage
                 break;
             }
 
-            $image = @imagecreatefromstring($download['bytes']);
+            $image = ImageDecoder::fromString($download['bytes']);
 
             if (! $image instanceof GdImage) {
                 $this->lastDownloadRejections[] = ['url' => $url, 'reason' => 'gd_decode_failed'];
@@ -4346,7 +4347,7 @@ class ProductImageStorage
             if ($decodedPixels > 0 && $decodedPixels + $imagePixels > $decodedPixelBudget) {
                 break;
             }
-            $image = @imagecreatefromstring($download['bytes']);
+            $image = ImageDecoder::fromString($download['bytes']);
             if (! $image instanceof GdImage) {
                 continue;
             }
@@ -4804,7 +4805,7 @@ class ProductImageStorage
                     continue;
                 }
 
-                $image = @imagecreatefromstring($disk->get($item->path));
+                $image = ImageDecoder::fromString($disk->get($item->path));
 
                 if (! $image instanceof GdImage) {
                     continue;

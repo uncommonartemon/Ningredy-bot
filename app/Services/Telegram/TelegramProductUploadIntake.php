@@ -11,6 +11,7 @@ use App\Models\TelegramUpdate;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductImageEncoder;
+use App\Services\Support\ImageDecoder;
 use App\Services\Vision\VisionCallContext;
 use App\Services\Vision\VisionImagePreparer;
 use App\Services\Vision\VisionRunner;
@@ -249,7 +250,7 @@ class TelegramProductUploadIntake
                     continue;
                 }
                 $bytes = Storage::disk($file['disk'])->get($file['path']);
-                $decoded = @imagecreatefromstring($bytes);
+                $decoded = ImageDecoder::fromString($bytes);
                 throw_if($decoded === false, RuntimeException::class, 'Фотография не декодируется.');
                 try {
                     $encoded = $this->encoder->toWebp($decoded);
@@ -308,7 +309,7 @@ class TelegramProductUploadIntake
                 throw_unless($info && $this->encoder->isSafeToDecode($info[0], $info[1])
                     && in_array($info['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true),
                     RuntimeException::class, 'Файл не является безопасной фотографией.');
-                $decoded = @imagecreatefromstring($bytes);
+                $decoded = ImageDecoder::fromString($bytes);
                 throw_if($decoded === false, RuntimeException::class, 'Фото не декодируется.');
                 imagedestroy($decoded);
                 $extension = match ($info['mime']) {

@@ -29,6 +29,7 @@ class SmokeCheckTest extends TestCase
         $this->artisan('bot:smoke', ['--skip-browser' => true, '--skip-ai' => true])
             ->expectsOutputToContain('No trained recipe yet')
             ->expectsOutputToContain('php has the extensions the pipeline uses')
+            ->expectsOutputToContain('php reads AVIF photographs')
             ->expectsOutputToContain('the database is reachable and fully migrated')
             ->expectsOutputToContain('the queue is wired')
             ->assertExitCode(0);

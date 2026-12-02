@@ -6,9 +6,11 @@ use App\Ai\Agents\ProductGalleryVisionAgent;
 use App\Ai\Tools\InspectGalleryImages;
 use App\Models\AiRun;
 use App\Services\Products\ProductImageResolver;
+use App\Services\Support\ImageDecoder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Mockery\MockInterface;
+use Tests\Support\AvifSample;
 use Tests\TestCase;
 
 class InspectGalleryImagesToolTest extends TestCase
@@ -223,14 +225,10 @@ class InspectGalleryImagesToolTest extends TestCase
 
     private function avif(): string
     {
-        $image = imagecreatetruecolor(32, 16);
-        $blue = imagecolorallocate($image, 40, 90, 140);
-        imagefill($image, 0, 0, $blue);
-        ob_start();
-        imageavif($image);
-        $bytes = ob_get_clean();
-        imagedestroy($image);
+        if (ImageDecoder::avifReader() === null) {
+            $this->markTestSkipped('This PHP has neither GD with AVIF nor ImageMagick.');
+        }
 
-        return $bytes;
+        return AvifSample::bytes();
     }
 }

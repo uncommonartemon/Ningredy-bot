@@ -12,6 +12,7 @@ use App\Models\ProductPhotoFrame;
 use App\Services\Ai\ProductSearchCancellation;
 use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Ai\ProductSearchTimeBudget;
+use App\Services\Support\ImageDecoder;
 use GdImage;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -158,7 +159,7 @@ class ProductPhotoBatchStorage
             try {
                 foreach ($batch->frames()->whereIn('status', ['accepted', 'pending'])->get() as $frame) {
                     $encoded = $this->encodedFrame($frame);
-                    $image = @imagecreatefromstring($encoded['bytes']);
+                    $image = ImageDecoder::fromString($encoded['bytes']);
                     if (! $image instanceof GdImage) {
                         throw new RuntimeException('Stored gallery frame cannot be decoded.');
                     }

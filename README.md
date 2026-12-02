@@ -178,7 +178,7 @@ sudo systemctl stop ningredy.target           # остановить бота; �
 journalctl -u 'ningredy-*' -f                 # что пишут очереди
 ```
 
-При каждом запуске `ningredy.target` один раз выполняется `bot:clear-stale`, как в окне запуска на Windows. На сервере без экрана в `.env` нужно `PRODUCT_IMAGE_BROWSER_HEADLESS=true`; браузер ставится командой `npx playwright-core install --with-deps chromium`, а если он лежит не в домашней папке пользователя очередей — путь задаёт `PLAYWRIGHT_BROWSERS_PATH` там же.
+При каждом запуске `ningredy.target` один раз выполняется `bot:clear-stale`, как в окне запуска на Windows. PHP из дистрибутива может быть собран без AVIF в GD (так в Ubuntu); тогда нужен `php-imagick` — фото AVIF читаются через ImageMagick, а `php artisan bot:smoke --machine` говорит, читаются ли они. На сервере без экрана в `.env` нужно `PRODUCT_IMAGE_BROWSER_HEADLESS=true`; браузер ставится командой `npx playwright-core install --with-deps chromium`, а если он лежит не в домашней папке пользователя очередей — путь задаёт `PLAYWRIGHT_BROWSERS_PATH` там же.
 
 Обновление — `scripts/update-server.sh`: сохраняет `.env`, проверенный снимок SQLite и `storage/app` в папку рядом с проектом, ставит версию из `origin/main`, зависимости, миграции и сборку. При работающем боте останавливается; с `--restart` сам останавливает и запускает бота, `--check` только показывает, что придёт. `npm ci` на Linux выполняется с `--ignore-scripts`: `postinstall` ставит ярлык панели Windows.
 

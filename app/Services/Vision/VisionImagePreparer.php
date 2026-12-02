@@ -3,6 +3,7 @@
 namespace App\Services\Vision;
 
 use App\Services\Products\ProductImageEncoder;
+use App\Services\Support\ImageDecoder;
 use GdImage;
 use Laravel\Ai\Files\Image;
 use RuntimeException;
@@ -32,7 +33,7 @@ class VisionImagePreparer
         if (! $this->encoder->isSafeToDecode($info[0], $info[1])) {
             return null;
         }
-        $decoded = @imagecreatefromstring($bytes);
+        $decoded = ImageDecoder::fromString($bytes);
         if ($decoded === false) {
             return null;
         }
