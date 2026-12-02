@@ -497,6 +497,31 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->assertSame(['gen 9', 'gen 10', 'gen 11'], array_column(collect($page['facets']['attributes'])->firstWhere('key', 'generation')['options'], 'value'));
     }
 
+    /**
+     * Decision of 2026-12-02: the brand, the state and the colour are filtered by their own
+     * columns. A card that also carries one of them as a characteristic made the panel offer it
+     * a second time, with other spellings and other counts.
+     */
+    public function test_a_characteristic_that_repeats_the_brand_the_state_or_the_colour_is_not_a_second_filter(): void
+    {
+        foreach ([['Kingston', 'new', 'Black'], ['Samsung', 'used', 'Green']] as [$brand, $condition, $colour]) {
+            $product = $this->product('components', ['brand' => $brand], ['condition' => $condition, 'color' => $colour]);
+            $this->attribute($product, 'brand', $brand.' Technology');
+            $this->attribute($product, 'condition', ucfirst($condition));
+            $this->attribute($product, 'color', $colour.' PCB');
+            $this->attribute($product, 'memory_type', $brand === 'Kingston' ? 'DDR4' : 'DDR5');
+        }
+
+        $facets = $this->catalog(['category' => 'components'])['facets'];
+
+        $this->assertSame(['memory_type'], collect($facets['attributes'])->pluck('key')->all());
+        $this->assertEqualsCanonicalizing(['brands', 'condition', 'colors'],
+            collect($facets['columns'])->pluck('key')->intersect(['brands', 'condition', 'colors'])->values()->all());
+        // A link that still names the repeated characteristic is read without it.
+        $filters = $this->catalog(['category' => 'components', 'attributes' => ['brand' => ['kingston technology'], 'memory_type' => ['ddr4']]])['filters'];
+        $this->assertSame(['memory_type' => ['ddr4']], $filters['attributes']);
+    }
+
     private function matrix(): void
     {
         foreach ([

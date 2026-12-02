@@ -33,6 +33,14 @@ class CatalogFacetBuilder
         'countries' => ['label' => 'Страна бренда', 'leading' => false, 'kept_list' => true],
     ];
 
+    /**
+     * Characteristics that repeat a column filter (decision of 2026-12-02): the brand, the state
+     * and the colour are kept in columns of their own and filtered there. A card may also carry
+     * the same fact as a characteristic, and the panel then had «Brand», «State» and «Colour»
+     * twice, the second time with other spellings and other counts. The column's filter is the one.
+     */
+    private const array REPEATING_A_COLUMN = ['brand', 'condition', 'color'];
+
     /** Column filters a configuration carries itself, by the column that holds them. */
     private const array VARIANT_COLUMNS = ['colors' => 'color', 'stock' => 'stock_status', 'condition' => 'condition'];
 
@@ -338,6 +346,7 @@ class CatalogFacetBuilder
                     ->whereNull('attribute_values.product_variant_id')))
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
             ->where('product_variants.is_active', true)->where('attribute_definitions.is_filterable', true)
+            ->whereNotIn('attribute_definitions.key', self::REPEATING_A_COLUMN)
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
             ->whereIn('product_variants.product_id', Product::query()->visibleInCatalog()->select('id'))
             ->where(fn (QueryBuilder $effective) => $effective->whereNotNull('attribute_values.product_variant_id')
