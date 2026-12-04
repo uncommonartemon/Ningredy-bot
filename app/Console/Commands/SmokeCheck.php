@@ -247,7 +247,8 @@ class SmokeCheck extends Command
 
         $this->check('the settings the bot cannot start without are set', function (): string {
             $required = [
-                'TELEGRAM_BOT_TOKEN' => config('services.telegram.bot_token'),
+                // Saved in Settings → Telegram it is already in this config (AppServiceProvider).
+                'TELEGRAM_BOT_TOKEN (env or Settings → Telegram)' => config('services.telegram.bot_token'),
                 'TELEGRAM_WEBHOOK_SECRET' => config('services.telegram.webhook_secret'),
                 'APP_KEY' => config('app.key'),
             ];
