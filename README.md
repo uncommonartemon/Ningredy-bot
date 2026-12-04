@@ -14,7 +14,7 @@ php artisan storage:link
 npm run build
 ```
 
-Заполните `.env`: `ADMIN_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_USER_IDS` и `OPENAI_API_KEY`. Пустой `TELEGRAM_ALLOWED_USER_IDS` блокирует всех пользователей.
+Заполните `.env`: `ADMIN_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ALLOWED_USER_IDS` и `OPENAI_API_KEY`. Пустой `TELEGRAM_ALLOWED_USER_IDS` блокирует всех пользователей. Токен бота и разрешённые ID можно задать и в админке, «Настройки → Telegram»: сохранённое там заменяет значения из `.env` (токен хранится зашифрованным, `TelegramBotToken`).
 
 Для обычного запуска откройте:
 
