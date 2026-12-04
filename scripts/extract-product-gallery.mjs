@@ -248,10 +248,10 @@ for (const channel of browser ? [] : [process.env.PRODUCT_IMAGE_BROWSER_CHANNEL 
         browser = await chromium.launch({
             // Visible by default. Headless is detectable at the browser level
             // whatever the headers claim - it has no window, no plugins, a
-            // different WebGL path and a dozen other tells - and the machine
-            // this runs on has a display. A server without one must set
-            // PRODUCT_IMAGE_BROWSER_HEADLESS=true, which is why the variable
-            // stays.
+            // different WebGL path and a dozen other tells. The PHP runner
+            // passes the AI settings' "Headless browser" switch here; a server
+            // without a display draws the window on a virtual one
+            // (deploy/systemd/ningredy-display.service).
             headless: process.env.PRODUCT_IMAGE_BROWSER_HEADLESS === 'true',
             // Some servers negotiate HTTP/2 and then break the stream, and
             // Chromium reports ERR_HTTP2_PROTOCOL_ERROR without ever showing a

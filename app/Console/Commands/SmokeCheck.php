@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AppSetting;
 use App\Models\ProductGalleryRecipe;
 use App\Services\Ai\AiSettings;
+use App\Services\Playwright\BrowserScreen;
 use App\Services\Products\BrowserProductGalleryExtractor;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Support\ImageDecoder;
@@ -332,6 +333,24 @@ class SmokeCheck extends Command
             }
 
             return 'node '.$node.', playwright-core present, storage writable';
+        });
+
+        $this->check('the browser has a screen for its window', function (): string {
+            // Hidden or visible is the AI settings' choice, passed to every launch whatever
+            // .env says. A visible window on a Linux server needs the virtual screen of
+            // ningredy-display.service; without it every launch fails, and the checks above
+            // do not notice, because none of them starts the browser.
+            $screen = BrowserScreen::for(
+                app(AiSettings::class)->browserHeadless(),
+                PHP_OS_FAMILY,
+                (string) getenv('DISPLAY'),
+            );
+
+            if (! $screen->ready) {
+                throw new \RuntimeException($screen->explanation);
+            }
+
+            return $screen->explanation;
         });
     }
 
