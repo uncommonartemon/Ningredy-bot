@@ -32,6 +32,7 @@ class SmokeCheckTest extends TestCase
             ->expectsOutputToContain('php reads AVIF photographs')
             ->expectsOutputToContain('the database is reachable and fully migrated')
             ->expectsOutputToContain('the queue is wired')
+            ->expectsOutputToContain('the browser has a screen for its window')
             ->assertExitCode(0);
     }
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=Ningredy virtual screen for the browser window (Xvfb)
+PartOf=ningredy.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+# With "Headless browser" off in the AI settings the browser opens a window, as on
+# Windows, where shops meet it with fewer captchas than a hidden one. A server has
+# no screen, so the window is drawn on this virtual one; the bot's services find
+# it as DISPLAY=:99. -nolisten tcp: only this machine can draw on it.
+ExecStart=/usr/bin/Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes

@@ -1,4 +1,5 @@
-# The bot as one thing: three queue workers and the scheduler.
+# The bot as one thing: three queue workers, the scheduler and the virtual
+# screen their browser draws its window on.
 #
 #   sudo systemctl start ningredy.target     start the bot
 #   sudo systemctl stop ningredy.target      stop the bot
@@ -10,7 +11,7 @@
 
 [Unit]
 Description=Ningredy bot (queue workers and scheduler)
-Wants=ningredy-clear-stale.service ningredy-assistant.service ningredy-voice.service ningredy-media.service ningredy-scheduler.service
+Wants=ningredy-clear-stale.service ningredy-display.service ningredy-assistant.service ningredy-voice.service ningredy-media.service ningredy-scheduler.service
 After=network-online.target
 Wants=network-online.target
 
