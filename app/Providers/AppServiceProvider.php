@@ -14,6 +14,7 @@ use App\Services\Products\BrowserProductImageTransferStore;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Support\SqliteUnicode;
 use App\Services\Support\WorkerMemory;
+use App\Services\Telegram\TelegramBotToken;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -73,10 +74,10 @@ class AppServiceProvider extends ServiceProvider
             ]);
         }
 
-        $this->applyStoredOpenAiApiKey();
+        $this->applyStoredSecrets();
 
         // Queue workers only run boot() once per process (see the comment on
-        // applyStoredOpenAiApiKey below) - a fresh, random value here is
+        // applyStoredSecrets below) - a fresh, random value here is
         // therefore stable for the lifetime of one worker process and
         // changes only when the worker is actually restarted. This lets
         // ProcessTelegramMessage tell "conversation continued from before
@@ -92,11 +93,12 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A key saved in Filament (AiSettingsPage) overrides OPENAI_API_KEY from
-     * .env. Queue workers only run boot() once per process, so AiSettingsPage
-     * restarts the queue after every save to pick up a changed key promptly.
+     * What is saved in Filament overrides .env: the OpenAI key (AiSettingsPage)
+     * and the Telegram bot token (TelegramSettings). Queue workers only run
+     * boot() once per process, so both pages restart the queue after a change
+     * to pick it up promptly.
      */
-    private function applyStoredOpenAiApiKey(): void
+    private function applyStoredSecrets(): void
     {
         try {
             if (! Schema::hasTable('app_settings')) {
@@ -108,8 +110,10 @@ class AppServiceProvider extends ServiceProvider
             if ($key !== null) {
                 config(['ai.providers.openai.key' => $key]);
             }
+
+            $this->app->make(TelegramBotToken::class)->apply();
         } catch (Throwable) {
-            // Database not reachable yet (e.g. during initial setup) - keep the .env key.
+            // Database not reachable yet (e.g. during initial setup) - keep the .env values.
         }
     }
 }

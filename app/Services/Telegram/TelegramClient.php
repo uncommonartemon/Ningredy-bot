@@ -378,6 +378,32 @@ class TelegramClient
         return $this->post('getWebhookInfo', [])['result'] ?? [];
     }
 
+    /**
+     * Which bot a token opens, asked with that token rather than the configured one, so a
+     * token is checked before it is saved. getMe is the method Telegram's Bot API names for
+     * testing a token; it changes nothing, the webhook included.
+     *
+     * @return array{state: 'accepted', username: string}|array{state: 'refused'|'unreachable', reason: string}
+     */
+    public function checkToken(string $token): array
+    {
+        try {
+            $answer = $this->request($token)->get('getMe')->json();
+
+            return ['state' => 'accepted', 'username' => (string) ($answer['result']['username'] ?? '')];
+        } catch (RequestException $exception) {
+            // Telegram answered and said no: 401 for a revoked or mistyped token, 404 for
+            // something that is not a token at all. A 5xx is Telegram's trouble, not the token's.
+            if ($exception->response->clientError()) {
+                return ['state' => 'refused', 'reason' => (string) ($exception->response->json('description') ?: $exception->response->status())];
+            }
+
+            return ['state' => 'unreachable', 'reason' => str_replace($token, '[redacted]', $exception->getMessage())];
+        } catch (Throwable $exception) {
+            return ['state' => 'unreachable', 'reason' => str_replace($token, '[redacted]', $exception->getMessage())];
+        }
+    }
+
     public function setWebhook(string $url, bool $dropPendingUpdates = false): array
     {
         $configuredSecret = (string) config('services.telegram.webhook_secret');
@@ -444,9 +470,9 @@ class TelegramClient
         return $wait > 0 ? min($wait, 5) * 1000 : 1200;
     }
 
-    private function request(): PendingRequest
+    private function request(?string $token = null): PendingRequest
     {
-        $token = (string) config('services.telegram.bot_token');
+        $token ??= (string) config('services.telegram.bot_token');
         if ($token === '') {
             throw new RuntimeException('TELEGRAM_BOT_TOKEN is not configured.');
         }
