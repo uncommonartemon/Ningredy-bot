@@ -60,11 +60,23 @@ final class FilterableAttributes
         return $values >= 12 && $values >= 0.9 * $carriers;
     }
 
-    /** A port list or an in-box sentence is a description, not a value to tick. */
+    /**
+     * A port list, a camera's description or an in-box sentence is a description, not a value to
+     * tick. A value reads like one when it is long, or when it is a list of parts («Rear: 48 MP
+     * wide; front: 13 MP»), or when it is a sentence of many words (decision of 2026-12-05: such
+     * values of under 60 characters came through as filters, one checkbox per product).
+     */
     private static function readsLikeProse(Collection $rows): bool
     {
         $labels = $rows->unique('normalized_value')->pluck('option_label');
 
-        return $labels->filter(fn ($label): bool => mb_strlen((string) $label) > 60)->count() * 2 > $labels->count();
+        return $labels->filter(fn ($label): bool => self::sentence((string) $label))->count() * 2 > $labels->count();
+    }
+
+    private static function sentence(string $label): bool
+    {
+        $words = preg_split('/\s+/u', trim($label), -1, PREG_SPLIT_NO_EMPTY);
+
+        return mb_strlen($label) > 60 || str_contains($label, ';') || (mb_strlen($label) > 40 && count($words) >= 6);
     }
 }

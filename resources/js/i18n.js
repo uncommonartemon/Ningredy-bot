@@ -292,6 +292,12 @@ const messages = {
 const shop = ref({ storefront: ['cs', 'uk'], content: ['cs', 'uk'] });
 const savedLocale = typeof window !== 'undefined' ? window.localStorage.getItem('catalog_locale') : null;
 const locale = ref(messages[savedLocale] ? savedLocale : 'cs');
+// The server orders the catalog by name in the language the visitor reads (decision of
+// 2026-12-05), so the page tells it the language in a cookie as well.
+const tellServer = (code) => {
+    if (typeof document !== 'undefined') document.cookie = `catalog_locale=${code}; path=/; max-age=31536000; samesite=lax`;
+};
+tellServer(locale.value);
 const storefrontLocales = computed(() => shop.value.storefront);
 
 const configureCatalogLocales = (catalogLocales) => {
@@ -299,6 +305,7 @@ const configureCatalogLocales = (catalogLocales) => {
     const storefront = (catalogLocales.storefront || []).filter((code) => messages[code]);
     shop.value = { storefront: storefront.length ? storefront : ['cs'], content: catalogLocales.content || [] };
     if (! shop.value.storefront.includes(locale.value)) locale.value = shop.value.storefront[0];
+    tellServer(locale.value);
     if (typeof document !== 'undefined') document.documentElement.lang = locale.value;
 };
 
@@ -309,6 +316,7 @@ const t = (key, fallback = key) => read(messages[locale.value], key) ?? fallback
 const setLocale = (nextLocale) => {
     if (! messages[nextLocale] || ! shop.value.storefront.includes(nextLocale)) return;
     locale.value = nextLocale;
+    tellServer(nextLocale);
 
     if (typeof window !== 'undefined') {
         window.localStorage.setItem('catalog_locale', nextLocale);

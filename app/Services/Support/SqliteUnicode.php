@@ -2,6 +2,7 @@
 
 namespace App\Services\Support;
 
+use Collator;
 use Illuminate\Database\Connection;
 use Normalizer;
 use PDO;
@@ -30,6 +31,9 @@ use WeakMap;
  */
 final class SqliteUnicode
 {
+    /** The languages names can be ordered in: those the catalog is read or translated in. */
+    private const array COLLATED = ['cs', 'uk', 'ru', 'en'];
+
     /** @var array<string, array{bool, bool, list<string>, list<string>}> patterns already read => how to look for them */
     private static array $compiled = [];
 
@@ -70,6 +74,33 @@ final class SqliteUnicode
         $create('like', self::like(...), -1, $deterministic);
         $create('lower', fn (mixed $value): mixed => is_string($value) ? mb_strtolower($value, 'UTF-8') : $value, 1, $deterministic);
         $create('upper', fn (mixed $value): mixed => is_string($value) ? mb_strtoupper($value, 'UTF-8') : $value, 1, $deterministic);
+        // Names are ordered by the rules of the language they are read in (decision of 2026-12-05):
+        // in Czech «Ch» follows «H» and «Č» follows «C», in Ukrainian «І» stands after «И», and a
+        // number inside a name is read as a number. By the codes of the letters «Ігровий» came
+        // after «Ноутбук» and «Čaj» after «Zelí».
+        if (class_exists(Collator::class)) {
+            $collate = method_exists($pdo, 'createCollation') ? $pdo->createCollation(...) : $pdo->sqliteCreateCollation(...);
+            foreach (self::COLLATED as $locale) {
+                $collator = new Collator($locale);
+                $collator->setAttribute(Collator::NUMERIC_COLLATION, Collator::ON);
+                $collate(self::collationName($locale), fn (string $left, string $right): int => (int) $collator->compare($left, $right));
+            }
+        }
+    }
+
+    /**
+     * `COLLATE …` that orders text by the rules of the language on this connection, or null where
+     * there is none (another database orders by its own collation, PHP without intl).
+     */
+    public static function collation(Connection $connection, string $locale): ?string
+    {
+        return $connection->getDriverName() === 'sqlite' && class_exists(Collator::class) && in_array($locale, self::COLLATED, true)
+            ? 'COLLATE '.self::collationName($locale) : null;
+    }
+
+    private static function collationName(string $locale): string
+    {
+        return 'names_'.$locale;
     }
 
     /** `value LIKE pattern [ESCAPE escape]`, as SQLite calls it: the pattern comes first. */

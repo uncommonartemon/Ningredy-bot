@@ -7,7 +7,10 @@ use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\Catalog\CatalogFacetBuilder;
+use App\Services\Catalog\CatalogFilterQuery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -98,6 +101,86 @@ class StorefrontSearchWordsTest extends TestCase
         $this->assertSame(['ram' => 2], $tiles('?search=kingston'));
         $this->assertSame(['ram' => 1], $tiles('?search=ddr5'));
         $this->assertSame([], $tiles('?search=nothing-like-this'));
+    }
+
+    /**
+     * Decision of 2026-12-05: a page of the catalog asked the typed words once for the list and
+     * once more for every section of its filters, and a search took twenty times as long as the
+     * catalog. The words are now looked up once; the counts read what they found and stay the same.
+     */
+    public function test_the_words_are_looked_up_once_however_many_filters_the_page_counts(): void
+    {
+        ['laptop' => $laptop, 'memory' => $memory] = $this->catalog();
+        $searches = 0;
+        DB::listen(function ($query) use (&$searches): void {
+            // The search reads names through «like»; nothing else on the page does.
+            $searches += substr_count(strtolower($query->sql), ' like ') > 0 ? 1 : 0;
+        });
+        $page = $this->get('/catalog?search=kingston')->assertOk()->viewData('page')['props'];
+
+        $this->assertSame([$memory->id], collect($page['products']['data'])->pluck('id')->all());
+        $this->assertSame(1, $page['products']['total']);
+        $this->assertNotEmpty($page['facets']['columns']);
+        // Once for the list, once for its filters; never once per section.
+        $this->assertLessThanOrEqual(2, $searches);
+        // What the words found is for the queries: it never reaches the page or its address.
+        $this->assertArrayNotHasKey(CatalogFilterQuery::FOUND, $page['filters']);
+        $this->assertStringNotContainsString(CatalogFilterQuery::FOUND, json_encode($page));
+    }
+
+    /**
+     * Decision of 2026-12-05: a ticked characteristic was read again for every section of the
+     * filters, as the words were; it is looked up once too, and the counts stay what they find.
+     */
+    public function test_a_ticked_characteristic_is_looked_up_once(): void
+    {
+        ['laptop' => $laptop] = $this->catalog();
+        $lookups = 0;
+        DB::listen(function ($query) use (&$lookups): void {
+            $lookups += str_contains($query->sql, '"normalized_value" in (') ? 1 : 0;
+        });
+        $page = $this->get('/catalog?'.http_build_query(['attributes' => ['ram' => ['16 gb']]]))->assertOk()->viewData('page')['props'];
+
+        $this->assertSame([$laptop->id], collect($page['products']['data'])->pluck('id')->all());
+        $this->assertLessThanOrEqual(2, $lookups);
+        $this->assertStringNotContainsString(CatalogFilterQuery::FOUND_BY_ATTRIBUTE, json_encode($page));
+    }
+
+    /**
+     * Decision of 2026-12-05: a buyer types the name read on the card, and the card names the
+     * product in the buyer's language; the search read only the name the bot stored.
+     */
+    public function test_a_product_is_found_by_its_name_in_each_language_of_the_catalog(): void
+    {
+        ['laptop' => $laptop, 'memory' => $memory] = $this->catalog();
+        $memory->update(['translations' => ['cs' => ['title' => 'Paměťová sada Kingston Fury Beast', 'description' => 'Stolní počítač'],
+            'uk' => ['title' => 'Комплект пам’яті Kingston Fury Beast']]]);
+        $found = fn (string $search): array => collect($this->get('/catalog?search='.urlencode($search))->assertOk()
+            ->viewData('page')['props']['products']['data'])->pluck('id')->all();
+
+        $this->assertSame([$memory->id], $found('paměťová sada'));
+        $this->assertSame([$memory->id], $found('pametova sada kingston'));
+        $this->assertSame([$memory->id], $found('КОМПЛЕКТ ПАМ’ЯТІ'));
+        // The translated description is still not read.
+        $this->assertSame([], $found('stolní počítač'));
+        $this->getJson('/search/suggest?q='.urlencode('pametova sada'))->assertOk()->assertJsonPath('items.0.id', $memory->id);
+    }
+
+    /**
+     * Decision of 2026-12-05: a text longer than the search reads (a pasted name) was refused, and
+     * the refusal sent the visitor to the start page without a word. It is cut instead.
+     */
+    public function test_a_text_longer_than_the_search_reads_is_cut_not_refused(): void
+    {
+        ['laptop' => $laptop] = $this->catalog();
+        $long = 'Lenovo ThinkPad '.str_repeat('x', 300);
+
+        $page = $this->get('/catalog?search='.urlencode($long))->assertOk()->viewData('page')['props'];
+        $this->assertSame(CatalogFacetBuilder::SEARCH_LENGTH, mb_strlen($page['filters']['search']));
+        $this->assertSame([], $page['products']['data']);
+        $this->getJson('/search/suggest?q='.urlencode($long))->assertOk()->assertJsonPath('total', 0);
+        // Past what the shop allows at all, the address is still refused.
+        $this->get('/catalog?search='.str_repeat('x', 2001))->assertRedirect();
     }
 
     public function test_suggestions_answer_the_same_words(): void

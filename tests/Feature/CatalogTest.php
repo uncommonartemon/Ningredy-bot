@@ -136,14 +136,45 @@ class CatalogTest extends TestCase
         $product->attributes()->create(['attribute_definition_id' => $cpu->id, 'value' => 'Shared CPU']);
         $product->attributes()->create(['attribute_definition_id' => $ram->id, 'value' => '16', 'unit' => 'GB']);
         $product->defaultVariant()->firstOrFail()->attributes()->create(['attribute_definition_id' => $ram->id, 'value' => '32', 'unit' => 'GB']);
-        $product->defaultVariant()->update(['translations' => ['cs' => ['description' => 'Jiný popis']]]);
+        $product->defaultVariant()->update(['translations' => ['cs' => ['title' => 'Notebook 32 GB', 'description' => 'Jiný popis']]]);
         $this->get('/catalog')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('products.data.0.attributes', 2)
             ->where('products.data.0.attributes.0.value', 'Shared CPU')
             ->where('products.data.0.attributes.1.value', '32')
             ->where('products.data.0.attributes.1.unit', 'GB')
-            ->where('products.data.0.translations.cs.title', 'Notebook')
-            ->where('products.data.0.translations.cs.description', 'Jiný popis'));
+            // The configuration's own name wins; a card carries the name only, the description
+            // stays on the product's page (decision of 2026-12-05).
+            ->where('products.data.0.translations.cs.title', 'Notebook 32 GB')
+            ->missing('products.data.0.translations.cs.description'));
+    }
+
+    /**
+     * Decision of 2026-12-05: «by name» ordered the names the bot stored, while a visitor reads the
+     * names translated into the visitor's language; the list looked shuffled. The page says its language in
+     * a cookie and the list is ordered by the names it shows, the stored one where none is translated.
+     */
+    public function test_ordering_by_name_follows_the_names_in_the_visitors_language(): void
+    {
+        $category = Category::where('slug', 'laptops')->firstOrFail();
+        $alpha = $this->product($category, ['title' => 'Alpha laptop', 'translations' => ['cs' => ['title' => 'Notebook Alpha'], 'uk' => ['title' => 'Ноутбук Alpha']]]);
+        $beta = $this->product($category, ['title' => 'Beta laptop', 'translations' => ['cs' => ['title' => 'Herní Beta'], 'uk' => ['title' => 'Ігровий Beta']]]);
+        $gamma = $this->product($category, ['title' => 'Gamma laptop']);
+        $order = fn (?string $locale): array => collect(($locale ? $this->withUnencryptedCookie('catalog_locale', $locale) : $this)
+            ->get('/catalog?sort=title')->assertOk()->viewData('page')['props']['products']['data'])->pluck('id')->all();
+
+        // Czech: «Gamma laptop» (untranslated) < «Herní Beta» < «Notebook Alpha».
+        $this->assertSame([$gamma->id, $beta->id, $alpha->id], $order('cs'));
+        // Ukrainian, by its own alphabet: Cyrillic first, «Ігровий» before «Ноутбук» (by the codes
+        // of the letters «І» came after every other), then the Latin name.
+        $this->assertSame([$beta->id, $alpha->id, $gamma->id], $order('uk'));
+        // No cookie, or a language the shop does not offer: the shop's main language.
+        $this->assertSame($order('cs'), $order(null));
+        $this->assertSame($order('cs'), $order('xx'));
+
+        // A name not translated into the visitor's language is shown in the shop's main one, and
+        // ordered by it: «Herní Delta» after «Gamma laptop», where the stored «Able laptop» would not be.
+        $delta = $this->product($category, ['title' => 'Able laptop', 'translations' => ['cs' => ['title' => 'Herní Delta']]]);
+        $this->assertSame([$beta->id, $alpha->id, $gamma->id, $delta->id], $order('uk'));
     }
 
     public function test_price_sort_orders_the_prices_shown_on_cards_and_ignores_inactive_variants(): void

@@ -118,6 +118,15 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .filters-panel > header strong { flex: 1; font-size: 16px; }
 .filters-reset { border: 0; padding: 8px 0; color: var(--accent); background: none; font-size: 13px; }
 .filters-close, .filters-mobile-footer, .filter-backdrop { display: none; }
+/* The rail stands beside the list (decision of 2026-12-05): it stays on the screen while the list
+   moves and scrolls by itself when it is the longer one. In the page's flow a long rail ran far
+   below a short list, and a value ticked low in it left the list above the window: the visitor
+   saw the rail and an empty column. Its title and «reset» stay at its top. */
+@media (min-width: 901px) {
+    .catalog-filters-root { position: sticky; top: calc(var(--header) + 12px); }
+    .filters-panel { max-height: calc(100svh - var(--header) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    .filters-panel > header { position: sticky; z-index: 2; top: 0; background: var(--panel); }
+}
 .filter-section { border-bottom: 1px solid var(--line); }
 .filter-section:last-of-type { border-bottom: 0; }
 .filter-section__heading { margin: 0; font: inherit; }
