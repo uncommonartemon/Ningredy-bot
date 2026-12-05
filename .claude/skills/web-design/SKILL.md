@@ -53,7 +53,8 @@ capitals only.
 4. **Numbers are typeset.** Prices, specs and counts use `--display` with
    tabular figures so columns line up while filtering.
 5. **Nothing moves without a reason.** In the catalog and on product pages motion
-   explains a change of state — a filter applied, a page swapped, a card opened.
+   explains a change of state — a filter applied, a portion joined, a card coming
+   into view, a card opened.
    The start page is the exception by decision of 2026-11-25: it is a scene the
    visitor's scroll drives (see "The start page" below).
 6. **Empty states carry the same weight as full ones.** A catalog with no
@@ -70,6 +71,13 @@ browser's **View Transitions API** for anything that crosses a page boundary.
   seconds to appear.
 - Respect `prefers-reduced-motion`: transitions collapse to a plain fade, and
   ambient loops stop entirely.
+- A product card is shown the first time it enters the window (decision of 2026-12-05;
+  `resources/js/cardReveal.js`, the `v-card-reveal` directive; the motion is `.card-reveal`
+  in `app.css`): it rises from the side the scroll brings it from and its photo settles,
+  once. Cards that came in together queue by rows, left to right. Give a list of cards this
+  instead of animating the whole list on load: an entrance nobody sees is no entrance. The
+  classes come off when the card has arrived, so they never meet the list's own moves, and
+  while one page gives way to another the cards stand as they are.
 
 ### The start page's scroll scene
 
