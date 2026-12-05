@@ -126,6 +126,14 @@ ends or the next navigation will find two elements claiming one name.
 
 - Content max width 1540px, gutters `clamp(18px, 3.5vw, 54px)`.
 - Catalog: sticky filter rail on the left from 1100px up, drawer below that.
+- The catalog's list comes in portions (decision of 2026-12-05): Inertia's `<InfiniteScroll>`
+  joins two by themselves, then a «show more» button takes over, so the foot of the page stays
+  reachable. Its items are the direct children of the grid; keep it that way, or the address
+  stops following the portion being read. While the visitor moves down, a bar at the foot of
+  the window (`Components/CatalogBar.vue`) says how much is shown and leads to the top and to
+  the contacts. It follows the header's own rule (`headerScroll.js`): the header and the bar
+  are never on screen for the same reason. A new fixed element on that page joins the rule
+  instead of bringing scroll logic of its own.
 - Home: a single strong statement above the fold, then proof (real products,
   real counts), then entry points into the catalog. No carousel of banners.
 - Grid: cards are equal height with the photo in a fixed 4:3 box; text never

@@ -110,7 +110,7 @@ class CatalogDynamicFacetsTest extends TestCase
     {
         $this->matrix();
         $filters = ['category' => 'laptops', 'brands' => ['Alpha', 'Beta'], 'colors' => ['Red'],
-            'attributes' => ['ram' => ['16 gb']], 'max_price' => 350, 'per_page' => 1];
+            'attributes' => ['ram' => ['16 gb']], 'max_price' => 350];
         $page = $this->catalog($filters);
 
         foreach (['columns', 'attributes'] as $section) {

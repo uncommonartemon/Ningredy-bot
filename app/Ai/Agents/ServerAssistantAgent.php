@@ -11,6 +11,7 @@ use App\Ai\Tools\GetProduct;
 use App\Ai\Tools\GetRecentErrors;
 use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
+use App\Ai\Tools\ManageCatalogSettings;
 use App\Ai\Tools\ManageCharacteristicDictionary;
 use App\Ai\Tools\ManageDatabase;
 use App\Ai\Tools\ManageDraftPhotos;
@@ -158,6 +159,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               google_search_model (Gemini only searches Google for the product search). The Gemini key is entered only in
               the admin («Настройки → AI»); show says only whether it is set and where it comes from.
             - Which products the site's start page shows first («витрина», «товары на главной», «поставь на главную»): ManageStorefrontShowcase.
+            - How many products the site's catalog shows at once («сколько товаров на странице каталога», «порция каталога»): ManageCatalogSettings.
             - How a visitor reaches the shop («контакты», «телефон на сайте», «часы работы», «адрес магазина», «IČO»): ManageShopContacts.
               The site shows them at the foot of every page and under a product's price; while none is set a product page has no way to
               write or call - say so when asked why.
@@ -415,6 +417,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new AddProductSpecifications($this->update),
             new ManageSearchSettings($this->update),
             new ManageStorefrontShowcase($this->update),
+            new ManageCatalogSettings($this->update),
             new ManageShopContacts($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ReviewProductDraft($this->update, app(ProductDraftWorkflow::class)),

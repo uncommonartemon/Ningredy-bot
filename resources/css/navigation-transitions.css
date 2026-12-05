@@ -5,9 +5,7 @@
    (View Transitions); nothing of the old page keeps running under the new one. The header is
    captured apart and stays where it is; the mark under the current link (store-nav-mark) is
    carried from one link to the other by the browser. */
-html[data-page-transition='results'] .products-stage,
-html[data-page-transition='page-next'] .products-stage,
-html[data-page-transition='page-previous'] .products-stage { view-transition-name: catalog-results; }
+html[data-page-transition='results'] .products-stage { view-transition-name: catalog-results; }
 
 ::view-transition-group(root) { animation-duration: 640ms; }
 ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; animation-duration: 640ms; animation-timing-function: cubic-bezier(.7, 0, .2, 1); animation-fill-mode: both; }
@@ -22,14 +20,12 @@ html[data-page-transition='back']::view-transition-new(root) { z-index: 1; anima
 ::view-transition-group(store-nav-mark) { animation-duration: 480ms; animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
 ::view-transition-old(store-nav-mark), ::view-transition-new(store-nav-mark) { height: 100%; }
 
-/* A change inside the catalog - filters, sorting, the next page of results - moves the results only. */
-html:is([data-page-transition='results'], [data-page-transition='page-next'], [data-page-transition='page-previous'])::view-transition-old(root) { display: none; }
-html:is([data-page-transition='results'], [data-page-transition='page-next'], [data-page-transition='page-previous'])::view-transition-new(root) { animation: none; }
+/* A change inside the catalog - filters, sorting, another category - moves the results only. */
+html[data-page-transition='results']::view-transition-old(root) { display: none; }
+html[data-page-transition='results']::view-transition-new(root) { animation: none; }
 ::view-transition-group(catalog-results) { animation: none; }
 ::view-transition-old(catalog-results) { animation: results-leave 170ms ease-out both; }
 ::view-transition-new(catalog-results) { animation: results-enter 300ms cubic-bezier(.2,.7,.2,1) both; }
-html[data-page-transition='page-previous']::view-transition-old(catalog-results) { animation-name: results-leave-reverse; }
-html[data-page-transition='page-previous']::view-transition-new(catalog-results) { animation-name: results-enter-reverse; }
 html[data-page-transition] :is(.catalog-cards-enter-active, .catalog-cards-leave-active, .catalog-cards-move) { transition: none; }
 html[data-page-transition] :is(.catalog-cards-enter-from, .catalog-cards-leave-to) { opacity: 1; transform: none; }
 
@@ -39,8 +35,6 @@ html[data-page-transition] :is(.catalog-cards-enter-from, .catalog-cards-leave-t
 @keyframes page-surface { from { opacity: .28; transform: scale(.93); } to { opacity: 1; transform: none; } }
 @keyframes results-leave { to { opacity: 0; transform: translateX(-18px); } }
 @keyframes results-enter { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
-@keyframes results-leave-reverse { to { opacity: 0; transform: translateX(18px); } }
-@keyframes results-enter-reverse { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
