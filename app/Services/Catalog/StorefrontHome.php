@@ -12,13 +12,13 @@ use Illuminate\Support\Collection;
 
 /**
  * Everything the storefront's start page shows, read from the catalog as it is now: the
- * products on the plates and in the row of new ones (the shop's showcase first), the ways
+ * products on the laptop's screen and in the row of new ones (the shop's showcase first), the ways
  * into the catalog with their counts and lowest prices, and the catalog's own numbers.
  * Nothing here is written by hand; an empty catalog gives empty lists, not invented ones.
  */
 class StorefrontHome
 {
-    private const PLATES = 3;
+    private const ON_SCREEN = 3;
 
     private const ARRIVALS = 12;
 
@@ -42,11 +42,11 @@ class StorefrontHome
         $withPhotos = fn (Builder $query): Builder => $query->whereHas('media', fn (Builder $media) => $this->catalogImages($media));
 
         return [
-            // The shop's choice first; then laptops with photos, newest first: the shop is mostly
-            // laptops and the plates are its face.
-            'plates' => $this->cardsOf($chosen->concat($withPhotos($this->cardQuery())->whereNotIn('id', $chosen->pluck('id'))
+            // On the laptop's screen at the top of the page: the shop's choice first, then laptops
+            // with photos, newest first - the shop is mostly laptops and this screen is its face.
+            'screen' => $this->cardsOf($chosen->concat($withPhotos($this->cardQuery())->whereNotIn('id', $chosen->pluck('id'))
                 ->orderByRaw("CASE WHEN product_type = 'laptop' THEN 0 ELSE 1 END")
-                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::PLATES)->get())->take(self::PLATES)),
+                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get())->take(self::ON_SCREEN)),
             'arrivals' => $this->cardsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
             'ways' => $this->ways($visible, $configurations),
@@ -84,7 +84,7 @@ class StorefrontHome
 
     /**
      * The showcase picked in the admin, in its order: only products the catalog shows and that
-     * have a photo, because a plate or a card without its photo says nothing.
+     * have a photo, because a row of the screen or a card without its photo says nothing.
      *
      * @return Collection<int, Product>
      */

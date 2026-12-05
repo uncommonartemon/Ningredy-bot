@@ -213,6 +213,10 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .product-card__body { display: flex; flex-direction: column; flex: 1; gap: 13px; min-width: 0; padding: 16px; }
 .product-card__meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 9px; }
 .product-card__meta p { margin: 0; color: var(--accent); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; font-weight: 700; }
+/* A value being read in (DecodeText): the value holds its room unseen, the running characters lie over it. */
+.decode-text { position: relative; display: inline-block; white-space: nowrap; }
+.decode-text__value { color: transparent; }
+.decode-text__shown { position: absolute; top: 0; left: 0; user-select: none; }
 .stock { display: inline-flex; align-items: center; gap: 5px; color: #a5a5b5; font-size: 13px; font-weight: 500; }
 .stock::before { content: ''; flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .stock--in_stock { color: #a6ddc8; }

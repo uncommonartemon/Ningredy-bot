@@ -29,7 +29,7 @@ use InvalidArgumentException;
 
 /**
  * Decision of 2026-11-27: the shop picks the products its start page shows first. The first
- * three are the plates of the first screen; all of them lead the row of new products.
+ * three stand on the laptop's screen at the top of the page; all of them lead the row of new products.
  */
 class StorefrontShowcasePage extends Page implements HasForms
 {
@@ -75,7 +75,7 @@ class StorefrontShowcasePage extends Page implements HasForms
                         Product::query()->whereIn('id', $values)->get()))
                     ->searchPrompt(__('Название, бренд, модель или код'))
                     ->noSearchResultsMessage(__('Таких товаров нет'))
-                    ->helperText(__('Первые три — карточки на первом экране сайта; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
+                    ->helperText(__('Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
             ]),
             // How a visitor reaches the shop (decision of 2026-11-29): the site shows what is filled.
             Section::make(__('Контакты магазина'))
