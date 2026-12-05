@@ -414,7 +414,7 @@ onBeforeUnmount(() => {
 
         <section :class="['hero', { 'hero--screen': screen.length }]">
             <h1 class="hero__words" :aria-label="t('home.headline')">
-                <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner">{{ word }}</span></span>
+                <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner">{{ word }}</span>{{ ' ' }}</span>
             </h1>
             <div v-if="screen.length" ref="plate" class="hero__screen">
                 <div class="hero__screen-face">
