@@ -164,15 +164,29 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   box (`fitPoster` in `Pages/Home.vue`): Ukrainian and Czech words are longer than English
   ones. Outline text filling with colour as it crosses the screen is the page's one repeated
   device; do not add a second.
-- Photos still sit on light plates and nothing is laid over them; a line never runs under a plate.
-- The plates of the first screen answer the pointer (`resources/js/heroPlates.js`, decision of
-  2026-11-30). A plate is never simply scaled up. The pointer's movement leans the plates the
-  way it goes, three degrees at most, and they come back to rest in one move: like everything
-  else here they do not swing or bounce (decision of 2026-12-02, in place of the swinging tags).
-  Pointing at one inspects it - the photo lifts off and
-  leaves its outline, a 2px scan line crosses once, the price counts itself again, the other
-  plates step back. The scan line is the only thing that ever crosses a photo, and only for
-  that one pass. The numbers of the lean live in `resources/js/plateMotion.js` and are tested.
+- Photos still sit on a light plate and nothing is laid over them.
+- The first screen's showcase is the screen of the line laptop (decision of 2026-12-05, in place
+  of the three plates of 2026-11-30 and their lean of 2026-12-02). One light plate holds the
+  shop's three products, a row each, and is laid onto the drawn screen by a projective
+  `matrix3d()` computed from the screen's four corners in the frame the canvas draws them
+  (`resources/js/screenStage.js`, tested; `resources/js/heroScreen.js`). It opens with the lid,
+  turns with the pointer and leaves with the scroll because it is the drawing's own screen: do
+  not animate the plate's transform apart from the drawing, and give it no `will-change` (it
+  must be drawn at the size it is seen at, not scaled from a small picture).
+- The laptop stands where its screen fills the room the words of the first screen leave
+  (`standFor` in `Components/Home/LaptopWire.vue`): the lit screen never touches the words, the
+  frame is a line and may pass behind them. It stands again when a line changes its width.
+- One row of the screen is open: large photo, whose product it is and in what condition, title,
+  poster price. A mouse pointing at a row or the keyboard reaching it opens it; a 2px scan line
+  then passes once and the price counts itself again. The scan line is the only thing that ever
+  crosses a photo, and only for that one pass. A touch opens nothing and goes to the product: a
+  row that changed size under a finger would send the press to its neighbour.
+- Where there is no room beside the words (a window under 1000px wide or 620px high) the same
+  plate stands flat in the flow under them. The rule is written twice, in `home.css` and in
+  `Pages/Home.vue` ("roomy"): change both.
+- The drawing is in true perspective (decision of 2026-12-05): the front edge is nearer and
+  larger. A scene that turns the laptop begins where the one before it ends; two scenes writing
+  the same value of the pose at once hand the laptop over with a jerk.
 - A phone hides and returns its address bar while the page is scrolled, and the window reports
   a new height each time. The start page fits its lines again only for a new width, and asks
   ScrollTrigger for the safe refresh (`ScrollTrigger.refresh(true)`), which waits for the scroll

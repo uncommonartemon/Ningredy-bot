@@ -1,5 +1,5 @@
 /* The start page: a scene tied to the scroll. It lives inside .catalog-page and deepens its
-   charcoal so the line drawing behind and the light photo plates in front both stand out. */
+   charcoal so the line drawing behind and the light photo plate in front both stand out. */
 
 .home-page {
     --bg: #0b0c10; --panel: #13141a; --panel-solid: #13141a; --panel-soft: #1b1c25; --line: #2a2c3b;
@@ -26,35 +26,47 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 /* A line keeps the whole height of its letters: the tail of a J is not cut by the line's own edge and
    does not reach the caron of the line below (decision of 2026-11-30). */
 .hero__words { display: grid; margin: 0; font-size: min(15vw, 20svh, 250px); line-height: 1.02; }
-/* With plates beside them the lines keep to the left and are fitted to that room. */
-.hero--plates .hero__words { max-width: 66%; }
 .hero__word { display: block; overflow: hidden; padding-top: .1em; margin-top: -.1em; white-space: nowrap; }
 .hero__word-inner { display: inline-block; will-change: transform; }
 .hero__word--1 { color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .82); }
 
-.hero__plates { position: absolute; inset: 0; pointer-events: none; }
-.hero__plate {
-    position: absolute; display: grid; width: clamp(170px, 15vw, 260px); padding: 8px 8px 12px; border-radius: 16px;
-    color: var(--ink) !important; background: var(--plate); box-shadow: 0 30px 80px #00000073; pointer-events: auto; transform-style: preserve-3d;
-    transition: rotate .4s cubic-bezier(.2, .7, .2, 1), box-shadow .3s;
-}
-.hero__plate:hover { rotate: 0deg; box-shadow: 0 34px 90px #000000a6; }
-.hero__plate--0 { top: 4%; right: 2%; rotate: 5deg; }
-.hero__plate--1 { top: 36%; right: 17%; rotate: -6deg; width: clamp(150px, 12.5vw, 220px); }
-.hero__plate--2 { top: 46%; right: 0; rotate: -2deg; width: clamp(160px, 14vw, 240px); }
-/* The photo is a tile of its own on the plate: under a pointer it lifts off and leaves its outline behind. */
-.hero__plate-photo { position: relative; display: block; aspect-ratio: 4 / 3; transform-style: preserve-3d; }
-.hero__plate-tile { position: absolute; inset: 0; border-radius: 10px; background: var(--plate); }
-.hero__plate-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6%; }
-.hero__plate-print { position: absolute; inset: 4%; border: 1px dashed #10111666; border-radius: 8px; background:
-    linear-gradient(#10111640, #10111640) center / 14px 1px no-repeat, linear-gradient(#10111640, #10111640) center / 1px 14px no-repeat; opacity: 0; visibility: hidden; }
-/* The line of the scan that passes over a plate being inspected. */
-.hero__plate-scan { position: absolute; z-index: 2; top: 0; right: 0; left: 0; height: 2px; border-radius: 2px; background: #12c7a8; box-shadow: 0 0 16px 2px #52f6da99; opacity: 0; visibility: hidden; pointer-events: none; transform: translateZ(70px); }
-.hero__plate-caption { display: grid; gap: 1px; padding: 8px 6px 0; border-top: 1px solid #1011161f; font-size: 13px; line-height: 1.35; }
-.hero__plate-caption small { color: #5c5f6e; font-size: 13px; }
-.hero__plate-caption strong { overflow: hidden; font: 700 13px/1.3 'Manrope Variable', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-/* The price is what the plate is for: set large in tabular figures. */
-.hero__plate-caption em { margin-top: 4px; font: 800 clamp(24px, 2vw, 32px)/1 var(--poster); font-style: normal; font-variant-numeric: tabular-nums; }
+/* The showcase (decision of 2026-12-05): the screen of the laptop drawn behind the page, lit, with
+   the products the shop chose. The plate is light because photos need the light. Here it stands in
+   the page's flow, a screen seen from the front; in a roomy window the page lays it onto the drawn
+   screen itself (see the end of this file and resources/js/heroScreen.js). It is a list: the open
+   row shows its photo large, the others their name and price, and pointing at a row opens it.
+   Everything on it is sized by the plate's own width, so it reads the same at any size. */
+.hero__screen { position: relative; width: min(100%, 560px); margin: 26px 0 30px; container-type: inline-size; }
+.hero__screen-face { position: relative; height: 100%; overflow: hidden; border-radius: clamp(8px, 2.2cqw, 14px); color: var(--ink); background: var(--plate); box-shadow: 0 0 0 1px #ffffff1f, 0 0 90px #f1f1ee24; }
+.hero__panes { display: flex; flex-direction: column; height: 100%; margin: 0; padding: 0; list-style: none; }
+.hero__pane { flex: none; border-top: 1px solid #1011161f; background: #e9e9e5; transition: background-color .3s; }
+.hero__pane:first-child { border-top: 0; }
+.hero__pane.is-open { background: var(--plate); }
+.hero__pane > a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 clamp(10px, 2.8cqw, 22px); height: 100%; padding: clamp(7px, 1.6cqw, 12px) clamp(12px, 3cqw, 24px); color: inherit !important; }
+.hero__pane > a:focus-visible { outline: 2px solid var(--ink); outline-offset: -5px; }
+.hero__pane-photo { position: relative; width: clamp(54px, 13cqw, 96px); min-height: clamp(40px, 9cqw, 64px); transition: width .5s cubic-bezier(.2, .7, .2, 1); }
+.hero__pane-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hero__pane-body { display: grid; grid-template: 'no title price' auto / auto minmax(0, 1fr) auto; align-items: center; gap: 0 clamp(8px, 2cqw, 16px); min-width: 0; }
+.hero__pane-no { grid-area: no; color: #5c5f6e; font: 600 13px/1.3 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.hero__pane-kind { display: none; grid-area: kind; overflow: hidden; color: #5c5f6e; font: 600 13px/1.3 'Manrope Variable', sans-serif; letter-spacing: .04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.hero__pane-title { grid-area: title; overflow: hidden; font: 600 clamp(13px, 2.4cqw, 15px)/1.3 'Manrope Variable', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+/* The price is what the screen is for: poster type in tabular figures, largest on the open row. */
+.hero__pane-price { grid-area: price; font: 800 clamp(22px, 5.2cqw, 34px)/1 var(--poster); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hero__pane-go { display: none; grid-area: go; width: clamp(18px, 4cqw, 26px); stroke-width: 1.8; transition: transform .25s; }
+.hero__pane.is-open .hero__pane-photo { width: 45cqw; min-height: 44cqw; }
+.hero__pane.is-open .hero__pane-body { grid-template: 'no kind kind' auto 'title title title' minmax(0, 1fr) 'price price go' auto / auto minmax(0, 1fr) auto; align-items: start; gap: clamp(4px, 1.2cqw, 10px) clamp(8px, 2cqw, 16px); padding: clamp(2px, .8cqw, 8px) 0; }
+.hero__pane.is-open .hero__pane-kind { display: block; }
+.hero__pane.is-open .hero__pane-title { display: -webkit-box; font-weight: 700; font-size: clamp(14px, 3cqw, 20px); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.hero__pane.is-open .hero__pane-price { align-self: end; font-size: clamp(36px, 12cqw, 84px); line-height: .9; }
+.hero__pane.is-open .hero__pane-go { display: block; align-self: end; justify-self: end; margin-bottom: .6cqw; }
+.hero__pane.is-open > a:hover .hero__pane-go { transform: translateX(4px); }
+/* What a row says is read in again when the row opens or shuts, so its text never jumps into place. */
+.hero__pane-body > * { animation: pane-shut .32s ease-out both; }
+.hero__pane.is-open .hero__pane-body > * { animation-name: pane-open; }
+@keyframes pane-open { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pane-shut { from { opacity: 0; } }
+/* The line of the scan that passes down the screen when a row is opened. */
+.hero__screen-scan { position: absolute; z-index: 2; top: 0; right: 0; left: 0; height: 2px; background: #12c7a8; box-shadow: 0 0 16px 2px #52f6da99; opacity: 0; visibility: hidden; pointer-events: none; }
 
 .hero__foot { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: end; margin-top: auto; padding-top: 24px; }
 .hero__copy p { max-width: 52ch; margin: 0 0 18px; color: #c9cddb; font-size: 17px; line-height: 1.5; }
@@ -276,6 +288,23 @@ html.lenis.lenis-stopped { overflow: clip; }
     .home-page { --edge: max(24px, calc((100vw - 1460px) / 2)); --gutter: max(76px, calc((100vw - 1460px) / 2)); padding-inline: var(--gutter); }
     .home-page > .store-header { margin-inline: calc(var(--edge) - var(--gutter)); }
 }
+/* A roomy window: the words keep to the left and the showcase leaves the page's flow for the
+   laptop's screen. The page gives the plate its size and lays it onto the screen as it is drawn
+   (resources/js/heroScreen.js; Pages/Home.vue asks for the same window by the name "roomy");
+   until it has, the plate is not shown. Its rows share the screen's height, and the open one
+   takes most of it. */
+@media (min-width: 1000px) and (min-height: 620px) {
+    .hero--screen .hero__words { max-width: 66%; }
+    .hero__screen { position: fixed; top: 0; left: 0; width: 0; height: 0; margin: 0; transform: scale(0); transform-origin: 0 0; }
+    .hero__screen-face { border-radius: 1.3cqw; }
+    .hero__pane { flex: 1 1 0; min-height: 0; transition: flex-grow .5s cubic-bezier(.2, .7, .2, 1), background-color .3s; }
+    .hero__pane.is-open { flex-grow: 3.3; }
+    .hero__pane-photo, .hero__pane.is-open .hero__pane-photo { min-height: 0; }
+}
+/* On a still page the plate is laid onto the screen once and leaves with the first screen. */
+@media (min-width: 1000px) and (min-height: 620px) and (prefers-reduced-motion: reduce) {
+    .hero__screen { position: absolute; }
+}
 @media (max-width: 1099px) {
     .home-page > .home-rail, .home-page > .home-tape { display: none; }
     .hero__actions { grid-template-columns: minmax(0, 1fr); }
@@ -284,12 +313,6 @@ html.lenis.lenis-stopped { overflow: clip; }
 @media (max-width: 899px) {
     .hero { min-height: 0; }
     .hero__words { font-size: min(19vw, 190px); }
-    .hero--plates .hero__words { max-width: none; }
-    .hero__plates { position: static; display: flex; gap: 12px; margin: 26px calc(-1 * var(--gutter)) 0; padding: 12px var(--gutter) 30px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
-    .hero__plate, .hero__plate--1, .hero__plate--2 { position: static; flex: 0 0 62%; width: auto; max-width: 280px; box-shadow: 0 18px 40px #00000073; }
-    .hero__plate--0 { rotate: -2deg; }
-    .hero__plate--1 { rotate: 2deg; }
-    .hero__plate--2 { rotate: -1deg; }
     .hero__foot { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
     .hero__cta { justify-self: stretch; min-height: 68px; }
     .hero__stats { justify-content: flex-start; }
@@ -323,7 +346,8 @@ html.lenis.lenis-stopped { overflow: clip; }
 @media (prefers-reduced-motion: reduce) {
     .brands__row { flex-wrap: wrap; width: auto; padding: 0 var(--gutter); gap: 8px 32px; }
     .brands__line[aria-hidden='true'], .brands__row a[aria-hidden='true'] { display: none; }
-    .hero__plate, .hero__cta, .gallery__photo img, .gallery__progress i, .index__name, .index__arrow { transition: none; }
+    .hero__pane, .hero__pane-photo, .hero__pane-go, .hero__cta, .gallery__photo img, .gallery__progress i, .index__name, .index__arrow { transition: none; }
+    .hero__pane-body > * { animation: none; }
     .index__row:is(:hover, :focus-visible) .category-icon path { animation: none; }
     .home-page > .home-dock, .home-page > .home-dock--shown { transform: none; transition: none; }
 }

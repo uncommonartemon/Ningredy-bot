@@ -25,7 +25,7 @@ class ManageStorefrontShowcase implements Tool
     public function description(): Stringable|string
     {
         return 'The products the site\'s start page shows first («Витрина», «товары на главной»), at most '.StorefrontShowcase::LIMIT.', in order: '
-            .'the first three are the plates on the first screen, all of them lead the row of new products; one taken off sale or without '
+            .'the first three stand on the laptop\'s screen at the top of the start page, all of them lead the row of new products; one taken off sale or without '
             .'a photo is skipped by the site until it can be shown; with none chosen the page takes the newest products with photos. '
             .'action=show lists them; action=set replaces the whole list with product_ids in that order (an empty list clears it); '
             .'action=add puts product_ids at position (1-based, the end when omitted); action=remove takes product_ids out.';

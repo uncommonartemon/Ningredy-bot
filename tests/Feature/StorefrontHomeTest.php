@@ -27,9 +27,9 @@ class StorefrontHomeTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Home')
-            // With nothing chosen in the admin, a laptop with a photo leads the plates even when a component is newer.
-            ->where('plates.0.id', $laptop->id)
-            ->has('plates', 2)
+            // With nothing chosen in the admin, a laptop with a photo leads the screen even when a component is newer.
+            ->where('screen.0.id', $laptop->id)
+            ->has('screen', 2)
             ->has('arrivals', 3)
             ->where('stats.products', 3)
             ->where('stats.in_stock', 2)
@@ -85,7 +85,7 @@ class StorefrontHomeTest extends TestCase
             ->where('ways', [['key' => 'new', 'count' => 2, 'lowest' => null, 'href' => '/catalog?condition%5B0%5D=new']])
             ->where('stats.lowest', null)
             ->where('categories.0.lowest', null)
-            ->where('plates.0.price', null)
+            ->where('screen.0.price', null)
             ->etc());
     }
 
@@ -103,7 +103,7 @@ class StorefrontHomeTest extends TestCase
             ->etc());
     }
 
-    public function test_the_showcase_leads_the_plates_and_the_row_in_the_shops_order(): void
+    public function test_the_showcase_leads_the_screen_and_the_row_in_the_shops_order(): void
     {
         $newest = [];
         foreach (range(1, 4) as $number) {
@@ -122,7 +122,7 @@ class StorefrontHomeTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             // Chosen and shown first, in order; then the newest laptops with photos; nothing twice.
-            ->where('plates', fn ($plates) => collect($plates)->pluck('id')->all() === [$part->id, $first->id, $newest[3]->id])
+            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$part->id, $first->id, $newest[3]->id])
             ->where('arrivals', fn ($arrivals) => collect($arrivals)->pluck('id')->all()
                 === [$part->id, $first->id, $photoless->id, $newest[3]->id, $newest[2]->id, $newest[1]->id])
             ->etc());
@@ -202,7 +202,7 @@ class StorefrontHomeTest extends TestCase
     public function test_an_empty_catalog_gives_an_empty_start_page_not_an_error(): void
     {
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Home')->where('plates', [])->where('arrivals', [])->where('ways', [])->where('categories', [])
+            ->component('Home')->where('screen', [])->where('arrivals', [])->where('ways', [])->where('categories', [])
             ->where('stats.products', 0)->where('stats.lowest', null)->where('stats.updated_at', null)->etc());
     }
 

@@ -60,7 +60,7 @@ const messages = {
             statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
             arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
-            catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
+            showcase: 'The shop’s picks', catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
         },
         contact: {
             title: 'Contacts', phone: 'Phone', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Address', hours: 'Opening hours',
@@ -164,7 +164,7 @@ const messages = {
             statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
             emptyBench: 'Katalog se plní. Nové produkty se zde objeví hned po potvrzení.',
             arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
-            catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
+            showcase: 'Výběr obchodu', catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
         },
         contact: {
             title: 'Kontakty', phone: 'Telefon', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Adresa', hours: 'Otevírací doba',
@@ -268,7 +268,7 @@ const messages = {
             statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
-            catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
+            showcase: 'Вибір магазину', catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
         },
         contact: {
             title: 'Контакти', phone: 'Телефон', email: 'Пошта', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Адреса', hours: 'Години роботи',

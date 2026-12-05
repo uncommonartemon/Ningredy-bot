@@ -2,9 +2,11 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 // A value that is read in like an instrument's display: its characters run through
-// others of the same kind and settle from left to right. Digits stay digits, so a
-// number set in tabular figures keeps its width while it settles. Screen readers get
-// the plain text; a visitor who asked for less motion sees it at once.
+// others of the same kind and settle from left to right. The value itself stands in the
+// page unseen and holds its own room; the running characters are laid over it, so a line
+// around it never wraps or jumps while it settles (letters, unlike tabular digits, differ
+// in width). Screen readers get the plain text; a visitor who asked for less motion sees
+// it at once.
 const props = defineProps({ text: { type: [String, Number], default: '' }, duration: { type: Number, default: 520 }, delay: { type: Number, default: 0 } });
 const shown = ref(String(props.text ?? ''));
 const DIGITS = '0123456789';
@@ -49,5 +51,5 @@ onBeforeUnmount(() => { cancelAnimationFrame(frame); clearTimeout(timer); });
 </script>
 
 <template>
-    <span class="decode-text"><span class="sr-only">{{ text }}</span><span aria-hidden="true">{{ shown }}</span></span>
+    <span class="decode-text"><span class="decode-text__value">{{ text }}</span><span class="decode-text__shown" aria-hidden="true">{{ shown }}</span></span>
 </template>

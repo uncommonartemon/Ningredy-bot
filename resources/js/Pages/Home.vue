@@ -12,7 +12,7 @@ import LaptopWire from '../Components/Home/LaptopWire.vue';
 import StoreContacts from '../Components/StoreContacts.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
 import { railState } from '../depthField';
-import { attachPlates } from '../heroPlates';
+import { attachScreen, inspectRow } from '../heroScreen';
 import { dragRow } from '../dragRow';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
@@ -27,8 +27,10 @@ gsap.registerPlugin(ScrollTrigger);
 // Around the laptop the page has depth (decision of 2026-11-28): registration marks far behind,
 // loose parts in flight at their own pace, a rail beside the page that follows the scroll, and a
 // scroll that glides under a mouse wheel. All of it is tied to the scroll; nothing runs by itself.
+// The laptop's screen is the shop's showcase (decision of 2026-12-05): lit, with the three products
+// the shop chose, laid onto the drawing so it opens with the lid and leaves with the scroll.
 const props = defineProps({
-    plates: { type: Array, required: true },
+    screen: { type: Array, required: true },
     arrivals: { type: Array, required: true },
     ways: { type: Array, required: true },
     categories: { type: Array, required: true },
@@ -61,6 +63,19 @@ const updated = computed(() => (props.stats.updated_at
     ? new Intl.DateTimeFormat(localeTag.value, { day: 'numeric', month: 'long' }).format(new Date(props.stats.updated_at))
     : null));
 const titleOf = (item) => translatedText(item.translations, 'title') || item.title;
+// What a product on the screen is, in a line: whose it is and in what condition.
+const kindOf = (product) => [product.brand || categoryName(product.category), t(`condition.${product.condition}`, '')].filter(Boolean).join(' · ');
+// The showcase: which product's row is open. A mouse pointing at a row opens it, and so does
+// reaching it with the keyboard; a touch goes straight to the product, because a row that
+// changed size under a finger would send the press to its neighbour.
+const plate = ref(null);
+const opened = ref(0);
+const openRow = (index, event) => {
+    if (opened.value === index) return;
+    if (event.type === 'pointerenter' ? event.pointerType !== 'mouse' : !event.target.matches?.(':focus-visible')) return;
+    opened.value = index;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) inspectRow(plate.value, event.currentTarget);
+};
 const catalogUrl = (query) => `/catalog?${new URLSearchParams(query)}`;
 // "from 390 Kč" wherever the catalog has prices; nothing at all where it has none.
 const fromPrice = (lowest) => (lowest ? `${t('from')} ${formatPrice(lowest.price, lowest.currency)}` : null);
@@ -125,10 +140,15 @@ const fitPoster = () => {
     if (outro) fitLines([outro], scope.querySelector('.outro').clientWidth);
 };
 let fittedWidth = 0;
+let fittedHeight = 0;
+// Set while the laptop stands by the first screen's words: asks it to stand by them again.
+let restand;
 const refit = async () => {
     await nextTick();
     fittedWidth = window.innerWidth;
+    fittedHeight = window.innerHeight;
     fitPoster();
+    restand?.();
     // The safe refresh waits for a scroll in progress to end: measuring the page again under a
     // moving finger sets the scroll position and stops the swipe.
     ScrollTrigger.refresh(true);
@@ -137,10 +157,12 @@ const refit = async () => {
 watch(locale, refit);
 let resized;
 // A phone hides and returns its address bar while the page is scrolled, and every time the
-// window reports a new height. Nothing fitted here depends on the height, so only a new width
-// (a turned phone, a resized window) fits the lines again.
+// window reports a new height. Under a finger nothing fitted here depends on that height, so
+// only a new width (a turned phone, a resized window) fits the lines again. A window under a
+// mouse has no such bar: its new height is a new first screen, and that is fitted too.
 const onResize = () => {
-    if (window.innerWidth === fittedWidth) return;
+    const taller = window.innerHeight !== fittedHeight && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (window.innerWidth === fittedWidth && !taller) return;
     clearTimeout(resized);
     resized = setTimeout(refit, 120);
 };
@@ -156,6 +178,7 @@ onMounted(async () => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     fitPoster();
     fittedWidth = window.innerWidth;
+    fittedHeight = window.innerHeight;
     document.fonts?.ready.then(refit);
     window.addEventListener('resize', onResize);
 
@@ -169,18 +192,36 @@ onMounted(async () => {
     document.addEventListener('focusin', keepClear);
 
     media = gsap.matchMedia(scope);
-    media.add({ motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)', mouse: '(hover: hover) and (pointer: fine)' }, (context) => {
-        const { motion, wide, mouse } = context.conditions;
+    // "roomy" is a window with room beside the words for the laptop's screen (the same rule as in home.css).
+    media.add({ motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)', mouse: '(hover: hover) and (pointer: fine)', roomy: '(min-width: 1000px) and (min-height: 620px)' }, (context) => {
+        const { motion, wide, mouse, roomy } = context.conditions;
+        const lit = roomy && plate.value ? find('.hero') : null;
+        // The laptop at rest on the first screen: how far its lid is open, how it is turned and
+        // where it stands. Carrying the showcase it faces the page more squarely, and it stands
+        // where its screen fills the room the words leave (resources/js/heroScreen.js).
+        const stance = lit ? { open: 104, yaw: -0.5, pitch: 0.32 } : { open: 106, yaw: -0.62, pitch: 0.36 };
         const rest = wide ? { x: 0.2, y: -0.03, scale: 1.3 } : { x: 0, y: -0.2, scale: 0.9 };
-        Object.assign(pose, { open: 106, close: 0, explode: 0, yaw: -0.62, pitch: 0.36, alpha: 1, fade: 1, lookX: 0, lookY: 0, ...rest });
+        // The plate stays with the drawing while the page is scrolled; on a still page it leaves with the first screen.
+        const stage = lit ? attachScreen(lit, wire.value, { stance, pinned: motion, moved: () => restand?.() }) : null;
+        const stand = () => Object.assign(rest, stage?.stand());
+        stand();
+        Object.assign(pose, { open: stance.open, close: 0, explode: 0, yaw: stance.yaw, pitch: stance.pitch, alpha: 1, fade: 1, lookX: 0, lookY: 0, ...rest });
         Object.assign(field, { scroll: 0, max: 1, power: 0, parts: true });
         if (!motion) {
             // A still page: the laptop stands open and faint behind the first screen, on its marks;
             // nothing flies, because nothing may follow the scroll.
             pose.alpha = 0.45;
             Object.assign(field, { power: 0.6, parts: false });
+            restand = () => {
+                stand();
+                Object.assign(pose, rest);
+                render();
+            };
             render();
-            return undefined;
+            return () => {
+                restand = undefined;
+                stage?.detach();
+            };
         }
 
         // A mouse wheel moves the page in steps; gliding between them is what lets the layers
@@ -200,13 +241,17 @@ onMounted(async () => {
         // The one entrance: the lid opens while the three lines rise into place and the depth comes up.
         pose.open = 0;
         pose.fade = 0;
-        gsap.timeline({ defaults: { ease: 'power3.out' }, onUpdate: render })
+        const entrance = gsap.timeline({ defaults: { ease: 'power3.out' }, onUpdate: render })
             .to(pose, { fade: 1, duration: 0.6 }, 0)
             .to(field, { power: 1, duration: 1.4, ease: 'power2.out' }, 0.2)
-            .to(pose, { open: 106, duration: 1.5, ease: 'power2.inOut' }, 0.05)
+            .to(pose, { open: stance.open, duration: 1.5, ease: 'power2.inOut' }, 0.05)
             .from('.hero__word-inner', { yPercent: 108, duration: 0.9, stagger: 0.1 }, 0.05)
-            .from('.hero__plate', { autoAlpha: 0, scale: 0.86, duration: 0.7, stagger: 0.09 }, 0.55)
             .from('.hero__foot > *', { autoAlpha: 0, y: 18, duration: 0.5, stagger: 0.08 }, 0.6);
+        // The screen comes on while the lid is still opening, and its rows are read in one after another.
+        if (stage) {
+            entrance.from('.hero__screen-face', { autoAlpha: 0, duration: 0.5, ease: 'power2.out' }, 0.85)
+                .from('.hero__pane', { autoAlpha: 0, y: 14, duration: 0.45, stagger: 0.07, clearProps: 'transform' }, 1);
+        } else if (plate.value) entrance.from('.hero__screen', { autoAlpha: 0, y: 24, duration: 0.7 }, 0.55);
 
         // From here on the scroll is the clock. No scene holds the page in place: every section is
         // passed like any other, so each one below is measured where it stands.
@@ -247,16 +292,30 @@ onMounted(async () => {
             .to('.hero__word--1', { xPercent: 6 }, 0)
             .to('.hero__word--2', { xPercent: -3 }, 0)
             .to('.hero__foot', { autoAlpha: 0, y: -50 }, 0);
-        // Beside the lines the plates rise at their own pace; under them on a phone they would climb onto the lines.
-        if (wide && find('.hero__plate')) leaving.to('.hero__plate', { y: (index) => -(index + 1) * 110 }, 0);
+        // The screen goes dark first, on the laptop as it turns away.
+        if (stage) leaving.to('.hero__screen', { autoAlpha: 0, duration: 0.16 }, 0);
 
         const turn = (trigger, start, end, from, to) => {
             if (!find(trigger)) return;
             gsap.fromTo(pose, from, { ...to, ease: 'none', immediateRender: false, onUpdate: render, scrollTrigger: { trigger, start, end, scrub: scrub(0.8) } });
         };
         const side = wide ? 0.27 : 0;
-        turn('.hero', 'top top', 'bottom top', { yaw: -0.62, pitch: 0.36, alpha: 1, ...rest }, { yaw: -1.05, pitch: 0.52, alpha: 0.5 * dim, x: 0, y: 0, scale: 1 });
-        turn('.manifesto', 'top 80%', 'bottom 40%', { explode: 0, yaw: -1.05 }, { explode: 1, yaw: -0.25 });
+        // The laptop leaves its place by the words for the middle of the page. Where it rests is
+        // measured, so its way from there is counted from the rest as it is now, and it is over
+        // exactly where the next scene takes the laptop: two scenes turning it at once would
+        // hand it over with a jerk.
+        const away = { part: 0 };
+        const leave = () => {
+            const along = (from, to) => from + (to - from) * away.part;
+            Object.assign(pose, { yaw: along(stance.yaw, -1.05), pitch: along(stance.pitch, 0.52), alpha: along(1, 0.5 * dim), x: along(rest.x, 0), y: along(rest.y, 0), scale: along(rest.scale, 1) });
+            render();
+        };
+        gsap.to(away, { part: 1, ease: 'none', onUpdate: leave, scrollTrigger: { trigger: '.hero', start: 'top top', endTrigger: '.manifesto', end: 'top 50%', scrub: scrub(0.8) } });
+        restand = () => {
+            stand();
+            if (away.part < 1) leave();
+        };
+        turn('.manifesto', 'top 50%', 'bottom 40%', { explode: 0, yaw: -1.05 }, { explode: 1, yaw: -0.25 });
         turn('.ways', 'top 70%', 'bottom 30%', { yaw: -0.25, pitch: 0.52, alpha: 0.5 * dim }, { yaw: 0.85, pitch: 0.3, alpha: 0.3 * dim });
         turn('.gallery', 'top 90%', 'top 20%', { alpha: 0.3 * dim }, { alpha: 0.05 });
         turn('.index', 'top 90%', 'top 30%', { alpha: 0.05, x: 0, yaw: 0.85 }, { alpha: 0.32 * dim, x: side, yaw: 1.5 });
@@ -308,25 +367,22 @@ onMounted(async () => {
                 scrollTrigger: { trigger: '.outro', start: 'top 92%', end: 'top 38%', scrub: scrub(0.5) } });
         }
 
-        // The pointer turns the whole scene a little, each layer by its distance: the laptop, the
-        // parts and the marks on the canvas, and the product plates in front of them.
+        // The pointer turns the whole scene a little, each layer by its distance: the marks, the
+        // parts and the laptop on the canvas, and with the laptop the showcase on its screen.
         let look;
-        let plates;
         if (wide && mouse) {
-            // The plates lean with the pointer's movement and come apart under it (resources/js/heroPlates.js).
-            plates = attachPlates(scope);
             look = (event) => {
                 const lookX = event.clientX / window.innerWidth - 0.5;
                 const lookY = event.clientY / window.innerHeight - 0.5;
                 gsap.to(pose, { lookX, lookY, duration: 0.9, ease: 'power2.out', overwrite: 'auto', onUpdate: render });
-                plates.look(lookX, lookY, event.movementX || 0);
             };
             window.addEventListener('pointermove', look, { passive: true });
         }
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
-            plates?.detach();
+            restand = undefined;
+            stage?.detach();
             ScrollTrigger.removeEventListener('refresh', measure);
             ScrollTrigger.removeEventListener('scrollEnd', settle);
             if (glide) {
@@ -356,16 +412,28 @@ onBeforeUnmount(() => {
         <LaptopWire ref="wire" />
         <StoreMasthead />
 
-        <section :class="['hero', { 'hero--plates': plates.length }]">
+        <section :class="['hero', { 'hero--screen': screen.length }]">
             <h1 class="hero__words" :aria-label="t('home.headline')">
                 <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner">{{ word }}</span></span>
             </h1>
-            <div v-if="plates.length" class="hero__plates">
-                <Link v-for="(product, index) in plates" :key="product.id" :href="product.url" :class="['hero__plate', `hero__plate--${index}`]" data-transition-scope>
-                    <span class="hero__plate-photo"><i class="hero__plate-print" aria-hidden="true"></i><span class="hero__plate-tile" data-transition-photo><img v-if="product.image" :src="product.image" :alt="titleOf(product)" decoding="async" /></span></span>
-                    <span class="hero__plate-caption"><small>{{ product.brand || categoryName(product.category) }}</small><strong>{{ titleOf(product) }}</strong><em v-if="product.price !== null">{{ formatPrice(product.price, product.currency) }}</em></span>
-                    <i class="hero__plate-scan" aria-hidden="true"></i>
-                </Link>
+            <div v-if="screen.length" ref="plate" class="hero__screen">
+                <div class="hero__screen-face">
+                    <ul class="hero__panes" :aria-label="t('home.showcase')">
+                        <li v-for="(product, index) in screen" :key="product.id" :class="['hero__pane', { 'is-open': index === opened }]" @pointerenter="openRow(index, $event)" @focusin="openRow(index, $event)">
+                            <Link :href="product.url" data-transition-scope>
+                                <span class="hero__pane-photo" data-transition-photo><img v-if="product.image" :src="product.image" alt="" decoding="async" /></span>
+                                <span class="hero__pane-body">
+                                    <span class="hero__pane-no" aria-hidden="true">{{ padded(index + 1) }}</span>
+                                    <span class="hero__pane-kind">{{ kindOf(product) }}</span>
+                                    <strong class="hero__pane-title">{{ titleOf(product) }}</strong>
+                                    <em v-if="product.price !== null" class="hero__pane-price">{{ formatPrice(product.price, product.currency) }}</em>
+                                    <svg class="hero__pane-go" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
+                                </span>
+                            </Link>
+                        </li>
+                    </ul>
+                    <i class="hero__screen-scan" aria-hidden="true"></i>
+                </div>
             </div>
             <div class="hero__foot">
                 <div class="hero__copy">

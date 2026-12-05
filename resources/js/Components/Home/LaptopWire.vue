@@ -1,12 +1,15 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { gridMarks, partsInView } from '../../depthField';
-import { laptopLines, project } from '../../laptopWire';
+import { laptopLines, lidCorners, project, screenCorners } from '../../laptopWire';
+import { standIn } from '../../screenStage';
 
 // The canvas behind the start page: the laptop, and the depth around it - registration marks far
 // behind and loose parts in flight (decision of 2026-11-28). The page owns the pose and the field
 // (it ties both to the scroll) and calls render() when either changed; nothing is redrawn while
-// nothing moves.
+// nothing moves. The laptop's screen carries the page's showcase (decision of 2026-12-05): the
+// page is told where the screen was drawn, in the same frame, and can ask where the laptop must
+// stand for its screen to fill a room of the page.
 const canvas = ref(null);
 const pose = {
     open: 0, explode: 0, yaw: -0.6, pitch: 0.34, x: 0, y: 0, scale: 1, alpha: 1,
@@ -25,6 +28,7 @@ let height = 0;
 let ratio = 1;
 let queued = false;
 let observer;
+let follower;
 
 const ACCENT = '128, 255, 219';
 const LINE = '214, 220, 236';
@@ -68,14 +72,20 @@ const drawPart = (part) => {
     context.stroke();
 };
 
+// Pixels per unit of the laptop's own space at its centre, for a drawing surface of that size.
+const unit = (across, down) => Math.min(across, down * 1.5) * 0.17;
+// How a stance is seen on a surface of that size: the turn (the pointer adds a little), the size
+// and the centre's place.
+const viewOf = (stance, across, down) => ({
+    yaw: stance.yaw + (stance.lookX ?? 0) * 0.12, pitch: stance.pitch + (stance.lookY ?? 0) * 0.08,
+    size: unit(across, down) * stance.scale,
+    cx: across * (0.5 + stance.x), cy: down * (0.54 + stance.y),
+});
+
 const drawLaptop = () => {
     const alpha = pose.alpha * pose.fade;
     if (alpha <= 0.01) return;
-    const view = {
-        yaw: pose.yaw + pose.lookX * 0.12, pitch: pose.pitch + pose.lookY * 0.08,
-        size: Math.min(width, height * 1.5) * 0.17 * pose.scale,
-        cx: width * (0.5 + pose.x), cy: height * (0.54 + pose.y),
-    };
+    const view = viewOf(pose, width, height);
     const { segments, labels } = laptopLines(pose.open * (1 - pose.close), pose.explode);
     for (const tone of ['line', 'accent']) {
         const color = tone === 'accent' ? ACCENT : LINE;
@@ -118,6 +128,35 @@ const draw = () => {
     context.lineWidth = ratio;
     drawLaptop();
     parts.filter((part) => part.depth > 1).forEach(drawPart);
+    // Whatever lies on the screen is moved in the frame the screen was drawn in, not one ahead of it.
+    follower?.(screenOf(pose));
+};
+
+// The corners of the laptop's screen for a stance, in the page's own pixels (the canvas fills the
+// window): top left, top right, bottom right, bottom left.
+const screenOf = (stance) => {
+    const view = viewOf(stance, width / ratio, height / ratio);
+
+    return screenCorners(stance.open * (1 - (stance.close ?? 0)), stance.explode ?? 0).map((corner) => project(corner, view).slice(0, 2));
+};
+
+/**
+ * Where the laptop must stand for its lid to fill a room of the window as far as it can while
+ * its screen touches nothing given to keep clear of. The lid's frame is a line and may pass
+ * behind the page's text like the rest of the drawing; the lit screen may not.
+ * @param {{left: number, top: number, width: number, height: number}} room in the window's pixels
+ * @param {{open: number, yaw: number, pitch: number}} stance the lid and the turn it will rest in
+ * @param {{left: number, top: number, width: number, height: number}[]} keepClear
+ * @returns {{x: number, y: number, scale: number}|null} the pose's place and size
+ */
+const standFor = (room, stance, keepClear = []) => {
+    const across = width / ratio;
+    const down = height / ratio;
+    if (!(across > 0 && down > 0)) return null;
+    const drawn = (corners) => corners.map((corner) => project(corner, { yaw: stance.yaw, pitch: stance.pitch, size: 1, cx: 0, cy: 0 }).slice(0, 2));
+    const stand = standIn(drawn(screenCorners(stance.open)), drawn(lidCorners(stance.open)), room, keepClear);
+
+    return stand ? { x: stand.cx / across - 0.5, y: stand.cy / down - 0.54, scale: stand.size / unit(across, down) } : null;
 };
 
 const render = () => {
@@ -146,7 +185,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { observer?.disconnect(); context = undefined; });
 
-defineExpose({ pose, field, render });
+defineExpose({ pose, field, render, screenOf, standFor, follow: (callback) => { follower = callback; } });
 </script>
 
 <template>

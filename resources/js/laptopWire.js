@@ -42,11 +42,21 @@ const PARTS = [
 const BOARD = flat(-1.45, -0.98, 1.45, 0.15, 0);
 
 // The lid in its own space: x across, y through its thickness, z from the hinge to its free edge.
+// Its inner face and the screen on it are named by their corners the way someone sitting at the
+// laptop reads them: top left, top right, bottom right, bottom left.
+const LID_FACE_LOCAL = [[-W / 2, 0, D], [W / 2, 0, D], [W / 2, 0, 0], [-W / 2, 0, 0]];
+const SCREEN_LOCAL = [[-W / 2 + 0.1, 0, D - 0.14], [W / 2 - 0.1, 0, D - 0.14], [W / 2 - 0.1, 0, 0.1], [-W / 2 + 0.1, 0, 0.1]];
 const LID_LOCAL = [
     ...slab(-W / 2, 0, W / 2, D, 0, 0.06),
-    ...flat(-W / 2 + 0.1, 0.1, W / 2 - 0.1, D - 0.14, 0), // the screen
+    ...loop(SCREEN_LOCAL),
 ];
 const turnLid = ([x, y, z], angle) => [x, y * Math.cos(angle) + z * Math.sin(angle), HINGE + z * Math.cos(angle) - y * Math.sin(angle)];
+// How far the lid is open, in radians, and how far the laptop is taken apart: both held in their range.
+const lidAngle = (open) => (Math.max(0, Math.min(open, 135)) * Math.PI) / 180;
+const apart = (explode) => Math.max(0, Math.min(explode, 1));
+// Taken apart, the lid rises off the body and moves back a little.
+const LID_RISE = 1.0;
+const LID_BACK = -0.25;
 
 /**
  * The laptop's lines for a pose.
@@ -55,8 +65,8 @@ const turnLid = ([x, y, z], angle) => [x, y * Math.cos(angle) + z * Math.sin(ang
  * @returns {{segments: {a: number[], b: number[], tone: string, alpha: number}[], labels: {text: string, at: number[], alpha: number}[]}}
  */
 export function laptopLines(open, explode) {
-    const angle = (Math.max(0, Math.min(open, 135)) * Math.PI) / 180;
-    const e = Math.max(0, Math.min(explode, 1));
+    const angle = lidAngle(open);
+    const e = apart(explode);
     const boardY = -0.07 - e * 0.42;
     const lid = LID_LOCAL.map(([a, b]) => [turnLid(a, angle), turnLid(b, angle)]);
     const partAlpha = Math.min(1, e * 1.6);
@@ -67,7 +77,7 @@ export function laptopLines(open, explode) {
             ...tagged(lift(BOARD, boardY), 'line', 0.35 + partAlpha * 0.4),
             ...PARTS.flatMap((part) => tagged(lift(part.lines, boardY), part.label ? 'accent' : 'line', partAlpha * (part.label ? 1 : 0.7))),
             ...tagged(lift(DECK, e * 0.42), 'line', 0.8),
-            ...tagged(lift(lid, e * 1.0, -e * 0.25), 'accent', 0.95),
+            ...tagged(lift(lid, e * LID_RISE, e * LID_BACK), 'accent', 0.95),
         ],
         labels: PARTS.filter((part) => part.label).map((part) => ({
             text: part.label, at: [part.at[0], boardY, part.at[2]], alpha: Math.max(0, (e - 0.45) / 0.55),
@@ -75,8 +85,39 @@ export function laptopLines(open, explode) {
     };
 }
 
+const onLid = (corners, open, explode) => {
+    const angle = lidAngle(open);
+    const e = apart(explode);
+
+    return corners.map((corner) => {
+        const [x, y, z] = turnLid(corner, angle);
+        return [x, y + e * LID_RISE, z + e * LID_BACK];
+    });
+};
+
 /**
- * A point in the laptop's space onto the screen.
+ * The four corners of the laptop's screen for a pose, in the laptop's space: top left, top right,
+ * bottom right, bottom left, as someone sitting at the laptop reads the screen. The start page lays
+ * its showcase onto them (decision of 2026-12-05).
+ * @param {number} open lid angle in degrees
+ * @param {number} explode 0 assembled, 1 taken apart
+ * @returns {number[][]}
+ */
+export const screenCorners = (open, explode = 0) => onLid(SCREEN_LOCAL, open, explode);
+
+/**
+ * The four corners of the lid's inner face, in the same order: the screen with its frame. The
+ * start page stands the laptop by them, so the whole lid stays inside the room it is given.
+ * @param {number} open lid angle in degrees
+ * @param {number} explode 0 assembled, 1 taken apart
+ * @returns {number[][]}
+ */
+export const lidCorners = (open, explode = 0) => onLid(LID_FACE_LOCAL, open, explode);
+
+/**
+ * A point in the laptop's space onto the screen, as an eye before the laptop and above it sees it:
+ * the front edge, where the hands are, is the nearest and the largest. (Until 2026-12-05 the far
+ * side was drawn larger; a wire drawing forgives that, a lit screen with a photo on it does not.)
  * @param {number[]} point
  * @param {{yaw: number, pitch: number, size: number, cx: number, cy: number}} view size in pixels per unit at the origin
  * @returns {[number, number, number]} x, y and depth (larger is farther)
@@ -91,7 +132,7 @@ export function project([x, y, z], view) {
     const y1 = y * cosPitch - z1 * sinPitch;
     const z2 = y * sinPitch + z1 * cosPitch;
     const camera = 9;
-    const scale = (camera / (camera + z2)) * view.size;
+    const scale = (camera / (camera - z2)) * view.size;
 
-    return [view.cx + x1 * scale, view.cy - y1 * scale, z2];
+    return [view.cx + x1 * scale, view.cy - y1 * scale, -z2];
 }
