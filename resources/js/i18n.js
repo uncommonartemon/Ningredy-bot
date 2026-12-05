@@ -6,7 +6,7 @@ const messages = {
         selectedFilters: 'Selected filters', removeFilter: 'Remove filter', closeFilters: 'Close filters',
         minimumPrice: 'Minimum price', maximumPrice: 'Maximum price', showResults: 'Show',
         updating: 'Updating products…', viewMode: 'Product view', viewProduct: 'View product',
-        photoUnavailable: 'Photo unavailable', previousPage: 'Previous', nextPage: 'Next',
+        photoUnavailable: 'Photo unavailable', showMore: 'Show more', showEarlier: 'Show earlier',
         skipToProducts: 'Skip to products', invalidPriceRange: 'The minimum price must not exceed the maximum price.',
         filterError: 'Could not apply filters. Check the values and try again.',
         updatingFilters: 'Updating filter counts…', afterFilterChange: 'After selecting this option',
@@ -19,8 +19,8 @@ const messages = {
         category: 'Category', price: 'Price', from: 'from', to: 'to', apply: 'Apply', sorting: 'Sorting',
         sortNewest: 'Newest', sortPriceAsc: 'Cheapest', sortPriceDesc: 'Most expensive', sortTitle: 'By title',
         grid: 'Grid', list: 'List', emptyTitle: 'No products found', emptyText: 'Change or reset the filters.',
-        perPage: 'per page', breadcrumbs: 'You are here', subcategories: 'Subcategories', moreCount: '{n} more', showLess: 'Show less',
-        priceUnavailable: 'Price not available', tech: 'Electronics', pagination: 'Catalog pagination', language: 'Interface language',
+        shownOf: 'Shown {shown} of {total}', toTop: 'To top', loadingMore: 'Loading more…', breadcrumbs: 'You are here', subcategories: 'Subcategories', moreCount: '{n} more', showLess: 'Show less',
+        priceUnavailable: 'Price not available', tech: 'Electronics', catalogProgress: 'Where you are in the catalog', language: 'Interface language',
         stock: { in_stock: 'In stock', out_of_stock: 'Out of stock', preorder: 'Pre-order', unknown: 'Check availability' },
         facets: { brands: 'Brand', types: 'Type', countries: 'Brand country', colors: 'Color', stock: 'Availability', condition: 'Condition' },
         types: { laptop: 'Laptop', desktop: 'Desktop PC', component: 'Component', other: 'Other electronics' },
@@ -77,7 +77,7 @@ const messages = {
         selectedFilters: 'Vybrané filtry', removeFilter: 'Odebrat filtr', closeFilters: 'Zavřít filtry',
         minimumPrice: 'Minimální cena', maximumPrice: 'Maximální cena', showResults: 'Zobrazit',
         updating: 'Aktualizuji produkty…', viewMode: 'Zobrazení produktů', viewProduct: 'Detail produktu',
-        photoUnavailable: 'Fotografie není k dispozici', previousPage: 'Předchozí', nextPage: 'Další',
+        photoUnavailable: 'Fotografie není k dispozici', showMore: 'Zobrazit další', showEarlier: 'Zobrazit předchozí',
         skipToProducts: 'Přejít na produkty', invalidPriceRange: 'Minimální cena nesmí být vyšší než maximální.',
         filterError: 'Filtry se nepodařilo použít. Zkontrolujte hodnoty a zkuste to znovu.',
         updatingFilters: 'Přepočítávám filtry…', afterFilterChange: 'Po výběru této možnosti',
@@ -105,7 +105,9 @@ const messages = {
         sortTitle: 'Podle názvu',
         grid: 'Mřížka',
         list: 'Seznam',
-        perPage: 'na stránku',
+        shownOf: 'Zobrazeno {shown} z {total}',
+        toTop: 'Nahoru',
+        loadingMore: 'Načítám další…',
         breadcrumbs: 'Jste zde',
         subcategories: 'Podkategorie',
         moreCount: 'Dalších {n}',
@@ -114,7 +116,7 @@ const messages = {
         emptyText: 'Upravte nebo vymažte filtry.',
         priceUnavailable: 'Cena není uvedena',
         tech: 'Technika',
-        pagination: 'Stránkování katalogu',
+        catalogProgress: 'Kde v katalogu jste',
         language: 'Jazyk rozhraní',
         stock: {
             in_stock: 'Skladem',
@@ -181,7 +183,7 @@ const messages = {
         selectedFilters: 'Вибрані фільтри', removeFilter: 'Прибрати фільтр', closeFilters: 'Закрити фільтри',
         minimumPrice: 'Мінімальна ціна', maximumPrice: 'Максимальна ціна', showResults: 'Показати',
         updating: 'Оновлюю товари…', viewMode: 'Вигляд товарів', viewProduct: 'Деталі товару',
-        photoUnavailable: 'Фото відсутнє', previousPage: 'Назад', nextPage: 'Далі',
+        photoUnavailable: 'Фото відсутнє', showMore: 'Показати ще', showEarlier: 'Показати попередні',
         skipToProducts: 'Перейти до товарів', invalidPriceRange: 'Мінімальна ціна не може перевищувати максимальну.',
         filterError: 'Не вдалося застосувати фільтри. Перевірте значення та повторіть спробу.',
         updatingFilters: 'Оновлюю кількість товарів у фільтрах…', afterFilterChange: 'Після вибору цієї опції',
@@ -209,7 +211,9 @@ const messages = {
         sortTitle: 'За назвою',
         grid: 'Сітка',
         list: 'Список',
-        perPage: 'на сторінці',
+        shownOf: 'Показано {shown} з {total}',
+        toTop: 'Нагору',
+        loadingMore: 'Завантажую ще…',
         breadcrumbs: 'Ви тут',
         subcategories: 'Підкатегорії',
         moreCount: 'Ще {n}',
@@ -218,7 +222,7 @@ const messages = {
         emptyText: 'Змініть або скиньте фільтри.',
         priceUnavailable: 'Ціну не вказано',
         tech: 'Техніка',
-        pagination: 'Сторінки каталогу',
+        catalogProgress: 'Де ви в каталозі',
         language: 'Мова інтерфейсу',
         stock: {
             in_stock: 'У наявності',
@@ -357,6 +361,13 @@ const localeTag = computed(() => ({ cs: 'cs-CZ', uk: 'uk-UA', en: 'en-US' })[loc
 // "5 more" under a folded list: the number set in the visitor's language.
 const moreCount = (count) => t('moreCount').replace('{n}', new Intl.NumberFormat(localeTag.value).format(count));
 
+// "Shown 48 of 134" under the catalog's list: how much of what was found is on the page.
+const shownOf = (shown, total) => {
+    const number = new Intl.NumberFormat(localeTag.value);
+
+    return t('shownOf').replace('{shown}', number.format(shown)).replace('{total}', number.format(total));
+};
+
 // A product's own text is written in English and translated into the languages the
 // admin chose (operator, 2026-11-01: Czech and Ukrainian). The shown language is the
 // interface's own when the bot translates into it; a field without that translation
@@ -428,7 +439,7 @@ if (typeof document !== 'undefined') document.documentElement.lang = locale.valu
 export { configureCatalogLocales };
 
 export const useI18n = () => ({
-    locale, localeTag, setLocale, t, productCount, moreCount, categoryName, storefrontLocales,
+    locale, localeTag, setLocale, t, productCount, moreCount, shownOf, categoryName, storefrontLocales,
     contentLocale, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, facetLabel, facetOptionLabel,
     photoNoticeLines, variantText, countryName,
 });

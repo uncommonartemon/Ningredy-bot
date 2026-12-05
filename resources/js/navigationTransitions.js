@@ -7,6 +7,8 @@ const isCatalog = (url) => url.pathname === '/catalog';
 const isHome = (url) => url.pathname === '/';
 const isStorefront = (url) => url.origin === window.location.origin
     && (isHome(url) || isCatalog(url) || url.pathname.startsWith('/products/') || url.pathname.startsWith('/account'));
+// The request Inertia's infinite scroll sends for one more portion names how it joins the list.
+const addsPortion = (options) => Boolean(options.headers?.['X-Inertia-Infinite-Scroll-Merge-Intent']);
 let activeTransition;
 // The photo of the product the visitor clicked: it flies into the product page's gallery
 // instead of fading out and back in. Only that one element carries the shared name.
@@ -40,15 +42,15 @@ export function navigationVisitOptions(href, options) {
     if ((options.method || 'get').toLowerCase() !== 'get' || options.prefetch || !isStorefront(from) || !isStorefront(to) || !canAnimate()) {
         return { viewTransition: false };
     }
+    // A portion joining the catalog's list is not a change of page: the list stays where it is
+    // and the new cards come in by themselves (decision of 2026-12-05).
+    if (addsPortion(options)) return { viewTransition: false };
     const updatesCatalog = isCatalog(from) && isCatalog(to) && Object.keys(options.data || {}).length > 0;
     if (from.pathname === to.pathname && from.search === to.search && !updatesCatalog) return { viewTransition: false };
     // Home is the top: going there is a return; the catalog is a return only from a product.
     let kind = isHome(to) || (isCatalog(to) && !isHome(from)) ? 'back' : 'forward';
-    if (isCatalog(from) && isCatalog(to)) {
-        const previousPage = Number(from.searchParams.get('page') || 1);
-        const nextPage = Number(to.searchParams.get('page') || 1);
-        kind = updatesCatalog || previousPage === nextPage ? 'results' : nextPage > previousPage ? 'page-next' : 'page-previous';
-    }
+    // A change inside the catalog - filters, sorting, another category - moves the results only.
+    if (isCatalog(from) && isCatalog(to)) kind = 'results';
     return { viewTransition: (transition) => styleTransition(transition, kind) };
 }
 

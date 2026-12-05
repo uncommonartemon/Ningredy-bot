@@ -1,9 +1,9 @@
 <script setup>
-import { Head, Link, router, useRemember } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { Head, InfiniteScroll, Link, router, useRemember } from '@inertiajs/vue3';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
+import CatalogBar from '../../Components/CatalogBar.vue';
 import CatalogFilters from '../../Components/CatalogFilters.vue';
-import CatalogPagination from '../../Components/CatalogPagination.vue';
 import CatalogToolbar from '../../Components/CatalogToolbar.vue';
 import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
@@ -13,11 +13,11 @@ import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
 
 const props = defineProps({ products: { type: Object, required: true }, filters: { type: Object, required: true }, facets: { type: Object, required: true } });
-const { t, categoryName, localeTag, facetLabel, facetOptionLabel } = useI18n();
+const { t, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf } = useI18n();
 const { formatPrice } = usePrice();
 const COLUMNS = ['brands', 'types', 'countries', 'colors', 'stock', 'condition'];
 const NAMED_VALUES = ['types', 'stock', 'condition'];
-const defaults = () => ({ search: '', category: '', brands: [], types: [], countries: [], colors: [], stock: [], condition: [], attributes: {}, min_price: null, max_price: null, sort: 'newest', per_page: 12 });
+const defaults = () => ({ search: '', category: '', brands: [], types: [], countries: [], colors: [], stock: [], condition: [], attributes: {}, min_price: null, max_price: null, sort: 'newest' });
 const normalizedFilters = () => {
     const state = defaults();
     for (const key of Object.keys(state)) {
@@ -30,6 +30,25 @@ const normalizedFilters = () => {
 };
 const form = reactive(normalizedFilters());
 const view = useRemember('grid', 'catalog-view');
+// The list comes in portions of the shop's size (decision of 2026-12-05, in place of numbered
+// pages): the first with the page, the next two by themselves as the visitor nears the end of
+// the list, the rest by a button - so the foot of the page can always be reached. Inertia's
+// infinite scroll does the joining, remembers what is loaded for the way back from a product
+// and keeps the portion being read in the address.
+const AUTO_PORTIONS = 2;
+// How far before the end of the list the next portion is asked for, in pixels.
+const AHEAD = 600;
+const scroller = ref(null);
+const grid = ref(null);
+// The visitor left the list for the foot of the page: nothing more joins it by itself.
+const settled = ref(false);
+// A portion is being put before the ones on the page. Inertia keeps the window on the card that
+// was being read; cards gliding to their new places at the same time would fight that.
+const joiningEarlier = ref(false);
+const showEarlier = () => {
+    joiningEarlier.value = true;
+    scroller.value?.fetchPrevious({ onFinish: () => nextTick(() => { joiningEarlier.value = false; }) });
+};
 const mobileFiltersOpen = ref(false);
 const loading = ref(false);
 const searchPending = ref(false);
@@ -95,8 +114,10 @@ const applyFilters = () => {
     requestError.value = '';
     const currentRequest = ++requestId;
     loading.value = true;
+    settled.value = false;
     router.get('/catalog', query(), {
-        preserveState: true, preserveScroll: true, replace: true, only: ['products', 'filters', 'facets'],
+        // Another choice of filters is another list: it starts again and does not join the one shown.
+        preserveState: true, preserveScroll: true, replace: true, only: ['products', 'filters', 'facets'], reset: ['products'],
         onError: () => {
             if (requestId !== currentRequest) return;
             requestError.value = t('filterError');
@@ -117,10 +138,10 @@ const changeFilters = (callback) => {
     syncing = false;
     applyFilters();
 };
-// Resetting clears what was chosen on this page; the category, the sorting and the page size stay.
+// Resetting clears what was chosen on this page; the category and the sorting stay.
 const resetFilters = () => changeFilters(() => {
     const attributes = Object.fromEntries(props.facets.attributes.map((facet) => [facet.key, []]));
-    Object.assign(form, defaults(), { category: form.category, sort: form.sort, per_page: form.per_page, attributes });
+    Object.assign(form, defaults(), { category: form.category, sort: form.sort, attributes });
 });
 const removeFilter = (chip) => changeFilters(() => {
     if (chip.attribute) form.attributes[chip.attribute] = form.attributes[chip.attribute].filter((value) => value !== chip.value);
@@ -183,20 +204,36 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                     <div class="products-stage__results">
                         <span v-if="loading" class="catalog-updating" role="status">{{ t('updating') }}</span>
                         <Transition name="catalog-view" mode="out-in">
-                            <TransitionGroup v-if="products.data.length" :key="view" name="catalog-cards" tag="div" appear :class="['products-grid', `products-grid--${view}`]">
-                                <ProductCard v-for="(product, index) in products.data" :key="product.id" :style="{ '--stagger': Math.min(index, 7) }" :product="product" :view="view" />
-                            </TransitionGroup>
+                            <div v-if="products.data.length" :key="view" class="products-list">
+                                <InfiniteScroll ref="scroller" data="products" only-next :manual="settled" :manual-after="AUTO_PORTIONS" :buffer="AHEAD" :items-element="() => grid?.$el">
+                                    <template #previous="{ hasMore, loading: joining }">
+                                        <div v-if="hasMore" class="catalog-more catalog-more--earlier">
+                                            <button type="button" class="catalog-more__button" :disabled="joining" @click="showEarlier">{{ joining ? t('loadingMore') : t('showEarlier') }}</button>
+                                        </div>
+                                    </template>
+                                    <TransitionGroup ref="grid" name="catalog-cards" tag="div" appear :move-class="joiningEarlier ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`]">
+                                        <ProductCard v-for="(product, index) in products.data" :key="product.id" :style="{ '--stagger': Math.min(index % products.per_page, 7) }" :product="product" :view="view" />
+                                    </TransitionGroup>
+                                    <template #next="{ hasMore, manualMode, loading: joining, fetch }">
+                                        <div v-if="products.total > products.per_page" class="catalog-more">
+                                            <p class="catalog-more__count" role="status">{{ shownOf(products.data.length, products.total) }}</p>
+                                            <i class="catalog-more__line" :style="{ '--share': products.data.length / products.total }" aria-hidden="true"></i>
+                                            <button v-if="hasMore && (manualMode || joining)" type="button" class="catalog-more__button" :disabled="joining" @click="fetch">{{ joining ? t('loadingMore') : t('showMore') }}</button>
+                                        </div>
+                                    </template>
+                                </InfiniteScroll>
+                            </div>
                         </Transition>
                         <div v-if="!products.data.length" class="empty-state">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M7 10h6" /></svg>
                             <h2>{{ t('emptyTitle') }}</h2><p>{{ t('emptyText') }}</p><button v-if="hasActiveFilters" type="button" @click="resetFilters">{{ t('resetFilters') }}</button>
                         </div>
                     </div>
-                    <CatalogPagination v-if="products.last_page > 1" :links="products.links" />
                 </section>
             </div>
         </div>
         <StoreContacts />
         <footer class="catalog-footer"><span>{{ t('catalog') }}</span><AccountLink /></footer>
+        <CatalogBar :shown="products.data.length" :total="products.total" :covered="mobileFiltersOpen" @leave="settled = true" />
     </main>
 </template>

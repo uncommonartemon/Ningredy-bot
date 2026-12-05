@@ -1231,5 +1231,7 @@
     "Токен сохранён, но не проверен": "Token uložen, ale neověřen",
     "Telegram не ответил: :reason": "Telegram neodpověděl: :reason",
     "Токен сброшен на .env": "Token vrácen na .env",
-    "Впишите токен в «Настройки → Telegram»; токен из .env (TELEGRAM_BOT_TOKEN) действует после перезапуска бота.": "Zadejte token v „Nastavení → Telegram“; token v .env (TELEGRAM_BOT_TOKEN) platí po restartu bota."
+    "Впишите токен в «Настройки → Telegram»; токен из .env (TELEGRAM_BOT_TOKEN) действует после перезапуска бота.": "Zadejte token v „Nastavení → Telegram“; token v .env (TELEGRAM_BOT_TOKEN) platí po restartu bota.",
+    "Товаров в одной порции": "Produktů v jedné dávce",
+    "Столько товаров каталог показывает сразу и столько же добавляет каждый раз. Две порции добавляются сами при прокрутке, дальше — по кнопке «Показать ещё».": "Tolik produktů katalog zobrazí najednou a tolik jich pokaždé přidá. Dvě dávky se přidají samy při posouvání, další tlačítkem „Zobrazit další“."
 }

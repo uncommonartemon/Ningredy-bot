@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
+use App\Services\Catalog\CatalogPortion;
 use App\Services\Catalog\ProductCardPayload;
 use App\Services\Products\ProductCondition;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Inertia\Response;
 use Inertia\ResponseFactory;
+use Inertia\Support\Header;
 
 class CatalogController extends Controller
 {
@@ -22,7 +25,7 @@ class CatalogController extends Controller
         private readonly CatalogFacetBuilder $facetBuilder,
     ) {}
 
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request): Response|RedirectResponse
     {
         $this->facetBuilder->reset();
         $filters = $request->validate([
@@ -47,7 +50,6 @@ class CatalogController extends Controller
             'max_price' => ['nullable', 'numeric', 'min:0'],
             'sort' => ['nullable', 'string', 'in:newest,price_asc,price_desc,title'],
             'page' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
         $filters = $this->facetBuilder->normalize($filters);
         $query = Product::query()->visibleInCatalog()->with([
@@ -68,23 +70,39 @@ class CatalogController extends Controller
         ]);
         $this->filterQuery->products($query, $filters);
         $this->applySort($query, $filters);
-        $perPage = min((int) ($filters['per_page'] ?? 12), 50);
-        $products = $query->paginate($perPage)->appends(Arr::except($filters, ['page']))
+        // The catalog comes in portions of the shop's own size (decision of 2026-12-05): `page`
+        // names a portion, and the page joins the next one to those it already shows.
+        $products = $query->paginate(CatalogPortion::size())->appends(Arr::except($filters, ['page']))
             ->through(fn (Product $product): array => $this->cards->for($product, $product->variants->first()));
+        // An address that names a portion past the last one (an old link, a catalog that got
+        // shorter) has nothing to show: the visitor gets the catalog from its beginning. A page
+        // that asks for its next portion and finds none is simply told there is no more.
+        if ($products->currentPage() > $products->lastPage() && ! $request->hasHeader(Header::PARTIAL_COMPONENT)) {
+            return redirect()->to($this->address($request, Arr::except($filters, ['page'])));
+        }
 
         // Keep the address/history consistent with the filters actually applied.
         // Clone the factory so this URL resolver cannot leak into another response.
         $inertia = clone app(ResponseFactory::class);
-        $canonicalQuery = Arr::query(array_filter($filters,
-            fn ($value) => $value !== null && $value !== '' && $value !== []));
-        $canonicalUrl = $request->getBaseUrl().$request->getPathInfo().($canonicalQuery !== '' ? '?'.$canonicalQuery : '');
+        $canonicalUrl = $this->address($request, $filters);
         $inertia->resolveUrlUsing(fn () => $canonicalUrl);
 
         return $inertia->render('Catalog/Index', [
-            'products' => $products,
+            // Joined by product: one that moved into the next portion while the visitor was
+            // reading (a product was added or sold meanwhile) is not shown twice.
+            'products' => $inertia->scroll($products)->matchOn('data.id'),
             'filters' => $this->filterPayload($filters),
-            'facets' => $this->facetBuilder->build($filters, $products->total()),
+            // Read only when asked for: a request for the next portion asks for the products alone.
+            'facets' => fn (): array => $this->facetBuilder->build($filters, $products->total()),
         ]);
+    }
+
+    /** The catalog's address with exactly the filters that were applied. */
+    private function address(Request $request, array $filters): string
+    {
+        $query = Arr::query(array_filter($filters, fn ($value) => $value !== null && $value !== '' && $value !== []));
+
+        return $request->getBaseUrl().$request->getPathInfo().($query !== '' ? '?'.$query : '');
     }
 
     private function applySort(Builder $query, array $filters): void
@@ -119,7 +137,6 @@ class CatalogController extends Controller
             'min_price' => $filters['min_price'] ?? null,
             'max_price' => $filters['max_price'] ?? null,
             'sort' => $filters['sort'] ?? 'newest',
-            'per_page' => min((int) ($filters['per_page'] ?? 12), 50),
         ];
     }
 }

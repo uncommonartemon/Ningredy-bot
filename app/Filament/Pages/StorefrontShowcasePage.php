@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Models\Product;
+use App\Services\Catalog\CatalogPortion;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\ShopContacts;
 use App\Services\Catalog\StorefrontShowcase;
@@ -50,7 +51,7 @@ class StorefrontShowcasePage extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill(['products' => array_map('strval', StorefrontShowcase::ids()), 'contacts' => $this->contactsState()]);
+        $this->form->fill(['products' => array_map('strval', StorefrontShowcase::ids()), 'portion' => CatalogPortion::size(), 'contacts' => $this->contactsState()]);
     }
 
     /** The contacts as the form holds them: every weekday has its row, open or not. */
@@ -76,6 +77,12 @@ class StorefrontShowcasePage extends Page implements HasForms
                     ->searchPrompt(__('Название, бренд, модель или код'))
                     ->noSearchResultsMessage(__('Таких товаров нет'))
                     ->helperText(__('Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
+            ]),
+            // The catalog comes in portions of this size (decision of 2026-12-05).
+            Section::make(__('Каталог'))->schema([
+                TextInput::make('portion')->label(__('Товаров в одной порции'))
+                    ->integer()->minValue(CatalogPortion::MIN)->maxValue(CatalogPortion::MAX)->required()
+                    ->helperText(__('Столько товаров каталог показывает сразу и столько же добавляет каждый раз. Две порции добавляются сами при прокрутке, дальше — по кнопке «Показать ещё».')),
             ]),
             // How a visitor reaches the shop (decision of 2026-11-29): the site shows what is filled.
             Section::make(__('Контакты магазина'))
@@ -119,6 +126,7 @@ class StorefrontShowcasePage extends Page implements HasForms
         $data = $this->form->getState();
         try {
             ShopContacts::save(array_intersect_key((array) ($data['contacts'] ?? []), array_flip(ShopContacts::FIELDS)));
+            CatalogPortion::save($data['portion'] ?? null);
             $saved = StorefrontShowcase::save((array) ($data['products'] ?? []));
         } catch (InvalidArgumentException $exception) {
             // A value that is not what its field holds: nothing of it is saved, and the page says which.
@@ -126,7 +134,7 @@ class StorefrontShowcasePage extends Page implements HasForms
 
             return;
         }
-        $this->form->fill(['products' => array_map('strval', $saved), 'contacts' => $this->contactsState()]);
+        $this->form->fill(['products' => array_map('strval', $saved), 'portion' => CatalogPortion::size(), 'contacts' => $this->contactsState()]);
 
         Notification::make()->title(__('Витрина сохранена'))->success()->send();
     }
