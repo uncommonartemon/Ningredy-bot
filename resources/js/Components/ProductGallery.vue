@@ -37,9 +37,10 @@ watch(selected, async () => {
     const thumb = strip?.children[selected.value];
     if (thumb) strip.scrollTo({ left: thumb.offsetLeft - strip.offsetLeft - (strip.clientWidth - thumb.clientWidth) / 2, behavior: 'instant' });
 });
-const open = () => {
+const open = (event) => {
     if (!current.value || failed.value.has(current.value.id)) return;
-    opener = document.activeElement;
+    // The button pressed, not the focus: a press with the mouse on a slide leaves the focus where it was.
+    opener = event?.currentTarget ?? document.activeElement;
     previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     isOpen.value = true;
@@ -50,7 +51,9 @@ const afterClose = () => {
     if (!isOpen.value) return;
     isOpen.value = false;
     document.body.style.overflow = previousOverflow ?? '';
-    opener?.focus({ preventScroll: true });
+    // Opened from a photo, the focus comes back to the photo shown now: the arrows may have changed it.
+    const shown = opener?.classList.contains('product-gallery__image') ? swiper.value?.slides?.[selected.value]?.querySelector('button') : null;
+    (shown ?? opener)?.focus({ preventScroll: true });
 };
 const close = () => dialog.value?.close();
 const keys = (event) => {

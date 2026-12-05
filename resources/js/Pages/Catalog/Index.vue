@@ -13,7 +13,7 @@ import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
 
 const props = defineProps({ products: { type: Object, required: true }, filters: { type: Object, required: true }, facets: { type: Object, required: true } });
-const { t, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf } = useI18n();
+const { t, locale, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf } = useI18n();
 const { formatPrice } = usePrice();
 const COLUMNS = ['brands', 'types', 'countries', 'colors', 'stock', 'condition'];
 const NAMED_VALUES = ['types', 'stock', 'condition'];
@@ -149,6 +149,8 @@ const removeFilter = (chip) => changeFilters(() => {
     else if (Array.isArray(form[chip.key])) form[chip.key] = form[chip.key].filter((value) => value !== chip.value);
     else form[chip.key] = '';
 });
+// Names are ordered in the language they are read in: another language, another order.
+watch(locale, () => { if (form.sort === 'title') applyFilters(); });
 watch(() => form.search, () => {
     if (syncing) return;
     clearTimeout(searchTimer);

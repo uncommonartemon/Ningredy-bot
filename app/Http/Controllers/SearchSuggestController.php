@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\ProductCardPayload;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +19,8 @@ class SearchSuggestController extends Controller
 
     public function __invoke(Request $request, CatalogFilterQuery $filterQuery, ProductCardPayload $cards): JsonResponse
     {
-        $search = trim((string) $request->validate(['q' => ['required', 'string', 'max:120']])['q']);
+        // A longer text is cut to what the search reads, as the catalog does.
+        $search = trim(mb_substr(trim((string) $request->validate(['q' => ['required', 'string', 'max:2000']])['q']), 0, CatalogFacetBuilder::SEARCH_LENGTH));
         if (mb_strlen($search) < 2) {
             return response()->json(['items' => [], 'total' => 0]);
         }

@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Storage;
  */
 class ProductCardPayload
 {
+    /** As many characteristics as a card shows. */
+    public const int SHOWN = 4;
+
     /** @return array<string, mixed> */
     public function for(Product $product, ?ProductVariant $selectedVariant = null): array
     {
@@ -30,7 +33,9 @@ class ProductCardPayload
             'variant_id' => $variant?->id,
             'url' => '/products/'.$product->slug.($variant ? '?variant='.$variant->id : ''),
             'title' => $product->title,
-            'translations' => array_replace_recursive($product->translations ?? [], $variant?->translations ?? []),
+            // A card shows its name only; the description stays on the product's own page.
+            'translations' => array_filter(array_map(fn (mixed $text): array => array_intersect_key((array) $text, ['title' => true]),
+                array_replace_recursive($product->translations ?? [], $variant?->translations ?? []))),
             'condition' => $variant?->condition ?? 'new',
             'brand' => $product->brand?->name,
             'model' => $product->model,
@@ -48,9 +53,53 @@ class ProductCardPayload
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stock_status ?: 'unknown',
             'image' => $this->imageUrl($product, $variant),
-            'attributes' => AttributePresentation::values($attributes),
-            'card_keys' => array_values((array) ($product->card_attribute_keys ?? [])),
+            'attributes' => self::shown(AttributePresentation::values($attributes), $keys = array_values((array) ($product->card_attribute_keys ?? []))),
+            'card_keys' => $keys,
         ];
+    }
+
+    /**
+     * The characteristics a card shows (decision of 2026-12-05): the ones chosen for it, in
+     * their order, then the others in the order of the product's page, four in all. A card used
+     * to carry every characteristic with its translations - eight kilobytes a card, a third of a
+     * megabyte for a portion - to show four. The order is the one `cardAttributes()` in
+     * resources/js/attributeGroups.js gives, which still orders what arrives.
+     *
+     * @param  list<array<string, mixed>>  $values  as AttributePresentation::values gives them
+     * @param  list<string>  $keys  the characteristics chosen for the card
+     * @return list<array<string, mixed>>
+     */
+    public static function shown(array $values, array $keys): array
+    {
+        $blocks = [];
+        $loose = [];
+        foreach ($values as $value) {
+            $group = $value['group'] ?? null;
+            if (($group['id'] ?? null) === null || trim((string) ($group['name'] ?? '')) === '') {
+                $loose[] = $value;
+
+                continue;
+            }
+            $blocks[(string) $group['id']]['group'] ??= $group;
+            $blocks[(string) $group['id']]['values'][] = $value;
+        }
+        $blocks = array_values($blocks);
+        usort($blocks, fn (array $a, array $b): int => ((int) ($a['group']['sort_order'] ?? 0) <=> (int) ($b['group']['sort_order'] ?? 0))
+            ?: strcmp(mb_strtolower((string) $a['group']['name']), mb_strtolower((string) $b['group']['name']))
+            ?: ((int) $a['group']['id'] <=> (int) $b['group']['id']));
+        $ordered = [];
+        foreach ($blocks as $block) {
+            usort($block['values'], fn (array $a, array $b): int => ((int) ($a['sort_order'] ?? 0) <=> (int) ($b['sort_order'] ?? 0))
+                ?: strcmp((string) $a['key'], (string) $b['key']));
+            array_push($ordered, ...$block['values']);
+        }
+        array_push($ordered, ...$loose);
+        $position = array_flip($keys);
+        $chosen = array_values(array_filter($ordered, fn (array $value): bool => isset($position[$value['key']])));
+        usort($chosen, fn (array $a, array $b): int => $position[$a['key']] <=> $position[$b['key']]);
+        $others = array_filter($ordered, fn (array $value): bool => ! isset($position[$value['key']]));
+
+        return array_slice([...$chosen, ...$others], 0, self::SHOWN);
     }
 
     private function imageUrl(Product $product, ?ProductVariant $variant): ?string

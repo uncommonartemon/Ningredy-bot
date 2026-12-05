@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Ngrok terminates HTTPS before forwarding the request to Laravel.
         // Trust its forwarded scheme so generated Filament asset URLs stay HTTPS.
         $middleware->trustProxies(at: '*');
+        // The storefront's language, written by the page itself (resources/js/i18n.js): plain text the server reads to order by name.
+        $middleware->encryptCookies(except: ['catalog_locale']);
         $middleware->web(append: [
             HandleInertiaRequests::class,
         ]);
