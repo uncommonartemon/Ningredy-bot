@@ -7,6 +7,8 @@ use App\Models\ProductMedia;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CustomerPricing;
+use App\Services\Catalog\ProductCardPayload;
+use App\Services\Catalog\StorefrontHead;
 use App\Services\Products\PhotoSourceNotice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +17,7 @@ use Inertia\Response;
 
 class ProductController extends Controller
 {
-    public function __invoke(Product $product, Request $request): Response
+    public function __invoke(Product $product, Request $request, StorefrontHead $head): Response
     {
         abort_unless($product->isOnSale(), 404);
 
@@ -36,7 +38,7 @@ class ProductController extends Controller
             ])->orderByDesc('is_default')->orderBy('id'),
         ]);
 
-        return Inertia::render('Products/Show', [
+        $page = [
             'product' => [
                 'id' => $product->id,
                 'slug' => $product->slug,
@@ -92,7 +94,18 @@ class ProductController extends Controller
                     'id', 'title', 'url', 'domain', 'source_type', 'retrieved_at',
                 ])->values(),
             ],
-        ]);
+        ];
+        // The configuration shown first, at its ordinary price, with the characteristics its card
+        // shows: what a link preview says about the product.
+        $first = $product->variants->first();
+        $facts = collect($page['product']['attributes'])->keyBy('key')
+            ->merge(collect($page['product']['variants'][0]['attributes'] ?? [])->keyBy('key'))->values()->all();
+
+        return Inertia::render('Products/Show', $page)->withViewData('head', $head->product(
+            $request, $product, $page['product']['media']->first()['url'] ?? null,
+            $first?->price === null ? null : (float) $first->price, $first?->currency ?: 'CZK',
+            ProductCardPayload::shown($facts, array_values((array) ($product->card_attribute_keys ?? []))),
+        ));
     }
 
     /**

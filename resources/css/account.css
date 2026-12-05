@@ -16,6 +16,8 @@
 .account-submit:disabled { opacity: .6; cursor: progress; }
 .account-secondary { min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: transparent; font: 500 15px/1 var(--display); transition: border-color 200ms ease; }
 .account-secondary:hover { border-color: var(--line-bright); }
+/* A way out drawn as the second button: a link set like one. */
+a.account-secondary { display: inline-flex; align-items: center; justify-content: center; }
 .account-note { margin: 20px 0 0; color: var(--muted); font-size: 13px; }
 .account-note a { color: var(--text); border-bottom: 1px solid var(--line); }
 .account-facts { margin: 0 0 24px; }

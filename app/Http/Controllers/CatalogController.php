@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\CatalogPortion;
 use App\Services\Catalog\ProductCardPayload;
+use App\Services\Catalog\StorefrontHead;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\ProductCondition;
 use App\Services\Support\SqliteUnicode;
@@ -25,6 +27,7 @@ class CatalogController extends Controller
         private readonly ProductCardPayload $cards,
         private readonly CatalogFilterQuery $filterQuery,
         private readonly CatalogFacetBuilder $facetBuilder,
+        private readonly StorefrontHead $head,
     ) {}
 
     public function __invoke(Request $request): Response|RedirectResponse
@@ -100,7 +103,12 @@ class CatalogController extends Controller
             'filters' => $this->filterPayload($filters),
             // Read only when asked for: a request for the next portion asks for the products alone.
             'facets' => fn (): array => $this->facetBuilder->build($filters, $products->total()),
-        ]);
+        ])->withViewData('head', $this->head->catalog(
+            $request,
+            filled($filters['category'] ?? null) ? Category::query()->with('translations')->firstWhere('slug', $filters['category']) : null,
+            // Words, filters, another order or a later portion: a view of the category's page.
+            collect($request->query())->except('category')->reject(fn (mixed $value, string $key): bool => blank($value) || ($key === 'sort' && $value === 'newest'))->isNotEmpty(),
+        ));
     }
 
     /** The catalog's address with exactly the filters that were applied. */
