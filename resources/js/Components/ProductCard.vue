@@ -5,6 +5,7 @@ import ProductVisual from './ProductVisual.vue';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
 import { cardAttributes } from '../attributeGroups';
+import { vCardReveal } from '../cardReveal';
 const props = defineProps({ product: { type: Object, required: true }, view: { type: String, default: 'grid' } });
 const { t, categoryName, translatedText, attributeLabel, attributeValue, attributeUnit } = useI18n();
 const title = computed(() => translatedText(props.product.translations, 'title') || props.product.title);
@@ -13,7 +14,7 @@ const { formatPrice } = usePrice();
 const discount = computed(() => props.product.price !== null && Number(props.product.compare_at_price) > Number(props.product.price));
 </script>
 <template>
-    <Link :href="product.url || `/products/${product.slug}`" class="product-card-link" :aria-label="title" prefetch data-transition-scope>
+    <Link :href="product.url || `/products/${product.slug}`" v-card-reveal class="product-card-link" :aria-label="title" prefetch data-transition-scope>
         <article class="product-card" :class="{ 'product-card--list': view === 'list' }">
             <div class="product-card__media" data-transition-photo><ProductVisual :product="product" :title="title" /><span v-if="product.condition" class="product-card__condition">{{ t(`condition.${product.condition}`, product.condition) }}</span></div>
             <div class="product-card__body">
