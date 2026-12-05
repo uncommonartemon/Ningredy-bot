@@ -22,6 +22,12 @@ A change here is called a module. It is one decision, one branch, one row in the
 
 One known exception: the real-curl tests of `SafeProductHttpTest` can time out while a bot runs on the same machine. Rerun them alone before calling it a failure.
 
+A linked worktree needs a `vendor/` of its own (a copy, or `composer install`), not a link to another checkout's. Composer's autoloader finds `App\` and `Tests\` from the real place of `vendor/`: through a link the suite and `artisan serve` run the other checkout's PHP while reading this worktree's test files, so a PHP change made here passes untested. Before trusting a run, this must print a path inside the worktree:
+
+```bash
+php -r 'require "vendor/autoload.php"; echo (new ReflectionClass(App\Models\Product::class))->getFileName(), PHP_EOL;'
+```
+
 ## 3. Commit
 
 - The title is a sentence about behaviour, in English, not a list of files: `A unit's number appears with its row; a supplier is picked from a list`.
