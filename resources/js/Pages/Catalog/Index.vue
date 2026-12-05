@@ -211,8 +211,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                                             <button type="button" class="catalog-more__button" :disabled="joining" @click="showEarlier">{{ joining ? t('loadingMore') : t('showEarlier') }}</button>
                                         </div>
                                     </template>
-                                    <TransitionGroup ref="grid" name="catalog-cards" tag="div" appear :move-class="joiningEarlier ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`]">
-                                        <ProductCard v-for="(product, index) in products.data" :key="product.id" :style="{ '--stagger': Math.min(index % products.per_page, 7) }" :product="product" :view="view" />
+                                    <TransitionGroup ref="grid" name="catalog-cards" tag="div" :move-class="joiningEarlier ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`]">
+                                        <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" />
                                     </TransitionGroup>
                                     <template #next="{ hasMore, manualMode, loading: joining, fetch }">
                                         <div v-if="products.total > products.per_page" class="catalog-more">

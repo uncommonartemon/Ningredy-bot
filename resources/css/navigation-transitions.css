@@ -26,8 +26,10 @@ html[data-page-transition='results']::view-transition-new(root) { animation: non
 ::view-transition-group(catalog-results) { animation: none; }
 ::view-transition-old(catalog-results) { animation: results-leave 170ms ease-out both; }
 ::view-transition-new(catalog-results) { animation: results-enter 300ms cubic-bezier(.2,.7,.2,1) both; }
-html[data-page-transition] :is(.catalog-cards-enter-active, .catalog-cards-leave-active, .catalog-cards-move) { transition: none; }
-html[data-page-transition] :is(.catalog-cards-enter-from, .catalog-cards-leave-to) { opacity: 1; transform: none; }
+html[data-page-transition] :is(.catalog-cards-leave-active, .catalog-cards-move) { transition: none; }
+html[data-page-transition] .catalog-cards-leave-to { opacity: 1; transform: none; }
+/* While one page gives way to another the cards stand as they are: the page itself is what moves. */
+html[data-page-transition] .card-reveal, html[data-page-transition] .card-reveal .product-visual img { opacity: 1; transform: none; transition: none; }
 
 @keyframes page-sink { to { opacity: .28; transform: scale(.93); } }
 @keyframes page-rise { from { transform: translateY(100%); } to { transform: none; } }

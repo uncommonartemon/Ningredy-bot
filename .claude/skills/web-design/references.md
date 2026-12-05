@@ -12,7 +12,7 @@ an idea that only decorates is not on the list.
 | Search as a launcher: one field, answers while typing, keyboard first | raycast.com | the start page search (`/`, arrows, Enter) |
 | Left-aligned statement, then the product itself as proof; hairline columns | linear.app | the hero copy and the status line |
 | Thumbnail flies into the detail page | Chrome's View Transitions guidance (listing → product page) | photo of the clicked card or bench lands on the gallery |
-| Scroll-driven reveals with `animation-timeline: view()` | Chrome scroll-driven animation case studies (redBus, Tokopedia) | not used yet: candidate for the catalog grid refactor |
+| Scroll-driven reveals with `animation-timeline: view()` | Chrome scroll-driven animation case studies (redBus, Tokopedia) | not used: the catalog grid shows a card once, when it enters the window (`cardReveal.js`); a view timeline would replay the entrance with every move of the scroll |
 
 ## Seen and not taken
 
