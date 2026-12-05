@@ -11,8 +11,9 @@
 # as the user the web and the workers run under.
 #
 # Before any code is replaced it saves .env, a verified snapshot of the SQLite
-# database and storage/app into a folder next to the project. A failed step
-# stops the update with the reason; nothing is rolled back automatically.
+# database and storage/app (without the browser's own profiles, see
+# backup-storage.sh) into a folder next to the project. A failed step stops the
+# update with the reason; nothing is rolled back automatically.
 #
 # Knobs (environment): NINGREDY_APP_USER (www-data), NINGREDY_TARGET
 # (ningredy.target), NINGREDY_BACKUP_DIR (<project>-backups next to the project).
@@ -41,7 +42,7 @@ artisan() { sudo -u "$APP_USER" php "$ROOT/artisan" "$@"; }
 
 [[ $EUID -ne 0 ]] || stop 'скрипт запущен от root.' 'Запустите его от пользователя, которому принадлежит код.'
 cd "$ROOT"
-for tool in git php composer npm node sudo; do
+for tool in git php composer npm node sudo tar; do
     command -v "$tool" >/dev/null || stop "не найдена программа $tool."
 done
 for required in .env vendor/autoload.php composer.lock package-lock.json artisan; do
@@ -83,9 +84,7 @@ backup="$BACKUP_HOME/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 mkdir -m 750 "$backup"
 install -m 600 .env "$backup/.env"
 php scripts/backup-before-update.php "$ROOT" "$backup" || stop 'не удалось снять копию базы.' 'Код и база не менялись.'
-if [[ -d storage/app ]]; then
-    cp -r storage/app "$backup/storage-app"
-fi
+bash scripts/backup-storage.sh "$ROOT" "$backup" || stop 'не удалось снять копию файлов магазина (storage/app).' 'Код и база не менялись.'
 echo "$before" > "$backup/git-commit-before.txt"
 echo 'Backup completed.' > "$backup/COMPLETE.txt"
 echo "Копия: $backup ($(du -sh "$backup" | cut -f1))"
