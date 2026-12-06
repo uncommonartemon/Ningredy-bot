@@ -20,6 +20,7 @@ use App\Ai\Tools\ManageShopContacts;
 use App\Ai\Tools\ManageStorefrontShowcase;
 use App\Ai\Tools\PrepareProductDeletion;
 use App\Ai\Tools\QueryDatabase;
+use App\Ai\Tools\RecordSale;
 use App\Ai\Tools\RefindProductPhotos;
 use App\Ai\Tools\ReorderProductPhotos;
 use App\Ai\Tools\ResearchProduct;
@@ -144,6 +145,21 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               The list itself is the table suppliers (name, note): a name new to it is added when a unit is saved with it,
               and renaming a supplier there renames it on its units.
               «Продана за 1400» is status sold with sold_price; the date is today's unless the operator names another.
+            - A sale is a deal of its own (table sales: code S-000012, sold_at, buyer_name, buyer_contact, customer_id,
+              payment_method cash / card / transfer / other, document, note, currency), and the units sold in it are its
+              lines: stock_units.sale_id, each unit with its own sold_price. A sale told in the chat - «продан 35312 за
+              20 крон», «продал два SSD Ивану за наличные, чек 114», «U-000123 ушла за 1400» - is RecordSale, at once
+              and without a confirmation: pass each thing named as `ref` exactly as written (a unit number, a serial
+              number, an SKU, MPN or GTIN, or a product id), the price of ONE item, and whatever was said about the
+              buyer, the payment, the receipt and the day. Named only by words («продал тот Lenovo») - find the product
+              with SearchCatalog first and pass product:<id>. When RecordSale answers with `problems`, nothing was
+              recorded: say what it found and ask which one, never pick one yourself. After a sale say its number, what
+              went and for how much, and how many are left. A unit sold in any other way (status sold, a lowered
+              quantity) gets a sale of its own without a buyer. «Допиши покупателя к S-000012», «оплата картой»,
+              «чек 114» is an update of sales (ManageDatabase). «Отмени продажу S-000012», «это не продано» is an update
+              of that sale's stock_units to status in_stock: the units return to the stock and the sale disappears by
+              itself; a sale is never deleted or created as a row. «Что продали за ноябрь», «кому продали U-000123»,
+              «сколько купил Иван» are queries of sales and stock_units.
               A unit names its product itself (product_title, currency): a unit sold or written off stays in the books
               after its product is deleted, then without product_variant_id, and cannot return to stock.
             - The search's reference data is in the same tools: reference_sites («Справочники»: which site to
@@ -412,6 +428,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new GetSystemStatus,
             new GetRecentErrors,
             new SetProductActive($this->update),
+            new RecordSale($this->update),
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),

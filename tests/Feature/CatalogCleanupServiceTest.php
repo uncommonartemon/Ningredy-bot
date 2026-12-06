@@ -133,10 +133,14 @@ class CatalogCleanupServiceTest extends TestCase
         $plan = $this->service()->prepare('catalog', [], $actor);
         $this->assertSame(2, $plan['counts']['stock_units']);
         $this->assertSame('Единицы склада и их история продаж', $plan['labels']['stock_units']);
+        // The deal the unit was sold in is a part of those books (decision of 2026-12-06).
+        $this->assertSame([1, 'Продажи'], [$plan['counts']['sales'], $plan['labels']['sales']]);
         $result = $this->service()->execute($plan, $actor);
         // Deleting a product one by one keeps what it sold; clearing the whole catalog does not.
         $this->assertSame(2, $result['deleted']['stock_units']);
+        $this->assertSame(1, $result['deleted']['sales']);
         $this->assertDatabaseCount('stock_units', 0);
+        $this->assertDatabaseCount('sales', 0);
         $this->assertDatabaseCount('products', 0);
     }
 

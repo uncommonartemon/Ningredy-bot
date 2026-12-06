@@ -20,7 +20,10 @@ The shop sells one-off items, and the same products come in again. The books are
 - A unit has a number of its own, given by a counter (`StockUnits::nextCode()`), never given twice. The form shows the number the moment a row appears, so numbers are taken before saving; an unused one is a gap and that is fine.
 - A unit keeps its product's name, its currency and its supplier's name itself. It outlives its product: sold and written-off units stay, a described unit in stock is written off, a blank row goes.
 - A position is one item in stock unless told otherwise. A card exists because the item does.
-- Sold without a date is sold today, at the configuration's price. Any other state forgets the sale. This is the unit's own rule (`StockUnit::saving`).
+- Sold without a price is sold at the configuration's price; sold without a sale gets a sale of its own, dated now unless a day was given. Any other state forgets the sale and leaves it. This is the unit's own rule (`StockUnit::saving`).
+- A sold unit belongs to a sale, and a sale has at least one unit. A sale's lines are its units, each with its own price: there is no table of lines to keep in step, and the books go on reading the units. `Sales` is the only place that writes a deal (`record`, `cancel`); units leaving in one step share one sale (`Sales::together`); a sale goes with its last unit.
+- A deal has one day: changed on the sale or on one of its units, it changes on all of them.
+- A sale keeps its buyer's name itself and outlives the customer and the products.
 - A supplier is one of the list; a name written by any path joins the list in one spelling (`Supplier::named()`).
 
 ## Two ways out of the storefront
@@ -34,4 +37,5 @@ The shop sells one-off items, and the same products come in again. The books are
 - Put a rule that must always hold into the model or `StockUnits`, then call it from the form, the button and the chat. Do not repeat it in each.
 - Money is summed in one currency: the one most units are priced in (`StockBooks`). A unit without a purchase price is counted apart, not as free.
 - A migration that creates units writes them with plain queries and gives them their number, name and currency itself.
-- Clearing the whole catalog clears the books too and shows the count before it does.
+- Clearing the whole catalog clears the books too, sales included, and shows the counts before it does.
+- A sale written on purpose goes through `Sales::record()`: the sale form, `StockUnits::sell()`, the chat tool. It refuses a line that asks for more than is in stock and writes nothing. `sell()` refreshes the unit object it was given; any other object of that unit is stale after a sale.
