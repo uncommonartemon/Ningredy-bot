@@ -7,6 +7,7 @@ use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\ProductAttributeFilters;
+use App\Services\Catalog\Sales;
 use App\Services\Catalog\StockUnits;
 use App\Services\Playwright\BrowserRunner;
 use App\Services\Playwright\PlaywrightRunner;
@@ -46,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(CustomerPricing::class);
         // One instance, so its own writes to units are not taken for changes to react to.
         $this->app->scoped(StockUnits::class);
+        $this->app->scoped(Sales::class);
         // The admin's filters form asks for the same category's characteristics many times while drawn.
         $this->app->scoped(ProductAttributeFilters::class);
         // Every path that names a characteristic reads the dictionary; once per request, again after a change.

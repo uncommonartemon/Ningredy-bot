@@ -1,0 +1,409 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Ai\Tools\RecordSale;
+use App\Filament\Pages\Accounting;
+use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Filament\Resources\Sales\Pages\ListSales;
+use App\Filament\Resources\Sales\SaleResource;
+use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Support\BooksPeriod;
+use App\Filament\Widgets\Accounting\BooksStats;
+use App\Filament\Widgets\Accounting\PaymentChart;
+use App\Filament\Widgets\Accounting\RecentSales;
+use App\Filament\Widgets\Accounting\SalesChart;
+use App\Filament\Widgets\Accounting\TopProductsChart;
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Sale;
+use App\Models\StockUnit;
+use App\Models\TelegramUpdate;
+use App\Models\User;
+use App\Services\Catalog\Sales;
+use App\Services\Catalog\StockBooks;
+use App\Services\Catalog\StockUnits;
+use App\Services\DatabaseOperator\DatabaseOperatorService;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Tools\Request;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Decision of 2026-12-06: a sale is a deal of its own - what went, how many, at what price each,
+ * to whom, how it was paid - written from one form, from a unit's button, by a quantity going
+ * down or in the chat; the units sold are its lines, and the books go on reading the units.
+ */
+class SalesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_one_deal_sells_several_products_and_keeps_who_bought_them(): void
+    {
+        $this->travelTo('2026-12-06 12:00:00');
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 3, price: 1000);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
+        $described = $drives->stockUnits()->orderBy('id')->firstOrFail();
+        $described->update(['purchase_price' => 700, 'serial_number' => 'S5H7NS0R']);
+
+        $sale = app(Sales::class)->record([
+            'a' => ['variant_id' => $drives->id, 'quantity' => 2, 'price' => 950, 'unit_ids' => [$described->id]],
+            'b' => ['variant_id' => $memory->id, 'quantity' => 1, 'price' => null],
+        ], ['buyer_name' => '  Ivan Novák ', 'buyer_contact' => '+420 777 000 111', 'payment_method' => Sale::CASH,
+            'document' => '2026-114', 'sold_at' => '2026-12-05 16:30:00']);
+
+        $this->assertSame(['S-000001', 'Ivan Novák', '+420 777 000 111', Sale::CASH, '2026-114', 'CZK', '2026-12-05 16:30:00'],
+            [$sale->code, $sale->buyer_name, $sale->buyer_contact, $sale->payment_method, $sale->document, $sale->currency, $sale->sold_at->toDateTimeString()]);
+        $this->assertSame([1, 1], [$drives->fresh()->quantity, $memory->fresh()->quantity]);
+        $units = $sale->units()->orderBy('id')->get();
+        // The unit that was named went, and one more of the same; a line without a price sells at the product's.
+        $this->assertTrue($units->contains('id', $described->id));
+        $this->assertSame(['950.00', '950.00', '600.00'], $units->pluck('sold_price')->all());
+        $this->assertSame(['2026-12-05 16:30:00'], $units->map(fn (StockUnit $unit): string => $unit->sold_at->toDateTimeString())->unique()->values()->all());
+        $money = Sale::query()->withMoney()->sole();
+        // Only the unit with a purchase price says what was earned.
+        $this->assertSame([3, 2500.0, 250.0], [$money->units_count, (float) $money->total, (float) $money->profit]);
+        $this->assertSame(['Samsung PM9A1 512 GB ×2', 'Kingston Fury 16 GB'], $sale->contents());
+    }
+
+    public function test_a_sale_of_more_than_there_is_writes_nothing(): void
+    {
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 1);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2);
+
+        try {
+            app(Sales::class)->record(['first' => ['variant_id' => $memory->id, 'quantity' => 1], 'second' => ['variant_id' => $drives->id, 'quantity' => 2]]);
+            $this->fail('Two items of one in stock were sold.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['lines.second.quantity'], array_keys($exception->errors()));
+            $this->assertStringContainsString('В наличии 1 шт.', $exception->errors()['lines.second.quantity'][0]);
+        }
+        $this->assertSame([0, 1, 2], [Sale::query()->count(), $drives->fresh()->quantity, $memory->fresh()->quantity]);
+
+        // One deal is one currency, and a unit sold already is not sold again.
+        $euro = $this->variant('Lenovo ThinkPad T14', quantity: 1, currency: 'EUR');
+        $this->assertSame(['lines'], array_keys($this->refused(fn () => app(Sales::class)->record([['variant_id' => $drives->id], ['variant_id' => $euro->id]]))));
+        $unit = $drives->stockUnits()->sole();
+        app(StockUnits::class)->sell($unit, '900');
+        $this->assertSame(['lines.0.unit_ids'], array_keys($this->refused(fn () => app(Sales::class)->record([['unit_ids' => [$unit->id]]]))));
+        $this->assertSame(1, Sale::query()->count());
+    }
+
+    public function test_a_unit_sold_by_any_path_belongs_to_a_sale_and_a_sale_always_has_units(): void
+    {
+        $this->travelTo('2026-12-06 12:00:00');
+        $variant = $this->variant('Samsung PM9A1 512 GB', quantity: 5, price: 1000);
+
+        // Three items leaving with the quantity are one deal without a buyer.
+        $variant->update(['quantity' => 2]);
+        $sale = Sale::query()->sole();
+        $this->assertSame([3, null, 'CZK', '2026-12-06 12:00:00'], [$sale->units()->count(), $sale->buyer_name, $sale->currency, $sale->sold_at->toDateTimeString()]);
+
+        // A unit marked sold by itself gets a sale of its own, dated as the unit says.
+        [$first, $second] = $variant->stockUnits()->inStock()->orderBy('id')->get()->all();
+        $first->update(['status' => StockUnit::SOLD, 'sold_price' => 900, 'sold_at' => '2026-12-01 10:00:00']);
+        $own = $first->fresh()->sale;
+        $this->assertNotSame($sale->id, $own->id);
+        $this->assertSame(['S-000002', '2026-12-01 10:00:00'], [$own->code, $own->sold_at->toDateTimeString()]);
+
+        // A deal has one day: moved on the sale it moves on its units, moved on a unit it moves on the sale.
+        $sale->update(['sold_at' => '2026-12-03 09:00:00', 'buyer_name' => 'Petra']);
+        $this->assertSame(['2026-12-03 09:00:00'], $sale->units()->get()->map(fn (StockUnit $unit): string => $unit->sold_at->toDateTimeString())->unique()->values()->all());
+        $sale->units()->firstOrFail()->update(['sold_at' => '2026-12-04 09:00:00']);
+        $this->assertSame('2026-12-04 09:00:00', $sale->fresh()->sold_at->toDateTimeString());
+        $this->assertSame(1, $sale->units()->get()->map(fn (StockUnit $unit): string => $unit->sold_at->toDateTimeString())->unique()->count());
+
+        // Back in stock, a unit leaves its sale; the sale goes with its last unit.
+        app(StockUnits::class)->restore($first->fresh());
+        $this->assertNull($first->fresh()->sale_id);
+        $this->assertModelMissing($own);
+        $this->assertSame(2, $variant->fresh()->quantity);
+        // A row deleted as a slip takes its sale along too.
+        $second->update(['status' => StockUnit::SOLD]);
+        $slip = $second->fresh()->sale;
+        $second->fresh()->delete();
+        $this->assertModelMissing($slip);
+
+        // A cancelled sale returns what has a shelf; a unit whose product is gone stays sold and keeps the sale.
+        $other = $this->variant('Kingston Fury 16 GB', quantity: 1, price: 600);
+        $mixed = app(Sales::class)->record([['variant_id' => $variant->id, 'quantity' => 1], ['variant_id' => $other->id, 'quantity' => 1]]);
+        $other->product->delete();
+        $this->assertSame(['returned' => 1, 'kept' => 1], app(Sales::class)->cancel($mixed));
+        $this->assertModelExists($mixed);
+        $this->assertFalse($mixed->delete());
+        $this->assertSame([StockUnit::SOLD, $mixed->id], [$mixed->units()->sole()->status, $mixed->units()->sole()->sale_id]);
+        $this->assertSame(['returned' => 3, 'kept' => 0], app(Sales::class)->cancel($sale));
+        $this->assertModelMissing($sale);
+        $this->assertSame(4, $variant->fresh()->quantity);
+    }
+
+    public function test_units_sold_before_sales_existed_become_sales_of_their_own(): void
+    {
+        $variant = $this->variant('Samsung PM9A1 512 GB', quantity: 3);
+        Schema::table('stock_units', fn ($table) => $table->dropForeign(['sale_id']));
+        Schema::table('stock_units', fn ($table) => $table->dropIndex(['sale_id']));
+        Schema::table('stock_units', fn ($table) => $table->dropColumn('sale_id'));
+        Schema::drop('sales');
+        [$first, $second, $inStock] = DB::table('stock_units')->orderBy('id')->pluck('id')->all();
+        DB::table('stock_units')->where('id', $first)->update(['status' => 'sold', 'sold_at' => '2026-11-20 10:00:00', 'sold_price' => 900]);
+        DB::table('stock_units')->where('id', $second)->update(['status' => 'sold', 'sold_at' => null, 'sold_price' => 950, 'updated_at' => '2026-11-25 08:00:00']);
+
+        (require database_path('migrations/2026_12_06_100000_create_sales.php'))->up();
+
+        $this->assertSame(['S-000001' => '2026-11-20 10:00:00', 'S-000002' => '2026-11-25 08:00:00'],
+            Sale::query()->orderBy('id')->get()->mapWithKeys(fn (Sale $sale): array => [$sale->code => $sale->sold_at->toDateTimeString()])->all());
+        $this->assertSame([1, 1, null], [StockUnit::query()->find($first)->sale->units()->count(),
+            (int) StockUnit::query()->find($second)->sale_id - (int) StockUnit::query()->find($first)->sale_id, StockUnit::query()->find($inStock)->sale_id]);
+        $this->assertSame('2026-11-25 08:00:00', StockUnit::query()->find($second)->sold_at->toDateTimeString());
+        // The next sale goes on from there.
+        $this->assertSame('S-000003', app(Sales::class)->record([['variant_id' => $variant->id]])->code);
+    }
+
+    public function test_products_ticked_in_the_list_are_sold_from_one_form(): void
+    {
+        $this->admin();
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 3, price: 1000);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
+        $empty = $this->variant('Lenovo ThinkPad T14', quantity: 0, price: 9000);
+        $customer = Customer::query()->create(['name' => 'Ivan Novák', 'company' => 'Novák s.r.o.', 'email' => 'ivan@example.test',
+            'phone' => '+420 777 000 111', 'password' => 'secret-password', 'is_active' => true]);
+
+        $list = Livewire::test(ListProducts::class);
+        $list->assertTableBulkActionExists('sellProducts')->assertTableActionExists('sellProduct');
+
+        // The form opens with a line for each product ticked, at its price.
+        $list->mountTableBulkAction('sellProducts', [$drives->product, $memory->product]);
+        $lines = $list->instance()->mountedActions[0]['data']['lines'];
+        $shown = collect($lines)->mapWithKeys(fn (array $line): array => [(int) $line['variant_id'] => [(int) $line['quantity'], (float) $line['price']]]);
+        $this->assertSame([$drives->id => [1, 1000.0], $memory->id => [1, 600.0]], $shown->sortKeys()->all());
+        $first = collect($lines)->search(fn (array $line): bool => (int) $line['variant_id'] === $drives->id);
+        $second = collect($lines)->search(fn (array $line): bool => (int) $line['variant_id'] === $memory->id);
+        $list->setTableBulkActionData(['lines' => [$first => ['quantity' => 2, 'price' => 950], $second => ['price' => 550]],
+            'payment_method' => Sale::CARD, 'customer_id' => $customer->id, 'document' => '2026-114'])
+            ->callMountedTableBulkAction()->assertHasNoTableBulkActionErrors();
+
+        $sale = Sale::query()->sole();
+        // A customer of the shop gives the sale their name and contact; the sale keeps them itself.
+        $this->assertSame([Sale::CARD, 'Ivan Novák, Novák s.r.o.', '+420 777 000 111', '2026-114', $customer->id],
+            [$sale->payment_method, $sale->buyer_name, $sale->buyer_contact, $sale->document, $sale->customer_id]);
+        $this->assertSame(['950.00', '950.00', '550.00'], $sale->units()->orderBy('id')->pluck('sold_price')->all());
+        $this->assertSame([1, 1], [$drives->fresh()->quantity, $memory->fresh()->quantity]);
+        $customer->delete();
+        $this->assertSame([null, 'Ivan Novák, Novák s.r.o.'], [$sale->fresh()->customer_id, $sale->fresh()->buyer_name]);
+
+        // More than there is, is said under that line; nothing is sold.
+        Livewire::test(ListProducts::class)->mountTableAction('sellProduct', $empty->product)->callMountedTableAction()->assertHasTableActionErrors();
+        $list = Livewire::test(ListProducts::class)->mountTableAction('sellProduct', $memory->product);
+        $line = array_key_first($list->instance()->mountedActions[0]['data']['lines']);
+        $list->setTableActionData(['lines' => [$line => ['quantity' => 2]]])->callMountedTableAction()
+            ->assertHasTableActionErrors(["lines.{$line}.quantity"]);
+        $this->assertSame([1, 1], [Sale::query()->count(), $memory->fresh()->quantity]);
+        // One product's row sells that product, and the very unit named.
+        $unit = $drives->stockUnits()->inStock()->sole();
+        $list = Livewire::test(ListProducts::class)->mountTableAction('sellProduct', $drives->product);
+        $line = array_key_first($list->instance()->mountedActions[0]['data']['lines']);
+        $list->setTableActionData(['lines' => [$line => ['unit_ids' => [$unit->id]]], 'buyer_name' => 'Petra'])
+            ->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame(['Petra', StockUnit::SOLD, 0], [$unit->fresh()->sale->buyer_name, $unit->fresh()->status, $drives->fresh()->quantity]);
+    }
+
+    public function test_the_page_of_sales_lists_completes_and_cancels_them(): void
+    {
+        $this->admin();
+        $this->travelTo('2026-12-06 12:00:00');
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 4, price: 1000);
+        $drives->stockUnits()->toBase()->update(['purchase_price' => 700]);
+        $named = app(Sales::class)->record([['variant_id' => $drives->id, 'quantity' => 2, 'price' => 950]],
+            ['buyer_name' => 'Ivan Novák', 'payment_method' => Sale::CASH, 'sold_at' => '2026-11-20 10:00:00']);
+        // The unit's own button writes a sale too, with what is known about the buyer.
+        $unit = $drives->stockUnits()->inStock()->firstOrFail();
+        Livewire::test(ListStockUnits::class)->callTableAction('sell', $unit, ['sold_price' => 900, 'sold_at' => '2026-12-05 10:00:00',
+            'payment_method' => Sale::TRANSFER, 'document' => 'FV-7'])->assertHasNoTableActionErrors();
+        $quick = $unit->fresh()->sale;
+        $this->assertSame([Sale::TRANSFER, 'FV-7', null, '2026-12-05 10:00:00', '900.00'],
+            [$quick->payment_method, $quick->document, $quick->buyer_name, $quick->sold_at->toDateTimeString(), $unit->fresh()->sold_price]);
+        Livewire::test(ListStockUnits::class)->set('activeTab', 'sold')->assertSee($quick->code);
+
+        $list = Livewire::test(ListSales::class);
+        $list->assertOk()->assertCanSeeTableRecords([$named, $quick])->assertSee('Samsung PM9A1 512 GB ×2')->assertSee('Ivan Novák')
+            ->assertTableColumnSummarySet('total', 'total', 2800.0)->assertTableColumnSummarySet('profit', 'profit', 700.0);
+        $this->assertSame(['all' => 2, 'unnamed' => 1], array_map(fn ($tab): int => (int) $tab->getBadge(), $list->instance()->getTabs()));
+        $list->set('activeTab', 'unnamed')->assertCanSeeTableRecords([$quick])->assertCanNotSeeTableRecords([$named]);
+        $list->set('activeTab', 'all')->searchTable('S5H7NS0R')->assertCanNotSeeTableRecords([$named, $quick]);
+        $unit->update(['serial_number' => 'S5H7NS0R']);
+        $list->searchTable('S5H7NS0R')->assertCanSeeTableRecords([$quick])->assertCanNotSeeTableRecords([$named])->searchTable('');
+        $list->filterTable('period', ['from' => '2026-12-01'])->assertCanSeeTableRecords([$quick])->assertCanNotSeeTableRecords([$named])
+            ->resetTableFilters();
+
+        // The card completes the deal and corrects a unit's price.
+        $list->mountTableAction('edit', $quick);
+        $row = array_key_first($list->instance()->mountedActions[0]['data']['units']);
+        $list->setTableActionData(['buyer_name' => 'Petra', 'units' => [$row => ['sold_price' => 880]]])
+            ->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame(['Petra', '880.00', '700.00'], [$quick->fresh()->buyer_name, $unit->fresh()->sold_price, $unit->fresh()->purchase_price]);
+        $list->assertTableActionExists('view');
+
+        // The page's own button writes a new sale.
+        $list->mountAction('recordSale');
+        $line = array_key_first($list->instance()->mountedActions[0]['data']['lines']);
+        $list->setActionData(['lines' => [$line => ['variant_id' => $drives->id, 'quantity' => 1, 'price' => 990]], 'buyer_name' => 'Karel'])
+            ->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame([3, 0], [Sale::query()->count(), $drives->fresh()->quantity]);
+
+        // Cancelling says what comes back before it runs, and then the sale is gone.
+        $list->assertTableActionExists('cancelSale', fn (Action $action): bool => str_contains((string) $action->getModalDescription(), 'Штук вернётся в наличие: 2'), $named);
+        $list->callTableAction('cancelSale', $named);
+        $this->assertModelMissing($named);
+        $this->assertSame(2, $drives->fresh()->quantity);
+        // The whole list goes to a spreadsheet, a row per unit.
+        $list->callAction('download')->assertFileDownloaded('sales-2026-12-06.csv');
+        $this->assertStringContainsString('S-', SaleResource::getGlobalSearchResultUrl($quick));
+    }
+
+    public function test_the_books_are_read_for_a_period_and_draw_what_was_sold(): void
+    {
+        $this->admin();
+        $this->travelTo('2026-12-06 12:00:00');
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 4, price: 1000);
+        $drives->stockUnits()->toBase()->update(['purchase_price' => 700]);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
+        $sales = app(Sales::class);
+        $sales->record([['variant_id' => $drives->id, 'quantity' => 2, 'price' => 950]], ['payment_method' => Sale::CASH, 'sold_at' => '2026-12-05 10:00:00']);
+        $sales->record([['variant_id' => $memory->id, 'quantity' => 1, 'price' => 500]], ['payment_method' => Sale::CARD, 'sold_at' => '2026-12-05 15:00:00']);
+        $sales->record([['variant_id' => $drives->id, 'quantity' => 1, 'price' => 1000]], ['sold_at' => '2026-10-10 10:00:00']);
+        $books = app(StockBooks::class);
+
+        // The last thirty days unless said otherwise.
+        $month = $books->summary();
+        $this->assertSame([2400.0, 3, 2, 1200.0, 500.0], [$month['sold'], $month['sold_count'], $month['sales_count'], $month['average_sale'], $month['profit']]);
+        $autumn = $books->summary(...BooksPeriod::of(['period' => 'custom', 'from' => '2026-10-01', 'until' => '2026-10-31']));
+        $this->assertSame([1000.0, 1, 300.0], [$autumn['sold'], $autumn['sales_count'], $autumn['profit']]);
+        $this->assertSame('01.10.2026 – 31.10.2026', BooksPeriod::label(['period' => 'custom', 'from' => '2026-10-01', 'until' => '2026-10-31']));
+        $this->assertSame('01.11.2026 – 30.11.2026', BooksPeriod::label(['period' => 'last_month']));
+
+        // By day through a short period, by month through a long one.
+        $days = $books->series(...BooksPeriod::of(['period' => '7']));
+        $this->assertSame(['day', 8, '05.12', 2400.0, 500.0, 3], [$days['by'], count($days['labels']), $days['labels'][6], $days['sold'][6], $days['profit'][6], $days['count'][6]]);
+        $year = $books->series(...BooksPeriod::of(['period' => 'year']));
+        $this->assertSame(['month', 12, '10.2026', 1000.0, 2400.0], [$year['by'], count($year['labels']), $year['labels'][9], $year['sold'][9], $year['sold'][11]]);
+        // How it was paid and what brought the most, the largest first.
+        $this->assertSame([[Sale::CASH, 1900.0, 2], [Sale::CARD, 500.0, 1]],
+            array_map(fn (array $row): array => [$row['payment'], $row['sold'], $row['count']], $books->byPayment()['rows']));
+        $this->assertSame([['Samsung PM9A1 512 GB', 1900.0, 2], ['Kingston Fury 16 GB', 500.0, 1]],
+            array_map(fn (array $row): array => [$row['title'], $row['sold'], $row['count']], $books->topProducts()['rows']));
+
+        // The page has one choice of period above it, and every number of «the period» follows it.
+        $page = Livewire::test(Accounting::class)->assertOk();
+        $this->assertSame(BooksPeriod::DEFAULT, $page->get('filters.period'));
+        $page->set('filters.period', 'custom')->set('filters.from', '2026-10-01')->set('filters.until', '2026-10-31')->assertOk();
+        Livewire::test(BooksStats::class, ['pageFilters' => ['period' => '30']])->assertOk()
+            ->assertSee('Продано за период')->assertSee('Продаж: 2 · единиц: 3 · средний чек 1 200 CZK');
+        Livewire::test(BooksStats::class, ['pageFilters' => ['period' => 'custom', 'from' => '2026-10-01', 'until' => '2026-10-31']])
+            ->assertSee('Продаж: 1 · единиц: 1 · средний чек 1 000 CZK');
+        foreach ([SalesChart::class, PaymentChart::class, TopProductsChart::class] as $chart) {
+            Livewire::test($chart, ['pageFilters' => ['period' => '30']])->assertOk()->assertSee('06.11.2026 – 06.12.2026');
+        }
+        Livewire::test(RecentSales::class)->assertOk()->assertSee('S-000001')->assertSee('Kingston Fury 16 GB');
+    }
+
+    public function test_a_sale_told_in_the_chat_is_recorded_or_asked_about(): void
+    {
+        $this->travelTo('2026-12-06 12:00:00');
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 3, price: 1000);
+        $drives->update(['sku' => '35312']);
+        $unit = $drives->stockUnits()->orderBy('id')->firstOrFail();
+        $unit->update(['serial_number' => 'S5H7NS0R']);
+        $laptop = $this->variant('Lenovo ThinkPad T14', quantity: 1, price: 9000);
+        $second = $laptop->product->variants()->create(['condition' => 'used', 'name' => '32 GB', 'price' => 11000, 'currency' => 'CZK',
+            'quantity' => 1, 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true]);
+        $tool = fn (array $input): array => json_decode((string) (new RecordSale($this->update()))->handle(new Request($input)), true);
+
+        // «продан 35312 за 20 крон Ивану, наличными»: the code names the configuration.
+        $answer = $tool(['items' => [['ref' => '35312', 'price' => 20, 'currency' => 'czk']], 'buyer_name' => 'Иван', 'payment_method' => 'cash']);
+        $this->assertSame([true, 'S-000001', 20.0, 'CZK', 'Иван'], [$answer['ok'], $answer['sale'], (float) $answer['total'], $answer['currency'], $answer['buyer_name']]);
+        $this->assertSame([['product_id' => $drives->product_id, 'title' => 'Samsung PM9A1 512 GB', 'in_stock' => 2, 'on_sale' => true]], $answer['left']);
+        $this->assertDatabaseHas('ai_operations', ['tool' => 'RecordSale', 'action' => 'record_sale', 'status' => 'completed']);
+
+        // A unit is named by its number or its serial number, and it is that very unit that goes.
+        $answer = $tool(['items' => [['ref' => 's5h7ns0r', 'price' => 900], ['ref' => "product:{$drives->product_id}"]], 'document' => '114']);
+        $this->assertSame([true, 1900.0, 2], [$answer['ok'], (float) $answer['total'], count($answer['units'])]);
+        $this->assertSame([StockUnit::SOLD, '900.00', 0], [$unit->fresh()->status, $unit->fresh()->sold_price, $drives->fresh()->quantity]);
+
+        // A product with two configurations in stock is asked about; nothing is written meanwhile.
+        $answer = $tool(['items' => [['ref' => (string) $laptop->product_id]]]);
+        $this->assertSame([false, false, 'ambiguous'], [$answer['ok'], $answer['recorded'], $answer['problems'][0]['reason']]);
+        $this->assertSame(["variant:{$laptop->id}", "variant:{$second->id}"], array_column($answer['problems'][0]['candidates'], 'ref'));
+        // Sold out, unknown, already sold, priced in another currency: said, not guessed.
+        $this->assertSame('not_in_stock', $tool(['items' => [['ref' => '35312']]])['problems'][0]['reason']);
+        $this->assertSame('not_found', $tool(['items' => [['ref' => 'no-such-code']]])['problems'][0]['reason']);
+        $this->assertSame('not_in_stock', $tool(['items' => [['ref' => $unit->code]]])['problems'][0]['reason']);
+        $this->assertSame('other_currency', $tool(['items' => [['ref' => "variant:{$second->id}", 'currency' => 'EUR']]])['problems'][0]['reason']);
+        $this->assertSame(2, Sale::query()->count());
+        $answer = $tool(['items' => [['ref' => "variant:{$second->id}", 'price' => 10500]], 'sold_at' => '2026-12-04']);
+        $this->assertSame([true, '2026-12-04 00:00:00'], [$answer['ok'], $answer['sold_at']]);
+
+        // The chat's data tools complete a sale; they neither create nor delete one.
+        $operator = app(DatabaseOperatorService::class);
+        $sale = Sale::query()->findOrFail($answer['sale_id']);
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'sales', 'selection' => ['ids' => [$sale->id]],
+            'values' => ['buyer_name' => 'Petra', 'payment_method' => 'card']]]));
+        $this->assertSame(['Petra', Sale::CARD], [$sale->fresh()->buyer_name, $sale->fresh()->payment_method]);
+        foreach ([['action' => 'delete', 'table' => 'sales', 'selection' => ['ids' => [$sale->id]]],
+            ['action' => 'create', 'table' => 'sales', 'values' => ['sold_at' => '2026-12-06']]] as $command) {
+            try {
+                $operator->prepare([$command]);
+                $this->fail('A sale was created or deleted as a row.');
+            } catch (ValidationException $exception) {
+                $this->assertStringContainsString('RecordSale', $exception->getMessage());
+            }
+        }
+        // «Отмени продажу»: its units go back, and the sale disappears by itself.
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'stock_units',
+            'selection' => ['filters' => [['column' => 'sale_id', 'operator' => '=', 'value' => $sale->id]]], 'values' => ['status' => 'in_stock']]]));
+        $this->assertModelMissing($sale);
+        $this->assertSame(1, $second->fresh()->quantity);
+    }
+
+    private function variant(string $title, int $quantity, int $price = 1000, string $currency = 'CZK'): ProductVariant
+    {
+        $product = Product::query()->create(['title' => $title, 'category_id' => Category::query()->where('slug', 'laptops')->value('id'),
+            'product_type' => 'component', 'status' => 'published', 'is_active' => true, 'published_at' => now()]);
+
+        return $product->variants()->create(['condition' => 'used', 'price' => $price, 'currency' => $currency, 'quantity' => $quantity,
+            'stock_status' => $quantity > 0 ? 'in_stock' : 'out_of_stock', 'is_default' => true, 'is_active' => true]);
+    }
+
+    /** @return array<string, list<string>> */
+    private function refused(callable $sale): array
+    {
+        try {
+            $sale();
+        } catch (ValidationException $exception) {
+            return $exception->errors();
+        }
+        $this->fail('The sale was written.');
+    }
+
+    private function update(): TelegramUpdate
+    {
+        static $number = 990000;
+
+        return TelegramUpdate::query()->create(['update_id' => ++$number, 'telegram_user_id' => '7', 'chat_id' => '7',
+            'text' => 'продан 35312 за 20 крон', 'payload' => [], 'status' => 'processing']);
+    }
+
+    private function admin(): void
+    {
+        config(['services.admin.name' => 'ningredy']);
+        $this->actingAs(User::factory()->create(['name' => 'ningredy', 'is_admin' => true]));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::bootCurrentPanel();
+    }
+}

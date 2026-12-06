@@ -58,6 +58,7 @@ class ResetCatalogTestData extends Command
         ProductMedia::query()->eachById(fn (ProductMedia $media) => $media->delete());
         // The books of a cleared catalog go with it; a product deleted one by one keeps what it sold.
         $this->deleteIfPresent('stock_units');
+        $this->deleteIfPresent('sales');
         Product::query()->eachById(fn (Product $product) => $product->delete());
 
         DB::transaction(function (): void {

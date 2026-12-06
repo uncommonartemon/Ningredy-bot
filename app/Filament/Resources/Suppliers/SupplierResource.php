@@ -32,7 +32,7 @@ class SupplierResource extends Resource
 
     protected static ?string $cluster = Stock::class;
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $recordTitleAttribute = 'name';
 

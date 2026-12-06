@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Catalog\Sales;
 use App\Services\Catalog\StockUnits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * whom and by which paper, and what became of it. Every item the shop had stays as a row: the
  * rows are the history of purchases (decision of 2026-11-30). Kept for the shop's own books; the storefront never shows it.
  * A unit without a configuration is one whose product was deleted from the catalog: it stays as history.
+ * A sold unit is a line of a sale (decision of 2026-12-06): it keeps its own price, and the sale says to whom and when.
  */
 class StockUnit extends Model
 {
@@ -47,19 +49,28 @@ class StockUnit extends Model
                 $unit->currency ??= $variant?->currency;
             }
         });
-        // Whoever changes the state - a button, the form, the chat - the sale's date and price follow it:
-        // sold without a date is sold now, at the configuration's price; any other state has no sale to keep.
+        // Whoever changes the state - a button, the form, the chat - the sale follows it: sold without a
+        // price is sold at the configuration's, sold without a sale gets one of its own, dated now unless
+        // a day was given; any other state has no sale to keep.
         static::saving(function (StockUnit $unit): void {
             // A supplier is one of the list, spelt as the list spells it; a new name joins the list.
             if ($unit->isDirty('supplier')) {
                 $unit->supplier = Supplier::named($unit->supplier);
             }
             if ($unit->status === self::SOLD) {
-                $unit->sold_at ??= now();
                 $unit->sold_price ??= $unit->variant?->price;
-            } elseif ($unit->isDirty('status')) {
-                $unit->sold_at = null;
-                $unit->sold_price = null;
+                if ($unit->sale_id === null) {
+                    $sale = app(Sales::class)->saleFor($unit);
+                    $unit->sale_id = $sale->id;
+                    $unit->sold_at = $sale->sold_at;
+                }
+                $unit->sold_at ??= $unit->sale?->sold_at ?? now();
+            } else {
+                $unit->sale_id = null;
+                if ($unit->isDirty('status')) {
+                    $unit->sold_at = null;
+                    $unit->sold_price = null;
+                }
             }
         });
         // A unit that left the stock or came back changes its configuration's quantity.
@@ -67,13 +78,22 @@ class StockUnit extends Model
             if ($unit->wasRecentlyCreated || $unit->wasChanged('status') || $unit->wasChanged('product_variant_id')) {
                 app(StockUnits::class)->unitChanged($unit);
             }
+            app(Sales::class)->unitSaved($unit);
         });
-        static::deleted(fn (StockUnit $unit) => app(StockUnits::class)->unitChanged($unit));
+        static::deleted(function (StockUnit $unit): void {
+            app(StockUnits::class)->unitChanged($unit);
+            app(Sales::class)->forgetEmpty($unit->sale_id);
+        });
     }
 
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(Sale::class);
     }
 
     public function scopeInStock(Builder $query): Builder

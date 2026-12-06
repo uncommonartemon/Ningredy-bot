@@ -3,35 +3,38 @@
 namespace App\Services\Catalog;
 
 use App\Models\StockUnit;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
  * The shop's books in numbers (operator's decision, 2026-11-11): what is on the shelf and what it cost, what was bought and sold lately, and what
  * was earned. Everything is counted from the units; a unit without a purchase price is
- * counted apart instead of as a free one.
+ * counted apart instead of as a free one. What was bought, sold and earned is counted for a
+ * period, the last thirty days unless one is given (decision of 2026-12-06).
  */
 class StockBooks
 {
     /**
      * @return array{currency: string, other_currencies: int, in_stock: int, unpriced: int, invested: float, shelf_value: float,
      *     expected_profit: float, bought: float, bought_count: int, sold: float, sold_count: int, profit: float, sold_cost: float,
-     *     sold_unpriced: int, days: int}
+     *     sold_unpriced: int, sales_count: int, average_sale: float, from: Carbon, until: Carbon}
      */
-    public function summary(int $days = 30): array
+    public function summary(?CarbonInterface $from = null, ?CarbonInterface $until = null): array
     {
         [$units, $currency, $others] = $this->units();
-        $since = now()->subDays($days)->startOfDay();
+        [$from, $until] = self::period($from, $until);
         $inStock = $units->where('status', StockUnit::IN_STOCK);
         $priced = $inStock->whereNotNull('purchase_price');
         $bought = $units->filter(fn ($unit): bool => $unit->purchase_price !== null && $unit->purchased_at !== null
-            && Carbon::parse($unit->purchased_at)->gte($since));
-        $sold = $units->filter(fn ($unit): bool => $unit->status === StockUnit::SOLD && $unit->sold_at !== null
-            && Carbon::parse($unit->sold_at)->gte($since));
+            && Carbon::parse($unit->purchased_at)->between($from, $until));
+        $sold = self::soldIn($units, $from, $until);
         $soldPriced = $sold->filter(fn ($unit): bool => $unit->purchase_price !== null && $unit->sold_price !== null);
+        $sales = $sold->pluck('sale_id')->filter()->unique()->count();
 
         return [
-            'currency' => $currency, 'other_currencies' => $others, 'days' => $days,
+            'currency' => $currency, 'other_currencies' => $others, 'from' => $from, 'until' => $until,
+            'sales_count' => $sales, 'average_sale' => $sales > 0 ? (float) $sold->sum('sold_price') / $sales : 0.0,
             'in_stock' => $inStock->count(), 'unpriced' => $inStock->count() - $priced->count(),
             'invested' => (float) $priced->sum('purchase_price'),
             'shelf_value' => (float) $inStock->sum('shelf_price'),
@@ -74,6 +77,88 @@ class StockBooks
     }
 
     /**
+     * What was sold and earned through the period, step by step: by day up to three months, by month beyond.
+     *
+     * @return array{labels: list<string>, sold: list<float>, profit: list<float>, count: list<int>, currency: string, by: string}
+     */
+    public function series(?CarbonInterface $from = null, ?CarbonInterface $until = null): array
+    {
+        [$units, $currency] = $this->units();
+        [$from, $until] = self::period($from, $until);
+        $byDay = $from->diffInDays($until) <= 92;
+        [$key, $label] = $byDay ? ['Y-m-d', 'd.m'] : ['Y-m', 'm.Y'];
+        $steps = [];
+        for ($step = $byDay ? $from->copy() : $from->copy()->startOfMonth(); $step->lte($until); $byDay ? $step->addDay() : $step->addMonth()) {
+            $steps[$step->format($key)] = ['label' => $step->format($label), 'sold' => 0.0, 'profit' => 0.0, 'count' => 0];
+        }
+        foreach (self::soldIn($units, $from, $until) as $unit) {
+            $at = Carbon::parse($unit->sold_at)->format($key);
+            if (isset($steps[$at]) && $unit->sold_price !== null) {
+                $steps[$at]['sold'] += $unit->sold_price;
+                $steps[$at]['profit'] += $unit->purchase_price === null ? 0.0 : $unit->sold_price - $unit->purchase_price;
+                $steps[$at]['count']++;
+            }
+        }
+
+        return ['labels' => array_column($steps, 'label'), 'sold' => array_column($steps, 'sold'), 'profit' => array_column($steps, 'profit'),
+            'count' => array_column($steps, 'count'), 'currency' => $currency, 'by' => $byDay ? 'day' : 'month'];
+    }
+
+    /**
+     * The period's money by how it was paid, the largest first; a sale nobody said it of stands under an empty name.
+     *
+     * @return array{currency: string, rows: list<array{payment: string, sold: float, count: int}>}
+     */
+    public function byPayment(?CarbonInterface $from = null, ?CarbonInterface $until = null): array
+    {
+        return $this->grouped('payment_method', $from, $until, 'payment');
+    }
+
+    /**
+     * The products that brought the most money in the period.
+     *
+     * @return array{currency: string, rows: list<array{title: string, sold: float, count: int}>}
+     */
+    public function topProducts(?CarbonInterface $from = null, ?CarbonInterface $until = null, int $most = 8): array
+    {
+        $top = $this->grouped('product_title', $from, $until, 'title');
+
+        return [...$top, 'rows' => array_slice($top['rows'], 0, $most)];
+    }
+
+    /** @return array{currency: string, rows: list<array<string, mixed>>} */
+    private function grouped(string $by, ?CarbonInterface $from, ?CarbonInterface $until, string $name): array
+    {
+        [$units, $currency] = $this->units();
+        [$from, $until] = self::period($from, $until);
+        $rows = self::soldIn($units, $from, $until)->whereNotNull('sold_price')->groupBy(fn ($unit): string => (string) $unit->{$by})
+            ->map(fn (Collection $group, string $key): array => [$name => $key, 'sold' => (float) $group->sum('sold_price'), 'count' => $group->count()])
+            ->sortByDesc('sold')->values()->all();
+
+        return ['currency' => $currency, 'rows' => $rows];
+    }
+
+    /**
+     * The period the books are asked about, whole days: the last thirty days unless said otherwise.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    public static function period(?CarbonInterface $from = null, ?CarbonInterface $until = null): array
+    {
+        $until = Carbon::instance($until ?? now())->endOfDay();
+        $from = Carbon::instance($from ?? $until->copy()->subDays(30))->startOfDay();
+
+        return $from->gt($until) ? [$until->copy()->startOfDay(), $from->copy()->endOfDay()] : [$from, $until];
+    }
+
+    /** @param  Collection<int, object>  $units */
+    private static function soldIn(Collection $units, Carbon $from, Carbon $until): Collection
+    {
+        return $units->filter(fn ($unit): bool => $unit->status === StockUnit::SOLD && $unit->sold_at !== null
+            && Carbon::parse($unit->sold_at)->between($from, $until));
+    }
+
+    /**
      * The units in the shop's main currency, with their configuration's price beside them.
      *
      * @return array{0: Collection<int, object>, 1: string, 2: int}
@@ -82,10 +167,13 @@ class StockBooks
     {
         // A sold unit outlives its product, so the configuration is joined only where it still exists.
         $rows = StockUnit::query()->leftJoin('product_variants', 'product_variants.id', '=', 'stock_units.product_variant_id')
+            ->leftJoin('sales', 'sales.id', '=', 'stock_units.sale_id')
             ->get(['stock_units.status', 'stock_units.purchase_price', 'stock_units.purchased_at', 'stock_units.sold_at',
-                'stock_units.sold_price', 'stock_units.currency', 'product_variants.price as shelf_price',
-                'product_variants.currency as shelf_currency'])
+                'stock_units.sold_price', 'stock_units.currency', 'stock_units.sale_id', 'stock_units.product_title',
+                'sales.payment_method', 'product_variants.price as shelf_price', 'product_variants.currency as shelf_currency'])
             ->map(fn (StockUnit $unit): object => (object) [
+                'sale_id' => $unit->getAttribute('sale_id'), 'product_title' => $unit->getAttribute('product_title') ?? '—',
+                'payment_method' => $unit->getAttribute('payment_method'),
                 'status' => $unit->status, 'currency' => $unit->getAttribute('shelf_currency') ?: $unit->getAttribute('currency') ?: 'CZK',
                 'purchase_price' => $unit->getRawOriginal('purchase_price') === null ? null : (float) $unit->getRawOriginal('purchase_price'),
                 'sold_price' => $unit->getRawOriginal('sold_price') === null ? null : (float) $unit->getRawOriginal('sold_price'),

@@ -5,7 +5,9 @@ namespace App\Filament\Resources\StockUnits;
 use App\Filament\Clusters\Stock;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
@@ -18,6 +20,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Icons\Heroicon;
@@ -124,7 +127,7 @@ class StockUnitResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('variant.product'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['variant.product', 'sale']))
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('code')->label(__('Номер'))->searchable()->sortable()->copyable()->fontFamily(FontFamily::Mono),
@@ -137,6 +140,11 @@ class StockUnitResource extends Resource
                 TextColumn::make('purchase_document')->label(__('Документ закупки'))->searchable()->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('sold_price')->label(__('Цена продажи'))->numeric(decimalPlaces: 2)->placeholder('—')->alignEnd()->sortable(),
                 TextColumn::make('sold_at')->label(__('Дата продажи'))->date('d.m.Y')->placeholder('—')->sortable(),
+                // The deal the unit went in: who bought it is read there.
+                TextColumn::make('sale.code')->label(__('Продажа'))->placeholder('—')->fontFamily(FontFamily::Mono)->toggleable()
+                    ->description(fn (StockUnit $record): ?string => $record->sale?->buyer_name)
+                    ->url(fn (StockUnit $record): ?string => $record->sale === null ? null
+                        : SaleResource::getUrl('index', ['search' => $record->sale->code])),
                 TextColumn::make('profit')->label(__('Прибыль'))->alignEnd()->placeholder('—')
                     ->state(fn (StockUnit $record): ?float => $record->sold_price === null || $record->purchase_price === null ? null
                         : (float) $record->sold_price - (float) $record->purchase_price)
@@ -193,12 +201,15 @@ class StockUnitResource extends Resource
             ActionGroup::make([
                 Action::make('sell')->label(__('Продана'))->icon(Heroicon::OutlinedBanknotes)
                     ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
+                    ->modalDescription(__('Продажа этой штуки. Покупателя и оплату можно дописать позже — в «Продажах».'))
                     ->schema([
                         TextInput::make('sold_price')->label(__('Цена продажи'))->numeric()->minValue(0)->required()
                             ->default(fn (StockUnit $record): ?string => $record->variant?->price),
                         DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now())->default(now())->required(),
+                        // The same things a sale of several items is told (decision of 2026-12-06).
+                        Fieldset::make(__('Кому и как'))->columns(2)->schema(SaleAction::details(withDate: false)),
                     ])
-                    ->action(fn (StockUnit $record, array $data) => app(StockUnits::class)->sell($record, (string) $data['sold_price'], $data['sold_at'])),
+                    ->action(fn (StockUnit $record, array $data) => app(StockUnits::class)->sell($record, (string) $data['sold_price'], $data['sold_at'], $data)),
                 Action::make('writeOff')->label(__('Списать'))->icon(Heroicon::OutlinedArchiveBoxXMark)->color('gray')
                     ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
                     ->requiresConfirmation()

@@ -6,6 +6,7 @@ use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Schemas\ProductCategoryActions;
 use App\Filament\Schemas\ProductCommercialAction;
 use App\Filament\Schemas\ProductSaleActions;
+use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\CharacteristicsFilter;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
@@ -137,12 +138,13 @@ class ProductsTable
             // A block above the list, folded away when not needed: a category brings a dozen characteristic
             // fields, too many for the small filters menu.
             ->filtersLayout(FiltersLayout::AboveContentCollapsible)->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])->recordActions([ActionGroup::make([
-                ProductCommercialAction::make(), ViewAction::make(), EditAction::make(),
+                ProductCommercialAction::make(), SaleAction::forProduct(), ViewAction::make(), EditAction::make(),
                 // Two different ways out (operator, 2026-11-11): to sleep and back, or deleted for good.
                 ProductSaleActions::takeOff(), ProductCommercialAction::putBackOnSale(),
                 ProductSaleActions::delete(DeleteAction::make()),
             ])])
-            ->toolbarActions([ProductSaleActions::bulk(), ProductCategoryActions::bulkMove()])
+            // A sale of what is ticked stands by itself (decision of 2026-12-06): it is what a selection is most often made for.
+            ->toolbarActions([SaleAction::bulk(), ProductSaleActions::bulk(), ProductCategoryActions::bulkMove()])
             ->recordUrl(fn ($record): string => ProductResource::getUrl('edit', ['record' => $record]));
     }
 

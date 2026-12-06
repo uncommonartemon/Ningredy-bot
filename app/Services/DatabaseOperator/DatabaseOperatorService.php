@@ -31,6 +31,7 @@ use App\Models\ProductSourcePageRule;
 use App\Models\ProductSourceStat;
 use App\Models\ProductVariant;
 use App\Models\ReferenceSite;
+use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
@@ -187,6 +188,15 @@ class DatabaseOperatorService
                 'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
                 'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
             ]],
+            // Deals (decision of 2026-12-06): a sale is written by the sale tool and goes away when its units
+            // go back to the stock, so here it is read and completed - the buyer, the payment, the paper.
+            'sales' => ['model' => Sale::class, 'create' => false, 'delete' => false,
+                'action_reason' => 'Продажу записывает RecordSale; отменяют её возвратом её штук в наличие (stock_units, status in_stock) — тогда она исчезает сама.',
+                'writable' => [
+                    'sold_at' => 'required|date', 'customer_id' => $fk('customers'), 'buyer_name' => $text, 'buyer_contact' => $text,
+                    'payment_method' => ['nullable', Rule::in(Sale::PAYMENTS)], 'document' => 'nullable|string|max:120',
+                    'note' => 'nullable|string|max:2000',
+                ]],
             // Who the shop buys from: the list a unit's supplier is picked from. A new name used on a unit joins it by itself.
             'suppliers' => ['model' => Supplier::class, 'writable' => ['name' => 'required|string|max:255', 'note' => 'nullable|string|max:2000']],
             // A rule is a regular expression the agent learns and checks on examples:

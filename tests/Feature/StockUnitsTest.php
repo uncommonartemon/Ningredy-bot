@@ -357,8 +357,10 @@ class StockUnitsTest extends TestCase
     {
         $variant = $this->variant(quantity: 2);
         Schema::drop('stock_units');
+        Schema::drop('sales');
         (require database_path('migrations/2026_11_11_110000_create_stock_units.php'))->up();
         (require database_path('migrations/2026_11_11_120000_stock_units_outlive_their_product.php'))->up();
+        (require database_path('migrations/2026_12_06_100000_create_sales.php'))->up();
         $this->assertSame(2, DB::table('stock_units')->where('product_variant_id', $variant->id)->where('status', 'in_stock')->count());
         // Units that were there before they carried a name get their product's.
         $this->assertSame(2, DB::table('stock_units')->where('product_title', 'Samsung PM9A1 512 GB')->where('currency', 'CZK')->count());
@@ -451,7 +453,8 @@ class StockUnitsTest extends TestCase
         $this->assertSame(1, $kept->fresh()->quantity);
         $this->assertModelExists($kept->product);
 
-        Livewire::test(RecentSales::class)->assertOk()->assertSee('Samsung PM9A1 512 GB')->assertSee($sold->code);
+        // The deal outlives the configuration as its unit does.
+        Livewire::test(RecentSales::class)->assertOk()->assertSee('Samsung PM9A1 512 GB')->assertSee($sold->fresh()->sale->code);
         $list = Livewire::test(ListStockUnits::class)->set('activeTab', 'sold');
         $list->assertCanSeeTableRecords([$sold->fresh()])->assertSee('Товар удалён из каталога')
             ->assertTableActionHidden('restore', $sold->fresh());

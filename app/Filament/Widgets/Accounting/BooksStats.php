@@ -2,14 +2,19 @@
 
 namespace App\Filament\Widgets\Accounting;
 
+use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Support\BooksPeriod;
 use App\Services\Catalog\StockBooks;
+use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
-/** The books at a glance: what is on the shelf, what it cost, what the last month brought. */
+/** The books at a glance: what is on the shelf and what it cost now, and what the page's period brought. */
 class BooksStats extends StatsOverviewWidget
 {
+    use InteractsWithPageFilters;
+
     // Shown on the «Учёт» page only, not on the main dashboard.
     protected static bool $isDiscovered = false;
 
@@ -20,7 +25,7 @@ class BooksStats extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $books = app(StockBooks::class)->summary();
+        $books = app(StockBooks::class)->summary(...BooksPeriod::of($this->pageFilters));
         $money = fn (float $amount): string => number_format($amount, 0, ',', ' ').' '.$books['currency'];
         $units = StockUnitResource::getUrl();
 
@@ -36,16 +41,18 @@ class BooksStats extends StatsOverviewWidget
             Stat::make(__('Ожидаемая прибыль'), $money($books['expected_profit']))
                 ->description(__('Цена сайта минус закупка, по единицам с ценой закупки'))
                 ->color($books['expected_profit'] >= 0 ? 'success' : 'danger'),
-            Stat::make(__('Куплено за :days дней', ['days' => $books['days']]), $money($books['bought']))
+            Stat::make(__('Куплено за период'), $money($books['bought']))
                 ->description(__('Единиц: :count', ['count' => $books['bought_count']]))->color('info'),
-            Stat::make(__('Продано за :days дней', ['days' => $books['days']]), $money($books['sold']))
-                ->description(__('Единиц: :count', ['count' => $books['sold_count']]))->color('info'),
-            Stat::make(__('Прибыль за :days дней', ['days' => $books['days']]), $money($books['profit']))
+            Stat::make(__('Продано за период'), $money($books['sold']))
+                ->description(__('Продаж: :sales · единиц: :count · средний чек :average',
+                    ['sales' => $books['sales_count'], 'count' => $books['sold_count'], 'average' => $money($books['average_sale'])]))
+                ->color('info')->url(SaleResource::getUrl()),
+            Stat::make(__('Прибыль за период'), $money($books['profit']))
                 ->description($books['sold_unpriced'] > 0
                     ? __('Без цены закупки продано: :count, в прибыль не вошли', ['count' => $books['sold_unpriced']])
                     : __('Продажа минус закупка'))
                 ->color($books['profit'] >= 0 ? 'success' : 'danger'),
-            Stat::make(__('Наценка за :days дней', ['days' => $books['days']]),
+            Stat::make(__('Наценка за период'),
                 $books['sold_cost'] > 0 ? sprintf('%+d %%', (int) round(100 * $books['profit'] / $books['sold_cost'])) : '—')
                 ->description(__('Прибыль к закупке проданного'))
                 ->color($books['sold_cost'] > 0 && $books['profit'] < 0 ? 'danger' : 'gray'),

@@ -5,7 +5,9 @@ namespace App\Services\Catalog;
 use App\Models\AppSetting;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Sale;
 use App\Models\StockUnit;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,9 +16,10 @@ use Illuminate\Support\Facades\DB;
  * unit - the books, the chat - gets the quantity moved.
  *
  * A unit that leaves because the quantity went down is taken as sold, at the configuration's
- * price and now: the shop has no orders, so this is the only trace of a sale. That holds for a
- * unit nobody wrote anything about too (decision of 2026-11-30): every item the shop had stays
- * in the history of purchases, and a row that was a slip of the hand is deleted there, by hand.
+ * price and now, and the units that left in one step are one sale without a buyer (decision of
+ * 2026-12-06; `Sales`). That holds for a unit nobody wrote anything about too (decision of
+ * 2026-11-30): every item the shop had stays in the history of purchases, and a row that was a
+ * slip of the hand is deleted there, by hand.
  *
  * The books are a history, and a sold-out product is deleted from the catalog sooner or later.
  * So a unit carries its product's name and currency itself, and what the books know about it
@@ -76,12 +79,13 @@ class StockUnits
         if ($this->busy || ($rows === null && ! $inserted && ! $variant->wasChanged('quantity'))) {
             return;
         }
-        $this->quietly(function () use ($variant, $rows): void {
+        // What leaves in this one step is one deal.
+        app(Sales::class)->together(fn () => $this->quietly(function () use ($variant, $rows): void {
             if ($rows !== null) {
                 $this->applyRows($variant, $rows);
             }
             $this->matchQuantity($variant);
-        });
+        }));
     }
 
     /** After a unit was added, removed or changed its state by itself: the quantity follows. */
@@ -98,11 +102,18 @@ class StockUnits
         });
     }
 
-    /** Takes one unit out of the stock as sold. */
-    public function sell(StockUnit $unit, ?string $price = null, mixed $at = null): void
+    /**
+     * Takes one unit out of the stock as sold: a sale of this very unit, with whatever is known about the buyer.
+     *
+     * @param  array<string, mixed>  $details  customer_id, buyer_name, buyer_contact, payment_method, document, note
+     */
+    public function sell(StockUnit $unit, ?string $price = null, mixed $at = null, array $details = []): Sale
     {
-        $unit->update(['status' => StockUnit::SOLD, 'sold_at' => $at ?? now(),
-            'sold_price' => $price ?? $unit->variant?->price]);
+        $sale = app(Sales::class)->record([['unit_ids' => [$unit->id], 'price' => $price]], [...$details, 'sold_at' => $at]);
+        // The caller's own object is the unit that was sold: it reads as sold from here on.
+        $unit->refresh();
+
+        return $sale;
     }
 
     /** Takes one unit out of the stock without a sale: lost, broken, used for parts. */
@@ -216,15 +227,26 @@ class StockUnits
         for ($missing = $wanted - $inStock->count(); $missing > 0; $missing--) {
             $variant->stockUnits()->create(self::nameOf($variant));
         }
-        $surplus = $inStock->count() - $wanted;
-        if ($surplus <= 0) {
-            return;
-        }
-        // Units nobody described go first, the newest of them first; then the oldest described ones.
-        $leaving = $inStock->filter->isBlank()->reverse()->concat($inStock->reject->isBlank())->take($surplus);
-        foreach ($leaving as $unit) {
+        foreach ($this->nextToLeave($variant, $inStock->count() - $wanted) as $unit) {
             $this->leave($variant, $unit);
         }
+    }
+
+    /**
+     * The units that leave when nobody says which: the ones nobody described go first, the newest of
+     * them first; then the oldest described ones. A quantity going down and a sale by the piece choose alike.
+     *
+     * @param  list<int>  $except
+     * @return Collection<int, StockUnit>
+     */
+    public function nextToLeave(ProductVariant $variant, int $count, array $except = []): Collection
+    {
+        if ($count <= 0) {
+            return new Collection;
+        }
+        $inStock = $variant->stockUnits()->inStock()->whereNotIn('id', $except)->orderBy('id')->get();
+
+        return $inStock->filter->isBlank()->reverse()->concat($inStock->reject->isBlank())->take($count)->values();
     }
 
     /** Out of the stock and into the history: nothing the shop had is erased by a quantity. */

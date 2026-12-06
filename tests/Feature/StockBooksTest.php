@@ -6,7 +6,10 @@ use App\Filament\Pages\Accounting;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
 use App\Filament\Widgets\Accounting\BooksChart;
 use App\Filament\Widgets\Accounting\BooksStats;
+use App\Filament\Widgets\Accounting\PaymentChart;
 use App\Filament\Widgets\Accounting\RecentSales;
+use App\Filament\Widgets\Accounting\SalesChart;
+use App\Filament\Widgets\Accounting\TopProductsChart;
 use App\Filament\Widgets\CatalogStats;
 use App\Models\Category;
 use App\Models\Product;
@@ -76,7 +79,8 @@ class StockBooksTest extends TestCase
         Livewire::test(BooksStats::class)->assertOk()->assertSee('В наличии, шт.')->assertSee('Без цены закупки: 2');
         Livewire::test(BooksChart::class)->assertOk();
         // The books stay on their own page: the main dashboard keeps its own widgets.
-        $this->assertSame([BooksStats::class, BooksChart::class, RecentSales::class], (new Accounting)->getWidgets());
+        $this->assertSame([BooksStats::class, SalesChart::class, PaymentChart::class, TopProductsChart::class, BooksChart::class, RecentSales::class],
+            (new Accounting)->getWidgets());
         Livewire::test(RecentSales::class)->assertOk();
         $this->assertContains(CatalogStats::class, (new Dashboard)->getWidgets());
         $this->assertNotContains(BooksStats::class, (new Dashboard)->getWidgets());
