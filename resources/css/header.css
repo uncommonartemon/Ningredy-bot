@@ -15,8 +15,9 @@
 /* The header every storefront page shares (decision of 2026-11-30): the wordmark, the way around
    the site, how to reach the shop, the language. It stays at the top of the screen; its place in
    the page keeps one height, so nothing below moves when the bar itself gets lower. */
+/* The header's height is the page's: what stands below the header on the screen (the catalog's filter rail) keeps clear of it. */
+.catalog-page { --header: 78px; }
 .catalog-page > .store-header {
-    --header: 78px;
     position: sticky; z-index: 60; top: 0; height: var(--header); pointer-events: none; view-transition-name: store-header;
 }
 .store-header__bar {
@@ -69,7 +70,7 @@
     .store-header__contact { display: none; }
 }
 @media (max-width: 600px) {
-    .catalog-page > .store-header { --header: 70px; }
+    .catalog-page { --header: 70px; }
     .store-header__bar { gap: 14px; }
     .store-header__word { font-size: 27px; }
     .store-header--compact .store-header__word { font-size: 23px; }

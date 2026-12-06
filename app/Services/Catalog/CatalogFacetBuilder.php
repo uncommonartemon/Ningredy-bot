@@ -11,6 +11,7 @@ use App\Services\Products\ProductCondition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -44,6 +45,9 @@ class CatalogFacetBuilder
     /** Column filters a configuration carries itself, by the column that holds them. */
     private const array VARIANT_COLUMNS = ['colors' => 'color', 'stock' => 'stock_status', 'condition' => 'condition'];
 
+    /** As much of the typed text as the search reads; the field of the page takes no more. */
+    public const int SEARCH_LENGTH = 120;
+
     private ?CategoryWays $ways = null;
 
     private ?Collection $attributeRows = null;
@@ -58,7 +62,7 @@ class CatalogFacetBuilder
 
     public function normalize(array $filters): array
     {
-        $filters['search'] = trim($filters['search'] ?? '');
+        $filters['search'] = trim(mb_substr(trim($filters['search'] ?? ''), 0, self::SEARCH_LENGTH));
         if (isset($filters['min_price'], $filters['max_price']) && (float) $filters['min_price'] > (float) $filters['max_price']) {
             [$filters['min_price'], $filters['max_price']] = [$filters['max_price'], $filters['min_price']];
         }
@@ -78,7 +82,9 @@ class CatalogFacetBuilder
         // With words typed, the tiles say where the words were found (decision of 2026-12-02):
         // each counts what the search finds in it, and one tile alone still says where that is.
         $search = (string) ($filters['search'] ?? '');
-        $tiles = $search === '' ? $this->ways()->choice($chosen) : $this->ways()->counting($this->products(['search' => $search])
+        // The words and the ticked characteristics are looked up once; every count below reads what they found.
+        $filters = $this->query->withLookups($filters);
+        $tiles = $search === '' ? $this->ways()->choice($chosen) : $this->ways()->counting($this->products(Arr::only($filters, ['search', CatalogFilterQuery::FOUND]))
             ->selectRaw('products.category_id, COUNT(*) as products')->groupBy('products.category_id')->toBase()->pluck('products', 'category_id')
             ->map(fn (mixed $count): int => (int) $count))->choice($chosen);
         $categoryProducts = $this->products($this->normalize(['category' => $category]))->count();

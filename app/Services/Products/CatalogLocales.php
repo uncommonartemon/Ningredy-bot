@@ -3,6 +3,7 @@
 namespace App\Services\Products;
 
 use App\Models\AppSetting;
+use Illuminate\Http\Request;
 use Throwable;
 
 final class CatalogLocales
@@ -71,6 +72,32 @@ final class CatalogLocales
     public static function storefrontLocales(): array
     {
         return self::stored(self::SETTING_STOREFRONT, self::DEFAULT_STOREFRONT, self::STOREFRONT_OPTIONS) ?: self::DEFAULT_STOREFRONT;
+    }
+
+    /** The language the storefront is read in: the page says so in a cookie; the shop's main one otherwise. */
+    public static function visitorLocale(Request $request): string
+    {
+        $locales = self::storefrontLocales();
+        $asked = (string) $request->cookie('catalog_locale', '');
+
+        return in_array($asked, $locales, true) ? $asked : ($locales[0] ?? 'cs');
+    }
+
+    /**
+     * The translations a product's text is read from for a visitor, first found wins: the
+     * visitor's language when the bot translates into it, then the shop's main language. The
+     * stored text, in English, comes after them. The same chain as `contentChain` in
+     * resources/js/i18n.js, so the server orders and describes by what the page shows.
+     *
+     * @return list<string>
+     */
+    public static function contentChain(string $visitor): array
+    {
+        $made = array_keys(self::contentTranslations());
+        $main = collect(self::storefrontLocales())->first(fn (string $code): bool => in_array($code, $made, true)) ?? 'en';
+        $first = in_array($visitor, $made, true) ? $visitor : $main;
+
+        return array_values(array_diff(array_unique([$first, $main]), ['en']));
     }
 
     /** The language a card is shown in to the operator in Telegram: a translation the bot makes, or the source. */

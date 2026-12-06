@@ -18,6 +18,7 @@ use App\Models\ProductVariant;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Catalog\AttributePresentation;
+use App\Services\Catalog\ProductCardPayload;
 use App\Services\Telegram\DraftTelegramPresenter;
 use App\Services\Telegram\ProductCardPresenter;
 use App\Services\Telegram\TelegramClient;
@@ -165,7 +166,8 @@ class AttributeGroupsTest extends TestCase
         $page = $this->catalog();
         $expected = ['group-cpu-early', 'group-cpu-late', 'group-ssd', 'group-variant-ssd', 'group-plain'];
         $this->assertSame($expected, array_column($page['facets']['attributes'], 'key'));
-        $this->assertSame($expected, array_column($page['products']['data'][0]['attributes'], 'key'));
+        // A card carries the characteristics it shows, in the same order (decision of 2026-12-05).
+        $this->assertSame(array_slice($expected, 0, ProductCardPayload::SHOWN), array_column($page['products']['data'][0]['attributes'], 'key'));
         $expectedGroup = ['id' => $processor->id, 'name' => 'Processor',
             'translations' => ['cs' => 'Procesor', 'uk' => 'Процесор'], 'sort_order' => 10, 'highlight_in_filters' => true];
         $this->assertSame($expectedGroup, $page['facets']['attributes'][0]['group']);

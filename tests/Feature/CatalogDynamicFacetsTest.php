@@ -311,6 +311,29 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->assertContains('ram', $keys);
     }
 
+    /**
+     * Decision of 2026-12-05: a camera or a port list described in a sentence of under sixty
+     * characters came through as a filter, one checkbox per sentence. A value that is a list of
+     * parts or a sentence of many words describes, and such a characteristic is not offered.
+     */
+    public function test_a_characteristic_described_in_sentences_is_not_offered_as_a_filter(): void
+    {
+        $cameras = ['Rear: 48 MP wide; front: 13 MP', 'Rear: 50 MP wide; front: 12 MP', 'Rear: 50 MP wide and 12 MP ultrawide with OIS'];
+        foreach ($cameras as $i => $camera) {
+            for ($copy = 0; $copy < 2; $copy++) {
+                $product = $this->product('laptops');
+                $this->attribute($product->defaultVariant, 'camera', $camera);
+                $this->attribute($product->defaultVariant, 'cpu', $i === 0 ? 'Intel Core i5-1335U' : 'AMD Ryzen 7 5825U');
+            }
+        }
+
+        $keys = array_column($this->catalog()['facets']['attributes'], 'key');
+
+        $this->assertNotContains('camera', $keys);
+        // A name of a processor is a value to tick, however long its words.
+        $this->assertContains('cpu', $keys);
+    }
+
     public function test_a_filter_carried_by_too_few_products_of_the_category_is_left_out(): void
     {
         for ($i = 1; $i <= 20; $i++) {

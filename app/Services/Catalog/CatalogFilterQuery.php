@@ -4,11 +4,49 @@ namespace App\Services\Catalog;
 
 use App\Models\AttributeValue;
 use App\Models\Category;
+use App\Models\ProductVariant;
+use App\Services\Products\CatalogLocales;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class CatalogFilterQuery
 {
+    /** The filters' key for the configurations the typed words were found in, once looked up. */
+    public const FOUND = '_found_variants';
+
+    /** The filters' key for the configurations carrying each ticked characteristic, once looked up. */
+    public const FOUND_BY_ATTRIBUTE = '_found_by_attribute';
+
+    /**
+     * The same filters with their slow parts already looked up (decision of 2026-12-05): the
+     * configurations the typed words name and those carrying each ticked characteristic, as
+     * lists. A page of the catalog asks its filters once for the list and once more for every
+     * section of the filters, each time reading the catalog's text and characteristics again: a
+     * search or a ticked characteristic took one and a half to two seconds where the catalog
+     * took a tenth. Looked up once, each count reads the lists. A section counting its own
+     * values drops its own characteristic from the filters, and with it its list. The filters
+     * keep the words and the values for the page and its address; the lists are for queries only
+     * and never leave the server.
+     */
+    public function withLookups(array $filters): array
+    {
+        $ids = fn (Builder $variants): array => $variants->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        if (filled($filters['search'] ?? null) && ! isset($filters[self::FOUND])) {
+            $found = ProductVariant::query();
+            $this->variantSearch($found, $filters['search']);
+            $filters[self::FOUND] = $ids($found);
+        }
+        foreach ($filters['attributes'] ?? [] as $key => $values) {
+            if (is_array($values) && $values !== [] && ! isset($filters[self::FOUND_BY_ATTRIBUTE][$key])) {
+                $carrying = ProductVariant::query();
+                $this->attributes($carrying, [$key => $values]);
+                $filters[self::FOUND_BY_ATTRIBUTE][$key] = $ids($carrying);
+            }
+        }
+
+        return $filters;
+    }
+
     public function products(Builder $query, array $filters): void
     {
         $query
@@ -37,10 +75,19 @@ class CatalogFilterQuery
             ->when(isset($filters['min_price']), fn (Builder $query) => $query->where('price', '>=', $filters['min_price']))
             ->when(isset($filters['max_price']), fn (Builder $query) => $query->where('price', '<=', $filters['max_price']));
 
-        if (filled($filters['search'] ?? null)) {
+        if (isset($filters[self::FOUND])) {
+            $query->whereIntegerInRaw($query->qualifyColumn('id'), $filters[self::FOUND]);
+        } elseif (filled($filters['search'] ?? null)) {
             $this->variantSearch($query, $filters['search']);
         }
-        $this->attributes($query, $filters['attributes'] ?? []);
+        $looked = $filters[self::FOUND_BY_ATTRIBUTE] ?? [];
+        foreach ($filters['attributes'] ?? [] as $key => $values) {
+            if (isset($looked[$key])) {
+                $query->whereIntegerInRaw($query->qualifyColumn('id'), $looked[$key]);
+            } else {
+                $this->attributes($query, [$key => $values]);
+            }
+        }
     }
 
     /**
@@ -79,16 +126,21 @@ class CatalogFilterQuery
      * been chosen yet is read by all its characteristics, so it can be found meanwhile.
      *
      * The whole text typed as an exact code of a configuration finds that configuration alone.
+     *
+     * The name counts in every language the catalog is translated into (decision of 2026-12-05):
+     * a buyer reads «Stolní procesor Intel Core i7» on the card and types what they read, while the
+     * stored name is the one the bot wrote. Only the name is read there, not the description.
      */
     private function variantSearch(Builder $query, string $search): void
     {
         $exact = mb_strtolower(trim($search));
         $words = ProductSearch::words($search);
-        $query->where(function (Builder $match) use ($exact, $words): void {
+        $titles = array_map(fn (string $locale): string => "translations->{$locale}->title", array_keys(CatalogLocales::contentTranslations()));
+        $query->where(function (Builder $match) use ($exact, $words, $titles): void {
             $match->where(fn (Builder $identifier) => $identifier
                 ->whereRaw('LOWER(sku) = ?', [$exact])->orWhereRaw('LOWER(mpn) = ?', [$exact])
                 ->orWhereRaw('LOWER(gtin) = ?', [$exact]))
-                ->orWhere(function (Builder $fallback) use ($exact, $words): void {
+                ->orWhere(function (Builder $fallback) use ($exact, $words, $titles): void {
                     // An exact active identifier wins over generic product text.
                     $fallback->whereNotExists(fn (QueryBuilder $sibling) => $sibling
                         ->selectRaw('1')->from('product_variants as identifier_variants')
@@ -107,10 +159,18 @@ class CatalogFilterQuery
                         // «16gb» is written «16 GB» in a value: a value is also compared without its spaces.
                         $value = fn (Builder $attribute): Builder => $this->shownOnCard($attribute)->where(fn (Builder $either): Builder => $has($either, 'value')
                             ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight]));
-                        $fallback->where(fn (Builder $text): Builder => $has($has($has($text, 'sku'), 'mpn', 'or'), 'gtin', 'or')
+                        // The name as translated, on the product and on the configuration (which may name itself).
+                        $translated = function (Builder $in) use ($has, $titles): Builder {
+                            foreach ($titles as $title) {
+                                $has($in, $title, 'or');
+                            }
+
+                            return $in;
+                        };
+                        $fallback->where(fn (Builder $text): Builder => $translated($has($has($has($text, 'sku'), 'mpn', 'or'), 'gtin', 'or'))
                             ->orWhereHas('attributes', $value)
                             ->orWhereHas('product', fn (Builder $product): Builder => $product
-                                ->where(fn (Builder $fields): Builder => $has($has($fields, 'title'), 'model', 'or')
+                                ->where(fn (Builder $fields): Builder => $translated($has($has($fields, 'title'), 'model', 'or'))
                                     ->orWhereHas('brand', fn (Builder $brand): Builder => $has($brand, 'name'))
                                     ->orWhereHas('category', fn (Builder $category): Builder => $category->where(fn (Builder $name): Builder => $has($name, 'name')
                                         ->orWhereHas('translations', fn (Builder $translation): Builder => $has($translation, 'name'))))

@@ -7,7 +7,9 @@ use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\CatalogPortion;
 use App\Services\Catalog\ProductCardPayload;
+use App\Services\Products\CatalogLocales;
 use App\Services\Products\ProductCondition;
+use App\Services\Support\SqliteUnicode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +31,9 @@ class CatalogController extends Controller
     {
         $this->facetBuilder->reset();
         $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:120'],
+            // A longer text (a pasted name) is cut to the search's length below, not refused:
+            // a refused address sent the visitor to the start page without a word.
+            'search' => ['nullable', 'string', 'max:2000'],
             'category' => ['nullable', 'string', 'max:80'],
             'brands' => ['nullable', 'array', 'max:50'],
             'brands.*' => ['string', 'max:80'],
@@ -52,13 +56,15 @@ class CatalogController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $filters = $this->facetBuilder->normalize($filters);
+        // What the words and the ticked characteristics name is looked up once for the list (the filters do the same).
+        $found = $this->filterQuery->withLookups($filters);
         $query = Product::query()->visibleInCatalog()->with([
             'category:id,name,slug',
             'category.translations:id,category_id,locale,name',
             'brand:id,name,country',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
-            'variants' => function ($query) use ($filters): void {
-                $this->filterQuery->variants($query->getQuery(), $filters);
+            'variants' => function ($query) use ($filters, $found): void {
+                $this->filterQuery->variants($query->getQuery(), $found);
                 if (in_array($filters['sort'] ?? '', ['price_asc', 'price_desc'], true)) {
                     $query->orderByRaw('price IS NULL')->orderBy('price', $filters['sort'] === 'price_desc' ? 'desc' : 'asc');
                 }
@@ -68,8 +74,8 @@ class CatalogController extends Controller
                 ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])
                 ->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
         ]);
-        $this->filterQuery->products($query, $filters);
-        $this->applySort($query, $filters);
+        $this->filterQuery->products($query, $found);
+        $this->applySort($query, $found, $request);
         // The catalog comes in portions of the shop's own size (decision of 2026-12-05): `page`
         // names a portion, and the page joins the next one to those it already shows.
         $products = $query->paginate(CatalogPortion::size())->appends(Arr::except($filters, ['page']))
@@ -105,7 +111,7 @@ class CatalogController extends Controller
         return $request->getBaseUrl().$request->getPathInfo().($query !== '' ? '?'.$query : '');
     }
 
-    private function applySort(Builder $query, array $filters): void
+    private function applySort(Builder $query, array $filters, Request $request): void
     {
         match ($filters['sort'] ?? 'newest') {
             'price_asc' => $query->withMin(
@@ -116,10 +122,26 @@ class CatalogController extends Controller
                 ['variants as catalog_price' => fn (Builder $variant) => $this->filterQuery->variants($variant, $filters)],
                 'price',
             )->orderByRaw('catalog_price IS NULL')->orderByDesc('catalog_price'),
-            'title' => $query->orderBy('title'),
+            // By the name the visitor reads (decision of 2026-12-05): the stored name is the one the
+            // bot wrote, and a list ordered by it looked shuffled under the names on the cards.
+            'title' => $this->orderByName($query, CatalogLocales::visitorLocale($request)),
             default => $query->orderByDesc('published_at')->orderByDesc('id'),
         };
         $query->orderBy('id');
+    }
+
+    /**
+     * The name the visitor reads, ordered by the rules of its language: the translation the card
+     * shows (the visitor's language, then the shop's main one), then the stored name.
+     */
+    private function orderByName(Builder $query, string $visitor): void
+    {
+        $chain = CatalogLocales::contentChain($visitor);
+        $grammar = $query->getQuery()->getGrammar();
+        $names = array_map(fn (string $code): string => 'NULLIF('.$grammar->wrap("products.translations->{$code}->title").", '')", $chain);
+        $name = 'COALESCE('.implode(', ', [...$names, 'products.title']).')';
+        $collation = SqliteUnicode::collation($query->getConnection(), $chain[0] ?? 'en');
+        $query->orderByRaw($collation ? "{$name} {$collation}" : "LOWER({$name})");
     }
 
     private function filterPayload(array $filters): array
