@@ -186,6 +186,8 @@ class ProductForm
             ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
             ->afterStateHydrated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
             ->afterStateUpdated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
+            // A configuration in stock is sold from its own block too (decision of 2026-12-08).
+            ->extraItemActions([self::followingSale(SaleAction::forVariant())])
             ->cloneable()
             ->cloneAction(fn (Action $action): Action => $action->label(__('catalog-form.copy_variant'))
                 ->tooltip(__('catalog-form.copy_variant_help'))
@@ -250,9 +252,9 @@ class ProductForm
                     ])
                     // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08);
                     // the bin stays only for a row not saved yet, which is not an item of the shop.
-                    ->extraItemActions([self::sellUnitAction()])
+                    ->extraItemActions([self::followingSale(SaleAction::forUnit())])
                     ->deleteAction(fn (Action $action): Action => $action
-                        ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::unitIdOfRow($arguments, $component) === null))
+                        ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::idOfRow($arguments, $component) === null))
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)
                     // A new configuration opens with one item in stock, and that item has its row at once: the
                     // serial number, the purchase price and the supplier are written where the product is
@@ -268,15 +270,16 @@ class ProductForm
     }
 
     /**
-     * The sale form for one item, from its row. The sale writes past the open form: afterwards the rows of the items
-     * that left go and each quantity is its rows again, and when the form was current before the sale, the page's
-     * revision takes the sale in - so saving the form later neither fails nor brings the items back as new ones.
+     * A sale started on the product page - from the page's header, a configuration's block or an item's row - writes
+     * past the open form: afterwards the rows of the items that left go and each quantity is its rows again, and when
+     * the form was current before the sale, the page's revision takes the sale in. Saving the form later neither fails
+     * nor brings the items back as new ones.
      */
-    private static function sellUnitAction(): Action
+    public static function followingSale(Action $sale): Action
     {
         $formWasCurrent = false;
 
-        return SaleAction::forUnit()
+        return $sale
             ->before(function (HasSchemas $livewire) use (&$formWasCurrent): void {
                 $formWasCurrent = property_exists($livewire, 'catalogEditRevision') && $livewire instanceof EditRecord
                     && $livewire->catalogEditRevision === app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());

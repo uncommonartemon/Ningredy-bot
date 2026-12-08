@@ -70,17 +70,34 @@ final class SaleAction
     public static function forUnit(): Action
     {
         return self::form(Action::make('sellUnit')->label(__('Продать'))->icon(Heroicon::OutlinedBanknotes)->button()->size(Size::Small))
-            ->visible(fn (array $arguments, Repeater $component): bool => self::unitIdOfRow($arguments, $component) !== null)
+            ->visible(fn (array $arguments, Repeater $component): bool => self::idOfRow($arguments, $component) !== null)
             ->fillForm(function (array $arguments, Repeater $component): array {
-                $unit = StockUnit::query()->with('variant')->find(self::unitIdOfRow($arguments, $component));
+                $unit = StockUnit::query()->with('variant')->find(self::idOfRow($arguments, $component));
 
                 return ['lines' => [['variant_id' => $unit?->product_variant_id, 'quantity' => 1, 'price' => $unit?->variant?->price,
                     'unit_ids' => $unit === null ? [] : [$unit->id]]], 'sold_at' => now()->format('Y-m-d H:i:s')];
             });
     }
 
-    /** The saved unit a row of a table of units stands for. */
-    public static function unitIdOfRow(array $arguments, Repeater $component): ?int
+    /**
+     * In the header of a configuration's block on the product page (decision of 2026-12-08): the form opens with a line
+     * for that configuration. Only a saved configuration with something in stock has it.
+     */
+    public static function forVariant(): Action
+    {
+        return self::form(Action::make('sellVariant')->label(__('Продать'))->icon(Heroicon::OutlinedBanknotes)->button()->size(Size::Small))
+            ->visible(fn (array $arguments, Repeater $component): bool => self::idOfRow($arguments, $component) !== null
+                && (int) (($component->getRawState() ?? [])[$arguments['item'] ?? '']['quantity'] ?? 0) > 0)
+            ->fillForm(function (array $arguments, Repeater $component): array {
+                $variant = ProductVariant::query()->find(self::idOfRow($arguments, $component));
+
+                return ['lines' => [['variant_id' => $variant?->id, 'quantity' => 1, 'price' => $variant?->price, 'unit_ids' => []]],
+                    'sold_at' => now()->format('Y-m-d H:i:s')];
+            });
+    }
+
+    /** The saved record a repeater's row stands for: a unit in the table of units, a configuration in the list of them. */
+    public static function idOfRow(array $arguments, Repeater $component): ?int
     {
         $id = ($component->getRawState() ?? [])[$arguments['item'] ?? '']['id'] ?? null;
 

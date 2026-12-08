@@ -262,6 +262,40 @@ class SalesTest extends TestCase
         Livewire::test(ListProducts::class)->assertActionVisible('recordSale');
     }
 
+    /**
+     * Decision of 2026-12-08: a sale is found at the top of the product's page and in each configuration's block,
+     * not only in the table of items further down. Both open the same form, and the open product form follows.
+     */
+    public function test_the_product_page_sells_from_its_header_and_from_a_configuration_block(): void
+    {
+        $this->admin();
+        $black = $this->variant('Dell Pro 5 16', quantity: 2, price: 21000);
+        $silver = $black->product->variants()->create(['name' => 'Silver', 'condition' => 'used', 'price' => 19000, 'currency' => 'CZK',
+            'quantity' => 0, 'stock_status' => 'out_of_stock', 'is_default' => false, 'is_active' => true]);
+
+        $page = Livewire::test(EditProduct::class, ['record' => $black->product_id]);
+        $keyOf = fn (ProductVariant $variant): string => (string) collect($page->get('data.variants'))
+            ->search(fn (array $row): bool => (int) ($row['id'] ?? 0) === $variant->id);
+        $block = fn (ProductVariant $variant): TestAction => TestAction::make('sellVariant')->schemaComponent('variants')->arguments(['item' => $keyOf($variant)]);
+        // A configuration with nothing in stock has nothing to sell.
+        $page->assertActionVisible('sellProduct')->assertActionVisible($block($black))->assertActionHidden($block($silver));
+
+        // The header opens the form with the configuration in stock.
+        $page->mountAction('sellProduct');
+        $line = collect($page->instance()->mountedActions[0]['data']['lines'])->sole();
+        $this->assertSame([$black->id, 1, 21000.0], [(int) $line['variant_id'], (int) $line['quantity'], (float) $line['price']]);
+        $page->setActionData(['buyer_name' => 'Jan'])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame([1, 1], [(int) $page->get('data.variants.'.$keyOf($black).'.quantity'), $black->fresh()->quantity]);
+        $this->assertCount(1, $page->get('data.variants.'.$keyOf($black).'.stock_units'));
+
+        // The block sells its own configuration; the form follows again and is saved as it is.
+        $page->callAction($block($black), data: ['buyer_name' => 'Petra', 'payment_method' => Sale::CARD])->assertHasNoActionErrors();
+        $this->assertSame([0, 0], [(int) $page->get('data.variants.'.$keyOf($black).'.quantity'), $black->fresh()->quantity]);
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame([0, 2, 2], [$black->fresh()->quantity, StockUnit::query()->where('status', StockUnit::SOLD)->count(), StockUnit::query()->count()]);
+        $this->assertSame(['Jan', 'Petra'], Sale::query()->orderBy('id')->pluck('buyer_name')->all());
+    }
+
     public function test_the_page_of_sales_lists_completes_and_cancels_them(): void
     {
         $this->admin();

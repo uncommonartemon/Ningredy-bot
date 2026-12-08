@@ -6,7 +6,9 @@ use App\Filament\Resources\Concerns\GuardsCatalogEditRevision;
 use App\Filament\Resources\Products\Pages\Concerns\HandlesProductPhotoUploads;
 use App\Filament\Resources\Products\Pages\Concerns\InteractsWithProductFormAssistant;
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Resources\Products\Schemas\ProductForm;
 use App\Filament\Schemas\ProductSaleActions;
+use App\Filament\Schemas\SaleAction;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
@@ -50,6 +52,8 @@ class EditProduct extends EditRecord
             ViewAction::make(),
             $this->productAiAssistantAction(),
             $this->getSaveFormAction()->formId('form')->keyBindings([]),
+            // A sale is found at the top of the product's page (decision of 2026-12-08); the item itself is chosen in the form.
+            ProductForm::followingSale(SaleAction::forProduct()),
             // Two different buttons (operator, 2026-11-11): the card goes to sleep and comes back, or is deleted for good.
             ProductSaleActions::takeOff()->after(fn () => $this->saleChanged()),
             Action::make('putBackOnSale')->label(__('Вернуть в продажу'))->icon(Heroicon::OutlinedEye)->color('gray')
