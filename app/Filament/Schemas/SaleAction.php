@@ -24,11 +24,13 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -58,6 +60,31 @@ final class SaleAction
         return self::form(Action::make('sellProduct')->label(__('Продажа'))->icon(Heroicon::OutlinedBanknotes))
             ->authorize(fn (Product $record): bool => ProductResource::canEdit($record))
             ->fillForm(fn (Product $record): array => self::state([$record]));
+    }
+
+    /**
+     * On a unit's row in the product's table of units, in place of the bin (decision of 2026-12-08): the form opens
+     * with that very unit, so the item that went is the one named, with its own serial number and purchase price.
+     * Only a saved unit has the button; a row not saved yet is not an item of the shop.
+     */
+    public static function forUnit(): Action
+    {
+        return self::form(Action::make('sellUnit')->label(__('Продать'))->icon(Heroicon::OutlinedBanknotes)->button()->size(Size::Small))
+            ->visible(fn (array $arguments, Repeater $component): bool => self::unitIdOfRow($arguments, $component) !== null)
+            ->fillForm(function (array $arguments, Repeater $component): array {
+                $unit = StockUnit::query()->with('variant')->find(self::unitIdOfRow($arguments, $component));
+
+                return ['lines' => [['variant_id' => $unit?->product_variant_id, 'quantity' => 1, 'price' => $unit?->variant?->price,
+                    'unit_ids' => $unit === null ? [] : [$unit->id]]], 'sold_at' => now()->format('Y-m-d H:i:s')];
+            });
+    }
+
+    /** The saved unit a row of a table of units stands for. */
+    public static function unitIdOfRow(array $arguments, Repeater $component): ?int
+    {
+        $id = ($component->getRawState() ?? [])[$arguments['item'] ?? '']['id'] ?? null;
+
+        return is_numeric($id) ? (int) $id : null;
     }
 
     /** For the products ticked in the list: a line for each. */
@@ -224,7 +251,8 @@ final class SaleAction
     }
 
     /**
-     * A configuration's units in stock, each by its number and what tells it from its neighbours.
+     * A configuration's units in stock, each by its number and what tells it from its neighbours: serial number,
+     * the note written about it (a used one in better shape), purchase price.
      *
      * @return array<int, string>
      */
@@ -236,7 +264,7 @@ final class SaleAction
 
         return StockUnit::query()->where('product_variant_id', (int) $variantId)->inStock()->orderBy('id')->get()
             ->mapWithKeys(fn (StockUnit $unit): array => [$unit->id => implode(' · ', array_filter([
-                $unit->code, $unit->serial_number,
+                $unit->code, $unit->serial_number, Str::limit((string) $unit->note, 40),
                 $unit->purchase_price === null ? null : __('закупка :price', ['price' => Number::format((float) $unit->purchase_price, locale: app()->getLocale())]),
             ]))])->all();
     }

@@ -1198,7 +1198,6 @@
     "день записи": "day of entry",
     "Период": "Period",
     "Каждая штука, которая была в магазине: что, когда, у кого и за сколько куплена и где она сейчас. Сама запись отсюда не пропадает.": "Every item the shop has had: what it is, when, from whom and for how much it was bought, and where it is now. A record does not leave this list by itself.",
-    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка не стирается: штука уходит из наличия как проданная по текущей цене и остаётся в разделе «Закупки»; там же её можно вернуть или удалить как ошибку.": "Every item in stock is a row of its own with its own number. To add an item, press “Add a unit” or raise the quantity above. For your own books: the site does not show this. A row that is taken away is not erased: the item leaves the stock as sold at the current price and stays under “Purchases”, where it can be put back or deleted as a mistake.",
     "Название, код, серийный номер, характеристика": "Name, code, serial number, characteristic",
     "Название на любом языке, ключ, группа": "Name in any language, key, group",
     "Цена от": "Price from",
@@ -1299,5 +1298,7 @@
     "Этот год": "This year",
     "Этот месяц": "This month",
     ":count шт. на :total": ":count pcs for :total",
-    "Номер, товар, покупатель, документ": "Number, product, buyer, document"
+    "Номер, товар, покупатель, документ": "Number, product, buyer, document",
+    "Продать": "Sell",
+    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Продать штуку: «Продать» в её строке — откроется форма продажи с этой штукой. Для своего учёта: на сайте этого не видно. Сниженное количество уводит штуки из наличия как проданные по текущей цене, без покупателя; они остаются в разделе «Закупки», там же их можно вернуть или удалить как ошибку.": "Every item in stock is a row of its own with its own number. To add an item, press “Add a unit” or raise the quantity above. To sell an item, press “Sell” in its row: the sale form opens with that item. For your own books: the site does not show this. A lowered quantity takes items out of the stock as sold at the current price, without a buyer; they stay under “Purchases”, where they can be put back or deleted as a mistake."
 }

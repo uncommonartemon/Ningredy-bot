@@ -1198,7 +1198,6 @@
     "день записи": "den zápisu",
     "Период": "Období",
     "Каждая штука, которая была в магазине: что, когда, у кого и за сколько куплена и где она сейчас. Сама запись отсюда не пропадает.": "Každý kus, který v obchodě byl: co to je, kdy, od koho a za kolik byl koupen a kde je teď. Záznam odsud sám nezmizí.",
-    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка не стирается: штука уходит из наличия как проданная по текущей цене и остаётся в разделе «Закупки»; там же её можно вернуть или удалить как ошибку.": "Každý kus na skladě má vlastní řádek s vlastním číslem. Kus přidáte tlačítkem „Přidat kus“ nebo zvýšením množství výše. Pro vlastní evidenci: na webu to není vidět. Odebraný řádek se nemaže: kus odejde ze skladu jako prodaný za aktuální cenu a zůstane v sekci „Nákupy“; tam ho lze vrátit nebo smazat jako chybu.",
     "Название, код, серийный номер, характеристика": "Název, kód, sériové číslo, vlastnost",
     "Название на любом языке, ключ, группа": "Název v libovolném jazyce, klíč, skupina",
     "Цена от": "Cena od",
@@ -1299,5 +1298,7 @@
     "Этот год": "Tento rok",
     "Этот месяц": "Tento měsíc",
     ":count шт. на :total": ":count ks za :total",
-    "Номер, товар, покупатель, документ": "Číslo, produkt, kupující, doklad"
+    "Номер, товар, покупатель, документ": "Číslo, produkt, kupující, doklad",
+    "Продать": "Prodat",
+    "Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Продать штуку: «Продать» в её строке — откроется форма продажи с этой штукой. Для своего учёта: на сайте этого не видно. Сниженное количество уводит штуки из наличия как проданные по текущей цене, без покупателя; они остаются в разделе «Закупки», там же их можно вернуть или удалить как ошибку.": "Každý kus na skladě má vlastní řádek s vlastním číslem. Kus přidáte tlačítkem „Přidat kus“ nebo zvýšením množství výše. Kus prodáte tlačítkem „Prodat“ v jeho řádku: otevře se formulář prodeje s tímto kusem. Pro vlastní evidenci: na webu to není vidět. Snížené množství odvede kusy ze skladu jako prodané za aktuální cenu, bez kupujícího; zůstanou v sekci „Nákupy“, kde je lze vrátit nebo smazat jako chybu."
 }

@@ -72,6 +72,31 @@ final class StockUnitRows
         return count($rows) > $quantity ? array_slice($rows, 0, $quantity, preserve_keys: true) : $rows;
     }
 
+    /**
+     * The product form's configurations after items left the stock past the form (a sale from a row): the rows of
+     * items no longer in stock go and each quantity is its rows again. Rows not saved yet stay.
+     *
+     * @param  array<string, array<string, mixed>>  $variants
+     * @return array<string, array<string, mixed>>
+     */
+    public static function withoutGone(array $variants): array
+    {
+        $shown = collect($variants)->flatMap(fn (mixed $variant): array => array_column(is_array($variant) ? (array) ($variant['stock_units'] ?? []) : [], 'id'))
+            ->filter(fn (mixed $id): bool => is_numeric($id))->map(fn (mixed $id): int => (int) $id)->all();
+        $inStock = StockUnit::query()->whereKey($shown)->inStock()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        foreach ($variants as $key => $variant) {
+            if (! is_array($variant)) {
+                continue;
+            }
+            $rows = array_filter((array) ($variant['stock_units'] ?? []),
+                fn (mixed $row): bool => ! is_numeric($row['id'] ?? null) || in_array((int) $row['id'], $inStock, true));
+            $variants[$key]['stock_units'] = $rows;
+            $variants[$key]['quantity'] = count($rows);
+        }
+
+        return $variants;
+    }
+
     /** @param  array<string, mixed>  $row */
     private static function isBlank(array $row): bool
     {
