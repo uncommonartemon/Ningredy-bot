@@ -133,6 +133,36 @@ class StockUnitsTest extends TestCase
     }
 
     /**
+     * Decision of 2026-12-08: until the form is saved nothing has left the stock. A quantity lowered and
+     * raised again brings back the same items with what is written about them, instead of selling them
+     * and writing in new ones; only a number above what was there adds new rows.
+     */
+    public function test_a_quantity_lowered_and_raised_again_before_saving_keeps_the_same_items(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 2, price: 9700);
+        [$first, $second] = $variant->stockUnits()->orderBy('id')->get()->all();
+        $first->update(['serial_number' => 'SN-FIRST']);
+
+        $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $page->set("data.variants.$key.quantity", 0);
+        $this->assertSame([], $page->get("data.variants.$key.stock_units"));
+        $page->set("data.variants.$key.quantity", 3);
+        $rows = array_values($page->get("data.variants.$key.stock_units"));
+        $this->assertSame([$first->id, $second->id, null], array_column($rows, 'id'));
+        $this->assertSame([$first->code, $second->code], array_column(array_slice($rows, 0, 2), 'code'));
+        $this->assertSame('SN-FIRST', $rows[0]['serial_number']);
+
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame(3, $variant->fresh()->quantity);
+        $this->assertSame([StockUnit::IN_STOCK, StockUnit::IN_STOCK], [$first->fresh()->status, $second->fresh()->status]);
+        $this->assertSame(0, StockUnit::query()->where('status', StockUnit::SOLD)->count());
+        $this->assertSame(0, DB::table('sales')->count());
+        $this->assertSame(3, $variant->stockUnits()->inStock()->count());
+    }
+
+    /**
      * Decision of 2026-11-30: a product is created with its item in the hand, so the form that
      * creates it opens with that item's row - the table used to stand empty beside a quantity of one.
      */

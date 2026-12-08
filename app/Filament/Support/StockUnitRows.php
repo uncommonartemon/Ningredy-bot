@@ -38,12 +38,27 @@ final class StockUnitRows
      * As many rows as the quantity: new empty rows at the end, and when there are too many,
      * rows nobody filled in go first, then the last ones.
      *
+     * Given the configuration, a quantity that goes up first brings back the rows of its items
+     * the form took away: nothing left the stock before the form is saved, and a number lowered
+     * and raised again must not sell those items and write in new ones (decision of 2026-12-08).
+     *
      * @param  array<string, array<string, mixed>>  $rows
      * @return array<string, array<string, mixed>>
      */
-    public static function resize(array $rows, int $quantity): array
+    public static function resize(array $rows, int $quantity, ?int $variantId = null): array
     {
         $quantity = max(0, min(1000, $quantity));
+        if ($variantId !== null && count($rows) < $quantity) {
+            $shown = array_map('intval', array_filter(array_column($rows, 'id')));
+            foreach (self::of($variantId) as $key => $row) {
+                if (count($rows) >= $quantity) {
+                    break;
+                }
+                if (! in_array($row['id'], $shown, true)) {
+                    $rows[$key] = $row;
+                }
+            }
+        }
         while (count($rows) < $quantity) {
             // A row is shown with its number at once (operator, 2026-11-11): the number is taken here.
             $rows[(string) Str::uuid()] = ['id' => null, 'code' => app(StockUnits::class)->nextCode(), ...array_fill_keys(self::DETAILS, null)];

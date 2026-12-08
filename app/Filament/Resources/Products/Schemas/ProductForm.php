@@ -147,7 +147,7 @@ class ProductForm
                     TextInput::make('quantity')->label(__('Количество'))->integer()->minValue(0)->default(1)->required()
                         ->live(onBlur: true)
                         ->afterStateUpdated(fn (Get $get, Set $set, mixed $state) => $set('stock_units',
-                            StockUnitRows::resize($get('stock_units') ?? [], (int) $state))),
+                            StockUnitRows::resize($get('stock_units') ?? [], (int) $state, is_numeric($get('id')) ? (int) $get('id') : null))),
                     Toggle::make('is_default')->label(__('Основной вариант'))->fixIndistinctState()
                         ->default(fn (Get $get): bool => count($get('../../variants') ?? []) <= 1),
                 ])->columns(['default' => 1, 'sm' => 2, 'xl' => 3])->columnSpanFull(),
