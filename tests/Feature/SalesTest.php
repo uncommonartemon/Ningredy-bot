@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Ai\Tools\RecordSale;
 use App\Filament\Pages\Accounting;
+use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\Sales\SaleResource;
@@ -27,6 +28,7 @@ use App\Services\Catalog\StockBooks;
 use App\Services\Catalog\StockUnits;
 use App\Services\DatabaseOperator\DatabaseOperatorService;
 use Filament\Actions\Action;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -212,6 +214,52 @@ class SalesTest extends TestCase
         $list->setTableActionData(['lines' => [$line => ['unit_ids' => [$unit->id]]], 'buyer_name' => 'Petra'])
             ->callMountedTableAction()->assertHasNoTableActionErrors();
         $this->assertSame(['Petra', StockUnit::SOLD, 0], [$unit->fresh()->sale->buyer_name, $unit->fresh()->status, $drives->fresh()->quantity]);
+    }
+
+    /**
+     * Decision of 2026-12-08: on the product's page each item in stock is sold from its own row, in place of the bin,
+     * and the sale form opens with that very item - of two near-identical used ones, the one in better shape. The open
+     * product form then shows the item gone, and saving it afterwards neither fails nor brings the item back.
+     */
+    public function test_an_item_is_sold_from_its_own_row_on_the_product_page(): void
+    {
+        $this->admin();
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 2, price: 1000);
+        [$worn, $better] = $drives->stockUnits()->orderBy('id')->get()->all();
+        $better->update(['note' => 'лучше состояние', 'purchase_price' => 700]);
+
+        $page = Livewire::test(EditProduct::class, ['record' => $drives->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $rowOf = fn (StockUnit $unit): string => (string) collect($page->get("data.variants.$key.stock_units"))
+            ->search(fn (array $row): bool => ($row['id'] ?? null) === $unit->id);
+        $action = fn (string $name, string $row): TestAction => TestAction::make($name)->schemaComponent("variants.$key.stock_units")->arguments(['item' => $row]);
+        $page->assertActionVisible($action('sellUnit', $rowOf($better)))->assertActionHidden($action('delete', $rowOf($better)));
+
+        $page->mountAction($action('sellUnit', $rowOf($better)));
+        $line = collect($page->instance()->mountedActions[0]['data']['lines'])->sole();
+        $this->assertSame([$drives->id, 1, 1000.0, [$better->id]],
+            [(int) $line['variant_id'], (int) $line['quantity'], (float) $line['price'], array_map('intval', $line['unit_ids'])]);
+        $page->setActionData(['buyer_name' => 'Petra', 'payment_method' => Sale::CASH])->callMountedAction()->assertHasNoActionErrors();
+
+        $sale = Sale::query()->sole();
+        $this->assertSame(['Petra', Sale::CASH, [$better->id]], [$sale->buyer_name, $sale->payment_method, $sale->units()->pluck('id')->all()]);
+        $this->assertSame([StockUnit::IN_STOCK, StockUnit::SOLD, 1], [$worn->fresh()->status, $better->fresh()->status, $drives->fresh()->quantity]);
+        // The open form follows: the item that went is no longer a row, and the quantity is its rows.
+        $this->assertSame([$worn->id], array_values(array_column($page->get("data.variants.$key.stock_units"), 'id')));
+        $this->assertSame(1, (int) $page->get("data.variants.$key.quantity"));
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame([1, 1, 2], [$drives->fresh()->quantity, $drives->stockUnits()->inStock()->count(), StockUnit::query()->count()]);
+        $this->assertSame(1, Sale::query()->count());
+
+        // A row added and not saved yet is not an item of the shop: it has the bin, not «Продать».
+        $page = Livewire::test(EditProduct::class, ['record' => $drives->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $page->callAction(TestAction::make('add')->schemaComponent("variants.$key.stock_units"));
+        $new = (string) array_key_last($page->get("data.variants.$key.stock_units"));
+        $page->assertActionHidden($action('sellUnit', $new))->assertActionVisible($action('delete', $new));
+
+        // The list of products has the sale form at hand, with nothing ticked.
+        Livewire::test(ListProducts::class)->assertActionVisible('recordSale');
     }
 
     public function test_the_page_of_sales_lists_completes_and_cancels_them(): void

@@ -121,14 +121,17 @@ class StockUnitsTest extends TestCase
         $added = $variant->stockUnits()->where('serial_number', 'S02PA406523469D9BA')->sole();
         $this->assertNotNull($added->code);
 
-        // A row taken away is that item out of the stock: the quantity follows, the described one is sold.
+        // A saved item has no bin: it leaves by a sale from its own row (decision of 2026-12-08, see SalesTest).
+        // A lowered quantity still takes items out of the stock as sold, the ones nobody described first.
         $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
         $key = array_key_first($page->get('data.variants'));
-        $page->callAction(TestAction::make('delete')->schemaComponent("variants.$key.stock_units")->arguments(['item' => $rowOf($page, $first)]));
-        $this->assertSame(2, $page->get("data.variants.$key.quantity"));
+        $page->assertActionHidden(TestAction::make('delete')->schemaComponent("variants.$key.stock_units")->arguments(['item' => $rowOf($page, $first)]));
+        $page->set("data.variants.$key.quantity", 2);
+        $this->assertSame([$first->id, $added->id], array_values(array_column($page->get("data.variants.$key.stock_units"), 'id')));
         $page->call('save')->assertHasNoFormErrors();
         $this->assertSame(2, $variant->fresh()->quantity);
-        $this->assertSame([StockUnit::SOLD, '1000.00'], [$first->fresh()->status, $first->fresh()->sold_price]);
+        $this->assertSame([StockUnit::SOLD, '1000.00'], [$second->fresh()->status, $second->fresh()->sold_price]);
+        $this->assertSame(StockUnit::IN_STOCK, $first->fresh()->status);
         $this->assertSame(2, $variant->stockUnits()->inStock()->count());
     }
 

@@ -6,6 +6,7 @@ use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
 use App\Filament\Schemas\ProductTranslations;
 use App\Filament\Schemas\RelatedCatalogForms;
+use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductVariantFormState;
@@ -18,6 +19,7 @@ use App\Models\CustomerGroupPrice;
 use App\Models\Product;
 use App\Services\Catalog\StockUnits;
 use App\Services\Catalog\TitleComposer;
+use App\Services\Products\CatalogEditRevision;
 use App\Services\Products\ManualProductAttributes;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductSourceTypes;
@@ -32,12 +34,14 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
+use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 
 class ProductForm
@@ -222,7 +226,7 @@ class ProductForm
     {
         // No count in the heading: after «Добавить единицу» only the table is drawn again, and a number here went stale.
         return Section::make(__('Единицы на складе'))
-            ->description(__('Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Для своего учёта: на сайте этого не видно. Убранная строка не стирается: штука уходит из наличия как проданная по текущей цене и остаётся в разделе «Закупки»; там же её можно вернуть или удалить как ошибку.'))
+            ->description(__('Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Продать штуку: «Продать» в её строке — откроется форма продажи с этой штукой. Для своего учёта: на сайте этого не видно. Сниженное количество уводит штуки из наличия как проданные по текущей цене, без покупателя; они остаются в разделе «Закупки», там же их можно вернуть или удалить как ошибку.'))
             ->schema([
                 Repeater::make('stock_units')->hiddenLabel()
                     ->table([
@@ -244,6 +248,11 @@ class ProductForm
                         SupplierSelect::make()->hiddenLabel(),
                         TextInput::make('note')->hiddenLabel()->maxLength(2000),
                     ])
+                    // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08);
+                    // the bin stays only for a row not saved yet, which is not an item of the shop.
+                    ->extraItemActions([self::sellUnitAction()])
+                    ->deleteAction(fn (Action $action): Action => $action
+                        ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::unitIdOfRow($arguments, $component) === null))
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)
                     // A new configuration opens with one item in stock, and that item has its row at once: the
                     // serial number, the purchase price and the supplier are written where the product is
@@ -256,6 +265,31 @@ class ProductForm
             // Open by default: the table is what one looks for under the quantity (decision of 2026-11-11).
             // Always there, even with nothing in stock: this is where an item is added (2026-11-11, «не вижу где добавление единицы»).
             ->compact()->collapsible()->columnSpanFull();
+    }
+
+    /**
+     * The sale form for one item, from its row. The sale writes past the open form: afterwards the rows of the items
+     * that left go and each quantity is its rows again, and when the form was current before the sale, the page's
+     * revision takes the sale in - so saving the form later neither fails nor brings the items back as new ones.
+     */
+    private static function sellUnitAction(): Action
+    {
+        $formWasCurrent = false;
+
+        return SaleAction::forUnit()
+            ->before(function (HasSchemas $livewire) use (&$formWasCurrent): void {
+                $formWasCurrent = property_exists($livewire, 'catalogEditRevision') && $livewire instanceof EditRecord
+                    && $livewire->catalogEditRevision === app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
+            })
+            ->after(function (HasSchemas $livewire) use (&$formWasCurrent): void {
+                if (! $livewire instanceof EditRecord || ! is_array($livewire->data['variants'] ?? null)) {
+                    return;
+                }
+                $livewire->data['variants'] = StockUnitRows::withoutGone($livewire->data['variants']);
+                if ($formWasCurrent) {
+                    $livewire->catalogEditRevision = app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
+                }
+            });
     }
 
     private static function sourceData(array $data): array
