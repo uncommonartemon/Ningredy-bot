@@ -61,6 +61,11 @@ return [
         ))),
     ],
 
+    // Where a Linux server reads its charger and battery (WatchServerPower). Missing on Windows and desktops: nothing is watched.
+    'server_power' => [
+        'path' => env('SERVER_POWER_SUPPLY_PATH', '/sys/class/power_supply'),
+    ],
+
     'product_research' => [
         'provider' => 'openai',
         'model' => env('AI_PRODUCT_RESEARCH_MODEL', 'gpt-5.4'),
