@@ -3,9 +3,14 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 class WatchServerPowerTest extends TestCase
@@ -13,6 +18,9 @@ class WatchServerPowerTest extends TestCase
     use RefreshDatabase;
 
     private string $supplies;
+
+    /** The server has no connection: every message to Telegram fails. */
+    private bool $offline = false;
 
     protected function setUp(): void
     {
@@ -23,7 +31,9 @@ class WatchServerPowerTest extends TestCase
             'services.telegram.bot_token' => 'test-token',
             'services.telegram.allowed_user_ids' => ['111', '222'],
         ]);
-        Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
+        Http::fake(['https://api.telegram.org/*' => fn () => $this->offline
+            ? throw new ConnectionException('Could not resolve host: api.telegram.org')
+            : Http::response(['ok' => true, 'result' => []])]);
     }
 
     protected function tearDown(): void
@@ -96,6 +106,86 @@ class WatchServerPowerTest extends TestCase
         Http::assertSentCount(4);
     }
 
+    /**
+     * 2026-12-10: the charger went while the server had no connection for 38 hours. The message failed, the state
+     * said it was told, and nobody heard of the battery after the connection came back.
+     */
+    public function test_a_message_that_could_not_be_sent_goes_out_when_the_connection_is_back(): void
+    {
+        Sleep::fake();
+        Exceptions::fake();
+        $this->offline = true;
+        $this->power(mains: false, percent: 97);
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->travel(1)->minutes();
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->assertSame([], $this->delivered());
+        // The log gets the failure once for each operator, not at every minute without a connection.
+        Exceptions::assertReportedCount(2);
+
+        $this->travel(74)->minutes();
+        $this->offline = false;
+        $this->power(mains: false, percent: 80);
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->assertCount(2, $this->delivered());
+        $this->assertStringContainsString('Сервер работает от батареи уже 1 ч 15 мин:', $this->delivered()[0]);
+        $this->assertStringContainsString('Заряд 80%.', $this->delivered()[0]);
+
+        // A level reached without a connection waits the same way, and is told once.
+        $this->offline = true;
+        $this->power(mains: false, percent: 19);
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->offline = false;
+        $this->power(mains: false, percent: 18);
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->assertCount(4, $this->delivered());
+        $this->assertStringContainsString('Батарея сервера: 18%', $this->delivered()[3]);
+
+        // So does the charger's return; the time on battery ends when the charger was seen, not when the news went.
+        $this->offline = true;
+        $this->travel(45)->minutes();
+        $this->power(mains: true, percent: 30);
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->travel(20)->minutes();
+        $this->offline = false;
+        $this->power(mains: true, percent: 55);
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->assertCount(6, $this->delivered());
+        $this->assertSame('🔌 Зарядка сервера вернулась после 2 ч на батарее. Заряд 55%.', $this->delivered()[5]);
+    }
+
+    public function test_a_message_that_reached_one_operator_is_not_sent_again(): void
+    {
+        Sleep::fake();
+        Http::swap(new Factory);
+        Http::fake(['https://api.telegram.org/*' => fn (HttpRequest $request) => $request['chat_id'] === '222'
+            ? Http::response(['ok' => false, 'description' => 'Forbidden: bot was blocked by the user'], 403)
+            : Http::response(['ok' => true, 'result' => []])]);
+        $this->power(mains: false, percent: 60);
+
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->artisan('server:power-watch')->assertSuccessful();
+
+        $this->assertSame(['111', '222'], $this->sentTo());
+        Http::assertSentCount(2);
+    }
+
+    /** The server went on battery under the code that marked a message told before sending it: that one is sent now. */
+    public function test_a_time_on_battery_begun_before_this_rule_is_told_once(): void
+    {
+        $this->power(mains: false, percent: 77);
+        Cache::forever('server-power:on-battery', ['since' => now()->subMinutes(100)->timestamp, 'told' => []]);
+
+        $this->artisan('server:power-watch')->assertSuccessful();
+        $this->artisan('server:power-watch')->assertSuccessful();
+
+        $this->assertCount(2, $this->delivered());
+        $this->assertStringContainsString('от батареи уже 1 ч 40 мин:', $this->delivered()[0]);
+    }
+
     public function test_it_watches_nothing_without_a_charger_and_a_battery(): void
     {
         $this->artisan('server:power-watch')->assertSuccessful();
@@ -140,6 +230,13 @@ class WatchServerPowerTest extends TestCase
     private function sentTo(): array
     {
         return Http::recorded()->map(fn (array $pair): string => (string) $pair[0]['chat_id'])->unique()->sort()->values()->all();
+    }
+
+    /** @return list<string> the texts Telegram took, in order */
+    private function delivered(): array
+    {
+        return Http::recorded()->filter(fn (array $pair): bool => $pair[1]?->successful() ?? false)
+            ->map(fn (array $pair): string => (string) $pair[0]['text'])->values()->all();
     }
 
     private function lastText(): string
