@@ -17,6 +17,10 @@ use Throwable;
  *
  * It reads the Linux power supply folder and does nothing where there is none, or where there is
  * no charger or no battery in it (a desktop, Windows).
+ *
+ * A message counts as told only once Telegram took it for at least one operator (2026-12-10: the
+ * charger went while the server had no connection, the message failed and was never sent again).
+ * Until then it is tried again at every run, so it arrives when the connection is back.
  */
 class WatchServerPower extends Command
 {
@@ -24,8 +28,17 @@ class WatchServerPower extends Command
 
     protected $description = 'Tell the operators in Telegram when the server runs on its battery, when the charge runs low and when the charger is back.';
 
-    /** Remembers the time the server went on battery and the levels already told; survives a restart. */
+    /**
+     * Remembers the time the server went on battery, whether that was told, the levels already told, the time the
+     * charger was seen again while that news still waits, and whether the last message failed; survives a restart.
+     */
     private const STATE = 'server-power:on-battery';
+
+    /** @var array{since: int, announced: bool, told: list<int>, back_at: ?int, unsent: bool} */
+    private const NEW_EPISODE = ['since' => 0, 'announced' => false, 'told' => [], 'back_at' => null, 'unsent' => false];
+
+    /** A first message that goes out this late says for how long the server has been on battery. */
+    private const LATE_AFTER_SECONDS = 120;
 
     /** @var list<int> */
     private const LEVELS = [20, 5];
@@ -42,24 +55,40 @@ class WatchServerPower extends Command
 
         // Two schedulers running at once must not tell the same thing twice.
         Cache::lock('server-power:watch', 30)->get(function () use ($power, $telegram, $operators): void {
-            $state = Cache::get(self::STATE);
+            $saved = Cache::get(self::STATE);
+            // A state written before a field existed has not told what that field stands for.
+            $state = is_array($saved) ? $saved + self::NEW_EPISODE : null;
+            $tell = function (string $text) use (&$state, $telegram, $operators): bool {
+                return $this->tell($telegram, $operators, $text, quiet: (bool) ($state['unsent'] ?? false));
+            };
 
             if ($power['on_mains']) {
-                if (is_array($state)) {
-                    Cache::forget(self::STATE);
-                    $this->tell($telegram, $operators, '🔌 Зарядка сервера вернулась после '.$this->duration(now()->timestamp - (int) $state['since'])
-                        .' на батарее. Заряд '.$power['percent'].'%.');
+                if ($state === null) {
+                    return;
                 }
+                // The time on battery ends when the charger was first seen again, also when this news has to wait.
+                $backAt = (int) ($state['back_at'] ?? now()->timestamp);
+                $tell('🔌 Зарядка сервера вернулась после '.$this->duration($backAt - (int) $state['since']).' на батарее. Заряд '.$power['percent'].'%.')
+                    ? Cache::forget(self::STATE)
+                    : $this->keep($saved, [...$state, 'back_at' => $backAt, 'unsent' => true]);
 
                 return;
             }
 
-            if (! is_array($state)) {
-                // A level already passed when the charger went is not news of its own.
-                $passed = array_values(array_filter(self::LEVELS, fn (int $level): bool => $power['percent'] <= $level));
-                Cache::forever(self::STATE, ['since' => now()->timestamp, 'told' => $passed]);
-                $this->tell($telegram, $operators, '🔋 Сервер работает от батареи: зарядка не подключена или в розетке нет тока. Заряд '
-                    .$power['percent'].'%'.$this->timeLeft($power).'. Когда батарея сядет, сервер выключится, а с ним сайт и бот. Проверьте зарядку ноутбука.');
+            // The charger gone again before its return was told is a new time on battery.
+            if ($state === null || $state['back_at'] !== null) {
+                $saved = null;
+                $state = [...self::NEW_EPISODE, 'since' => now()->timestamp];
+            }
+
+            if (! $state['announced']) {
+                $waited = now()->timestamp - (int) $state['since'];
+                $sent = $tell('🔋 Сервер работает от батареи'.($waited >= self::LATE_AFTER_SECONDS ? ' уже '.$this->duration($waited) : '')
+                    .': зарядка не подключена или в розетке нет тока. Заряд '.$power['percent'].'%'.$this->timeLeft($power)
+                    .'. Когда батарея сядет, сервер выключится, а с ним сайт и бот. Проверьте зарядку ноутбука.');
+                // A level already passed when this message went is not news of its own: the message named the charge.
+                $this->keep($saved, [...$state, 'announced' => $sent, 'unsent' => ! $sent,
+                    'told' => $sent ? array_values(array_filter(self::LEVELS, fn (int $level): bool => $power['percent'] <= $level)) : []]);
 
                 return;
             }
@@ -68,9 +97,9 @@ class WatchServerPower extends Command
             if ($due === []) {
                 return;
             }
-            Cache::forever(self::STATE, ['since' => $state['since'], 'told' => [...$state['told'], ...$due]]);
-            $this->tell($telegram, $operators, '🪫 Батарея сервера: '.$power['percent'].'%'.$this->timeLeft($power)
+            $sent = $tell('🪫 Батарея сервера: '.$power['percent'].'%'.$this->timeLeft($power)
                 .'. Сервер без зарядки уже '.$this->duration(now()->timestamp - (int) $state['since']).'. Подключите зарядку, иначе сайт и бот выключатся.');
+            $this->keep($saved, [...$state, 'unsent' => ! $sent, 'told' => $sent ? [...$state['told'], ...$due] : $state['told']]);
         });
 
         return self::SUCCESS;
@@ -141,14 +170,33 @@ class WatchServerPower extends Command
         return $minutes < 60 ? $minutes.' мин' : intdiv($minutes, 60).' ч'.($minutes % 60 === 0 ? '' : ' '.($minutes % 60).' мин');
     }
 
-    private function tell(TelegramClient $telegram, TelegramOperatorAccess $operators, string $text): void
+    /** Writes the state only when it changed: a message that keeps failing is tried every minute. */
+    private function keep(mixed $saved, array $state): void
     {
-        foreach ($operators->ids() as $chatId) {
+        if ($saved !== $state) {
+            Cache::forever(self::STATE, $state);
+        }
+    }
+
+    /**
+     * Whether the message is told: Telegram took it for at least one operator, or there is nobody to tell. A failure
+     * is written to the log once per message, not at every try: without a connection that is every minute for hours.
+     */
+    private function tell(TelegramClient $telegram, TelegramOperatorAccess $operators, string $text, bool $quiet): bool
+    {
+        $ids = $operators->ids();
+        $sent = $ids === [];
+        foreach ($ids as $chatId) {
             try {
                 $telegram->sendMessage($chatId, $text);
+                $sent = true;
             } catch (Throwable $exception) {
-                report($exception);
+                if (! $quiet) {
+                    report($exception);
+                }
             }
         }
+
+        return $sent;
     }
 }
