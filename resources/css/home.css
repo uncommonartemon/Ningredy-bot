@@ -126,7 +126,10 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 /* Three ways into the catalog, each word filling as it crosses the screen, each with its own
    lowest price and the catalog already filtered behind its link. */
-.ways { display: grid; gap: clamp(48px, 11vh, 130px); padding: 6vh 0 14vh; }
+/* The column is as wide as the page and no wider: a word longer than the page (a Czech one on a
+   phone) must not widen its block, or the block is never seen as too narrow and the word is not
+   fitted (`fitPoster`), and what stands under it runs past the window's edge. */
+.ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(48px, 11vh, 130px); padding: 6vh 0 14vh; }
 .way { display: grid; gap: 14px; }
 .way:nth-child(even) { justify-items: end; }
 .way__word { position: relative; display: inline-grid; margin: 0; font-size: min(21vw, 340px); line-height: .82; white-space: nowrap; }

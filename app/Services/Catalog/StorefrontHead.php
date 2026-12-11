@@ -38,8 +38,8 @@ final class StorefrontHead
         ],
         'cs' => [
             'home' => 'Repasované i nové notebooky a komponenty',
-            'lead' => 'Repasované i nové notebooky a komponenty za ceny, které stojí za vidění. Stačí nahlédnout do katalogu.',
-            'catalog' => 'Katalog techniky',
+            'lead' => 'Repasované i nové notebooky a komponenty za ceny, které se vyplatí porovnat. Stačí nahlédnout do katalogu.',
+            'catalog' => 'Katalog elektroniky',
             'notFound' => 'Stránka nenalezena',
         ],
         'uk' => [
