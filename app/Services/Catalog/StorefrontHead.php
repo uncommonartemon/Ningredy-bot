@@ -4,6 +4,7 @@ namespace App\Services\Catalog;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Products\CatalogLocales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -24,6 +25,16 @@ final class StorefrontHead
 
     /** A description is cut to what a search result shows. */
     public const DESCRIPTION_LENGTH = 160;
+
+    /** How schema.org names what the shop calls a product's availability and condition. */
+    private const AVAILABILITY = ['in_stock' => 'https://schema.org/InStock', 'out_of_stock' => 'https://schema.org/OutOfStock', 'preorder' => 'https://schema.org/PreOrder'];
+
+    /** An opened box is a used item to a search engine: its three conditions are new, refurbished and used. */
+    private const CONDITION = ['new' => 'https://schema.org/NewCondition', 'refurbished' => 'https://schema.org/RefurbishedCondition',
+        'used' => 'https://schema.org/UsedCondition', 'open_box' => 'https://schema.org/UsedCondition'];
+
+    /** As many photos as a product's facts name. */
+    private const PHOTOS = 10;
 
     /**
      * The head's words in the interface languages: the same as in resources/js/i18n.js
@@ -55,7 +66,7 @@ final class StorefrontHead
     {
         $text = $this->texts($request);
 
-        return $this->head($request, $text['home'], $text['lead'], url('/'));
+        return [...$this->head($request, $text['home'], $text['lead'], url('/')), 'schema' => [$this->shop($request)]];
     }
 
     /**
@@ -70,8 +81,9 @@ final class StorefrontHead
         $name = $category ? $this->categoryName($category, CatalogLocales::visitorLocale($request)) : $text['catalog'];
 
         return [
-            ...$this->head($request, $name, $text['lead'], $category ? url('/catalog').'?category='.rawurlencode($category->slug) : url('/catalog')),
+            ...$this->head($request, $name, $text['lead'], $category ? self::categoryAddress($category) : url('/catalog')),
             'robots' => $narrowed ? 'noindex, follow' : null,
+            'schema' => $category ? [$this->trail($request, $category)] : [],
         ];
     }
 
@@ -81,11 +93,18 @@ final class StorefrontHead
      * characteristics its card shows, then the product's own description in the visitor's
      * language. The stored description is the bot's English source and is not shown.
      *
+     * For a search engine the page also states the product's facts (decision of 2026-12-11, schema.org
+     * `Product`): its name, photos, brand and codes, and what it is offered for - the ordinary
+     * price, never a group's, with the availability and the condition of each configuration on
+     * sale. A product without a price states no offer.
+     *
+     * @param  list<string>  $images  the addresses of the product's photos, the one shown first leading
      * @param  list<array<string, mixed>>  $facts  the card's characteristics, as ProductCardPayload::shown gives them
      * @return array<string, mixed>
      */
-    public function product(Request $request, Product $product, ?string $image, ?float $price, string $currency, array $facts = []): array
+    public function product(Request $request, Product $product, array $images, ?float $price, string $currency, array $facts = []): array
     {
+        $image = $images[0] ?? null;
         $visitor = CatalogLocales::visitorLocale($request);
         $chain = CatalogLocales::contentChain($visitor);
         $translated = fn (mixed $translations): ?string => collect($chain)->map(fn (string $code): mixed => $translations[$code] ?? null)
@@ -96,9 +115,10 @@ final class StorefrontHead
             .(preg_match('/^[\d\s.,]+$/', (string) ($value['value'] ?? '')) && filled($value['unit'] ?? null) ? ' '.$value['unit'] : ''));
         $line = implode(' · ', array_filter([$this->price($price, $currency, $visitor), ...array_map($fact, $facts)], 'filled'));
         $own = $text('description');
+        $name = $text('title') ?? $product->title;
 
         return [
-            ...$this->head($request, $text('title') ?? $product->title,
+            ...$this->head($request, $name,
                 trim($line.($line !== '' && filled($own) ? '. ' : '').($own ?? '')) ?: $this->texts($request)['lead'],
                 url('/products/'.$product->slug)),
             'type' => 'product',
@@ -106,7 +126,144 @@ final class StorefrontHead
             'card' => $image ? 'summary_large_image' : 'summary',
             'price' => $price,
             'currency' => $currency,
+            'schema' => array_values(array_filter([
+                $this->facts($product, $name, $own, $images, $visitor),
+                $product->category ? $this->trail($request, $product->category, $name) : null,
+            ])),
         ];
+    }
+
+    /**
+     * The product as schema.org states one. A single configuration on sale is an `Offer` and gives
+     * the product its codes; several are an `AggregateOffer` from the lowest price to the highest,
+     * each configuration an offer of its own at its own address.
+     *
+     * @param  list<string>  $images
+     * @return array<string, mixed>
+     */
+    private function facts(Product $product, string $name, ?string $description, array $images, string $locale): array
+    {
+        $address = url('/products/'.$product->slug);
+        // An offer has a price above nothing: a configuration without one, or at zero, states none.
+        $priced = $product->variants->filter(fn (ProductVariant $variant): bool => $variant->is_active && (float) $variant->price > 0)->values();
+        $offer = fn (ProductVariant $variant, bool $alone): array => array_filter([
+            '@type' => 'Offer',
+            'url' => $alone ? $address : $address.'?variant='.$variant->id,
+            'price' => self::amount($variant->price),
+            'priceCurrency' => $variant->currency ?: 'CZK',
+            'availability' => self::AVAILABILITY[$variant->stock_status] ?? null,
+            'itemCondition' => self::CONDITION[$variant->condition] ?? null,
+            ...($alone ? [] : $this->codes($variant)),
+        ], fn (mixed $value): bool => $value !== null);
+        $offers = match (true) {
+            $priced->isEmpty() => null,
+            $priced->count() === 1 => $offer($priced->first(), true),
+            // Prices in more than one currency have no lowest: the offers stand side by side.
+            $priced->pluck('currency')->map(fn (mixed $code): string => $code ?: 'CZK')->unique()->count() > 1 => $priced->map(fn (ProductVariant $variant): array => $offer($variant, false))->all(),
+            default => [
+                '@type' => 'AggregateOffer',
+                'lowPrice' => self::amount($priced->min(fn (ProductVariant $variant): float => (float) $variant->price)),
+                'highPrice' => self::amount($priced->max(fn (ProductVariant $variant): float => (float) $variant->price)),
+                'priceCurrency' => $priced->first()->currency ?: 'CZK',
+                'offerCount' => $priced->count(),
+                'offers' => $priced->map(fn (ProductVariant $variant): array => $offer($variant, false))->all(),
+            ],
+        };
+
+        return array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'Product',
+            'name' => $name,
+            'url' => $address,
+            'image' => array_map(fn (string $image): string => url($image), array_slice($images, 0, self::PHOTOS)),
+            'description' => filled($description) ? Str::limit(trim(preg_replace('/\s+/u', ' ', strip_tags($description))), 1000, '…') : null,
+            'brand' => $product->brand ? ['@type' => 'Brand', 'name' => $product->brand->name] : null,
+            'model' => $product->model,
+            'category' => $product->category ? $this->categoryName($product->category, $locale) : null,
+            ...($priced->count() === 1 ? $this->codes($priced->first()) : []),
+            'offers' => $offers,
+        ], fn (mixed $value): bool => $value !== null && $value !== '' && $value !== []);
+    }
+
+    /** A price as a number: whole units without a fraction, as the storefront writes them. */
+    private static function amount(mixed $price): int|float
+    {
+        $amount = round((float) $price, 2);
+
+        return $amount === floor($amount) ? (int) $amount : $amount;
+    }
+
+    /** @return array<string, string> the codes a configuration is known by */
+    private function codes(ProductVariant $variant): array
+    {
+        return array_filter(['sku' => $variant->sku, 'mpn' => $variant->mpn, 'gtin' => $variant->gtin], 'filled');
+    }
+
+    /**
+     * The way to a page from the catalog, as a search result may show it in place of the address
+     * (schema.org `BreadcrumbList`): the catalog, the category's parents, the category, and the
+     * product when the page is one. A category the shop switched off is not a step of it.
+     *
+     * @return array<string, mixed>
+     */
+    private function trail(Request $request, Category $category, ?string $product = null): array
+    {
+        $locale = CatalogLocales::visitorLocale($request);
+        $ways = new CategoryWays(CategoryWays::activeCategories(), collect());
+        $known = $ways->find($category->slug);
+        $steps = [[$this->texts($request)['catalog'], url('/catalog')]];
+        foreach ($known ? $ways->trail($known) : [] as $step) {
+            $steps[] = [$this->categoryName($step, $locale), self::categoryAddress($step)];
+        }
+        if ($product !== null) {
+            $steps[] = [$product, null];
+        }
+
+        return [
+            '@context' => 'https://schema.org',
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => array_map(fn (array $step, int $index): array => array_filter([
+                '@type' => 'ListItem', 'position' => $index + 1, 'name' => $step[0], 'item' => $step[1],
+            ]), $steps, array_keys($steps)),
+        ];
+    }
+
+    /**
+     * Whose site this is (schema.org `WebSite` and `OnlineStore`): the shop's name, its mark, and
+     * the ways to reach it that the storefront itself shows. Nothing is stated that is not filled
+     * in the shop's contacts.
+     *
+     * @return array<string, mixed>
+     */
+    private function shop(Request $request): array
+    {
+        $contacts = ShopContacts::get();
+        $home = url('/');
+        [$site, $shop] = [$home.'/#site', $home.'/#shop'];
+
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                ['@type' => 'WebSite', '@id' => $site, 'name' => self::SHOP, 'url' => $home,
+                    'inLanguage' => CatalogLocales::visitorLocale($request), 'publisher' => ['@id' => $shop]],
+                array_filter([
+                    '@type' => 'OnlineStore', '@id' => $shop, 'name' => self::SHOP, 'url' => $home,
+                    'logo' => url('/apple-touch-icon.png'),
+                    'legalName' => $contacts['legal_name'],
+                    'vatID' => $contacts['vat_id'],
+                    'telephone' => $contacts['phone'],
+                    'email' => $contacts['email'],
+                    'address' => $contacts['address'],
+                    'sameAs' => $contacts['telegram'] ? ['https://t.me/'.$contacts['telegram']] : null,
+                ]),
+            ],
+        ];
+    }
+
+    /** A category's page: the address its head names as its own, and the sitemap lists. */
+    public static function categoryAddress(Category $category): string
+    {
+        return url('/catalog').'?category='.rawurlencode((string) $category->slug);
     }
 
     /** @return array<string, mixed> */
@@ -133,6 +290,7 @@ final class StorefrontHead
             'image' => url('/apple-touch-icon.png'),
             'card' => 'summary',
             'robots' => null,
+            'schema' => [],
         ];
     }
 

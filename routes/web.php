@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminLocaleController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\SearchEngineController;
 use App\Http\Controllers\SearchSuggestController;
 use App\Http\Middleware\AdminerAccess;
 use App\Services\Products\CatalogLocales;
@@ -17,6 +18,10 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('/search/suggest', SearchSuggestController::class)->middleware('throttle:120,1')->name('search.suggest');
 Route::get('/catalog', CatalogController::class)->name('catalog');
 Route::get('/products/{product:slug}', ProductController::class)->name('products.show');
+
+// What a search engine asks for before it reads a page: the shop's pages and where not to go. No session, no cookie.
+Route::get('/sitemap.xml', [SearchEngineController::class, 'sitemap'])->withoutMiddleware('web')->name('sitemap');
+Route::get('/robots.txt', [SearchEngineController::class, 'robots'])->withoutMiddleware('web')->name('robots');
 
 // The shop's accounts: no open sign-up, a customer comes through their group's invitation link.
 Route::get('/account', [AccountController::class, 'show'])->name('account');

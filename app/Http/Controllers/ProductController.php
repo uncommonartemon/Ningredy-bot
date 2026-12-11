@@ -102,7 +102,7 @@ class ProductController extends Controller
             ->merge(collect($page['product']['variants'][0]['attributes'] ?? [])->keyBy('key'))->values()->all();
 
         return Inertia::render('Products/Show', $page)->withViewData('head', $head->product(
-            $request, $product, $page['product']['media']->first()['url'] ?? null,
+            $request, $product, $page['product']['media']->pluck('url')->all(),
             $first?->price === null ? null : (float) $first->price, $first?->currency ?: 'CZK',
             ProductCardPayload::shown($facts, array_values((array) ($product->card_attribute_keys ?? []))),
         ));
