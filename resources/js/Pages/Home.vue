@@ -11,6 +11,7 @@ import HomeSearch from '../Components/Home/HomeSearch.vue';
 import LaptopWire from '../Components/Home/LaptopWire.vue';
 import StoreContacts from '../Components/StoreContacts.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
+import { cardAttributes } from '../attributeGroups';
 import { railState } from '../depthField';
 import { attachScreen, inspectRow } from '../heroScreen';
 import { dragRow } from '../dragRow';
@@ -38,7 +39,7 @@ const props = defineProps({
     budgets: { type: Object, default: null },
     stats: { type: Object, required: true },
 });
-const { t, locale, localeTag, categoryName, productCount, translatedText } = useI18n();
+const { t, locale, localeTag, categoryName, productCount, translatedText, attributeLabel, attributeValue, attributeUnit } = useI18n();
 const { formatPrice } = usePrice();
 const root = ref(null);
 const wire = ref(null);
@@ -65,6 +66,12 @@ const updated = computed(() => (props.stats.updated_at
 const titleOf = (item) => translatedText(item.translations, 'title') || item.title;
 // What a product on the screen is, in a line: whose it is and in what condition.
 const kindOf = (product) => [product.brand || categoryName(product.category), t(`condition.${product.condition}`, '')].filter(Boolean).join(' · ');
+// What the open row says under the name (decision of 2026-12-11): the characteristics the product's
+// catalog card shows, in the card's order. A row of the screen has room for the values only; the
+// name of each is still there for a reader of the screen.
+const specs = computed(() => props.screen.map((product) => cardAttributes(product.attributes || [], product.card_keys || []).slice(0, 4)
+    .map((attribute) => ({ key: attribute.key, name: attributeLabel(attribute), value: [attributeValue(attribute), attributeUnit(attribute)].filter(Boolean).join(' ') }))
+    .filter((spec) => spec.value)));
 // The showcase: which product's row is open. A mouse pointing at a row opens it, and so does
 // reaching it with the keyboard; a touch goes straight to the product, because a row that
 // changed size under a finger would send the press to its neighbour.
@@ -419,13 +426,16 @@ onBeforeUnmount(() => {
             <div v-if="screen.length" ref="plate" class="hero__screen">
                 <div class="hero__screen-face">
                     <ul class="hero__panes" :aria-label="t('home.showcase')">
-                        <li v-for="(product, index) in screen" :key="product.id" :class="['hero__pane', { 'is-open': index === opened }]" @pointerenter="openRow(index, $event)" @focusin="openRow(index, $event)">
+                        <li v-for="(product, index) in screen" :key="product.id" :class="['hero__pane', { 'is-open': index === opened, 'hero__pane--specs': specs[index].length }]" @pointerenter="openRow(index, $event)" @focusin="openRow(index, $event)">
                             <Link :href="product.url" data-transition-scope>
                                 <span class="hero__pane-photo" data-transition-photo><img v-if="product.image" :src="product.image" alt="" decoding="async" /></span>
                                 <span class="hero__pane-body">
                                     <span class="hero__pane-no" aria-hidden="true">{{ padded(index + 1) }}</span>
                                     <span class="hero__pane-kind">{{ kindOf(product) }}</span>
                                     <strong class="hero__pane-title">{{ titleOf(product) }}</strong>
+                                    <span v-if="specs[index].length" class="hero__pane-specs">
+                                        <span v-for="spec in specs[index]" :key="spec.key"><span class="sr-only">{{ spec.name }}: </span>{{ spec.value }}</span>
+                                    </span>
                                     <em v-if="product.price !== null" class="hero__pane-price">{{ formatPrice(product.price, product.currency) }}</em>
                                     <svg class="hero__pane-go" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
                                 </span>

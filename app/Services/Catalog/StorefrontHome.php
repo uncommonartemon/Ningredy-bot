@@ -44,9 +44,14 @@ class StorefrontHome
         return [
             // On the laptop's screen at the top of the page: the shop's choice first, then laptops
             // with photos, newest first - the shop is mostly laptops and this screen is its face.
+            // The price is what the screen is for, so what the page picks by itself has one while
+            // the catalog can give it (decision of 2026-12-11): a product without a price takes a
+            // row only when priced ones are too few. The shop's own choice stays as it was made.
             'screen' => $this->cardsOf($chosen->concat($withPhotos($this->cardQuery())->whereNotIn('id', $chosen->pluck('id'))
+                ->withExists(['variants as has_price' => fn (Builder $variant) => $variant->available()->whereNotNull('price')])
+                ->orderByDesc('has_price')
                 ->orderByRaw("CASE WHEN product_type = 'laptop' THEN 0 ELSE 1 END")
-                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get())->take(self::ON_SCREEN)),
+                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get())->take(self::ON_SCREEN), priced: true),
             'arrivals' => $this->cardsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
             'ways' => $this->ways($visible, $configurations),
@@ -101,10 +106,16 @@ class StorefrontHome
             ->sortBy(fn (Product $product): int => $order[$product->id])->values();
     }
 
-    /** @return list<array<string, mixed>> */
-    private function cardsOf(Collection $products): array
+    /**
+     * The cards of the products, each with its first configuration; with $priced, with the first
+     * one that has a price, so a product is not shown without a price it has.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function cardsOf(Collection $products, bool $priced = false): array
     {
-        return $products->map(fn (Product $product): array => $this->cards->for($product, $product->variants->first()))->values()->all();
+        return $products->map(fn (Product $product): array => $this->cards->for($product,
+            ($priced ? $product->variants->firstWhere('price', '!==', null) : null) ?? $product->variants->first()))->values()->all();
     }
 
     /**

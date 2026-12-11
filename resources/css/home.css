@@ -54,9 +54,18 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__pane-price { grid-area: price; font: 800 clamp(22px, 5.2cqw, 34px)/1 var(--poster); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hero__pane-go { display: none; grid-area: go; width: clamp(18px, 4cqw, 26px); stroke-width: 1.8; transition: transform .25s; }
 .hero__pane.is-open .hero__pane-photo { width: 45cqw; min-height: 44cqw; }
-.hero__pane.is-open .hero__pane-body { grid-template: 'no kind kind' auto 'title title title' minmax(0, 1fr) 'price price go' auto / auto minmax(0, 1fr) auto; align-items: start; gap: clamp(4px, 1.2cqw, 10px) clamp(8px, 2cqw, 16px); padding: clamp(2px, .8cqw, 8px) 0; }
+.hero__pane.is-open .hero__pane-body { grid-template: 'no kind kind' auto 'title title title' auto 'specs specs specs' minmax(0, 1fr) 'price price go' auto / auto minmax(0, 1fr) auto; align-items: start; gap: clamp(4px, 1.2cqw, 10px) clamp(8px, 2cqw, 16px); padding: clamp(2px, .8cqw, 8px) 0; }
 .hero__pane.is-open .hero__pane-kind { display: block; }
 .hero__pane.is-open .hero__pane-title { display: -webkit-box; font-weight: 700; font-size: clamp(14px, 3cqw, 20px); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* Under the name, the open row lists what the product's catalog card lists (decision of 2026-12-11):
+   one value a line, so the name keeps to two lines. The list never makes a row taller: it has no
+   size of its own (`contain: size`), takes the room between the name and the price, and shows as
+   many whole lines as fit there - a line that does not fit wraps into a second column, which is
+   out of sight. */
+.hero__pane-specs { display: none; grid-area: specs; }
+.hero__pane--specs.is-open .hero__pane-title { -webkit-line-clamp: 2; }
+.hero__pane.is-open .hero__pane-specs { display: flex; flex-flow: column wrap; align-content: flex-start; align-self: stretch; min-width: 0; min-height: 0; overflow: hidden; contain: size; color: #5c5f6e; font: 600 clamp(13px, 2.4cqw, 15px)/1.4 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; }
+.hero__pane-specs > span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hero__pane.is-open .hero__pane-price { align-self: end; font-size: clamp(36px, 12cqw, 84px); line-height: .9; }
 .hero__pane.is-open .hero__pane-go { display: block; align-self: end; justify-self: end; margin-bottom: .6cqw; }
 .hero__pane.is-open > a:hover .hero__pane-go { transform: translateX(4px); }
@@ -117,7 +126,10 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 /* Three ways into the catalog, each word filling as it crosses the screen, each with its own
    lowest price and the catalog already filtered behind its link. */
-.ways { display: grid; gap: clamp(48px, 11vh, 130px); padding: 6vh 0 14vh; }
+/* The column is as wide as the page and no wider: a word longer than the page (a Czech one on a
+   phone) must not widen its block, or the block is never seen as too narrow and the word is not
+   fitted (`fitPoster`), and what stands under it runs past the window's edge. */
+.ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(48px, 11vh, 130px); padding: 6vh 0 14vh; }
 .way { display: grid; gap: 14px; }
 .way:nth-child(even) { justify-items: end; }
 .way__word { position: relative; display: inline-grid; margin: 0; font-size: min(21vw, 340px); line-height: .82; white-space: nowrap; }

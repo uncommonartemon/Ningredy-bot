@@ -89,6 +89,39 @@ class StorefrontHomeTest extends TestCase
             ->etc());
     }
 
+    public function test_the_screen_picks_products_with_a_price_before_one_without(): void
+    {
+        $older = $this->product('ThinkPad E14', 'laptops', null, 24990, 'laptop', photo: true);
+        $part = $this->product('Samsung 990 Pro', 'components', null, 3490, 'component', photo: true);
+        // The newest laptop has no price yet: it takes a row only while priced products are too few.
+        $unpriced = $this->product('Latitude without a price', 'laptops', null, null, 'laptop', photo: true);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$older->id, $part->id, $unpriced->id])
+            // The row of new products is the catalog's own order and keeps it.
+            ->where('arrivals.0.id', $unpriced->id)
+            ->etc());
+
+        // The price of a product may stand on a configuration that is not its first one: the screen shows that one.
+        $second = $this->product('Vivobook priced by its second configuration', 'laptops', null, null, 'laptop', photo: true);
+        $priced = $second->variants()->create(['name' => '16 GB', 'price' => 15990, 'currency' => 'CZK', 'condition' => 'new',
+            'stock_status' => 'in_stock', 'is_active' => true]);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$second->id, $older->id, $part->id])
+            ->where('screen.0.price', 15990)
+            ->where('screen.0.variant_id', $priced->id)
+            ->etc());
+
+        // What the shop chose itself is shown as chosen, with a price or without one.
+        StorefrontShowcase::save([$unpriced->id]);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$unpriced->id, $second->id, $older->id])
+            ->where('screen.0.price', null)
+            ->etc());
+    }
+
     public function test_prices_in_more_than_one_currency_give_no_lowest_price(): void
     {
         $this->product('ThinkPad E14 Gen 5', 'laptops', null, 18990, 'laptop');
