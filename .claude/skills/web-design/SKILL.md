@@ -189,11 +189,17 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   turns with the pointer and leaves with the scroll because it is the drawing's own screen: do
   not animate the plate's transform apart from the drawing, and give it no `will-change` (it
   must be drawn at the size it is seen at, not scaled from a small picture).
+- The price is what the screen is for: what the page picks for it by itself has a price while the
+  catalog can give one (decision of 2026-12-11, `StorefrontHome`); a row without a price is the
+  shop's own choice or a catalog with too few prices. An open row must read full either way.
 - The laptop stands where its screen fills the room the words of the first screen leave
   (`standFor` in `Components/Home/LaptopWire.vue`): the lit screen never touches the words, the
   frame is a line and may pass behind them. It stands again when a line changes its width.
-- One row of the screen is open: large photo, whose product it is and in what condition, title,
-  poster price. A mouse pointing at a row or the keyboard reaching it opens it; a 2px scan line
+- One row of the screen is open: large photo, whose product it is and in what condition, its name
+  in two lines, the values its catalog card lists (decision of 2026-12-11), poster price. The
+  values come one a line, without their names, and only as many whole lines as the row has room
+  for; the list never makes a row taller (`contain: size`), so the plate keeps its size on a
+  phone. A mouse pointing at a row or the keyboard reaching it opens it; a 2px scan line
   then passes once and the price counts itself again. The scan line is the only thing that ever
   crosses a photo, and only for that one pass. A touch opens nothing and goes to the product: a
   row that changed size under a finger would send the press to its neighbour.
