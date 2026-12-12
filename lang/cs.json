@@ -1334,5 +1334,8 @@
     "Итого: :count шт. на :total": "Celkem: :count ks za :total",
     "Запишется штукам этой продажи, у которых цены закупки нет: :count шт. Разные цены закупки вписываются по штукам в карточке продажи.": "Zapíše se kusům tohoto prodeje, které nemají nákupní cenu: :count ks. Různé nákupní ceny se zapisují po kusech v kartě prodeje.",
     "У :count шт. нет цены закупки: впишите её в строке, иначе прибыль этой продажи не посчитается.": ":count ks nemá nákupní cenu: zapište ji v řádku, jinak se zisk tohoto prodeje nespočítá.",
-    "У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.": ":count ks nemá nákupní cenu — zisk není spočítán. Doplňte ji: «Zapsat nákup» v nabídce řádku prodeje."
+    "У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.": ":count ks nemá nákupní cenu — zisk není spočítán. Doplňte ji: «Zapsat nákup» v nabídce řádku prodeje.",
+    "Ушли из наличия:": "Odešly ze skladu:",
+    "продано :count шт.": "prodáno :count ks",
+    "списано :count шт.": "odepsáno :count ks"
 }

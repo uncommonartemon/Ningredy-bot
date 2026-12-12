@@ -8,6 +8,7 @@ use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Support\ProductFilter;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Services\Catalog\Sales;
@@ -196,6 +197,9 @@ class SaleResource extends Resource
                         filled($data['until'] ?? null) ? __('По').' '.Carbon::parse($data['until'])->format('d.m.Y') : null,
                     ])),
                 SelectFilter::make('payment_method')->label(__('Оплата'))->options(SaleAction::payments()),
+                // The deals an item of the product went in.
+                ProductFilter::make(fn (Builder $query, Builder $variants): Builder => $query
+                    ->whereHas('units', fn (Builder $unit): Builder => $unit->whereIn('product_variant_id', $variants))),
             ])
             ->recordActions([
                 // The row is wide with what was sold, so its buttons are pictures with a hint; a press on the row opens the card.

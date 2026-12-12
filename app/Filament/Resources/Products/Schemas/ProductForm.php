@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Filament\Resources\Sales\SaleResource;
+use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
 use App\Filament\Schemas\ProductTranslations;
@@ -9,6 +11,7 @@ use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\RelatedCatalogForms;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\LocalizedName;
+use App\Filament\Support\ProductFilter;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductVariantFormState;
 use App\Filament\Support\StockUnitRows;
@@ -18,6 +21,8 @@ use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\CustomerGroupPrice;
 use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\StockUnit;
 use App\Services\Catalog\StockUnits;
 use App\Services\Catalog\TitleComposer;
 use App\Services\Products\CatalogEditRevision;
@@ -40,6 +45,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Contracts\HasSchemas;
@@ -266,7 +272,8 @@ class ProductForm
                     ->default(fn (): array => StockUnitRows::resize([], 1))
                     // A row added is an item that came in, a row taken away is that item out of the stock:
                     // the quantity follows either way.
-                    ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? []))),
+                    ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? [])))
+                    ->belowContent(fn (Get $get): array => self::gone($get('id'))),
             ])
             // One purchase for many items at once (decision of 2026-12-12): a price typed once, not into every row.
             // The section is named by itself, not by its heading: the button is found whatever the language.
@@ -275,6 +282,39 @@ class ProductForm
             // Open by default: the table is what one looks for under the quantity (decision of 2026-11-11).
             // Always there, even with nothing in stock: this is where an item is added (decision of 2026-11-11).
             ->compact()->collapsible()->columnSpanFull();
+    }
+
+    /**
+     * Where the configuration's items that are no longer in stock went (decision of 2026-12-12). The table above has
+     * a row only for an item in stock: an item sold left the page without a trace, and neither its sale nor its
+     * purchase price could be found from here. The line says how many were sold and written off; the sold ones open
+     * as the product's sales, the written-off ones as its items in the stock's list - in another tab, so the form
+     * stays as it is.
+     *
+     * @return list<Text|Action>
+     */
+    private static function gone(mixed $variantId): array
+    {
+        if (! is_numeric($variantId)) {
+            return [];
+        }
+        $gone = StockUnit::query()->where('product_variant_id', $variantId)->where('status', '!=', StockUnit::IN_STOCK)
+            ->toBase()->selectRaw('status, count(*) as units')->groupBy('status')->pluck('units', 'status');
+        $productId = $gone->isEmpty() ? null : ProductVariant::query()->whereKey($variantId)->value('product_id');
+        if ($productId === null) {
+            return [];
+        }
+        $product = ProductFilter::of((int) $productId);
+        $count = fn (string $status): int => (int) $gone->get($status, 0);
+        $link = fn (string $name, string $status, string $label, string $url): array => $count($status) === 0 ? []
+            : [Action::make($name)->label($label)->link()->url($url)->openUrlInNewTab()];
+
+        return [
+            Text::make(__('Ушли из наличия:'))->color('gray'),
+            ...$link('soldUnits', StockUnit::SOLD, __('продано :count шт.', ['count' => $count(StockUnit::SOLD)]), SaleResource::getUrl('index', $product)),
+            ...$link('writtenOffUnits', StockUnit::WRITTEN_OFF, __('списано :count шт.', ['count' => $count(StockUnit::WRITTEN_OFF)]),
+                StockUnitResource::getUrl('index', ['tab' => StockUnit::WRITTEN_OFF, ...$product])),
+        ];
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Filament\Clusters\Stock;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Support\ProductFilter;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use Filament\Forms\Components\DatePicker;
@@ -104,6 +105,7 @@ class PurchaseResource extends Resource
                         filled($data['from'] ?? null) ? __('С').' '.Carbon::parse($data['from'])->format('d.m.Y') : null,
                         filled($data['until'] ?? null) ? __('По').' '.Carbon::parse($data['until'])->format('d.m.Y') : null,
                     ])),
+                ProductFilter::make(),
                 SelectFilter::make('supplier')->label(__('Поставщик'))->options(fn (): array => Supplier::options()),
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereNull('purchase_price')),

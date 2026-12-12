@@ -9,6 +9,7 @@ use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
 use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Support\ProductFilter;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
@@ -159,6 +160,7 @@ class StockUnitResource extends Resource
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
             ])
             ->filters([
+                ProductFilter::make(),
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereNull('purchase_price')),
                 SelectFilter::make('supplier')->label(__('Поставщик'))

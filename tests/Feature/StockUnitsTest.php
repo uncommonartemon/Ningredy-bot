@@ -6,7 +6,10 @@ use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
+use App\Filament\Resources\Sales\Pages\ListSales;
+use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Resources\Suppliers\Pages\ManageSuppliers;
 use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Widgets\Accounting\RecentSales;
@@ -23,8 +26,12 @@ use App\Services\Catalog\StockBooks;
 use App\Services\Catalog\StockUnits;
 use App\Services\DatabaseOperator\DatabaseOperatorService;
 use App\Services\Telegram\TelegramCatalogDeletion;
+use Filament\Actions\Action;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Field;
+use Filament\Schemas\Components\Text;
+use Filament\Tables\Filters\Indicator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -647,6 +654,50 @@ class StockUnitsTest extends TestCase
         $this->assertSame(150.0, (float) Sale::query()->withMoney()->sole()->profit);
         Livewire::test(ListStockUnits::class)->callTableBulkAction('describePurchase', [$second], data: ['supplier' => 'Alza'])->assertHasNoTableBulkActionErrors();
         $this->assertSame(['650.00', 'Alza'], [$second->fresh()->purchase_price, $second->fresh()->supplier]);
+    }
+
+    /** Decision of 2026-12-12: an item sold left the product's page without a trace, and nothing there led to it. */
+    public function test_the_products_page_says_where_its_items_went(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 4, price: 1000);
+        $other = $this->variant(quantity: 2);
+        [$first, $second, $third, $fourth] = $variant->stockUnits()->orderBy('id')->get()->all();
+        // What stands under the table of a configuration's items: the words, and where each link leads.
+        $line = function () use ($variant): array {
+            $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+            $key = array_key_first($page->get('data.variants'));
+            $below = $page->instance()->getSchema('form')->getComponentByStatePath("variants.$key.stock_units")
+                ->getChildSchema(Field::BELOW_CONTENT_SCHEMA_KEY)?->getComponents() ?? [];
+
+            return array_map(fn (Text|Action $part): array|string => $part instanceof Action
+                ? [$part->getLabel(), $part->getUrl(), $part->shouldOpenUrlInNewTab()] : $part->getContent(), $below);
+        };
+        // Everything is in stock: there is nothing to say.
+        $this->assertSame([], $line());
+
+        $firstSale = app(StockUnits::class)->sell($first, '950');
+        $product = ['filters' => ['product' => ['value' => $variant->product_id]]];
+        $sales = SaleResource::getUrl('index', $product);
+        $writtenOff = StockUnitResource::getUrl('index', ['tab' => 'written_off', ...$product]);
+        $this->assertSame(['Ушли из наличия:', ['продано 1 шт.', $sales, true]], $line());
+        $secondSale = app(StockUnits::class)->sell($second, '900');
+        app(StockUnits::class)->writeOff($third);
+        $otherSale = app(StockUnits::class)->sell($other->stockUnits()->first(), '800');
+        $this->assertSame(['Ушли из наличия:', ['продано 2 шт.', $sales, true], ['списано 1 шт.', $writtenOff, true]], $line());
+
+        // The sold ones open as the product's sales: what each went for, to whom, and what it earned.
+        $list = Livewire::withQueryParams($product)->test(ListSales::class)
+            ->assertCanSeeTableRecords([$firstSale, $secondSale])->assertCanNotSeeTableRecords([$otherSale]);
+        $this->assertSame(['Товар: Samsung PM9A1 512 GB'], array_map(fn (Indicator $indicator): string => (string) $indicator->getLabel(),
+            array_values($list->instance()->getTable()->getFilterIndicators())));
+        // The written-off ones open in the stock's list, on their tab, with the product chosen.
+        Livewire::withQueryParams(['tab' => 'written_off', ...$product])->test(ListStockUnits::class)
+            ->assertCanSeeTableRecords([$third])->assertCanNotSeeTableRecords([$first, $fourth, ...$other->stockUnits])
+            ->set('activeTab', 'sold')->assertCanSeeTableRecords([$first, $second])->assertCanNotSeeTableRecords([$third, ...$other->stockUnits]);
+        // The same choice in the history of purchases: every item the product had, and no other product's.
+        Livewire::test(ListPurchases::class)->set('tableFilters.product.value', $other->product_id)
+            ->assertCanSeeTableRecords($other->stockUnits)->assertCanNotSeeTableRecords([$first, $third, $fourth]);
     }
 
     private function variant(int $quantity, int $price = 1000): ProductVariant

@@ -1334,5 +1334,8 @@
     "Итого: :count шт. на :total": "Total: :count pcs for :total",
     "Запишется штукам этой продажи, у которых цены закупки нет: :count шт. Разные цены закупки вписываются по штукам в карточке продажи.": "Written to the items of this sale that have no purchase price: :count pcs. Different purchase prices are typed item by item in the sale's card.",
     "У :count шт. нет цены закупки: впишите её в строке, иначе прибыль этой продажи не посчитается.": ":count pcs have no purchase price: type it in the line, or this sale's profit will not be counted.",
-    "У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.": ":count pcs have no purchase price — the profit is not counted. Complete it: «Set the purchase» in the menu of the sale's row."
+    "У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.": ":count pcs have no purchase price — the profit is not counted. Complete it: «Set the purchase» in the menu of the sale's row.",
+    "Ушли из наличия:": "Left the stock:",
+    "продано :count шт.": "sold: :count pcs",
+    "списано :count шт.": "written off: :count pcs"
 }
