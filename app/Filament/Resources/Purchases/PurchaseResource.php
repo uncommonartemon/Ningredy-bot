@@ -74,7 +74,8 @@ class PurchaseResource extends Resource
                 StockUnitResource::productColumn(),
                 // Where the item is now stands beside what it is; a sale shows its day and price under the badge,
                 // so the first screen answers the page's question without a scroll to the side.
-                StockUnitResource::statusColumn()->description(fn (StockUnit $record): ?string => $record->status !== StockUnit::SOLD ? null
+                StockUnitResource::statusColumn()->description(fn (StockUnit $record): ?string => $record->status !== StockUnit::SOLD
+                    ? StockUnitResource::writeOffOf($record)
                     : trim(($record->sold_at?->format('d.m.Y') ?? '').' · '.($record->sold_price === null ? '' : Number::format((float) $record->sold_price, 2, locale: app()->getLocale())), ' ·')),
                 TextColumn::make('supplier')->label(__('Поставщик'))->searchable()->placeholder('—'),
                 TextColumn::make('serial_number')->label(__('Серийный номер'))->searchable()->copyable()->placeholder('—'),

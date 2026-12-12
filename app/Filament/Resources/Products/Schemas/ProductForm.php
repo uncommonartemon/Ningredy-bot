@@ -10,6 +10,7 @@ use App\Filament\Schemas\ProductTranslations;
 use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\RelatedCatalogForms;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Schemas\WriteOffAction;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductFilter;
 use App\Filament\Support\ProductOptions;
@@ -195,9 +196,10 @@ class ProductForm
             ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
             ->afterStateHydrated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
             ->afterStateUpdated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
-            // A configuration in stock is sold from its own block too (decision of 2026-12-08), and items that came
-            // are written there in one step (decision of 2026-12-12).
-            ->extraItemActions([self::followingStock(SaleAction::forVariant()), self::followingStock(PurchaseAction::forVariant())])
+            // A configuration in stock is sold from its own block too (decision of 2026-12-08); items that came are
+            // written there in one step, and so are items that left without a sale (decisions of 2026-12-12).
+            ->extraItemActions([self::followingStock(SaleAction::forVariant()), self::followingStock(PurchaseAction::forVariant()),
+                self::followingStock(WriteOffAction::forVariant())])
             ->cloneable()
             ->cloneAction(fn (Action $action): Action => $action->label(__('catalog-form.copy_variant'))
                 ->tooltip(__('catalog-form.copy_variant_help'))
@@ -238,15 +240,19 @@ class ProductForm
     {
         // No count in the heading: after «Добавить единицу» only the table is drawn again, and a number here went stale.
         return Section::make(__('Единицы на складе'))
-            ->description(__('Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Продать штуку: «Продать» в её строке — откроется форма продажи с этой штукой. Для своего учёта: на сайте этого не видно. Сниженное количество уводит штуки из наличия как проданные по текущей цене, без покупателя; они остаются в разделе «Закупки», там же их можно вернуть или удалить как ошибку.'))
+            // Short on purpose (decision of 2026-12-12): what the rows are, the three things that happen to an item,
+            // and the one trap - a quantity lowered by hand is a sale.
+            ->description(__('Каждая штука в наличии — строка со своим номером; на сайте этого не видно. Пришли штуки — «Новая закупка», ушли — «Продать» или «Списать»: кнопки вверху блока и в строке штуки. Сниженное количество записывает штуки проданными по текущей цене, без покупателя.'))
             ->schema([
                 Repeater::make('stock_units')->hiddenLabel()
                     ->table([
+                        // The supplier's cell holds a name, a cross, an arrow and the button of a new supplier: left to
+                        // share what remains, it shrank to one letter in a line. The serial number and the note share the rest.
                         TableColumn::make(__('Номер'))->width('7.5rem'),
                         TableColumn::make(__('Серийный номер')),
-                        TableColumn::make(__('Цена закупки'))->width('9rem'),
-                        TableColumn::make(__('Дата закупки'))->width('11rem'),
-                        TableColumn::make(__('Поставщик')),
+                        TableColumn::make(__('Цена закупки'))->width('8rem'),
+                        TableColumn::make(__('Дата закупки'))->width('10rem'),
+                        TableColumn::make(__('Поставщик'))->width('14rem'),
                         TableColumn::make(__('Заметка')),
                     ])
                     ->schema([
@@ -260,9 +266,10 @@ class ProductForm
                         SupplierSelect::make()->hiddenLabel(),
                         TextInput::make('note')->hiddenLabel()->maxLength(2000),
                     ])
-                    // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08);
-                    // the bin stays only for a row not saved yet, which is not an item of the shop.
-                    ->extraItemActions([self::followingStock(SaleAction::forUnit())])
+                    // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08), or
+                    // by a write-off beside it (decision of 2026-12-12); the bin stays only for a row not saved yet,
+                    // which is not an item of the shop.
+                    ->extraItemActions([self::followingStock(SaleAction::forUnit()), self::followingStock(WriteOffAction::forUnit())])
                     ->deleteAction(fn (Action $action): Action => $action
                         ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::idOfRow($arguments, $component) === null))
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)

@@ -33,6 +33,7 @@ use App\Ai\Tools\ShowProductDraft;
 use App\Ai\Tools\UpdateProduct;
 use App\Ai\Tools\UpdateVariant;
 use App\Ai\Tools\UpscaleProductPhoto;
+use App\Ai\Tools\WriteOffStock;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
 use App\Services\Catalog\CatalogMap;
@@ -134,7 +135,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - The shop's own books are in the same tools: stock_units, one row per physical item of a product_variant
               (its number `code`, serial_number, purchase_price, purchased_at, supplier, purchase_document - the number
               of the invoice, receipt or buy-out contract - note, status in_stock / sold / written_off, sold_at,
-              sold_price). The rows are the history of purchases (the page «Закупки»): a unit that leaves through a
+              sold_price, written_off_at, write_off_reason). The rows are the history of purchases (the page «Закупки»): a unit that leaves through a
               lowered quantity stays as sold at the variant's price, described or not, and nothing is erased by itself.
               «Что мы покупали у Петра», «покажи закупки за ноябрь» is a query of stock_units by supplier or purchased_at
               (a unit without purchased_at is dated by created_at). Delete a unit only when the operator says the row
@@ -166,6 +167,16 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               «сколько купил Иван» are queries of sales and stock_units.
               A unit names its product itself (product_title, currency): a unit sold or written off stays in the books
               after its product is deleted, then without product_variant_id, and cannot return to stock.
+            - An item that left without a sale is written off, never sold: «спиши U-000123, разбит экран», «двух SSD
+              Samsung не нашли при пересчёте», «этот ноутбук ушёл на запчасти», «вернули поставщику» - is WriteOffStock,
+              at once and without a confirmation. Items are named as for a sale (a unit's number, a serial number, a
+              code, product:<id> after SearchCatalog); the reason is the person's own words, the day is today unless
+              another is named. When WriteOffStock answers with `problems`, nothing was written off: say what it found
+              and ask. Afterwards say which units left, why, and how many are left. Never lower a quantity to take a
+              lost or broken item out: a lowered quantity records a sale at the full price, money the shop never got.
+              «Верни U-000123 в наличие», «нашлась» is an update of that unit to status in_stock (ManageDatabase); a
+              reason or a day said later («U-000123 списали из-за экрана») is an update of write_off_reason or
+              written_off_at. «Что списали за ноябрь» is a query of stock_units by status written_off and written_off_at.
             - The search's reference data is in the same tools: reference_sites («Справочники»: which site to
               use for which kind of product, what to take from it, whether the bot may open it) and brand_catalogs
               («Каталоги брендов»). "Use this site for SSD from now on", "take only specifications from it, photos
@@ -433,6 +444,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new GetRecentErrors,
             new SetProductActive($this->update),
             new RecordSale($this->update),
+            new WriteOffStock($this->update),
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),

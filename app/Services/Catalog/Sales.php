@@ -2,7 +2,6 @@
 
 namespace App\Services\Catalog;
 
-use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use Illuminate\Database\Eloquent\Collection;
@@ -194,6 +193,7 @@ class Sales
 
     /**
      * The units one line sells: the ones it names, then as many more of the configuration as its quantity asks for.
+     * The stock chooses them, as it does for a write-off; a refusal is put under this line's own field.
      *
      * @param  array<string, mixed>  $line
      * @param  list<int>  $taken  units other lines of the same sale already took
@@ -201,29 +201,12 @@ class Sales
      */
     private function unitsOf(array $line, string $key, array $taken): array
     {
-        $named = array_values(array_unique(array_map('intval', array_filter((array) ($line['unit_ids'] ?? []), 'is_numeric'))));
-        $units = $named === [] ? collect() : StockUnit::query()->with('variant')->whereKey($named)->get();
-        $variantId = is_numeric($line['variant_id'] ?? null) ? (int) $line['variant_id'] : $units->first()?->product_variant_id;
-        foreach ($named as $unitId) {
-            $unit = $units->firstWhere('id', $unitId);
-            if ($unit === null || $unit->status !== StockUnit::IN_STOCK || in_array($unit->id, $taken, true)
-                || $unit->product_variant_id === null || $unit->product_variant_id !== $variantId) {
-                throw ValidationException::withMessages(["lines.{$key}.unit_ids" => __('Этой штуки нет в наличии у выбранного товара: :code',
-                    ['code' => $unit?->code ?? '#'.$unitId])]);
-            }
+        try {
+            return app(StockUnits::class)->leavingBy($line, $taken);
+        } catch (ValidationException $refused) {
+            throw ValidationException::withMessages(collect($refused->errors())
+                ->mapWithKeys(fn (array $messages, string $field): array => ["lines.{$key}.{$field}" => $messages])->all());
         }
-        $variant = $variantId === null ? null : ProductVariant::query()->with('product')->find($variantId);
-        if ($variant === null) {
-            throw ValidationException::withMessages(["lines.{$key}.variant_id" => __('Выберите товар.')]);
-        }
-        $quantity = max(count($named), is_numeric($line['quantity'] ?? null) ? (int) $line['quantity'] : 1, 1);
-        $more = app(StockUnits::class)->nextToLeave($variant, $quantity - count($named), [...$taken, ...$named]);
-        if (count($named) + $more->count() < $quantity) {
-            throw ValidationException::withMessages(["lines.{$key}.quantity" => __('В наличии :count шт.: :title',
-                ['count' => count($named) + $more->count(), 'title' => $variant->product?->title ?? '#'.$variant->id])]);
-        }
-
-        return [...$units->all(), ...$more->all()];
     }
 
     private function price(mixed $price, string $key, string $field = 'price'): ?string

@@ -8,6 +8,7 @@ use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -117,10 +118,89 @@ class StockUnits
         return $sale;
     }
 
-    /** Takes one unit out of the stock without a sale: lost, broken, used for parts. */
-    public function writeOff(StockUnit $unit): void
+    /**
+     * Takes items out of the stock without a sale (decision of 2026-12-12): lost, broken, used for parts, not found
+     * when the shelf was counted. One step for as many items as it is about, with why and when. It is not a sale: it
+     * brings no money and no buyer, and the books count what was paid for the items as written off. Only an item in
+     * stock is written off; one that left already is not touched.
+     *
+     * @param  StockUnit|iterable<StockUnit>  $units
+     * @param  array{reason?: mixed, at?: mixed}  $details  why, and the day when it is not today
+     * @return int how many were written off
+     */
+    public function writeOff(StockUnit|iterable $units, array $details = []): int
     {
-        $unit->update(['status' => StockUnit::WRITTEN_OFF, 'sold_at' => null, 'sold_price' => null]);
+        $state = ['status' => StockUnit::WRITTEN_OFF, 'sold_at' => null, 'sold_price' => null,
+            'write_off_reason' => self::text($details['reason'] ?? null),
+            'written_off_at' => self::dayOf($details['at'] ?? null)];
+
+        return DB::transaction(function () use ($units, $state): int {
+            $written = 0;
+            foreach ($units instanceof StockUnit ? [$units] : $units as $unit) {
+                // The books decide, not the object in hand: another step may have taken the item meanwhile, or its row.
+                $now = $unit->fresh();
+                if ($now?->status === StockUnit::IN_STOCK) {
+                    $unit->setRawAttributes($now->getAttributes(), sync: true)->update($state);
+                    $written++;
+                }
+            }
+
+            return $written;
+        });
+    }
+
+    /**
+     * Items written off when it is known how many and not which - the shelf was counted and two are missing: the
+     * line names the configuration and the quantity, and may name the very units, as a line of a sale does.
+     *
+     * @param  array{variant_id?: mixed, quantity?: mixed, unit_ids?: mixed}  $line
+     * @param  array{reason?: mixed, at?: mixed}  $details
+     * @return Collection<int, StockUnit> the units written off
+     */
+    public function writeOffSome(array $line, array $details = []): Collection
+    {
+        return DB::transaction(function () use ($line, $details): Collection {
+            $units = new Collection($this->leavingBy($line));
+            $this->writeOff($units, $details);
+
+            return $units;
+        });
+    }
+
+    /**
+     * The units a line takes out of the stock - a line of a sale or of a write-off: the ones it names, then as many
+     * more of the configuration as its quantity asks for, chosen as `nextToLeave` chooses. A line that cannot be
+     * done as it stands is refused, with the reason under its own field.
+     *
+     * @param  array<string, mixed>  $line  variant_id, quantity, unit_ids
+     * @param  list<int>  $taken  units other lines of the same step already took
+     * @return list<StockUnit>
+     */
+    public function leavingBy(array $line, array $taken = []): array
+    {
+        $named = array_values(array_unique(array_map('intval', array_filter((array) ($line['unit_ids'] ?? []), 'is_numeric'))));
+        $units = $named === [] ? collect() : StockUnit::query()->with('variant')->whereKey($named)->get();
+        $variantId = is_numeric($line['variant_id'] ?? null) ? (int) $line['variant_id'] : $units->first()?->product_variant_id;
+        foreach ($named as $unitId) {
+            $unit = $units->firstWhere('id', $unitId);
+            if ($unit === null || $unit->status !== StockUnit::IN_STOCK || in_array($unit->id, $taken, true)
+                || $unit->product_variant_id === null || $unit->product_variant_id !== $variantId) {
+                throw ValidationException::withMessages(['unit_ids' => __('Этой штуки нет в наличии у выбранного товара: :code',
+                    ['code' => $unit?->code ?? '#'.$unitId])]);
+            }
+        }
+        $variant = $variantId === null ? null : ProductVariant::query()->with('product')->find($variantId);
+        if ($variant === null) {
+            throw ValidationException::withMessages(['variant_id' => __('Выберите товар.')]);
+        }
+        $quantity = max(count($named), is_numeric($line['quantity'] ?? null) ? (int) $line['quantity'] : 1, 1);
+        $more = $this->nextToLeave($variant, $quantity - count($named), [...$taken, ...$named]);
+        if (count($named) + $more->count() < $quantity) {
+            throw ValidationException::withMessages(['quantity' => __('В наличии :count шт.: :title',
+                ['count' => count($named) + $more->count(), 'title' => $variant->product?->title ?? '#'.$variant->id])]);
+        }
+
+        return [...$units->all(), ...$more->all()];
     }
 
     /** Puts a unit back: a sale that did not happen, a mistake in the books. */
@@ -254,7 +334,7 @@ class StockUnits
         }
         $this->quietly(function () use ($variantIds): void {
             foreach (StockUnit::query()->whereIn('product_variant_id', $variantIds)->inStock()->get() as $unit) {
-                $unit->isBlank() ? $unit->delete() : $unit->update(['status' => StockUnit::WRITTEN_OFF]);
+                $unit->isBlank() ? $unit->delete() : $unit->update(['status' => StockUnit::WRITTEN_OFF, 'write_off_reason' => __('Товар удалён из каталога')]);
             }
             StockUnit::query()->whereIn('product_variant_id', $variantIds)->toBase()->update(['product_variant_id' => null]);
         });
@@ -374,6 +454,15 @@ class StockUnits
             'purchase_price' => is_numeric($row['purchase_price'] ?? null) && (float) $row['purchase_price'] >= 0 ? $row['purchase_price'] : null,
             'purchased_at' => filled($row['purchased_at'] ?? null) ? $row['purchased_at'] : null,
         ];
+    }
+
+    /** The day something happened to an item: the one given, and now when none was given or it is still ahead. */
+    private static function dayOf(mixed $day): Carbon
+    {
+        $day = filled($day) ? Carbon::parse($day) : now();
+
+        // A day given without an hour is the whole day; today's is this moment, so the order of today's steps is kept.
+        return $day->isFuture() || ($day->isToday() && $day->equalTo($day->copy()->startOfDay())) ? now() : $day;
     }
 
     private static function text(mixed $value): ?string

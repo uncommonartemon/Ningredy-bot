@@ -18,7 +18,8 @@ class StockBooks
     /**
      * @return array{currency: string, other_currencies: int, in_stock: int, unpriced: int, invested: float, shelf_value: float,
      *     expected_profit: float, bought: float, bought_count: int, sold: float, sold_count: int, profit: float, sold_cost: float,
-     *     sold_unpriced: int, sales_count: int, average_sale: float, from: Carbon, until: Carbon}
+     *     sold_unpriced: int, sales_count: int, average_sale: float, written_off: float, written_off_count: int,
+     *     written_off_unpriced: int, from: Carbon, until: Carbon}
      */
     public function summary(?CarbonInterface $from = null, ?CarbonInterface $until = null): array
     {
@@ -31,6 +32,9 @@ class StockBooks
         $sold = self::soldIn($units, $from, $until);
         $soldPriced = $sold->filter(fn ($unit): bool => $unit->purchase_price !== null && $unit->sold_price !== null);
         $sales = $sold->pluck('sale_id')->filter()->unique()->count();
+        // What left without a sale in the period (decision of 2026-12-12): money paid for items that brought none back.
+        $writtenOff = $units->filter(fn ($unit): bool => $unit->status === StockUnit::WRITTEN_OFF && $unit->written_off_at !== null
+            && Carbon::parse($unit->written_off_at)->between($from, $until));
 
         return [
             'currency' => $currency, 'other_currencies' => $others, 'from' => $from, 'until' => $until,
@@ -44,6 +48,8 @@ class StockBooks
             'profit' => (float) $soldPriced->sum(fn ($unit): float => $unit->sold_price - $unit->purchase_price),
             'sold_cost' => (float) $soldPriced->sum('purchase_price'),
             'sold_unpriced' => $sold->count() - $soldPriced->count(),
+            'written_off' => (float) $writtenOff->sum('purchase_price'), 'written_off_count' => $writtenOff->count(),
+            'written_off_unpriced' => $writtenOff->whereNull('purchase_price')->count(),
         ];
     }
 
@@ -169,7 +175,7 @@ class StockBooks
         $rows = StockUnit::query()->leftJoin('product_variants', 'product_variants.id', '=', 'stock_units.product_variant_id')
             ->leftJoin('sales', 'sales.id', '=', 'stock_units.sale_id')
             ->get(['stock_units.status', 'stock_units.purchase_price', 'stock_units.purchased_at', 'stock_units.sold_at',
-                'stock_units.sold_price', 'stock_units.currency', 'stock_units.sale_id', 'stock_units.product_title',
+                'stock_units.sold_price', 'stock_units.currency', 'stock_units.sale_id', 'stock_units.product_title', 'stock_units.written_off_at',
                 'sales.payment_method', 'product_variants.price as shelf_price', 'product_variants.currency as shelf_currency'])
             ->map(fn (StockUnit $unit): object => (object) [
                 'sale_id' => $unit->getAttribute('sale_id'), 'product_title' => $unit->getAttribute('product_title') ?? '—',
@@ -179,6 +185,7 @@ class StockBooks
                 'sold_price' => $unit->getRawOriginal('sold_price') === null ? null : (float) $unit->getRawOriginal('sold_price'),
                 'shelf_price' => $unit->getAttribute('shelf_price') === null ? null : (float) $unit->getAttribute('shelf_price'),
                 'purchased_at' => $unit->getRawOriginal('purchased_at'), 'sold_at' => $unit->getRawOriginal('sold_at'),
+                'written_off_at' => $unit->getRawOriginal('written_off_at'),
             ]);
         // One set of books is one currency: the one most units are priced in.
         $currency = (string) ($rows->countBy('currency')->sortDesc()->keys()->first() ?? 'CZK');

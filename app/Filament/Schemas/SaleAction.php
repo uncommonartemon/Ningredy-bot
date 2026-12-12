@@ -34,7 +34,6 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -218,7 +217,7 @@ final class SaleAction
                         // Three near-identical items are three units with their own purchase: naming the one that went keeps the profit true.
                         Select::make('unit_ids')->label(__('Какие именно штуки'))->extraInputAttributes(['aria-label' => __('Какие именно штуки')])
                             ->multiple()->placeholder(__('любые'))
-                            ->options(fn (Get $get): array => self::units($get('variant_id')))
+                            ->options(fn (Get $get): array => ConfigurationOptions::units($get('variant_id')))
                             ->live()
                             ->afterStateUpdated(function (Get $get, Set $set, $state): void {
                                 if (count((array) $state) > (int) $get('quantity')) {
@@ -417,24 +416,5 @@ final class SaleAction
                 $set("lines.{$key}.price", self::priceOf($line['variant_id'], $to));
             }
         }
-    }
-
-    /**
-     * A configuration's units in stock, each by its number and what tells it from its neighbours: serial number,
-     * the note written about it (a used one in better shape), purchase price.
-     *
-     * @return array<int, string>
-     */
-    private static function units(mixed $variantId): array
-    {
-        if (! is_numeric($variantId)) {
-            return [];
-        }
-
-        return StockUnit::query()->where('product_variant_id', (int) $variantId)->inStock()->orderBy('id')->get()
-            ->mapWithKeys(fn (StockUnit $unit): array => [$unit->id => implode(' · ', array_filter([
-                $unit->code, $unit->serial_number, Str::limit((string) $unit->note, 40),
-                $unit->purchase_price === null ? null : __('закупка :price', ['price' => Number::format((float) $unit->purchase_price, locale: app()->getLocale())]),
-            ]))])->all();
     }
 }
