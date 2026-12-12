@@ -447,6 +447,18 @@ class SalesTest extends TestCase
         $list->setTableActionData(['buyer_name' => 'Petra', 'units' => [$row => ['sold_price' => 880]]])
             ->callMountedTableAction()->assertHasNoTableActionErrors();
         $this->assertSame(['Petra', '880.00', '700.00'], [$quick->fresh()->buyer_name, $unit->fresh()->sold_price, $unit->fresh()->purchase_price]);
+        // What the unit was bought for is written in the card too (decision of 2026-12-12): a sale without it shows no profit.
+        $list->mountTableAction('edit', $quick);
+        $row = array_key_first($list->instance()->mountedActions[0]['data']['units']);
+        $this->assertSame(700.0, (float) $list->instance()->mountedActions[0]['data']['units'][$row]['purchase_price']);
+        $list->setTableActionData(['units' => [$row => ['purchase_price' => 650]]])->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame(['650.00', '880.00', StockUnit::SOLD, $quick->id], [$unit->fresh()->purchase_price, $unit->fresh()->sold_price, $unit->fresh()->status, $unit->fresh()->sale_id]);
+        $list->mountTableAction('edit', $quick)->setTableActionData(['units' => [$row => ['purchase_price' => 'дорого']]])
+            ->callMountedTableAction()->assertHasTableActionErrors(["units.{$row}.purchase_price"]);
+        $list->unmountTableAction();
+        $list->mountTableAction('edit', $quick)->setTableActionData(['units' => [$row => ['purchase_price' => '']]])
+            ->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame([null, '880.00'], [$unit->fresh()->purchase_price, $unit->fresh()->sold_price]);
         $list->assertTableActionExists('view');
 
         // The page's own button writes a new sale.

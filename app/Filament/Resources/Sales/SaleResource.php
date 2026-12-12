@@ -88,7 +88,7 @@ class SaleResource extends Resource
         return false;
     }
 
-    /** The sale's card: who and how, and the price of each unit. Which units it has is changed where units are. */
+    /** The sale's card: who and how, and the two prices of each unit - bought for and sold for. Which units it has is changed where units are. */
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(3)->components([
@@ -103,7 +103,10 @@ class SaleResource extends Resource
                 ->schema([
                     TextInput::make('code')->label(__('Номер'))->disabled()->dehydrated(false),
                     TextInput::make('product_title')->label(__('Товар'))->disabled()->dehydrated(false),
-                    TextInput::make('purchase_price')->label(__('Цена закупки'))->disabled()->dehydrated(false),
+                    // What an item was bought for is written here too (decision of 2026-12-12): the card is where a
+                    // sale without a purchase price is noticed, and the profit is read from this pair of prices.
+                    TextInput::make('purchase_price')->label(__('Цена закупки'))->extraInputAttributes(['aria-label' => __('Цена закупки')])
+                        ->numeric()->minValue(0),
                     TextInput::make('sold_price')->label(__('Цена продажи'))->extraInputAttributes(['aria-label' => __('Цена продажи')])
                         ->numeric()->minValue(0)->required(),
                 ])
