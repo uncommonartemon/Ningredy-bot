@@ -43,6 +43,8 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class ProductForm
 {
@@ -274,12 +276,21 @@ class ProductForm
      * past the open form: afterwards the rows of the items that left go and each quantity is its rows again, and when
      * the form was current before the sale, the page's revision takes the sale in. Saving the form later neither fails
      * nor brings the items back as new ones.
+     *
+     * Before the sale form opens, what the open form says about the items in stock is written (decision of
+     * 2026-12-12): a purchase price typed into the rows and not saved yet went with the rows of the items sold, and
+     * the sale had no purchase price and no profit. The sale form then names each item as the rows do.
      */
     public static function followingSale(Action $sale): Action
     {
         $formWasCurrent = false;
 
         return $sale
+            ->beforeFormFilled(function (HasSchemas $livewire): void {
+                if ($livewire instanceof EditRecord && $livewire->getRecord() instanceof Product && is_array($livewire->data['variants'] ?? null)) {
+                    app(StockUnits::class)->describe($livewire->getRecord(), self::itemRows($livewire->data['variants']));
+                }
+            })
             ->before(function (HasSchemas $livewire) use (&$formWasCurrent): void {
                 $formWasCurrent = property_exists($livewire, 'catalogEditRevision') && $livewire instanceof EditRecord
                     && $livewire->catalogEditRevision === app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
@@ -293,6 +304,42 @@ class ProductForm
                     $livewire->catalogEditRevision = app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
                 }
             });
+    }
+
+    /**
+     * The form's rows of saved items, checked as saving the form checks them: what is not a price or a day is said
+     * under its own cell, and then nothing is written and the sale form does not open.
+     *
+     * @param  array<string, mixed>  $variants  the form's configurations
+     * @return list<array<string, mixed>>
+     */
+    private static function itemRows(array $variants): array
+    {
+        $rows = [];
+        $errors = [];
+        foreach ($variants as $key => $variant) {
+            foreach (is_array($variant) ? (array) ($variant['stock_units'] ?? []) : [] as $row => $item) {
+                if (! is_array($item) || ! is_numeric($item['id'] ?? null)) {
+                    continue;
+                }
+                $checked = Validator::make($item, [
+                    'serial_number' => ['nullable', 'string', 'max:255'],
+                    'purchase_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+                    'purchased_at' => ['nullable', 'date', 'before_or_equal:today'],
+                    'note' => ['nullable', 'string', 'max:2000'],
+                ], attributes: ['serial_number' => __('Серийный номер'), 'purchase_price' => __('Цена закупки'),
+                    'purchased_at' => __('Дата закупки'), 'note' => __('Заметка')]);
+                foreach ($checked->errors()->messages() as $field => $messages) {
+                    $errors["data.variants.{$key}.stock_units.{$row}.{$field}"] = $messages;
+                }
+                $rows[] = $item;
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $rows;
     }
 
     private static function sourceData(array $data): array

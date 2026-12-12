@@ -25,6 +25,7 @@ The shop sells one-off items, and the same products come in again. The books are
 - A deal has one day: changed on the sale or on one of its units, it changes on all of them.
 - A sale keeps its buyer's name itself and outlives the customer and the products.
 - A supplier is one of the list; a name written by any path joins the list in one spelling (`Supplier::named()`).
+- A sale started on the product's page writes past the open form, so it first writes what the form's rows say about the items in stock (`StockUnits::describe()`, decision of 2026-12-12): a purchase price typed and not saved yet must reach the sale, not go with the row of the item sold. Any other button that takes items out past an open form does the same.
 
 ## Two ways out of the storefront
 

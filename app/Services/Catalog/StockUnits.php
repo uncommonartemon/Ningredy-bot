@@ -155,6 +155,25 @@ class StockUnits
         return $arrived->count();
     }
 
+    /**
+     * What the product form says about items in stock, written without the rest of the form (decision of 2026-12-12).
+     * A sale started on the product's page writes past the open form, and what was typed into the rows and not saved
+     * yet - a purchase price above all - went with the rows of the items that left: the sale had no purchase price
+     * and no profit. Only the product's own items in stock are written; a row not saved yet is not an item of the
+     * shop, and an item the form has no row for is left as it is.
+     *
+     * @param  array<int|string, array<string, mixed>>  $rows  the form's rows, of any of the product's configurations
+     */
+    public function describe(Product $product, array $rows): void
+    {
+        $rows = collect($rows)->filter(fn (mixed $row): bool => is_array($row) && is_numeric($row['id'] ?? null))->keyBy(fn (array $row): int => (int) $row['id']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+        DB::transaction(fn () => StockUnit::query()->whereIn('product_variant_id', $product->variants()->select('id'))->inStock()
+            ->whereKey($rows->keys()->all())->get()->each(fn (StockUnit $unit) => $unit->update(self::details($rows[$unit->id]))));
+    }
+
     /** How many units of the product the books keep once it is deleted: all but the rows that only stood for the quantity. */
     public function keptAfter(Product $product): int
     {
@@ -196,12 +215,7 @@ class StockUnits
         $inStock = $variant->stockUnits()->inStock()->get()->keyBy('id');
         $kept = [];
         foreach ($rows as $row) {
-            $details = [
-                'serial_number' => self::text($row['serial_number'] ?? null), 'supplier' => self::text($row['supplier'] ?? null),
-                'note' => self::text($row['note'] ?? null),
-                'purchase_price' => is_numeric($row['purchase_price'] ?? null) && (float) $row['purchase_price'] >= 0 ? $row['purchase_price'] : null,
-                'purchased_at' => filled($row['purchased_at'] ?? null) ? $row['purchased_at'] : null,
-            ];
+            $details = self::details($row);
             $unit = $inStock->get((int) ($row['id'] ?? 0));
             if ($unit !== null) {
                 $unit->update($details);
@@ -275,6 +289,22 @@ class StockUnits
     private static function nameOf(ProductVariant $variant): array
     {
         return ['product_title' => $variant->product?->title, 'currency' => $variant->currency];
+    }
+
+    /**
+     * What a row of the product form says about its item.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{serial_number: ?string, supplier: ?string, note: ?string, purchase_price: mixed, purchased_at: mixed}
+     */
+    private static function details(array $row): array
+    {
+        return [
+            'serial_number' => self::text($row['serial_number'] ?? null), 'supplier' => self::text($row['supplier'] ?? null),
+            'note' => self::text($row['note'] ?? null),
+            'purchase_price' => is_numeric($row['purchase_price'] ?? null) && (float) $row['purchase_price'] >= 0 ? $row['purchase_price'] : null,
+            'purchased_at' => filled($row['purchased_at'] ?? null) ? $row['purchased_at'] : null,
+        ];
     }
 
     private static function text(mixed $value): ?string

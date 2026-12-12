@@ -263,6 +263,66 @@ class SalesTest extends TestCase
     }
 
     /**
+     * Decision of 2026-12-12: a sale started on the product's page first writes what the open form says about the items
+     * in stock. A purchase price typed into the rows and not saved yet used to be lost: the sale wrote past the form,
+     * the rows of the items that went were dropped with what was typed in them, and the sale had no purchase price
+     * and no profit.
+     */
+    public function test_a_sale_from_the_product_page_first_writes_what_the_form_says_about_the_items(): void
+    {
+        $this->admin();
+        $memory = $this->variant('Kingston Fury 32 GB', quantity: 3, price: 8000);
+        [$first, $second, $third] = $memory->stockUnits()->orderBy('id')->get()->all();
+
+        $page = Livewire::test(EditProduct::class, ['record' => $memory->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $cell = fn (StockUnit $unit, string $field): string => "data.variants.$key.stock_units."
+            .collect($page->get("data.variants.$key.stock_units"))->search(fn (array $row): bool => ($row['id'] ?? null) === $unit->id).'.'.$field;
+        // Typed into every row; the form is not saved.
+        foreach ([$first, $second, $third] as $unit) {
+            $page->set($cell($unit, 'purchase_price'), '7000');
+        }
+        $page->set($cell($third, 'serial_number'), 'SN-3')->set($cell($third, 'supplier'), 'Alza');
+        $block = TestAction::make('sellVariant')->schemaComponent('variants')->arguments(['item' => $key]);
+
+        // The sale form opens on what was typed: an item is named by its purchase price in the list of items.
+        $page->mountAction($block);
+        $this->assertSame(['7000.00', '7000.00', '7000.00'], $memory->stockUnits()->orderBy('id')->pluck('purchase_price')->all());
+        $line = array_key_first($page->instance()->mountedActions[0]['data']['lines']);
+        $page->setActionData(['lines' => [$line => ['quantity' => 2, 'price' => 7500]]])->callMountedAction()->assertHasNoActionErrors();
+
+        $sale = Sale::query()->sole();
+        $this->assertSame([[$first->id, '7000.00', '7500.00'], [$second->id, '7000.00', '7500.00']],
+            $sale->units()->orderBy('id')->get()->map(fn (StockUnit $unit): array => [$unit->id, $unit->purchase_price, $unit->sold_price])->all());
+        // The item that stayed keeps what was typed, in the books and in the form, and saving the form changes nothing.
+        $this->assertSame(['7000.00', 'SN-3', 'Alza'], [$third->fresh()->purchase_price, $third->fresh()->serial_number, $third->fresh()->supplier]);
+        $this->assertSame([[$third->id, '7000', 'SN-3']], array_values(array_map(fn (array $row): array => [$row['id'], (string) $row['purchase_price'], $row['serial_number']],
+            $page->get("data.variants.$key.stock_units"))));
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame([1, 3, 1], [$memory->fresh()->quantity, StockUnit::query()->count(), Sale::query()->count()]);
+
+        // The item's own row and the page's header write it too.
+        $page->set($cell($third, 'purchase_price'), '6500');
+        $page->mountAction(TestAction::make('sellUnit')->schemaComponent("variants.$key.stock_units")
+            ->arguments(['item' => explode('.', $cell($third, 'id'))[4]]));
+        $this->assertSame('6500.00', $third->fresh()->purchase_price);
+        $page->unmountAction();
+        $page->set($cell($third, 'note'), 'коробка помята')->mountAction('sellProduct');
+        $this->assertSame('коробка помята', $third->fresh()->note);
+        $page->unmountAction();
+
+        // What is not a price is said under its cell: the sale form does not open and nothing is written.
+        $page->set($cell($third, 'purchase_price'), 'дорого')->set($cell($third, 'note'), 'другая заметка');
+        $page->mountAction($block)->assertHasErrors([$cell($third, 'purchase_price')]);
+        $this->assertSame([], $page->instance()->mountedActions);
+        $this->assertSame(['6500.00', 'коробка помята', 1], [$third->fresh()->purchase_price, $third->fresh()->note, Sale::query()->count()]);
+
+        // A row emptied by hand is written as empty: the form is what the item is known by.
+        $page->set($cell($third, 'purchase_price'), '')->set($cell($third, 'note'), '')->mountAction($block);
+        $this->assertSame([null, null, 'SN-3'], [$third->fresh()->purchase_price, $third->fresh()->note, $third->fresh()->serial_number]);
+    }
+
+    /**
      * Decision of 2026-12-08: a sale is found at the top of the product's page and in each configuration's block,
      * not only in the table of items further down. Both open the same form, and the open product form follows.
      */
