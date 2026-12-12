@@ -85,6 +85,24 @@ class ProductResource extends Resource
         ], fn (?string $detail): bool => filled($detail));
     }
 
+    /** How many products wait for a decision: the reminder is seen from any page of the admin (decision of 2026-12-12). */
+    public static function getNavigationBadge(): ?string
+    {
+        $waiting = Product::query()->awaitingDecision()->count();
+
+        return $waiting > 0 ? (string) $waiting : null;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return __('Ждут решения');
+    }
+
     public static function form(Schema $schema): Schema
     {
         return ProductForm::configure($schema);

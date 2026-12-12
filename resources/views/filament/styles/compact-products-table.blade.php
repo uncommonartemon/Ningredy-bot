@@ -20,6 +20,12 @@
         white-space: nowrap;
     }
 
+    /* What a product waits for is read whole: the note of a marked product may take more than one line. */
+    .products-table-compact .products-title-cell.products-title-cell-waiting .fi-ta-text-description {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
     .products-table-compact .products-sku-cell .fi-ta-text-item {
         display: block;
         max-width: 9.5rem;

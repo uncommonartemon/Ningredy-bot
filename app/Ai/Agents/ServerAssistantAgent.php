@@ -177,6 +177,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               «Верни U-000123 в наличие», «нашлась» is an update of that unit to status in_stock (ManageDatabase); a
               reason or a day said later («U-000123 списали из-за экрана») is an update of write_off_reason or
               written_off_at. «Что списали за ноябрь» is a query of stock_units by status written_off and written_off_at.
+            - A product that waits for the operator's decision carries a mark of the admin alone, never shown on the
+              storefront: products.attention_at (since when it waits) and products.attention_note (what is to be
+              decided). «Отметь товар 12: по системе 4, нашёл 2», «напомни разобраться с этим SSD», «этот ноутбук
+              потом посмотрю» is an update of that product's attention_note (ManageDatabase) in the person's own
+              words - the mark sets itself; with nothing to note, write attention_at as the current time. «Что ждёт
+              моего решения», «что я откладывал» is a query of products with attention_at not_null: answer with each
+              product, its note and since when. «Сними отметку с 12», «с этим решил» is an update of attention_at to
+              null: the note goes with the mark.
             - The search's reference data is in the same tools: reference_sites («Справочники»: which site to
               use for which kind of product, what to take from it, whether the bot may open it) and brand_catalogs
               («Каталоги брендов»). "Use this site for SSD from now on", "take only specifications from it, photos

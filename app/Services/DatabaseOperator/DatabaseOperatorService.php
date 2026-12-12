@@ -81,6 +81,8 @@ class DatabaseOperatorService
                 'product_type' => 'in:laptop,desktop,component,other', 'status' => 'in:draft,published,archived',
                 'is_active' => $bool, 'is_featured' => $bool, 'sort_order' => $order, 'translations' => $translations,
                 'card_attribute_keys' => 'nullable|array|max:4',
+                // The mark «ждёт решения» (decision of 2026-12-12): a note sets it, a null day takes it off with its note.
+                'attention_at' => 'nullable|date', 'attention_note' => 'nullable|string|max:1000',
             ]],
             'product_variants' => ['model' => ProductVariant::class, 'writable' => [
                 'product_id' => $fk('products', false), 'name' => $text, 'sku' => $text, 'mpn' => $text, 'gtin' => $text,

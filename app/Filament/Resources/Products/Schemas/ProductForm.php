@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Products\Schemas;
 
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
 use App\Filament\Schemas\ProductTranslations;
@@ -59,6 +60,8 @@ class ProductForm
     public static function configure(Schema $schema): Schema
     {
         return $schema->dense()->columns(1)->components([
+            // A product that waits for a decision says so first, with what is to be decided (decision of 2026-12-12).
+            ProductAttentionActions::plate(),
             Grid::make(['default' => 1, 'lg' => 3])
                 ->extraAttributes(fn ($livewire): array => method_exists($livewire, 'pollProductAi')
                     && in_array($livewire->productAiStatus, ['queued', 'running'], true)

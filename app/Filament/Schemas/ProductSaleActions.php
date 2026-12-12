@@ -41,8 +41,13 @@ final class ProductSaleActions
             ->modalSubmitActionLabel(__('Удалить навсегда'));
     }
 
-    /** For a selection: after a clear-out, everything sold out goes to sleep at once. */
-    public static function bulk(): BulkActionGroup
+    /**
+     * For a selection: after a clear-out, everything sold out goes to sleep at once. The other things done to a
+     * selection of products stand in the same menu.
+     *
+     * @param  list<BulkAction>  $more
+     */
+    public static function bulk(array $more = []): BulkActionGroup
     {
         return BulkActionGroup::make([
             BulkAction::make('takeOffSale')
@@ -57,6 +62,7 @@ final class ProductSaleActions
                 ->action(fn (Collection $records) => $records->each(fn (Product $product) => $product->putBackOnSale()))
                 ->deselectRecordsAfterCompletion()
                 ->successNotificationTitle(__('Товары снова в продаже')),
+            ...$more,
         ]);
     }
 }

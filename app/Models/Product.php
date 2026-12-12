@@ -20,7 +20,7 @@ class Product extends Model
         'translations',
         'category_id', 'brand_id', 'canonical_key', 'product_type', 'status', 'slug',
         'title', 'model', 'description', 'confidence', 'is_active', 'is_featured',
-        'sort_order', 'published_at', 'card_attribute_keys',
+        'sort_order', 'published_at', 'card_attribute_keys', 'attention_at', 'attention_note',
     ];
 
     protected function casts(): array
@@ -32,6 +32,7 @@ class Product extends Model
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
             'published_at' => 'datetime',
+            'attention_at' => 'datetime',
         ];
     }
 
@@ -47,6 +48,25 @@ class Product extends Model
         static::updated(function (Product $product): void {
             if ($product->wasChanged('title')) {
                 app(StockUnits::class)->productRenamed($product);
+            }
+        });
+
+        // The mark «ждёт решения» is its day; the note says what is to be decided (decision of 2026-12-12). Whoever
+        // writes - a button, the chat - a note written on a product without the mark sets it, and the mark taken off
+        // takes its note along. Nothing is assigned where nothing changes: a row older than the columns saves as before.
+        static::saving(function (Product $product): void {
+            $note = $product->attention_note;
+            $clean = filled($note) ? trim((string) $note) : null;
+            if ($clean !== $note) {
+                $product->attention_note = $note = $clean;
+            }
+            if ($note === null || $product->attention_at !== null) {
+                return;
+            }
+            if ($product->isDirty('attention_note') && ! $product->isDirty('attention_at')) {
+                $product->attention_at = now();
+            } else {
+                $product->attention_note = null;
             }
         });
 
@@ -158,5 +178,26 @@ class Product extends Model
     public function putBackOnSale(): void
     {
         $this->update(['is_active' => true, 'status' => 'published', 'published_at' => $this->published_at ?? now()]);
+    }
+
+    /** Products marked as waiting for a decision. */
+    public function scopeAwaitingDecision(Builder $query): Builder
+    {
+        return $query->whereNotNull($query->getModel()->qualifyColumn('attention_at'));
+    }
+
+    /**
+     * A reminder for whoever runs the shop (decision of 2026-12-12): the product waits for a decision - a count
+     * that did not match, a price to think over - and is found in a list of its own until the mark is taken off.
+     * A product marked already keeps its day: a changed note is the same wait.
+     */
+    public function markForAttention(?string $note = null): void
+    {
+        $this->update(['attention_at' => $this->attention_at ?? now(), 'attention_note' => $note]);
+    }
+
+    public function clearAttention(): void
+    {
+        $this->update(['attention_at' => null]);
     }
 }
