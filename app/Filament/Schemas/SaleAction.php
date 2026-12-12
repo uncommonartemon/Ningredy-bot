@@ -5,12 +5,15 @@ namespace App\Filament\Schemas;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Models\Customer;
+use App\Models\CustomerGroup;
+use App\Models\CustomerGroupPrice;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\Sales;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DateTimePicker;
@@ -22,6 +25,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Size;
@@ -41,6 +45,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class SaleAction
 {
+    /** In the choice of where a line's price comes from: the configuration's own price. */
+    public const string ORDINARY = 'ordinary';
+
     /** @return array<string, string> */
     public static function payments(): array
     {
@@ -74,8 +81,8 @@ final class SaleAction
             ->fillForm(function (array $arguments, Repeater $component): array {
                 $unit = StockUnit::query()->with('variant')->find(self::idOfRow($arguments, $component));
 
-                return ['lines' => [['variant_id' => $unit?->product_variant_id, 'quantity' => 1, 'price' => $unit?->variant?->price,
-                    'unit_ids' => $unit === null ? [] : [$unit->id]]], 'sold_at' => now()->format('Y-m-d H:i:s')];
+                return self::opening([['variant_id' => $unit?->product_variant_id, 'quantity' => 1, 'price' => $unit?->variant?->price,
+                    'unit_ids' => $unit === null ? [] : [$unit->id]]]);
             });
     }
 
@@ -91,8 +98,7 @@ final class SaleAction
             ->fillForm(function (array $arguments, Repeater $component): array {
                 $variant = ProductVariant::query()->find(self::idOfRow($arguments, $component));
 
-                return ['lines' => [['variant_id' => $variant?->id, 'quantity' => 1, 'price' => $variant?->price, 'unit_ids' => []]],
-                    'sold_at' => now()->format('Y-m-d H:i:s')];
+                return self::opening([['variant_id' => $variant?->id, 'quantity' => 1, 'price' => $variant?->price, 'unit_ids' => []]]);
             });
     }
 
@@ -116,10 +122,11 @@ final class SaleAction
 
     /**
      * What is known about the deal besides its lines. `$withDate` is off where the date stands beside the price already.
+     * `$onCustomer` is told when a customer of the shop is chosen: the sale form prices its lines for them.
      *
      * @return list<Component>
      */
-    public static function details(bool $withDate = true): array
+    public static function details(bool $withDate = true, ?Closure $onCustomer = null): array
     {
         return [
             ...($withDate ? [DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now()->addDay()->startOfDay())->default(now())->required()] : []),
@@ -129,13 +136,16 @@ final class SaleAction
                     ->mapWithKeys(fn (Customer $customer): array => [$customer->id => implode(' · ', array_filter([$customer->name, $customer->company, $customer->phone ?: $customer->email]))])->all())
                 ->helperText(__('Если покупатель зарегистрирован на сайте; имя и контакт подставятся сами.'))
                 ->live()
-                ->afterStateUpdated(function (Get $get, Set $set, $state): void {
+                ->afterStateUpdated(function (Get $get, Set $set, $state) use ($onCustomer): void {
                     $customer = filled($state) ? Customer::query()->find($state) : null;
                     if ($customer !== null && blank($get('buyer_name'))) {
                         $set('buyer_name', implode(', ', array_filter([$customer->name, $customer->company])));
                     }
                     if ($customer !== null && blank($get('buyer_contact'))) {
                         $set('buyer_contact', $customer->phone ?: $customer->email);
+                    }
+                    if ($customer !== null && $onCustomer !== null) {
+                        $onCustomer($get, $set, $customer);
                     }
                 }),
             TextInput::make('buyer_name')->label(__('Покупатель'))->maxLength(255)->placeholder(__('имя или фирма')),
@@ -159,6 +169,17 @@ final class SaleAction
             ->modalWidth(Width::SixExtraLarge)
             ->modalSubmitActionLabel(__('Записать продажу'))
             ->schema([
+                // Where a line's price comes from (decision of 2026-12-12): the configuration's own price or the price a
+                // group of customers has for it, as that group sees it on the site. A shop without groups has no choice to show.
+                Grid::make(['default' => 1, 'md' => 3])->schema([
+                    Select::make('price_source')->label(__('Цены'))
+                        // A union, not a spread: a group is chosen by its id, and a spread would number the groups anew.
+                        ->options(fn (): array => [self::ORDINARY => __('Обычные')] + self::groups())
+                        ->default(self::ORDINARY)->selectablePlaceholder(false)
+                        ->helperText(__('Обычная цена товара или цена группы клиентов. Цену в строке можно поправить руками.'))
+                        ->live()
+                        ->afterStateUpdated(fn (Get $get, Set $set, mixed $state, mixed $old) => self::reprice($get, $set, $old, $state)),
+                ])->visible(fn (): bool => self::groups() !== []),
                 Repeater::make('lines')->label(__('Что продано'))
                     ->table([
                         TableColumn::make(__('Товар')),
@@ -173,8 +194,8 @@ final class SaleAction
                             ->getSearchResultsUsing(fn (string $search): array => self::variants($search))
                             ->getOptionLabelUsing(fn ($value): ?string => self::variantLabel(ProductVariant::query()->with('product')->find($value)))
                             ->live()
-                            ->afterStateUpdated(function (Set $set, $state): void {
-                                $set('price', filled($state) ? ProductVariant::query()->whereKey($state)->value('price') : null);
+                            ->afterStateUpdated(function (Get $get, Set $set, $state): void {
+                                $set('price', self::priceOf($state, $get('../../price_source')));
                                 $set('unit_ids', []);
                             }),
                         TextInput::make('quantity')->label(__('Количество'))->extraInputAttributes(['aria-label' => __('Количество')])
@@ -193,7 +214,15 @@ final class SaleAction
                             }),
                     ])
                     ->addActionLabel(__('Добавить товар'))->reorderable(false)->minItems(1)->defaultItems(1),
-                Fieldset::make(__('Кому и как'))->columns(3)->schema(self::details()),
+                // A customer of a group buys at the group's prices, as on the site; the choice above stays open.
+                Fieldset::make(__('Кому и как'))->columns(3)->schema(self::details(onCustomer: function (Get $get, Set $set, Customer $customer): void {
+                    $group = $customer->group?->is_active ? (string) $customer->group->id : self::ORDINARY;
+                    $from = $get('price_source') ?? self::ORDINARY;
+                    if ((string) $from !== $group) {
+                        $set('price_source', $group);
+                        self::reprice($get, $set, $from, $group);
+                    }
+                })),
             ])
             ->action(function (array $data, $livewire): void {
                 // The form hands its lines over as a plain list, while each line's fields are known to it by the
@@ -235,8 +264,54 @@ final class SaleAction
             }
         }
 
-        return ['lines' => $lines === [] ? [['variant_id' => null, 'quantity' => 1, 'price' => null, 'unit_ids' => []]] : $lines,
-            'sold_at' => now()->format('Y-m-d H:i:s')];
+        return self::opening($lines === [] ? [['variant_id' => null, 'quantity' => 1, 'price' => null, 'unit_ids' => []]] : $lines);
+    }
+
+    /**
+     * What every sale form opens with besides its lines: now as the moment of the sale, and ordinary prices.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @return array{lines: list<array<string, mixed>>, sold_at: string, price_source: string}
+     */
+    private static function opening(array $lines): array
+    {
+        return ['lines' => $lines, 'sold_at' => now()->format('Y-m-d H:i:s'), 'price_source' => self::ORDINARY];
+    }
+
+    /** @return array<int, string> the groups of customers a sale may take its prices from */
+    private static function groups(): array
+    {
+        return CustomerGroup::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')
+            ->map(fn (string $name): string => __('Группа «:name»', ['name' => $name]))->all();
+    }
+
+    /** One item's price by the source chosen: the group's price for the configuration where it has one, otherwise the ordinary one. */
+    private static function priceOf(mixed $variantId, mixed $source): mixed
+    {
+        if (! is_numeric($variantId)) {
+            return null;
+        }
+        $own = is_numeric($source) ? CustomerGroupPrice::query()->where('customer_group_id', (int) $source)
+            ->where('product_variant_id', (int) $variantId)->value('price') : null;
+
+        return $own ?? ProductVariant::query()->whereKey((int) $variantId)->value('price');
+    }
+
+    /**
+     * The source of prices changed: each line takes its new price, except a line whose price was typed by hand -
+     * one that is not what the source before gave it.
+     */
+    private static function reprice(Get $get, Set $set, mixed $from, mixed $to): void
+    {
+        foreach ((array) ($get('lines') ?? []) as $key => $line) {
+            if (! is_array($line) || ! is_numeric($line['variant_id'] ?? null)) {
+                continue;
+            }
+            $given = self::priceOf($line['variant_id'], $from);
+            if (blank($line['price'] ?? null) || ($given !== null && is_numeric($line['price']) && (float) $line['price'] === (float) $given)) {
+                $set("lines.{$key}.price", self::priceOf($line['variant_id'], $to));
+            }
+        }
     }
 
     /**

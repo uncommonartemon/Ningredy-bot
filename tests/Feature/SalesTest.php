@@ -9,6 +9,7 @@ use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\BooksPeriod;
 use App\Filament\Widgets\Accounting\BooksStats;
 use App\Filament\Widgets\Accounting\PaymentChart;
@@ -17,6 +18,8 @@ use App\Filament\Widgets\Accounting\SalesChart;
 use App\Filament\Widgets\Accounting\TopProductsChart;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\CustomerGroup;
+use App\Models\CustomerGroupPrice;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
@@ -320,6 +323,60 @@ class SalesTest extends TestCase
         // A row emptied by hand is written as empty: the form is what the item is known by.
         $page->set($cell($third, 'purchase_price'), '')->set($cell($third, 'note'), '')->mountAction($block);
         $this->assertSame([null, null, 'SN-3'], [$third->fresh()->purchase_price, $third->fresh()->note, $third->fresh()->serial_number]);
+    }
+
+    /**
+     * Decision of 2026-12-12: the sale form takes its prices from the configuration's own price or from the price a
+     * group of customers has for it, by the seller's choice; a customer of a group brings the group's prices with them,
+     * as on the site. A price typed by hand stays whatever is chosen.
+     */
+    public function test_the_sale_form_prices_its_lines_for_a_group_of_customers(): void
+    {
+        $this->admin();
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 3, price: 1000);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
+        $wholesale = CustomerGroup::query()->create(['name' => 'Wholesale']);
+        CustomerGroupPrice::query()->create(['customer_group_id' => $wholesale->id, 'product_variant_id' => $drives->id, 'price' => 800]);
+        $partner = Customer::query()->create(['customer_group_id' => $wholesale->id, 'name' => 'Ivan Novák', 'email' => 'ivan@example.test',
+            'password' => 'secret-password', 'is_active' => true]);
+        $walkIn = Customer::query()->create(['name' => 'Petra', 'email' => 'petra@example.test', 'password' => 'secret-password', 'is_active' => true]);
+
+        $list = Livewire::test(ListProducts::class)->mountTableBulkAction('sellProducts', [$drives->product, $memory->product]);
+        $data = fn (): array => $list->instance()->mountedActions[0]['data'];
+        $line = fn (ProductVariant $variant): string => (string) collect($data()['lines'])->search(fn (array $line): bool => (int) $line['variant_id'] === $variant->id);
+        [$first, $second] = [$line($drives), $line($memory)];
+        $prices = fn (): array => [(float) $data()['lines'][$first]['price'], (float) $data()['lines'][$second]['price']];
+        $this->assertSame([SaleAction::ORDINARY, [1000.0, 600.0]], [$data()['price_source'], $prices()]);
+
+        // The group's price where the group has one, the ordinary one where it has none.
+        $list->setTableBulkActionData(['price_source' => (string) $wholesale->id]);
+        $this->assertSame([800.0, 600.0], $prices());
+        // A price typed by hand is not the source's to change, there and back.
+        $list->setTableBulkActionData(['lines' => [$second => ['price' => 550]]])->setTableBulkActionData(['price_source' => SaleAction::ORDINARY]);
+        $this->assertSame([1000.0, 550.0], $prices());
+
+        // A customer of the group brings its prices; a customer of no group brings the ordinary ones.
+        $list->setTableBulkActionData(['customer_id' => $partner->id]);
+        $this->assertSame([(string) $wholesale->id, [800.0, 550.0]], [(string) $data()['price_source'], $prices()]);
+        $list->setTableBulkActionData(['customer_id' => $walkIn->id]);
+        $this->assertSame([SaleAction::ORDINARY, [1000.0, 550.0]], [$data()['price_source'], $prices()]);
+        $list->setTableBulkActionData(['customer_id' => $partner->id]);
+
+        // A product chosen in a line comes at the price of the source chosen.
+        $list->setTableBulkActionData(['lines' => [$second => ['variant_id' => $drives->id]]]);
+        $this->assertSame([800.0, 800.0], $prices());
+        $list->callMountedTableBulkAction()->assertHasNoTableBulkActionErrors();
+
+        $sale = Sale::query()->sole();
+        $this->assertSame([$partner->id, ['800.00', '800.00']], [$sale->customer_id, $sale->units()->pluck('sold_price')->all()]);
+
+        // A group no longer in use is not a source of prices, and a shop without groups in use has no choice to make.
+        $wholesale->update(['is_active' => false]);
+        $list = Livewire::test(ListProducts::class)->mountTableAction('sellProduct', $drives->product);
+        $list->setTableActionData(['customer_id' => $partner->id]);
+        $this->assertSame([SaleAction::ORDINARY, 1000.0], [$list->instance()->mountedActions[0]['data']['price_source'],
+            (float) collect($list->instance()->mountedActions[0]['data']['lines'])->sole()['price']]);
+        $list->assertSchemaComponentHidden('price_source', 'mountedActionSchema0');
     }
 
     /**
