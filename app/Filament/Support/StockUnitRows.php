@@ -73,23 +73,40 @@ final class StockUnitRows
     }
 
     /**
-     * The product form's configurations after items left the stock past the form (a sale from a row): the rows of
-     * items no longer in stock go and each quantity is its rows again. Rows not saved yet stay.
+     * The product form's configurations after the stock was changed past the form - a sale, a purchase, a write-off
+     * started on the page: the rows of saved items are what the books say again. An item no longer in stock loses
+     * its row, an item the action brought in gets one, and each quantity is its rows. Rows not saved yet stay as
+     * typed, and so does a row the form took away before the action: it is not brought back.
+     *
+     * Reading the saved rows anew loses nothing typed: such an action first writes what the form says about them
+     * (`StockUnits::describe()`), and the form cannot be typed into while the action's window is open.
      *
      * @param  array<string, array<string, mixed>>  $variants
+     * @param  list<int>  $known  the product's units in stock before the action
      * @return array<string, array<string, mixed>>
      */
-    public static function withoutGone(array $variants): array
+    public static function following(array $variants, array $known): array
     {
-        $shown = collect($variants)->flatMap(fn (mixed $variant): array => array_column(is_array($variant) ? (array) ($variant['stock_units'] ?? []) : [], 'id'))
-            ->filter(fn (mixed $id): bool => is_numeric($id))->map(fn (mixed $id): int => (int) $id)->all();
-        $inStock = StockUnit::query()->whereKey($shown)->inStock()->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
         foreach ($variants as $key => $variant) {
             if (! is_array($variant)) {
                 continue;
             }
-            $rows = array_filter((array) ($variant['stock_units'] ?? []),
-                fn (mixed $row): bool => ! is_numeric($row['id'] ?? null) || in_array((int) $row['id'], $inStock, true));
+            $books = is_numeric($variant['id'] ?? null) ? collect(self::of((int) $variant['id'])) : collect();
+            $byId = $books->keyBy('id');
+            $rows = [];
+            foreach ((array) ($variant['stock_units'] ?? []) as $rowKey => $row) {
+                if (! is_array($row) || ! is_numeric($row['id'] ?? null)) {
+                    $rows[$rowKey] = $row;
+                } elseif ($byId->has((int) $row['id'])) {
+                    $rows[$rowKey] = [...$row, ...$byId->get((int) $row['id'])];
+                }
+            }
+            $shown = array_map('intval', array_filter(array_column($rows, 'id'), 'is_numeric'));
+            foreach ($books as $bookKey => $row) {
+                if (! in_array($row['id'], $shown, true) && ! in_array($row['id'], $known, true)) {
+                    $rows[$bookKey] = $row;
+                }
+            }
             $variants[$key]['stock_units'] = $rows;
             $variants[$key]['quantity'] = count($rows);
         }

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Products\Schemas;
 use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
 use App\Filament\Schemas\ProductTranslations;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\RelatedCatalogForms;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\LocalizedName;
@@ -188,8 +189,9 @@ class ProductForm
             ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
             ->afterStateHydrated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
             ->afterStateUpdated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
-            // A configuration in stock is sold from its own block too (decision of 2026-12-08).
-            ->extraItemActions([self::followingSale(SaleAction::forVariant())])
+            // A configuration in stock is sold from its own block too (decision of 2026-12-08), and items that came
+            // are written there in one step (decision of 2026-12-12).
+            ->extraItemActions([self::followingStock(SaleAction::forVariant()), self::followingStock(PurchaseAction::forVariant())])
             ->cloneable()
             ->cloneAction(fn (Action $action): Action => $action->label(__('catalog-form.copy_variant'))
                 ->tooltip(__('catalog-form.copy_variant_help'))
@@ -254,7 +256,7 @@ class ProductForm
                     ])
                     // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08);
                     // the bin stays only for a row not saved yet, which is not an item of the shop.
-                    ->extraItemActions([self::followingSale(SaleAction::forUnit())])
+                    ->extraItemActions([self::followingStock(SaleAction::forUnit())])
                     ->deleteAction(fn (Action $action): Action => $action
                         ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::idOfRow($arguments, $component) === null))
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)
@@ -266,40 +268,52 @@ class ProductForm
                     // the quantity follows either way.
                     ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? []))),
             ])
+            // One purchase for many items at once (decision of 2026-12-12): a price typed once, not into every row.
+            // The section is named by itself, not by its heading: the button is found whatever the language.
+            ->key('stockUnitsSection', isInheritable: false)
+            ->headerActions([self::followingStock(PurchaseAction::forRows())])
             // Open by default: the table is what one looks for under the quantity (decision of 2026-11-11).
-            // Always there, even with nothing in stock: this is where an item is added (2026-11-11, «не вижу где добавление единицы»).
+            // Always there, even with nothing in stock: this is where an item is added (decision of 2026-11-11).
             ->compact()->collapsible()->columnSpanFull();
     }
 
     /**
-     * A sale started on the product page - from the page's header, a configuration's block or an item's row - writes
-     * past the open form: afterwards the rows of the items that left go and each quantity is its rows again, and when
-     * the form was current before the sale, the page's revision takes the sale in. Saving the form later neither fails
-     * nor brings the items back as new ones.
+     * An action started on the product page that changes the stock past the open form - a sale from the page's
+     * header, a configuration's block or an item's row, a purchase, a write-off. Afterwards the rows of saved items
+     * are what the books say again (`StockUnitRows::following()`), and when the form was current before the action,
+     * the page's revision takes the action in. Saving the form later neither fails nor undoes the action.
      *
-     * Before the sale form opens, what the open form says about the items in stock is written (decision of
+     * Before the action's window opens, what the open form says about the items in stock is written (decision of
      * 2026-12-12): a purchase price typed into the rows and not saved yet went with the rows of the items sold, and
-     * the sale had no purchase price and no profit. The sale form then names each item as the rows do.
+     * the sale had no purchase price and no profit. The window then names each item as the rows do.
      */
-    public static function followingSale(Action $sale): Action
+    public static function followingStock(Action $action): Action
     {
         $formWasCurrent = false;
+        $described = false;
+        $known = [];
+        $describe = function (HasSchemas $livewire) use (&$described): void {
+            if (! $described && $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product && is_array($livewire->data['variants'] ?? null)) {
+                app(StockUnits::class)->describe($livewire->getRecord(), self::itemRows($livewire->data['variants']));
+                $described = true;
+            }
+        };
 
-        return $sale
-            ->beforeFormFilled(function (HasSchemas $livewire): void {
-                if ($livewire instanceof EditRecord && $livewire->getRecord() instanceof Product && is_array($livewire->data['variants'] ?? null)) {
-                    app(StockUnits::class)->describe($livewire->getRecord(), self::itemRows($livewire->data['variants']));
-                }
-            })
-            ->before(function (HasSchemas $livewire) use (&$formWasCurrent): void {
+        return $action
+            ->beforeFormFilled($describe)
+            ->before(function (HasSchemas $livewire) use (&$formWasCurrent, &$known, $describe): void {
+                // An action without a window of its own has not written the rows yet.
+                $describe($livewire);
                 $formWasCurrent = property_exists($livewire, 'catalogEditRevision') && $livewire instanceof EditRecord
                     && $livewire->catalogEditRevision === app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
+                $known = $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product
+                    ? app(StockUnits::class)->inStockOf($livewire->getRecord()) : [];
             })
-            ->after(function (HasSchemas $livewire) use (&$formWasCurrent): void {
+            ->after(function (HasSchemas $livewire) use (&$formWasCurrent, &$known): void {
                 if (! $livewire instanceof EditRecord || ! is_array($livewire->data['variants'] ?? null)) {
                     return;
                 }
-                $livewire->data['variants'] = StockUnitRows::withoutGone($livewire->data['variants']);
+                $livewire->data['variants'] = StockUnitRows::following($livewire->data['variants'], $known);
                 if ($formWasCurrent) {
                     $livewire->catalogEditRevision = app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
                 }

@@ -23,7 +23,7 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 ## Traps met in this codebase
 
 - After a repeater's own button, Filament redraws only the repeater. A number or text in the heading of the section around it goes stale; keep such values out of headings.
-- A header action that writes past an open edit form must refresh the form's fields and the page's edit revision, or the next save fails or undoes the action. See `EditProduct::saleChanged()`. An action inside the form does the same from the page's `data`, and takes the write into the revision only if the form was current before it (`ProductForm::followingSale()`).
+- A header action that writes past an open edit form must refresh the form's fields and the page's edit revision, or the next save fails or undoes the action. See `EditProduct::saleChanged()`. An action that changes the stock from the product page - a sale, a purchase, a write-off, from the header or from inside the form - is wrapped in `ProductForm::followingStock()`: it first writes what the form's rows say about the items, afterwards reads the rows of saved items anew, and takes the write into the revision only if the form was current before it.
 - A repeater's row actions (`extraItemActions`, the bin) are drawn once per row with `['item' => key]`: `visible()` can read that row and show a button on some rows only (`SaleAction::idOfRow()`).
 - A `Select` validates its value against its options. A value typed elsewhere must be in the list first (`Supplier::named()`), also in tests.
 - `fillForm()` replaces the fields' own defaults: a field left out of the array opens empty, required or not. Put every default into that array (`SaleAction::state()`).

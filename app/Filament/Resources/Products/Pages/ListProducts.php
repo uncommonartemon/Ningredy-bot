@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Products\Pages;
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Schemas\ProductCategoryActions;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\ProductTablePreferences;
 use App\Models\Product;
@@ -130,6 +131,8 @@ class ListProducts extends ListRecords
         return [
             // Always there, not only once products are ticked (decision of 2026-12-08): a sale starts from an empty line.
             SaleAction::make(),
+            // The other everyday step beside it (decision of 2026-12-12): items that came, with what they cost.
+            PurchaseAction::make(),
             CreateAction::make(),
             $this->catalogCleanupAction('catalog'),
         ];

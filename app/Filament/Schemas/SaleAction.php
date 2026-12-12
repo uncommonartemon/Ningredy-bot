@@ -4,6 +4,7 @@ namespace App\Filament\Schemas;
 
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
+use App\Filament\Support\ConfigurationOptions;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\CustomerGroupPrice;
@@ -11,7 +12,6 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
-use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\Sales;
 use Closure;
 use Filament\Actions\Action;
@@ -31,7 +31,6 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
@@ -191,8 +190,8 @@ final class SaleAction
                         Select::make('variant_id')->label(__('Товар'))->extraInputAttributes(['aria-label' => __('Товар')])
                             ->required()->searchable()
                             ->searchPrompt(__('Название, код, номер или серийный номер штуки'))
-                            ->getSearchResultsUsing(fn (string $search): array => self::variants($search))
-                            ->getOptionLabelUsing(fn ($value): ?string => self::variantLabel(ProductVariant::query()->with('product')->find($value)))
+                            ->getSearchResultsUsing(fn (string $search): array => ConfigurationOptions::search($search, inStock: true))
+                            ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))
                             ->live()
                             ->afterStateUpdated(function (Get $get, Set $set, $state): void {
                                 $set('price', self::priceOf($state, $get('../../price_source')));
@@ -312,34 +311,6 @@ final class SaleAction
                 $set("lines.{$key}.price", self::priceOf($line['variant_id'], $to));
             }
         }
-    }
-
-    /**
-     * Configurations in stock of the products the words name, found the way every search of the admin finds a product.
-     *
-     * @return array<int, string>
-     */
-    private static function variants(string $search): array
-    {
-        $inStock = fn (Builder $variants): Builder => $variants->where('quantity', '>', 0);
-        $products = app(ProductSearch::class)->apply(Product::query(), $search)->whereHas('variants', $inStock)
-            ->orderByDesc('products.id')->limit(25)->pluck('products.id');
-
-        return $inStock(ProductVariant::query())->with('product')->whereIn('product_id', $products)
-            ->orderByDesc('product_id')->orderByDesc('is_default')->orderBy('id')->get()
-            ->mapWithKeys(fn (ProductVariant $variant): array => [$variant->id => (string) self::variantLabel($variant)])->all();
-    }
-
-    private static function variantLabel(?ProductVariant $variant): ?string
-    {
-        if ($variant === null) {
-            return null;
-        }
-        $name = $variant->name === ProductVariant::DEFAULT_NAME ? null : $variant->name;
-
-        return implode(' · ', array_filter([$variant->product?->title ?? '#'.$variant->id, $name, $variant->color, $variant->sku]))
-            .' — '.__('в наличии :count', ['count' => (int) $variant->quantity])
-            .($variant->price === null ? '' : ', '.Number::format((float) $variant->price, locale: app()->getLocale()).' '.$variant->currency);
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Models\Sale;
 use App\Models\StockUnit;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Keeps a configuration's quantity and its units in stock the same number (operator's decision, 2026-11-11). Whoever changes the quantity - the admin
@@ -141,18 +142,61 @@ class StockUnits
      */
     public function describeArrivals(ProductVariant $variant, array $knownUnitIds, array $purchase): int
     {
-        $details = array_filter([
-            'purchase_price' => is_numeric($purchase['purchase_price'] ?? null) && (float) $purchase['purchase_price'] >= 0 ? $purchase['purchase_price'] : null,
-            'purchased_at' => filled($purchase['purchased_at'] ?? null) ? $purchase['purchased_at'] : null,
-            'supplier' => self::text($purchase['supplier'] ?? null),
-        ], fn (mixed $value): bool => $value !== null);
+        return $this->describePurchase($variant->stockUnits()->inStock()->whereNotIn('id', $knownUnitIds)->get(), $purchase);
+    }
+
+    /**
+     * Items that came in, written in one step (decision of 2026-12-12): as many units as came, each with what it was
+     * bought for, when, from whom and by which paper. A purchase used to be a quantity raised and then every new
+     * row filled in by hand - thirteen items, thirteen prices typed.
+     *
+     * @param  array<string, mixed>  $purchase  purchase_price, purchased_at, supplier, purchase_document
+     * @return Collection<int, StockUnit>
+     */
+    public function receive(ProductVariant $variant, int $count, array $purchase = []): Collection
+    {
+        if ($count < 1) {
+            throw ValidationException::withMessages(['quantity' => __('Пришла хотя бы одна штука.')]);
+        }
+        if ($variant->stockUnits()->inStock()->count() + $count > self::MOST_UNITS) {
+            throw ValidationException::withMessages(['quantity' => __('У одной конфигурации в наличии не больше :most шт.', ['most' => self::MOST_UNITS])]);
+        }
+        $details = [...self::purchase($purchase), ...self::nameOf($variant)];
+        $units = new Collection;
+        $this->quietly(function () use ($variant, $count, $details, $units): void {
+            for ($unit = 0; $unit < $count; $unit++) {
+                $units->push($variant->stockUnits()->create($details));
+            }
+            $variant->forceFill(['quantity' => $variant->stockUnits()->inStock()->count()])->saveQuietly();
+        });
+
+        return $units;
+    }
+
+    /**
+     * What is known of a purchase, written to many units at once (decision of 2026-12-12): one price, day, supplier
+     * and paper for all of them. Only what was given is written; what was left empty stays as each unit has it.
+     *
+     * @param  iterable<StockUnit>  $units
+     * @param  array<string, mixed>  $purchase  purchase_price, purchased_at, supplier, purchase_document
+     * @return int how many units were written
+     */
+    public function describePurchase(iterable $units, array $purchase): int
+    {
+        $details = self::purchase($purchase);
         if ($details === []) {
             return 0;
         }
-        $arrived = $variant->stockUnits()->inStock()->whereNotIn('id', $knownUnitIds)->get();
-        $arrived->each(fn (StockUnit $unit) => $unit->update($details));
 
-        return $arrived->count();
+        return DB::transaction(function () use ($units, $details): int {
+            $written = 0;
+            foreach ($units as $unit) {
+                $unit->update($details);
+                $written++;
+            }
+
+            return $written;
+        });
     }
 
     /**
@@ -172,6 +216,13 @@ class StockUnits
         }
         DB::transaction(fn () => StockUnit::query()->whereIn('product_variant_id', $product->variants()->select('id'))->inStock()
             ->whereKey($rows->keys()->all())->get()->each(fn (StockUnit $unit) => $unit->update(self::details($rows[$unit->id]))));
+    }
+
+    /** @return list<int> the product's units in stock, of all its configurations */
+    public function inStockOf(Product $product): array
+    {
+        return StockUnit::query()->whereIn('product_variant_id', $product->variants()->select('id'))->inStock()
+            ->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
     /** How many units of the product the books keep once it is deleted: all but the rows that only stood for the quantity. */
@@ -289,6 +340,24 @@ class StockUnits
     private static function nameOf(ProductVariant $variant): array
     {
         return ['product_title' => $variant->product?->title, 'currency' => $variant->currency];
+    }
+
+    /**
+     * What was said of a purchase, cleaned: only what was really given.
+     *
+     * @param  array<string, mixed>  $purchase
+     * @return array<string, mixed>
+     */
+    private static function purchase(array $purchase): array
+    {
+        $document = self::text($purchase['purchase_document'] ?? null);
+
+        return array_filter([
+            'purchase_price' => is_numeric($purchase['purchase_price'] ?? null) && (float) $purchase['purchase_price'] >= 0 ? $purchase['purchase_price'] : null,
+            'purchased_at' => filled($purchase['purchased_at'] ?? null) ? $purchase['purchased_at'] : null,
+            'supplier' => self::text($purchase['supplier'] ?? null),
+            'purchase_document' => $document === null ? null : mb_substr($document, 0, 120),
+        ], fn (mixed $value): bool => $value !== null);
     }
 
     /**

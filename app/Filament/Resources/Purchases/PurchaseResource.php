@@ -108,7 +108,8 @@ class PurchaseResource extends Resource
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereNull('purchase_price')),
             ])
-            ->recordActions(StockUnitResource::unitActions());
+            ->recordActions(StockUnitResource::unitActions())
+            ->toolbarActions(StockUnitResource::unitsActions());
     }
 
     /** The currency most units are priced in; the shop's own when there are no units yet. */

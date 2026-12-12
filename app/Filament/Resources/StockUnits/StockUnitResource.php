@@ -7,6 +7,7 @@ use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
@@ -14,6 +15,7 @@ use App\Models\Supplier;
 use App\Services\Catalog\StockUnits;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -162,7 +164,8 @@ class StockUnitResource extends Resource
                 SelectFilter::make('supplier')->label(__('Поставщик'))
                     ->options(fn (): array => Supplier::options()),
             ])
-            ->recordActions(self::unitActions());
+            ->recordActions(self::unitActions())
+            ->toolbarActions(self::unitsActions());
     }
 
     /** The unit's own copy of its product's name: it is still there when the product is deleted. */
@@ -228,6 +231,16 @@ class StockUnitResource extends Resource
                     ->modalDescription(__('Только для ошибки: такой штуки не было. Запись исчезнет из закупок и учёта; если она была в наличии, количество товара уменьшится на одну.')),
             ]),
         ];
+    }
+
+    /**
+     * What is done with the units ticked, the same in the stock and in the history of purchases.
+     *
+     * @return list<BulkAction>
+     */
+    public static function unitsActions(): array
+    {
+        return [PurchaseAction::bulk()];
     }
 
     /** The whole list for a spreadsheet: semicolons and a byte order mark, as Excel opens it. */
