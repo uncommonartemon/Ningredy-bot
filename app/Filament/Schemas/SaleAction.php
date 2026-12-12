@@ -26,6 +26,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Size;
@@ -46,6 +47,9 @@ final class SaleAction
 {
     /** In the choice of where a line's price comes from: the configuration's own price. */
     public const string ORDINARY = 'ordinary';
+
+    /** @var array{0: \WeakReference<object>, 1: string, 2: array<string, Collection<int, StockUnit>>}|null what the open form's lines would take */
+    private static ?array $leaving = null;
 
     /** @return array<string, string> */
     public static function payments(): array
@@ -184,6 +188,7 @@ final class SaleAction
                         TableColumn::make(__('Товар')),
                         TableColumn::make(__('Количество'))->width('7rem'),
                         TableColumn::make(__('Цена за штуку'))->width('9rem'),
+                        TableColumn::make(__('Закупка за штуку'))->width('9rem'),
                         TableColumn::make(__('Какие именно штуки'))->width('15rem'),
                     ])->compact()
                     ->schema([
@@ -197,10 +202,19 @@ final class SaleAction
                                 $set('price', self::priceOf($state, $get('../../price_source')));
                                 $set('unit_ids', []);
                             }),
+                        // Told to the form at once: which items go, what they were bought for and what the deal earns follow it.
                         TextInput::make('quantity')->label(__('Количество'))->extraInputAttributes(['aria-label' => __('Количество')])
-                            ->integer()->minValue(1)->default(1)->required(),
+                            ->integer()->minValue(1)->default(1)->required()->live(onBlur: true),
                         TextInput::make('price')->label(__('Цена за штуку'))->extraInputAttributes(['aria-label' => __('Цена за штуку')])
-                            ->numeric()->minValue(0)->required(),
+                            ->numeric()->minValue(0)->required()->live(onBlur: true),
+                        // What the items of the line were bought for (decision of 2026-12-12). Known - it is shown, and
+                        // it is not the sale's to change. Not written for some of them - the sale asks for it here, at
+                        // the moment the profit depends on it, and writes it to those items.
+                        TextInput::make('purchase_price')->label(__('Закупка за штуку'))->extraInputAttributes(['aria-label' => __('Закупка за штуку')])
+                            ->numeric()->minValue(0)->live(onBlur: true)
+                            ->placeholder(fn (TextInput $component, mixed $livewire): ?string => self::purchaseOf(self::unitsOf($component, $livewire)))
+                            ->disabled(fn (TextInput $component, mixed $livewire): bool => ! self::unitsOf($component, $livewire)
+                                ->contains(fn (StockUnit $unit): bool => $unit->purchase_price === null)),
                         // Three near-identical items are three units with their own purchase: naming the one that went keeps the profit true.
                         Select::make('unit_ids')->label(__('Какие именно штуки'))->extraInputAttributes(['aria-label' => __('Какие именно штуки')])
                             ->multiple()->placeholder(__('любые'))
@@ -212,7 +226,12 @@ final class SaleAction
                                 }
                             }),
                     ])
-                    ->addActionLabel(__('Добавить товар'))->reorderable(false)->minItems(1)->defaultItems(1),
+                    ->addActionLabel(__('Добавить товар'))->reorderable(false)->minItems(1)->defaultItems(1)
+                    // The sum under the table counts every line: a line added or removed redraws it too.
+                    ->partiallyRenderAfterActionsCalled(false),
+                // What the deal comes to before it is written: the sum, and what it earns over the purchase.
+                Text::make(fn (Get $get, mixed $livewire): string => self::summary((array) ($get('lines') ?? []), $livewire)['text'])->key('saleSummary')
+                    ->color(fn (Get $get, mixed $livewire): string => self::summary((array) ($get('lines') ?? []), $livewire)['missing'] > 0 ? 'warning' : 'gray'),
                 // A customer of a group buys at the group's prices, as on the site; the choice above stays open.
                 Fieldset::make(__('Кому и как'))->columns(3)->schema(self::details(onCustomer: function (Get $get, Set $set, Customer $customer): void {
                     $group = $customer->group?->is_active ? (string) $customer->group->id : self::ORDINARY;
@@ -235,14 +254,101 @@ final class SaleAction
                     throw ValidationException::withMessages(collect($exception->errors())
                         ->mapWithKeys(fn (array $messages, string $field): array => [$schema->getStatePath().'.'.$field => $messages])->all());
                 }
+                self::$leaving = null;
                 $units = $sale->units()->get();
-                Notification::make()->success()
+                $unpriced = $units->whereNull('purchase_price')->count();
+                $notification = Notification::make()->success()
                     ->title(__('Продажа :code записана', ['code' => $sale->code]))
                     ->body(__(':count шт. на :total', ['count' => $units->count(),
-                        'total' => Number::format((float) $units->sum('sold_price'), 2, locale: app()->getLocale()).' '.$sale->currency]))
-                    ->actions([Action::make('open')->label(__('Открыть продажи'))->url(SaleResource::getUrl('index', ['search' => $sale->code]))])
-                    ->send();
+                        'total' => Number::format((float) $units->sum('sold_price'), 2, locale: app()->getLocale()).' '.$sale->currency])
+                        // A sale that cannot say what it earned says so at once, where it is still easy to complete.
+                        .($unpriced > 0 ? '. '.__('У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.', ['count' => $unpriced])
+                            : ' · '.__('прибыль :profit', ['profit' => self::money((float) $units->sum(fn (StockUnit $unit): float => (float) $unit->sold_price - (float) $unit->purchase_price))])))
+                    ->actions([Action::make('open')->label(__('Открыть продажи'))->url(SaleResource::getUrl('index', ['search' => $sale->code]))]);
+                ($unpriced > 0 ? $notification->persistent() : $notification)->send();
             });
+    }
+
+    /**
+     * The units each line of the open form would take, read once for one state of its lines.
+     *
+     * @return array<string, Collection<int, StockUnit>>
+     */
+    private static function leaving(array $lines, mixed $livewire): array
+    {
+        $state = md5((string) json_encode($lines));
+        // Remembered for the page object of this very request and this very state of the lines: the next request
+        // is another object, and the books may have changed by then.
+        if (self::$leaving === null || self::$leaving[0]->get() !== $livewire || self::$leaving[1] !== $state) {
+            self::$leaving = [\WeakReference::create($livewire), $state, app(Sales::class)->leaving($lines)];
+        }
+
+        return self::$leaving[2];
+    }
+
+    /**
+     * The units the line of this field would take.
+     *
+     * @return Collection<int, StockUnit>
+     */
+    private static function unitsOf(TextInput $field, mixed $livewire): Collection
+    {
+        // The field stands in a line of the lines: «…lines.<the line's key>.purchase_price».
+        $path = explode('.', $field->getStatePath());
+        $line = $path[count($path) - 2] ?? '';
+        $lines = data_get($livewire, implode('.', array_slice($path, 0, -2)));
+
+        return self::leaving(is_array($lines) ? $lines : [], $livewire)[$line] ?? new Collection;
+    }
+
+    /** What the units were bought for, as a line of the form shows it: the price, the range of prices, or how many have none. */
+    private static function purchaseOf(Collection $units): ?string
+    {
+        if ($units->isEmpty()) {
+            return null;
+        }
+        $unpriced = $units->whereNull('purchase_price')->count();
+        if ($unpriced > 0) {
+            return __('нет у :count шт.', ['count' => $unpriced]);
+        }
+        [$least, $most] = [(float) $units->min('purchase_price'), (float) $units->max('purchase_price')];
+
+        return $least === $most ? self::money($least) : self::money($least).'–'.self::money($most);
+    }
+
+    /**
+     * What the deal comes to as its lines stand: how many items, for how much, what they were bought for and what is
+     * earned. Items nobody wrote a purchase price for - neither the books nor the line - are counted apart.
+     *
+     * @param  array<int|string, mixed>  $lines
+     * @return array{text: string, missing: int}
+     */
+    private static function summary(array $lines, mixed $livewire): array
+    {
+        [$count, $total, $cost, $missing, $currency] = [0, 0.0, 0.0, 0, null];
+        foreach (self::leaving($lines, $livewire) as $key => $units) {
+            $line = (array) ($lines[$key] ?? []);
+            foreach ($units as $unit) {
+                $count++;
+                $currency ??= $unit->variant?->currency ?? $unit->currency;
+                $total += (float) (is_numeric($line['price'] ?? null) ? $line['price'] : $unit->variant?->price);
+                $bought = $unit->purchase_price ?? (is_numeric($line['purchase_price'] ?? null) ? $line['purchase_price'] : null);
+                $bought === null ? $missing++ : $cost += (float) $bought;
+            }
+        }
+        if ($count === 0) {
+            return ['text' => '', 'missing' => 0];
+        }
+        $sum = __('Итого: :count шт. на :total', ['count' => $count, 'total' => self::money($total).' '.$currency]);
+
+        return ['missing' => $missing, 'text' => $missing > 0
+            ? $sum.'. '.__('У :count шт. нет цены закупки: впишите её в строке, иначе прибыль этой продажи не посчитается.', ['count' => $missing])
+            : $sum.' · '.__('закупка :cost', ['cost' => self::money($cost)]).' · '.__('прибыль :profit', ['profit' => self::money($total - $cost)])];
+    }
+
+    private static function money(float $amount): string
+    {
+        return (string) Number::format($amount, maxPrecision: 2, locale: app()->getLocale());
     }
 
     /**
@@ -259,11 +365,11 @@ final class SaleAction
             $variants = $product->variants()->orderByDesc('is_default')->orderBy('id')->get();
             $variant = $variants->firstWhere('quantity', '>', 0) ?? $variants->first();
             if ($variant !== null) {
-                $lines[] = ['variant_id' => $variant->id, 'quantity' => 1, 'price' => $variant->price, 'unit_ids' => []];
+                $lines[] = ['variant_id' => $variant->id, 'quantity' => 1, 'price' => $variant->price, 'purchase_price' => null, 'unit_ids' => []];
             }
         }
 
-        return self::opening($lines === [] ? [['variant_id' => null, 'quantity' => 1, 'price' => null, 'unit_ids' => []]] : $lines);
+        return self::opening($lines === [] ? [['variant_id' => null, 'quantity' => 1, 'price' => null, 'purchase_price' => null, 'unit_ids' => []]] : $lines);
     }
 
     /**

@@ -201,10 +201,30 @@ class SaleResource extends Resource
                 // The row is wide with what was sold, so its buttons are pictures with a hint; a press on the row opens the card.
                 ViewAction::make()->iconButton()->modalHeading(fn (Sale $record): string => __('Продажа :code', ['code' => $record->code])),
                 EditAction::make()->iconButton()->modalHeading(fn (Sale $record): string => __('Продажа :code', ['code' => $record->code])),
-                ActionGroup::make([self::cancelAction()]),
+                ActionGroup::make([self::completePurchaseAction(), self::cancelAction()]),
             ])
             ->recordAction('view')
             ->searchPlaceholder(__('Номер, товар, покупатель, документ'));
+    }
+
+    /**
+     * A sale written without a purchase price is completed from its own row (decision of 2026-12-12): one price for
+     * its items that have none, and the sale says what it earned. Shown only on a sale that waits for it.
+     */
+    public static function completePurchaseAction(): Action
+    {
+        $unpriced = fn (Sale $record): int => $record->units()->whereNull('purchase_price')->count();
+
+        return Action::make('completePurchase')->label(__('Указать закупку'))->icon(Heroicon::OutlinedPencilSquare)
+            ->visible(fn (Sale $record): bool => $unpriced($record) > 0)
+            ->modalHeading(fn (Sale $record): string => __('Закупка продажи :code', ['code' => $record->code]))
+            ->modalDescription(fn (Sale $record): string => __('Запишется штукам этой продажи, у которых цены закупки нет: :count шт. Разные цены закупки вписываются по штукам в карточке продажи.', ['count' => $unpriced($record)]))
+            ->modalSubmitActionLabel(__('Записать закупку'))
+            ->schema([TextInput::make('purchase_price')->label(__('Цена закупки за штуку'))->numeric()->minValue(0)->maxValue(9999999999.99)->required()])
+            ->action(function (Sale $record, array $data): void {
+                $written = app(Sales::class)->completePurchase($record, $data['purchase_price']);
+                Notification::make()->success()->title(__('Закупка записана у :count шт.', ['count' => $written]))->send();
+            });
     }
 
     /** A sale that did not happen. It says what comes back and what cannot before it runs. */

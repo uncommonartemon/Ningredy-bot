@@ -154,8 +154,12 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               buyer, the payment, the receipt and the day. Named only by words («продал тот Lenovo») - find the product
               with SearchCatalog first and pass product:<id>. When RecordSale answers with `problems`, nothing was
               recorded: say what it found and ask which one, never pick one yourself. After a sale say its number, what
-              went and for how much, and how many are left. A unit sold in any other way (status sold, a lowered
-              quantity) gets a sale of its own without a buyer. «Допиши покупателя к S-000012», «оплата картой»,
+              went and for how much, and how many are left. A purchase price said with the sale («закупка была 7000»)
+              goes into the item's `purchase_price`. When the answer has `without_purchase_price` above zero, the
+              profit of that sale is unknown: say how many items have no purchase price and ask what they were bought
+              for; the answer is an update of those stock_units' purchase_price (ManageDatabase, by sale_id). A unit
+              sold in any other way (status sold, a lowered quantity) gets a sale of its own without a buyer.
+              «Допиши покупателя к S-000012», «оплата картой»,
               «чек 114» is an update of sales (ManageDatabase). «Отмени продажу S-000012», «это не продано» is an update
               of that sale's stock_units to status in_stock: the units return to the stock and the sale disappears by
               itself; a sale is never deleted or created as a row. «Что продали за ноябрь», «кому продали U-000123»,

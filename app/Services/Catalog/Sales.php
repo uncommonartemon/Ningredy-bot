@@ -5,6 +5,7 @@ namespace App\Services\Catalog;
 use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -27,7 +28,11 @@ class Sales
      * very units; a price is the price of one item, and without one it is the configuration's.
      * Nothing is written unless every line can be sold.
      *
-     * @param  array<int|string, array{variant_id?: mixed, quantity?: mixed, price?: mixed, unit_ids?: mixed}>  $lines
+     * A line may say what one of its items was bought for (decision of 2026-12-12): that is written to the items of
+     * the line nobody wrote a purchase price for, so the sale knows what it earned. A purchase price already in the
+     * books is not the sale's to change.
+     *
+     * @param  array<int|string, array{variant_id?: mixed, quantity?: mixed, price?: mixed, unit_ids?: mixed, purchase_price?: mixed}>  $lines
      * @param  array<string, mixed>  $details  sold_at, customer_id, buyer_name, buyer_contact, payment_method, document, note
      */
     public function record(array $lines, array $details = []): Sale
@@ -35,8 +40,9 @@ class Sales
         return DB::transaction(function () use ($lines, $details): Sale {
             $leaving = [];
             foreach ($lines as $key => $line) {
+                $purchase = $this->price($line['purchase_price'] ?? null, (string) $key, 'purchase_price');
                 foreach ($this->unitsOf($line, (string) $key, array_keys($leaving)) as $unit) {
-                    $leaving[$unit->id] = [$unit, $this->price($line['price'] ?? null, (string) $key)];
+                    $leaving[$unit->id] = [$unit, $this->price($line['price'] ?? null, (string) $key), $purchase];
                 }
             }
             if ($leaving === []) {
@@ -49,13 +55,49 @@ class Sales
             }
 
             $sale = Sale::query()->create([...self::details($details), 'currency' => $currencies->first() ?: null]);
-            foreach ($leaving as [$unit, $price]) {
+            foreach ($leaving as [$unit, $price, $purchase]) {
                 $unit->forceFill(['status' => StockUnit::SOLD, 'sale_id' => $sale->id, 'sold_at' => $sale->sold_at,
-                    'sold_price' => $price ?? $unit->variant?->price])->save();
+                    'sold_price' => $price ?? $unit->variant?->price, 'purchase_price' => $unit->purchase_price ?? $purchase])->save();
             }
 
             return $sale->refresh();
         });
+    }
+
+    /**
+     * What a sale of these lines would take, with nothing written: for each line the units that would leave - the
+     * ones it names, then as many more as its quantity asks for. A line that cannot be sold as it stands takes none.
+     * The sale form reads it to show what the items were bought for and to ask for a purchase price nobody wrote.
+     *
+     * @param  array<int|string, mixed>  $lines
+     * @return array<string, Collection<int, StockUnit>>
+     */
+    public function leaving(array $lines): array
+    {
+        $taken = [];
+        $units = [];
+        foreach ($lines as $key => $line) {
+            try {
+                $ofLine = is_array($line) ? $this->unitsOf($line, (string) $key, $taken) : [];
+            } catch (ValidationException) {
+                $ofLine = [];
+            }
+            $units[(string) $key] = new Collection($ofLine);
+            $taken = [...$taken, ...array_map(fn (StockUnit $unit): int => (int) $unit->id, $ofLine)];
+        }
+
+        return $units;
+    }
+
+    /**
+     * A sale written without a purchase price is completed in one step (decision of 2026-12-12): one price for its
+     * units that have none. The units that have one keep it.
+     *
+     * @return int how many units were written
+     */
+    public function completePurchase(Sale $sale, mixed $price): int
+    {
+        return app(StockUnits::class)->describePurchase($sale->units()->whereNull('purchase_price')->get(), ['purchase_price' => $price]);
     }
 
     /**
@@ -184,13 +226,13 @@ class Sales
         return [...$units->all(), ...$more->all()];
     }
 
-    private function price(mixed $price, string $key): ?string
+    private function price(mixed $price, string $key, string $field = 'price'): ?string
     {
         if ($price === null || $price === '') {
             return null;
         }
         if (! is_numeric($price) || (float) $price < 0 || (float) $price > 9999999999.99) {
-            throw ValidationException::withMessages(["lines.{$key}.price" => __('Цена — число не меньше нуля.')]);
+            throw ValidationException::withMessages(["lines.{$key}.{$field}" => __('Цена — число не меньше нуля.')]);
         }
 
         return (string) $price;

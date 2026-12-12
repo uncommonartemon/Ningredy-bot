@@ -1324,5 +1324,15 @@
     "У одной конфигурации в наличии не больше :most шт.": "One configuration holds at most :most pcs in stock.",
     "Сколько штук пришло и за сколько куплена каждая. Штуки появятся в наличии со своими номерами, количество на сайте вырастет.": "How many items came and what each was bought for. They appear in stock with their own numbers, and the quantity on the site grows.",
     "Одна цена, дата и поставщик сразу многим штукам. Записывается только заполненное: пустое поле оставляет у штуки то, что было.": "One price, date and supplier for many items at once. Only what is filled in is written: an empty field leaves each item as it was.",
-    "Одна цена, дата, поставщик и документ сразу всем отмеченным. Записывается только заполненное: пустое поле оставляет у штуки то, что было.": "One price, date, supplier and document for all ticked items at once. Only what is filled in is written: an empty field leaves each item as it was."
+    "Одна цена, дата, поставщик и документ сразу всем отмеченным. Записывается только заполненное: пустое поле оставляет у штуки то, что было.": "One price, date, supplier and document for all ticked items at once. Only what is filled in is written: an empty field leaves each item as it was.",
+    "Без закупки": "No purchase price",
+    "Закупка за штуку": "Purchase per item",
+    "Закупка продажи :code": "Purchase of sale :code",
+    "закупка :cost": "purchase :cost",
+    "прибыль :profit": "profit :profit",
+    "нет у :count шт.": "missing for :count pcs",
+    "Итого: :count шт. на :total": "Total: :count pcs for :total",
+    "Запишется штукам этой продажи, у которых цены закупки нет: :count шт. Разные цены закупки вписываются по штукам в карточке продажи.": "Written to the items of this sale that have no purchase price: :count pcs. Different purchase prices are typed item by item in the sale's card.",
+    "У :count шт. нет цены закупки: впишите её в строке, иначе прибыль этой продажи не посчитается.": ":count pcs have no purchase price: type it in the line, or this sale's profit will not be counted.",
+    "У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.": ":count pcs have no purchase price — the profit is not counted. Complete it: «Set the purchase» in the menu of the sale's row."
 }

@@ -1324,5 +1324,15 @@
     "У одной конфигурации в наличии не больше :most шт.": "Jedna konfigurace má skladem nejvýše :most ks.",
     "Сколько штук пришло и за сколько куплена каждая. Штуки появятся в наличии со своими номерами, количество на сайте вырастет.": "Kolik kusů přišlo a za kolik byl každý koupen. Kusy se objeví skladem se svými čísly a množství na webu vzroste.",
     "Одна цена, дата и поставщик сразу многим штукам. Записывается только заполненное: пустое поле оставляет у штуки то, что было.": "Jedna cena, datum a dodavatel pro více kusů najednou. Zapíše se jen vyplněné: prázdné pole nechá u kusu to, co bylo.",
-    "Одна цена, дата, поставщик и документ сразу всем отмеченным. Записывается только заполненное: пустое поле оставляет у штуки то, что было.": "Jedna cena, datum, dodavatel a doklad pro všechny označené najednou. Zapíše se jen vyplněné: prázdné pole nechá u kusu to, co bylo."
+    "Одна цена, дата, поставщик и документ сразу всем отмеченным. Записывается только заполненное: пустое поле оставляет у штуки то, что было.": "Jedna cena, datum, dodavatel a doklad pro všechny označené najednou. Zapíše se jen vyplněné: prázdné pole nechá u kusu to, co bylo.",
+    "Без закупки": "Bez nákupní ceny",
+    "Закупка за штуку": "Nákup za kus",
+    "Закупка продажи :code": "Nákup prodeje :code",
+    "закупка :cost": "nákup :cost",
+    "прибыль :profit": "zisk :profit",
+    "нет у :count шт.": "chybí u :count ks",
+    "Итого: :count шт. на :total": "Celkem: :count ks za :total",
+    "Запишется штукам этой продажи, у которых цены закупки нет: :count шт. Разные цены закупки вписываются по штукам в карточке продажи.": "Zapíše se kusům tohoto prodeje, které nemají nákupní cenu: :count ks. Různé nákupní ceny se zapisují po kusech v kartě prodeje.",
+    "У :count шт. нет цены закупки: впишите её в строке, иначе прибыль этой продажи не посчитается.": ":count ks nemá nákupní cenu: zapište ji v řádku, jinak se zisk tohoto prodeje nespočítá.",
+    "У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.": ":count ks nemá nákupní cenu — zisk není spočítán. Doplňte ji: «Zapsat nákup» v nabídce řádku prodeje."
 }
