@@ -13,6 +13,7 @@ use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductSearchHint;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Products\ProductCondition;
@@ -63,7 +64,15 @@ class ProductsTable
                 TextColumn::make('category.name')->label(__('Категория'))->formatStateUsing(LocalizedName::ofRelation('category'))->sortable()->toggleable(),
                 TextColumn::make('defaultVariant.price')->label(__('Цена'))->numeric(decimalPlaces: 2)
                     ->suffix(fn (Product $record): string => filled($record->defaultVariant?->currency) ? ' '.$record->defaultVariant->currency : '')
-                    ->tooltip(__('product-table.primary_variant'))->placeholder('—')->alignEnd()->toggleable(),
+                    ->tooltip(__('product-table.primary_variant'))->placeholder('—')->alignEnd()
+                    // Sorted by the price the row shows, the main configuration's (decision of 2026-12-12); a product
+                    // without a price is last either way - it has no place among the prices.
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $price = ProductVariant::query()->select('price')->whereColumn('product_variants.product_id', 'products.id')
+                            ->where('is_default', true)->limit(1);
+
+                        return $query->orderByRaw('('.$price->toSql().') is null', $price->getBindings())->orderBy($price, $direction);
+                    })->toggleable(),
                 TextColumn::make('visibility')->label(__('product-table.visibility'))->badge()
                     ->state(fn (Product $record): string => $record->status === 'published'
                         ? ($record->is_active ? 'visible' : 'hidden') : $record->status)
@@ -73,7 +82,12 @@ class ProductsTable
                     })
                     ->color(fn (string $state): string => match ($state) {
                         'visible' => 'success', 'draft' => 'warning', default => 'gray',
-                    })->toggleable(),
+                    })
+                    // Sorted as the badge reads: on the site, hidden from it, then the cards not published, by their state.
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderByRaw("case when products.status = 'published' and products.is_active = 1 then 0 when products.status = 'published' then 1 else 2 end "
+                            .($direction === 'desc' ? 'desc' : 'asc'))
+                        ->orderBy('products.status', $direction))->toggleable(),
                 // Units on hand across all of the product's offers (operator, 2026-11-08).
                 TextColumn::make('variants_sum_quantity')->label(__('На складе, шт.'))->sum('variants', 'quantity')
                     ->numeric()->placeholder('—')->alignEnd()->sortable()->toggleable(),
