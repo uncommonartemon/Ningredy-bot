@@ -32,7 +32,7 @@ The shop sells one-off items, and the same products come in again. The books are
 
 - Off sale: the product sleeps. Nothing of it is lost; the same product coming in again wakes its card, with how many came and what they cost, in one step.
 - Deleted: for a card that was a mistake. Sales stay in the books.
-- Nothing goes to sleep by itself when the last item is sold.
+- Nothing goes to sleep by itself when the last item is sold. What the storefront says about a configuration does follow its units (decision of 2026-12-12): the units in stock crossing zero in one operation turn `in_stock` into `out_of_stock` and back; `preorder` and `unknown` are words chosen by hand and stay when the last unit goes. Every recount ends in `StockUnits::recount()`; a new way of changing the stock must go through it, not write the quantity itself.
 
 ## When adding to this area
 
