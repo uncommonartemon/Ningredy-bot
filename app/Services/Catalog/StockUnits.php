@@ -8,7 +8,9 @@ use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Keeps a configuration's quantity and its units in stock the same number (operator's decision, 2026-11-11). Whoever changes the quantity - the admin
@@ -24,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  * The books are a history, and a sold-out product is deleted from the catalog sooner or later.
  * So a unit carries its product's name and currency itself, and what the books know about it
  * stays when the product goes.
+ *
+ * What the storefront says about a configuration follows its units too (decision of 2026-12-12): the
+ * last one gone makes «в наличии» «нет», and items there again are «в наличии» (`recount()`).
  */
 class StockUnits
 {
@@ -79,12 +84,15 @@ class StockUnits
         if ($this->busy || ($rows === null && ! $inserted && ! $variant->wasChanged('quantity'))) {
             return;
         }
+        // Counted before the units follow the save: the storefront's word moves only when their number crosses zero.
+        $before = $variant->stockUnits()->inStock()->count();
         // What leaves in this one step is one deal.
-        app(Sales::class)->together(fn () => $this->quietly(function () use ($variant, $rows): void {
+        app(Sales::class)->together(fn () => $this->quietly(function () use ($variant, $rows, $before, $inserted): void {
             if ($rows !== null) {
                 $this->applyRows($variant, $rows);
             }
             $this->matchQuantity($variant);
+            $this->recount($variant, $before, saved: true, inserted: $inserted);
         }));
     }
 
@@ -97,7 +105,10 @@ class StockUnits
         $this->quietly(function () use ($unit): void {
             foreach (array_unique(array_filter([$unit->product_variant_id, $unit->getOriginal('product_variant_id')])) as $variantId) {
                 $variant = ProductVariant::query()->find($variantId);
-                $variant?->forceFill(['quantity' => $variant->stockUnits()->inStock()->count()])->saveQuietly();
+                // The stored quantity is the count of the moment before this unit changed: the two are kept equal.
+                if ($variant !== null) {
+                    $this->recount($variant, (int) $variant->quantity);
+                }
             }
         });
     }
@@ -116,10 +127,89 @@ class StockUnits
         return $sale;
     }
 
-    /** Takes one unit out of the stock without a sale: lost, broken, used for parts. */
-    public function writeOff(StockUnit $unit): void
+    /**
+     * Takes items out of the stock without a sale (decision of 2026-12-12): lost, broken, used for parts, not found
+     * when the shelf was counted. One step for as many items as it is about, with why and when. It is not a sale: it
+     * brings no money and no buyer, and the books count what was paid for the items as written off. Only an item in
+     * stock is written off; one that left already is not touched.
+     *
+     * @param  StockUnit|iterable<StockUnit>  $units
+     * @param  array{reason?: mixed, at?: mixed}  $details  why, and the day when it is not today
+     * @return int how many were written off
+     */
+    public function writeOff(StockUnit|iterable $units, array $details = []): int
     {
-        $unit->update(['status' => StockUnit::WRITTEN_OFF, 'sold_at' => null, 'sold_price' => null]);
+        $state = ['status' => StockUnit::WRITTEN_OFF, 'sold_at' => null, 'sold_price' => null,
+            'write_off_reason' => self::text($details['reason'] ?? null),
+            'written_off_at' => self::dayOf($details['at'] ?? null)];
+
+        return DB::transaction(function () use ($units, $state): int {
+            $written = 0;
+            foreach ($units instanceof StockUnit ? [$units] : $units as $unit) {
+                // The books decide, not the object in hand: another step may have taken the item meanwhile, or its row.
+                $now = $unit->fresh();
+                if ($now?->status === StockUnit::IN_STOCK) {
+                    $unit->setRawAttributes($now->getAttributes(), sync: true)->update($state);
+                    $written++;
+                }
+            }
+
+            return $written;
+        });
+    }
+
+    /**
+     * Items written off when it is known how many and not which - the shelf was counted and two are missing: the
+     * line names the configuration and the quantity, and may name the very units, as a line of a sale does.
+     *
+     * @param  array{variant_id?: mixed, quantity?: mixed, unit_ids?: mixed}  $line
+     * @param  array{reason?: mixed, at?: mixed}  $details
+     * @return Collection<int, StockUnit> the units written off
+     */
+    public function writeOffSome(array $line, array $details = []): Collection
+    {
+        return DB::transaction(function () use ($line, $details): Collection {
+            $units = new Collection($this->leavingBy($line));
+            $this->writeOff($units, $details);
+
+            return $units;
+        });
+    }
+
+    /**
+     * The units a line takes out of the stock - a line of a sale or of a write-off: the ones it names, then as many
+     * more of the configuration as its quantity asks for, chosen as `nextToLeave` chooses. A line that cannot be
+     * done as it stands is refused, with the reason under its own field.
+     *
+     * @param  array<string, mixed>  $line  variant_id, quantity, unit_ids
+     * @param  list<int>  $taken  units other lines of the same step already took
+     * @return list<StockUnit>
+     */
+    public function leavingBy(array $line, array $taken = []): array
+    {
+        $named = array_values(array_unique(array_map('intval', array_filter((array) ($line['unit_ids'] ?? []), 'is_numeric'))));
+        $units = $named === [] ? collect() : StockUnit::query()->with('variant')->whereKey($named)->get();
+        $variantId = is_numeric($line['variant_id'] ?? null) ? (int) $line['variant_id'] : $units->first()?->product_variant_id;
+        foreach ($named as $unitId) {
+            $unit = $units->firstWhere('id', $unitId);
+            if ($unit === null || $unit->status !== StockUnit::IN_STOCK || in_array($unit->id, $taken, true)
+                || $unit->product_variant_id === null || $unit->product_variant_id !== $variantId) {
+                throw ValidationException::withMessages(['unit_ids' => __('Этой штуки нет в наличии у выбранного товара: :code',
+                    ['code' => $unit?->code ?? '#'.$unitId])]);
+            }
+        }
+        $variant = $variantId === null ? null : ProductVariant::query()->with('product')->find($variantId);
+        if ($variant === null) {
+            throw ValidationException::withMessages(['variant_id' => __('Выберите товар.')]);
+        }
+        $quantity = max(count($named), is_numeric($line['quantity'] ?? null) ? (int) $line['quantity'] : 1, 1);
+        $more = $this->nextToLeave($variant, $quantity - count($named), [...$taken, ...$named]);
+        if (count($named) + $more->count() < $quantity) {
+            throw ValidationException::withMessages(['quantity' => __('В наличии :count шт.: :title',
+                ['count' => count($named) + $more->count(), 'title' => $variant->product?->title ?? '#'.$variant->id])]);
+        }
+
+        return [...$units->all(), ...$more->all()];
     }
 
     /** Puts a unit back: a sale that did not happen, a mistake in the books. */
@@ -141,18 +231,88 @@ class StockUnits
      */
     public function describeArrivals(ProductVariant $variant, array $knownUnitIds, array $purchase): int
     {
-        $details = array_filter([
-            'purchase_price' => is_numeric($purchase['purchase_price'] ?? null) && (float) $purchase['purchase_price'] >= 0 ? $purchase['purchase_price'] : null,
-            'purchased_at' => filled($purchase['purchased_at'] ?? null) ? $purchase['purchased_at'] : null,
-            'supplier' => self::text($purchase['supplier'] ?? null),
-        ], fn (mixed $value): bool => $value !== null);
+        return $this->describePurchase($variant->stockUnits()->inStock()->whereNotIn('id', $knownUnitIds)->get(), $purchase);
+    }
+
+    /**
+     * Items that came in, written in one step (decision of 2026-12-12): as many units as came, each with what it was
+     * bought for, when, from whom and by which paper. A purchase used to be a quantity raised and then every new
+     * row filled in by hand - thirteen items, thirteen prices typed.
+     *
+     * @param  array<string, mixed>  $purchase  purchase_price, purchased_at, supplier, purchase_document
+     * @return Collection<int, StockUnit>
+     */
+    public function receive(ProductVariant $variant, int $count, array $purchase = []): Collection
+    {
+        if ($count < 1) {
+            throw ValidationException::withMessages(['quantity' => __('Пришла хотя бы одна штука.')]);
+        }
+        $before = $variant->stockUnits()->inStock()->count();
+        if ($before + $count > self::MOST_UNITS) {
+            throw ValidationException::withMessages(['quantity' => __('У одной конфигурации в наличии не больше :most шт.', ['most' => self::MOST_UNITS])]);
+        }
+        $details = [...self::purchase($purchase), ...self::nameOf($variant)];
+        $units = new Collection;
+        $this->quietly(function () use ($variant, $count, $details, $units, $before): void {
+            for ($unit = 0; $unit < $count; $unit++) {
+                $units->push($variant->stockUnits()->create($details));
+            }
+            $this->recount($variant, $before);
+        });
+
+        return $units;
+    }
+
+    /**
+     * What is known of a purchase, written to many units at once (decision of 2026-12-12): one price, day, supplier
+     * and paper for all of them. Only what was given is written; what was left empty stays as each unit has it.
+     *
+     * @param  iterable<StockUnit>  $units
+     * @param  array<string, mixed>  $purchase  purchase_price, purchased_at, supplier, purchase_document
+     * @return int how many units were written
+     */
+    public function describePurchase(iterable $units, array $purchase): int
+    {
+        $details = self::purchase($purchase);
         if ($details === []) {
             return 0;
         }
-        $arrived = $variant->stockUnits()->inStock()->whereNotIn('id', $knownUnitIds)->get();
-        $arrived->each(fn (StockUnit $unit) => $unit->update($details));
 
-        return $arrived->count();
+        return DB::transaction(function () use ($units, $details): int {
+            $written = 0;
+            foreach ($units as $unit) {
+                $unit->update($details);
+                $written++;
+            }
+
+            return $written;
+        });
+    }
+
+    /**
+     * What the product form says about items in stock, written without the rest of the form (decision of 2026-12-12).
+     * A sale started on the product's page writes past the open form, and what was typed into the rows and not saved
+     * yet - a purchase price above all - went with the rows of the items that left: the sale had no purchase price
+     * and no profit. Only the product's own items in stock are written; a row not saved yet is not an item of the
+     * shop, and an item the form has no row for is left as it is.
+     *
+     * @param  array<int|string, array<string, mixed>>  $rows  the form's rows, of any of the product's configurations
+     */
+    public function describe(Product $product, array $rows): void
+    {
+        $rows = collect($rows)->filter(fn (mixed $row): bool => is_array($row) && is_numeric($row['id'] ?? null))->keyBy(fn (array $row): int => (int) $row['id']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+        DB::transaction(fn () => StockUnit::query()->whereIn('product_variant_id', $product->variants()->select('id'))->inStock()
+            ->whereKey($rows->keys()->all())->get()->each(fn (StockUnit $unit) => $unit->update(self::details($rows[$unit->id]))));
+    }
+
+    /** @return list<int> the product's units in stock, of all its configurations */
+    public function inStockOf(Product $product): array
+    {
+        return StockUnit::query()->whereIn('product_variant_id', $product->variants()->select('id'))->inStock()
+            ->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
     /** How many units of the product the books keep once it is deleted: all but the rows that only stood for the quantity. */
@@ -184,7 +344,7 @@ class StockUnits
         }
         $this->quietly(function () use ($variantIds): void {
             foreach (StockUnit::query()->whereIn('product_variant_id', $variantIds)->inStock()->get() as $unit) {
-                $unit->isBlank() ? $unit->delete() : $unit->update(['status' => StockUnit::WRITTEN_OFF]);
+                $unit->isBlank() ? $unit->delete() : $unit->update(['status' => StockUnit::WRITTEN_OFF, 'write_off_reason' => __('Товар удалён из каталога')]);
             }
             StockUnit::query()->whereIn('product_variant_id', $variantIds)->toBase()->update(['product_variant_id' => null]);
         });
@@ -196,12 +356,7 @@ class StockUnits
         $inStock = $variant->stockUnits()->inStock()->get()->keyBy('id');
         $kept = [];
         foreach ($rows as $row) {
-            $details = [
-                'serial_number' => self::text($row['serial_number'] ?? null), 'supplier' => self::text($row['supplier'] ?? null),
-                'note' => self::text($row['note'] ?? null),
-                'purchase_price' => is_numeric($row['purchase_price'] ?? null) && (float) $row['purchase_price'] >= 0 ? $row['purchase_price'] : null,
-                'purchased_at' => filled($row['purchased_at'] ?? null) ? $row['purchased_at'] : null,
-            ];
+            $details = self::details($row);
             $unit = $inStock->get((int) ($row['id'] ?? 0));
             if ($unit !== null) {
                 $unit->update($details);
@@ -229,6 +384,44 @@ class StockUnits
         }
         foreach ($this->nextToLeave($variant, $inStock->count() - $wanted) as $unit) {
             $this->leave($variant, $unit);
+        }
+    }
+
+    /**
+     * Every recount of a configuration ends here, whoever changed its stock - the form, a button, a sale, a write-off, a
+     * purchase, the chat, a quantity typed by hand. Its quantity is its units in stock, and what the storefront says
+     * about it follows them (decision of 2026-12-12): the site went on saying «в наличии» with nothing left, and «нет»
+     * after a purchase. The word moves only when the number of units crosses zero in this one operation, so a word
+     * set by hand against the stock stays until the next crossing.
+     *
+     * @param  int  $before  the units in stock before the operation
+     * @param  bool  $saved  the operation is a save of the configuration itself: that save wrote the quantity, and a
+     *                       word it wrote is a word chosen
+     * @param  bool  $inserted  that save created the configuration
+     */
+    private function recount(ProductVariant $variant, int $before, bool $saved = false, bool $inserted = false): void
+    {
+        $after = $variant->stockUnits()->inStock()->count();
+        // A configuration created without a word has the column's own, «уточнить».
+        $said = $variant->stock_status ?? ProductVariant::UNKNOWN;
+        $says = match (true) {
+            // A new configuration's word was written with it; only «уточнить», nobody's word, gives way to its items.
+            $inserted => $after > 0 && $said === ProductVariant::UNKNOWN ? ProductVariant::IN_STOCK : $said,
+            // A word chosen in the very save that moved the items is respected.
+            $saved && $variant->wasChanged('stock_status') => $said,
+            // The last item gone. «Предзаказ» and «уточнить» were chosen for no item here and stay.
+            $before > 0 && $after === 0 && $said === ProductVariant::IN_STOCK => ProductVariant::OUT_OF_STOCK,
+            // Items there again: an item that arrived is in stock, whatever was said while there was none.
+            $before === 0 && $after > 0 => ProductVariant::IN_STOCK,
+            default => $said,
+        };
+        if (! $saved) {
+            $variant->forceFill(['quantity' => $after, 'stock_status' => $says])->saveQuietly();
+        } elseif ($says !== $variant->stock_status) {
+            // Inside the save that is still under way: its caller keeps what that save changed (`wasChanged()`), and
+            // its object - the one the product form is filled from again - reads the new word.
+            $variant->newQuery()->whereKey($variant->getKey())->toBase()->update(['stock_status' => $says]);
+            $variant->forceFill(['stock_status' => $says])->syncOriginalAttribute('stock_status');
         }
     }
 
@@ -275,6 +468,49 @@ class StockUnits
     private static function nameOf(ProductVariant $variant): array
     {
         return ['product_title' => $variant->product?->title, 'currency' => $variant->currency];
+    }
+
+    /**
+     * What was said of a purchase, cleaned: only what was really given.
+     *
+     * @param  array<string, mixed>  $purchase
+     * @return array<string, mixed>
+     */
+    private static function purchase(array $purchase): array
+    {
+        $document = self::text($purchase['purchase_document'] ?? null);
+
+        return array_filter([
+            'purchase_price' => is_numeric($purchase['purchase_price'] ?? null) && (float) $purchase['purchase_price'] >= 0 ? $purchase['purchase_price'] : null,
+            'purchased_at' => filled($purchase['purchased_at'] ?? null) ? $purchase['purchased_at'] : null,
+            'supplier' => self::text($purchase['supplier'] ?? null),
+            'purchase_document' => $document === null ? null : mb_substr($document, 0, 120),
+        ], fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * What a row of the product form says about its item.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{serial_number: ?string, supplier: ?string, note: ?string, purchase_price: mixed, purchased_at: mixed}
+     */
+    private static function details(array $row): array
+    {
+        return [
+            'serial_number' => self::text($row['serial_number'] ?? null), 'supplier' => self::text($row['supplier'] ?? null),
+            'note' => self::text($row['note'] ?? null),
+            'purchase_price' => is_numeric($row['purchase_price'] ?? null) && (float) $row['purchase_price'] >= 0 ? $row['purchase_price'] : null,
+            'purchased_at' => filled($row['purchased_at'] ?? null) ? $row['purchased_at'] : null,
+        ];
+    }
+
+    /** The day something happened to an item: the one given, and now when none was given or it is still ahead. */
+    private static function dayOf(mixed $day): Carbon
+    {
+        $day = filled($day) ? Carbon::parse($day) : now();
+
+        // A day given without an hour is the whole day; today's is this moment, so the order of today's steps is kept.
+        return $day->isFuture() || ($day->isToday() && $day->equalTo($day->copy()->startOfDay())) ? now() : $day;
     }
 
     private static function text(mixed $value): ?string

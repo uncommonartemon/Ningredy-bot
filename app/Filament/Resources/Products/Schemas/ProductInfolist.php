@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Models\ProductVariant;
@@ -21,6 +22,7 @@ class ProductInfolist
     public static function configure(Schema $schema): Schema
     {
         return $schema->dense()->components([
+            ProductAttentionActions::plate(),
             Section::make(__('Карточка товара'))->schema([
                 ImageEntry::make('gallery')->label(__('Фотографии'))
                     ->state(fn ($record): array => $record->media->where('type', 'image')

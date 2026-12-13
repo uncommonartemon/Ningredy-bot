@@ -81,6 +81,8 @@ class DatabaseOperatorService
                 'product_type' => 'in:laptop,desktop,component,other', 'status' => 'in:draft,published,archived',
                 'is_active' => $bool, 'is_featured' => $bool, 'sort_order' => $order, 'translations' => $translations,
                 'card_attribute_keys' => 'nullable|array|max:4',
+                // The mark «ждёт решения» (decision of 2026-12-12): a note sets it, a null day takes it off with its note.
+                'attention_at' => 'nullable|date', 'attention_note' => 'nullable|string|max:1000',
             ]],
             'product_variants' => ['model' => ProductVariant::class, 'writable' => [
                 'product_id' => $fk('products', false), 'name' => $text, 'sku' => $text, 'mpn' => $text, 'gtin' => $text,
@@ -187,6 +189,8 @@ class DatabaseOperatorService
                 'purchased_at' => 'nullable|date', 'supplier' => $text, 'purchase_document' => 'nullable|string|max:120', 'note' => 'nullable|string|max:2000',
                 'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
                 'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                // A write-off says when and why (decision of 2026-12-12); written by WriteOffStock, corrected here.
+                'written_off_at' => 'nullable|date', 'write_off_reason' => $text,
             ]],
             // Deals (decision of 2026-12-06): a sale is written by the sale tool and goes away when its units
             // go back to the stock, so here it is read and completed - the buyer, the payment, the paper.

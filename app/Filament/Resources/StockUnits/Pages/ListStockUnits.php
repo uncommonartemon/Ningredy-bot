@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\StockUnits\Pages;
 
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Schemas\PurchaseAction;
 use App\Models\StockUnit;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -35,6 +36,6 @@ class ListStockUnits extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [StockUnitResource::downloadAction()];
+        return [PurchaseAction::make(), StockUnitResource::downloadAction()];
     }
 }

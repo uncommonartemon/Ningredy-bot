@@ -20,17 +20,19 @@ The shop sells one-off items, and the same products come in again. The books are
 - A unit has a number of its own, given by a counter (`StockUnits::nextCode()`), never given twice. The form shows the number the moment a row appears, so numbers are taken before saving; an unused one is a gap and that is fine.
 - A unit keeps its product's name, its currency and its supplier's name itself. It outlives its product: sold and written-off units stay, a described unit in stock is written off, a blank row goes.
 - A position is one item in stock unless told otherwise. A card exists because the item does.
-- Sold without a price is sold at the configuration's price; sold without a sale gets a sale of its own, dated now unless a day was given. Any other state forgets the sale and leaves it. This is the unit's own rule (`StockUnit::saving`).
+- Sold without a price is sold at the configuration's price; sold without a sale gets a sale of its own, dated now unless a day was given. Any other state forgets the sale and leaves it. Written off without a day is written off now; any other state forgets the day and the reason. This is the unit's own rule (`StockUnit::saving`).
 - A sold unit belongs to a sale, and a sale has at least one unit. A sale's lines are its units, each with its own price: there is no table of lines to keep in step, and the books go on reading the units. `Sales` is the only place that writes a deal (`record`, `cancel`); units leaving in one step share one sale (`Sales::together`); a sale goes with its last unit.
 - A deal has one day: changed on the sale or on one of its units, it changes on all of them.
 - A sale keeps its buyer's name itself and outlives the customer and the products.
 - A supplier is one of the list; a name written by any path joins the list in one spelling (`Supplier::named()`).
+- An action started on the product's page that changes the stock - a sale, a purchase, a write-off - writes past the open form, so it first writes what the form's rows say about the items in stock (`StockUnits::describe()`, decision of 2026-12-12): a purchase price typed and not saved yet must reach the sale, not go with the row of the item sold. Wrap every such action in `ProductForm::followingStock()`.
+- What happens to items is an operation of its own, written in one step for as many items as it is about (decision of 2026-12-12): items that came are `StockUnits::receive()` - how many, and what each was bought for; one purchase for many units already in the books is `StockUnits::describePurchase()`. Nobody should have to type the same price into every row.
 
 ## Two ways out of the storefront
 
 - Off sale: the product sleeps. Nothing of it is lost; the same product coming in again wakes its card, with how many came and what they cost, in one step.
 - Deleted: for a card that was a mistake. Sales stay in the books.
-- Nothing goes to sleep by itself when the last item is sold.
+- Nothing goes to sleep by itself when the last item is sold. What the storefront says about a configuration does follow its units (decision of 2026-12-12): the units in stock crossing zero in one operation turn `in_stock` into `out_of_stock` and back; `preorder` and `unknown` are words chosen by hand and stay when the last unit goes. Every recount ends in `StockUnits::recount()`; a new way of changing the stock must go through it, not write the quantity itself.
 
 ## When adding to this area
 
@@ -38,4 +40,6 @@ The shop sells one-off items, and the same products come in again. The books are
 - Money is summed in one currency: the one most units are priced in (`StockBooks`). A unit without a purchase price is counted apart, not as free.
 - A migration that creates units writes them with plain queries and gives them their number, name and currency itself.
 - Clearing the whole catalog clears the books too, sales included, and shows the counts before it does.
+- The purchase price belongs to the purchase, not to the sale (decision of 2026-12-12). A sale shows what its items were bought for and may fill in only what nobody wrote: a line's `purchase_price` goes to the units of that line that have none, `Sales::completePurchase()` does the same for a sale already written. A form that needs to know which units a sale would take asks `Sales::leaving()`; it must not repeat the order of `nextToLeave` itself.
+- An item that left without a sale is written off, never sold (decision of 2026-12-12): `StockUnits::writeOff()` for the units named, `writeOffSome()` for «this many of that configuration». A quantity lowered by hand records a sale at the full price, so no button, tool or instruction may lower a quantity to take a lost or broken item out. The units a line takes - a sale's or a write-off's - are chosen in one place, `StockUnits::leavingBy()`.
 - A sale written on purpose goes through `Sales::record()`: the sale form, `StockUnits::sell()`, the chat tool. It refuses a line that asks for more than is in stock and writes nothing. `sell()` refreshes the unit object it was given; any other object of that unit is stale after a sale.

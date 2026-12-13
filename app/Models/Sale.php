@@ -91,6 +91,12 @@ class Sale extends Model
         ]);
     }
 
+    /** Deals that cannot say what they earned: an item of theirs has no purchase price. */
+    public function scopeWithoutPurchase(Builder $query): Builder
+    {
+        return $query->whereHas('units', fn (Builder $unit): Builder => $unit->whereNull('purchase_price'));
+    }
+
     /** What was sold, by product: «Samsung PM9A1 ×2». */
     public function contents(): array
     {

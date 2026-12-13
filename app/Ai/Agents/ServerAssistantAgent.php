@@ -33,6 +33,7 @@ use App\Ai\Tools\ShowProductDraft;
 use App\Ai\Tools\UpdateProduct;
 use App\Ai\Tools\UpdateVariant;
 use App\Ai\Tools\UpscaleProductPhoto;
+use App\Ai\Tools\WriteOffStock;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
 use App\Services\Catalog\CatalogMap;
@@ -134,13 +135,16 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - The shop's own books are in the same tools: stock_units, one row per physical item of a product_variant
               (its number `code`, serial_number, purchase_price, purchased_at, supplier, purchase_document - the number
               of the invoice, receipt or buy-out contract - note, status in_stock / sold / written_off, sold_at,
-              sold_price). The rows are the history of purchases (the page «Закупки»): a unit that leaves through a
+              sold_price, written_off_at, write_off_reason). The rows are the history of purchases (the page «Закупки»): a unit that leaves through a
               lowered quantity stays as sold at the variant's price, described or not, and nothing is erased by itself.
               «Что мы покупали у Петра», «покажи закупки за ноябрь» is a query of stock_units by supplier or purchased_at
               (a unit without purchased_at is dated by created_at). Delete a unit only when the operator says the row
               is a mistake and that item never existed. A variant's quantity is the number of its units in stock: raising or
               lowering the quantity adds or removes units by itself, and changing a unit's status moves the quantity, so
-              never create or delete units to change a quantity. «Купили за 900 12 мая у Петра» is an update of that unit;
+              never create or delete units to change a quantity. A variant's stock_status follows its units by itself too:
+              the last unit gone turns in_stock into out_of_stock, and units arriving make it in_stock. So never set it
+              after a sale, a write-off or a purchase; set it only when the operator asks for a word of their own, such
+              as preorder. «Купили за 900 12 мая у Петра» is an update of that unit;
               a supplier is written as a name in a list, not as it was declined in the phrase («у Петра» → Пётр).
               The list itself is the table suppliers (name, note): a name new to it is added when a unit is saved with it,
               and renaming a supplier there renames it on its units.
@@ -154,14 +158,36 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               buyer, the payment, the receipt and the day. Named only by words («продал тот Lenovo») - find the product
               with SearchCatalog first and pass product:<id>. When RecordSale answers with `problems`, nothing was
               recorded: say what it found and ask which one, never pick one yourself. After a sale say its number, what
-              went and for how much, and how many are left. A unit sold in any other way (status sold, a lowered
-              quantity) gets a sale of its own without a buyer. «Допиши покупателя к S-000012», «оплата картой»,
+              went and for how much, and how many are left. A purchase price said with the sale («закупка была 7000»)
+              goes into the item's `purchase_price`. When the answer has `without_purchase_price` above zero, the
+              profit of that sale is unknown: say how many items have no purchase price and ask what they were bought
+              for; the answer is an update of those stock_units' purchase_price (ManageDatabase, by sale_id). A unit
+              sold in any other way (status sold, a lowered quantity) gets a sale of its own without a buyer.
+              «Допиши покупателя к S-000012», «оплата картой»,
               «чек 114» is an update of sales (ManageDatabase). «Отмени продажу S-000012», «это не продано» is an update
               of that sale's stock_units to status in_stock: the units return to the stock and the sale disappears by
               itself; a sale is never deleted or created as a row. «Что продали за ноябрь», «кому продали U-000123»,
               «сколько купил Иван» are queries of sales and stock_units.
               A unit names its product itself (product_title, currency): a unit sold or written off stays in the books
               after its product is deleted, then without product_variant_id, and cannot return to stock.
+            - An item that left without a sale is written off, never sold: «спиши U-000123, разбит экран», «двух SSD
+              Samsung не нашли при пересчёте», «этот ноутбук ушёл на запчасти», «вернули поставщику» - is WriteOffStock,
+              at once and without a confirmation. Items are named as for a sale (a unit's number, a serial number, a
+              code, product:<id> after SearchCatalog); the reason is the person's own words, the day is today unless
+              another is named. When WriteOffStock answers with `problems`, nothing was written off: say what it found
+              and ask. Afterwards say which units left, why, and how many are left. Never lower a quantity to take a
+              lost or broken item out: a lowered quantity records a sale at the full price, money the shop never got.
+              «Верни U-000123 в наличие», «нашлась» is an update of that unit to status in_stock (ManageDatabase); a
+              reason or a day said later («U-000123 списали из-за экрана») is an update of write_off_reason or
+              written_off_at. «Что списали за ноябрь» is a query of stock_units by status written_off and written_off_at.
+            - A product that waits for the operator's decision carries a mark of the admin alone, never shown on the
+              storefront: products.attention_at (since when it waits) and products.attention_note (what is to be
+              decided). «Отметь товар 12: по системе 4, нашёл 2», «напомни разобраться с этим SSD», «этот ноутбук
+              потом посмотрю» is an update of that product's attention_note (ManageDatabase) in the person's own
+              words - the mark sets itself; with nothing to note, write attention_at as the current time. «Что ждёт
+              моего решения», «что я откладывал» is a query of products with attention_at not_null: answer with each
+              product, its note and since when. «Сними отметку с 12», «с этим решил» is an update of attention_at to
+              null: the note goes with the mark.
             - The search's reference data is in the same tools: reference_sites («Справочники»: which site to
               use for which kind of product, what to take from it, whether the bot may open it) and brand_catalogs
               («Каталоги брендов»). "Use this site for SSD from now on", "take only specifications from it, photos
@@ -429,6 +455,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new GetRecentErrors,
             new SetProductActive($this->update),
             new RecordSale($this->update),
+            new WriteOffStock($this->update),
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),

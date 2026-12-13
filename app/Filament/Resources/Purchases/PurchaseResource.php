@@ -6,6 +6,7 @@ use App\Filament\Clusters\Stock;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Support\ProductFilter;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use Filament\Forms\Components\DatePicker;
@@ -73,7 +74,8 @@ class PurchaseResource extends Resource
                 StockUnitResource::productColumn(),
                 // Where the item is now stands beside what it is; a sale shows its day and price under the badge,
                 // so the first screen answers the page's question without a scroll to the side.
-                StockUnitResource::statusColumn()->description(fn (StockUnit $record): ?string => $record->status !== StockUnit::SOLD ? null
+                StockUnitResource::statusColumn()->description(fn (StockUnit $record): ?string => $record->status !== StockUnit::SOLD
+                    ? StockUnitResource::writeOffOf($record)
                     : trim(($record->sold_at?->format('d.m.Y') ?? '').' · '.($record->sold_price === null ? '' : Number::format((float) $record->sold_price, 2, locale: app()->getLocale())), ' ·')),
                 TextColumn::make('supplier')->label(__('Поставщик'))->searchable()->placeholder('—'),
                 TextColumn::make('serial_number')->label(__('Серийный номер'))->searchable()->copyable()->placeholder('—'),
@@ -104,11 +106,13 @@ class PurchaseResource extends Resource
                         filled($data['from'] ?? null) ? __('С').' '.Carbon::parse($data['from'])->format('d.m.Y') : null,
                         filled($data['until'] ?? null) ? __('По').' '.Carbon::parse($data['until'])->format('d.m.Y') : null,
                     ])),
+                ProductFilter::make(),
                 SelectFilter::make('supplier')->label(__('Поставщик'))->options(fn (): array => Supplier::options()),
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereNull('purchase_price')),
             ])
-            ->recordActions(StockUnitResource::unitActions());
+            ->recordActions(StockUnitResource::unitActions())
+            ->toolbarActions(StockUnitResource::unitsActions());
     }
 
     /** The currency most units are priced in; the shop's own when there are no units yet. */
