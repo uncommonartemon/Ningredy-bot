@@ -8,6 +8,7 @@ use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Support\ProductVariantFormState;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Services\Products\ManualProductAttributes;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateProduct extends CreateRecord
@@ -42,6 +43,7 @@ class CreateProduct extends CreateRecord
             'category_id' => $category?->id,
             'brand_id' => Brand::whereKey($data['brand_id'] ?? null)->value('id'),
             'product_type' => $category?->product_type_affinity ?: ($data['product_type'] ?? 'other'),
+            'attributes' => app(ManualProductAttributes::class)->defaults($category?->id, variant: false),
             'variants' => ProductVariantFormState::fresh($category?->id),
         ];
     }

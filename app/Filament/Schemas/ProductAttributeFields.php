@@ -20,15 +20,37 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * A product's characteristics are kept at two levels: a value of the product, shared by all its
+ * configurations, and a value of one configuration. The form shows each level in a table of its
+ * own, with the same rows, so every value the shop's page shows is edited here (decision of 2026-12-13).
+ */
 class ProductAttributeFields
 {
+    /** The configuration's own values: in each block of «variants». */
     public static function make(): Repeater
     {
-        return Repeater::make('attributes')->relationship()->label(__('Характеристики'))
-            ->hintAction(fn (Repeater $component): Action => self::pasteAction($component))
+        return self::table(ofProduct: false);
+    }
+
+    /** The product's values, shared by its configurations: above them. */
+    public static function forProduct(): Repeater
+    {
+        return self::table(ofProduct: true);
+    }
+
+    private static function table(bool $ofProduct): Repeater
+    {
+        return Repeater::make('attributes')
+            // A configuration's row carries the configuration, not the product; the filter keeps the
+            // product's table to its own rows, for what it shows and for what its save deletes.
+            ->relationship('attributes', $ofProduct ? fn (Builder $query): Builder => $query->whereNull('product_variant_id') : null)
+            ->label($ofProduct ? __('Характеристики товара') : __('Характеристики конфигурации'))
+            ->hintAction(fn (Repeater $component): Action => self::pasteAction($component, $ofProduct))
             ->table([
                 TableColumn::make(__('Характеристика'))->width('38%'),
                 TableColumn::make(__('catalog-groups.group'))->width('10rem'),
@@ -41,7 +63,11 @@ class ProductAttributeFields
                 Hidden::make('translations'),
                 Select::make('attribute_definition_id')->label(__('Характеристика'))
                     ->extraInputAttributes(['aria-label' => __('Характеристика')])
-                    ->options(fn ($livewire): array => RelatedCatalogForms::attributeOptions() + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('attribute') : []))->searchable()->preload()->live()
+                    // The product's table offers the characteristics of the product; a configuration's
+                    // offers every one, as before, for a value that differs between configurations.
+                    ->options(fn (Get $get, $livewire): array => RelatedCatalogForms::attributeOptions($ofProduct ? false : null, [$get('attribute_definition_id')])
+                        + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('attribute') : []))
+                    ->searchable()->preload()->live()
                     ->disableOptionsWhenSelectedInSiblingRepeaterItems()
                     ->required(fn (Get $get): bool => filled($get('value')))
                     ->afterStateUpdated(function (Get $get, Set $set, $state, $old): void {
@@ -57,7 +83,8 @@ class ProductAttributeFields
                         $set('_category_default', false);
                     })
                     ->createOptionForm(RelatedCatalogForms::attribute())
-                    ->createOptionUsing(fn (array $data): int => AttributeDefinition::create($data)->id)
+                    // A characteristic made in the product's table is one of the product, so that table offers it again.
+                    ->createOptionUsing(fn (array $data): int => AttributeDefinition::create($ofProduct ? [...$data, 'is_variant' => false] : $data)->id)
                     // The pencil opens the characteristic itself (decision of 2026-11-13): its name,
                     // group, type, unit and other names belong to every product that has it, so they
                     // are saved at once, not with this product.
@@ -88,13 +115,16 @@ class ProductAttributeFields
                     ->afterStateUpdated(fn (Set $set) => $set('_category_default', false))
                     ->placeholder('—'),
             ])
-            ->default(fn (Get $get): array => app(ManualProductAttributes::class)->defaults($get('../../category_id')))
+            // The category's empty rows, each in its own table; a configuration does not get one the product's table holds.
+            ->default(fn (Get $get): array => $ofProduct
+                ? app(ManualProductAttributes::class)->defaults($get('category_id'), variant: false)
+                : app(ManualProductAttributes::class)->configurationDefaults($get('../../category_id'), $get('../../attributes') ?? []))
             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data): ?array => app(ManualProductAttributes::class)->normalize($data))
             ->mutateRelationshipDataBeforeSaveUsing(fn (array $data): ?array => app(ManualProductAttributes::class)->normalize($data))
             ->addActionLabel(__('Добавить характеристику'))->columnSpanFull();
     }
 
-    private static function pasteAction(Repeater $component): Action
+    private static function pasteAction(Repeater $component, bool $ofProduct): Action
     {
         return Action::make('pasteAttributes')->label(__('catalog-form.paste_from_excel'))->icon('heroicon-o-clipboard-document-list')
             ->modalHeading(__('catalog-form.paste_heading'))->modalSubmitActionLabel(__('catalog-form.paste_submit'))
@@ -107,11 +137,11 @@ class ProductAttributeFields
                 Toggle::make('create_missing')->label(__('catalog-form.create_missing'))->default(false)
                     ->helperText(__('catalog-form.create_help')),
             ])
-            ->action(function (array $data, $livewire) use ($component): void {
+            ->action(function (array $data, $livewire) use ($component, $ofProduct): void {
                 try {
                     $result = app(PastedProductAttributes::class)->merge(
                         $data['pasted_attributes'], $component->getRawState() ?? [],
-                        $data['replace_filled'] ?? false, $data['create_missing'] ?? false,
+                        $data['replace_filled'] ?? false, $data['create_missing'] ?? false, ofProduct: $ofProduct,
                     );
                 } catch (ValidationException $exception) {
                     $statePath = $livewire->getSchema($livewire->getMountedActionSchemaName())->getStatePath();

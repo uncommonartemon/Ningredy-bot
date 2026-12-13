@@ -184,6 +184,11 @@ trait InteractsWithProductFormAssistant
                 }
             }
         }
+        foreach ($this->data['attributes'] ?? [] as $rowKey => $row) {
+            if (($row['attribute_definition_id'] ?? null) === $key) {
+                unset($this->data['attributes'][$rowKey]);
+            }
+        }
         unset($this->productAiPendingCatalog[$key]);
     }
 

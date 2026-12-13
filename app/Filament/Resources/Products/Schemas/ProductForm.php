@@ -92,7 +92,10 @@ class ProductForm
                                 if ($category?->product_type_affinity) {
                                     $set('product_type', $category->product_type_affinity);
                                 }
-                                $set('variants', app(ManualProductAttributes::class)->applyCategory($get('variants') ?? [], $state));
+                                $form = app(ManualProductAttributes::class)->applyCategory(
+                                    ['attributes' => $get('attributes') ?? [], 'variants' => $get('variants') ?? []], $state);
+                                $set('attributes', $form['attributes']);
+                                $set('variants', $form['variants']);
                             }),
                         Select::make('brand_id')->label(__('Бренд'))->relationship('brand', 'name')->searchable()->preload()
                             ->options(fn ($livewire): array => Brand::query()->orderBy('name')->pluck('name', 'id')->all() + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('brand') : []))
@@ -117,8 +120,9 @@ class ProductForm
                         Toggle::make('is_active')->label(__('Показывать в каталоге'))->default(true),
                         Toggle::make('is_featured')->label(__('Рекомендуемый')),
                     ])->compact(),
+                    // The product's characteristics directly above its configurations (decision of 2026-12-13).
                     Section::make(__('Характеристики и конфигурации'))
-                        ->contained(false)->schema([self::variants()])->columnSpanFull(),
+                        ->contained(false)->schema([ProductAttributeFields::forProduct(), self::variants()])->columnSpanFull(),
                     Section::make(__('Описание'))
                         ->compact()->columnSpan(['default' => 1, 'lg' => 2])
                         ->schema([Textarea::make('description')->label(__('Описание'))->hiddenLabel()->rows(3)->autosize()->columnSpanFull()]),

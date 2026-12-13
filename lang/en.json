@@ -1377,5 +1377,7 @@
     "Что решить": "What to decide",
     "Например: по системе 4 шт., нашёл 2": "For example: the system says 4, found 2",
     "Ждёт решения": "Awaits a decision",
-    "Следует за штуками: ушла последняя — «Нет», пришли — «В наличии». «Предзаказ» и «Уточнить» ставятся вручную.": "Follows the items: the last one gone — «No», items arrived — «In stock». «Preorder» and «Ask for availability» are set by hand."
+    "Следует за штуками: ушла последняя — «Нет», пришли — «В наличии». «Предзаказ» и «Уточнить» ставятся вручную.": "Follows the items: the last one gone — «No», items arrived — «In stock». «Preorder» and «Ask for availability» are set by hand.",
+    "Характеристики товара": "Product specifications",
+    "Характеристики конфигурации": "Variant specifications"
 }

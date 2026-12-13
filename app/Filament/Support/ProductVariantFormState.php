@@ -15,7 +15,8 @@ final class ProductVariantFormState
             // A card is made because the item is there (operator, 2026-11-11): one item in stock, with its row.
             'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock',
             'quantity' => 1, 'stock_units' => StockUnitRows::resize([], 1), 'is_default' => true, 'is_active' => true,
-            'attributes' => app(ManualProductAttributes::class)->defaults($categoryId),
+            // The product's characteristics start in the product's table (CreateProduct).
+            'attributes' => app(ManualProductAttributes::class)->defaults($categoryId, variant: true),
             'translations' => self::emptyTranslations(),
         ]];
     }

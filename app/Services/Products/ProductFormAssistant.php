@@ -338,7 +338,7 @@ class ProductFormAssistant
         $applyChanges(array_filter($response['changes'], fn (array $change): bool => str_contains($change['path'], 'translations.')));
 
         if (! $this->same($form['category_id'] ?? null, $base['category_id'] ?? null) && is_numeric($form['category_id'] ?? null)) {
-            $form['variants'] = app(ManualProductAttributes::class)->applyCategory($form['variants'] ?? [], $form['category_id']);
+            $form = app(ManualProductAttributes::class)->applyCategory($form, $form['category_id']);
         }
 
         return compact('form', 'pending', 'conflicts', 'changed');
@@ -483,6 +483,12 @@ class ProductFormAssistant
                 if (filled($row['value'] ?? null)) {
                     $form['variants'][$key]['attributes'][$rowKey]['attribute_definition_id'] = $resolve($row['attribute_definition_id'] ?? null, 'attribute');
                 }
+            }
+        }
+        // The product's own table offers the proposed characteristics too.
+        foreach ($form['attributes'] ?? [] as $rowKey => $row) {
+            if (filled($row['value'] ?? null)) {
+                $form['attributes'][$rowKey]['attribute_definition_id'] = $resolve($row['attribute_definition_id'] ?? null, 'attribute');
             }
         }
 
