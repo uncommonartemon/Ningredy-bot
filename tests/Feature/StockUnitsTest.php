@@ -4,14 +4,20 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
+use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
+use App\Filament\Resources\Sales\Pages\ListSales;
+use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Resources\Suppliers\Pages\ManageSuppliers;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Widgets\Accounting\RecentSales;
 use App\Models\AiOperation;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
@@ -20,8 +26,12 @@ use App\Services\Catalog\StockBooks;
 use App\Services\Catalog\StockUnits;
 use App\Services\DatabaseOperator\DatabaseOperatorService;
 use App\Services\Telegram\TelegramCatalogDeletion;
+use Filament\Actions\Action;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Field;
+use Filament\Schemas\Components\Text;
+use Filament\Tables\Filters\Indicator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -516,6 +526,178 @@ class StockUnitsTest extends TestCase
         $this->assertStringContainsString('удалён навсегда', $answer['message']);
         $this->assertStringContainsString('В учёте остались его единицы: 1', $answer['message']);
         $this->assertSame(1, StockUnit::query()->whereNull('product_variant_id')->where('status', StockUnit::SOLD)->count());
+    }
+
+    /**
+     * Decision of 2026-12-12: items that came are written in one step - how many and what each was bought for -
+     * instead of a quantity raised and every new row filled in by hand. They are in stock at once, past the open
+     * product form, and the form follows.
+     */
+    public function test_items_that_came_are_written_as_one_purchase(): void
+    {
+        $this->admin();
+        $this->travelTo('2026-12-12 12:00:00');
+        $variant = $this->variant(quantity: 1, price: 1000);
+        $old = $variant->stockUnits()->sole();
+
+        $units = app(StockUnits::class)->receive($variant, 3, ['purchase_price' => '700', 'purchased_at' => '2026-12-10', 'supplier' => ' alza ', 'purchase_document' => 'F-2026-77']);
+        $this->assertCount(3, $units);
+        $this->assertSame([['700.00', '2026-12-10', 'alza', 'F-2026-77', StockUnit::IN_STOCK, 'Samsung PM9A1 512 GB', 'CZK']], $units
+            ->map(fn (StockUnit $unit): array => [$unit->purchase_price, $unit->purchased_at->toDateString(), $unit->supplier, $unit->purchase_document,
+                $unit->status, $unit->product_title, $unit->currency])->unique()->values()->all());
+        $this->assertCount(3, $units->pluck('code')->filter()->unique());
+        $this->assertSame([4, 4, 4], [$variant->quantity, $variant->fresh()->quantity, $variant->stockUnits()->inStock()->count()]);
+        $this->assertSame(['alza'], Supplier::query()->pluck('name')->all());
+        // Nothing came is not a purchase, and a slip of the hand is not a warehouse.
+        foreach ([0, 1000] as $count) {
+            try {
+                app(StockUnits::class)->receive($variant, $count, ['purchase_price' => '700']);
+                $this->fail('A purchase of '.$count.' items was written.');
+            } catch (ValidationException $exception) {
+                $this->assertSame(['quantity'], array_keys($exception->errors()));
+            }
+        }
+        $this->assertSame(4, StockUnit::query()->count());
+
+        // On the product's page the button stands in the configuration's block, beside «Продать».
+        $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $rows = fn (): array => $page->get("data.variants.$key.stock_units");
+        $block = TestAction::make('purchaseVariant')->schemaComponent('variants')->arguments(['item' => $key]);
+        $page->assertActionVisible($block);
+        // What is typed into a row and not saved yet is not lost by a purchase written past the form.
+        $page->set("data.variants.$key.stock_units.".collect($rows())->search(fn (array $row): bool => ($row['id'] ?? null) === $old->id).'.serial_number', 'SN-OLD');
+        $page->callAction($block, data: ['quantity' => 2, 'purchase_price' => 650, 'purchased_at' => '2026-12-11', 'supplier' => 'alza'])->assertHasNoActionErrors();
+        $this->assertSame([6, 6, 'SN-OLD'], [$variant->fresh()->quantity, (int) $page->get("data.variants.$key.quantity"), $old->fresh()->serial_number]);
+        $came = $variant->stockUnits()->where('purchase_price', 650)->orderBy('id')->get();
+        $this->assertSame([2, ['2026-12-11'], ['alza']], [$came->count(), $came->map(fn (StockUnit $unit): string => $unit->purchased_at->toDateString())->unique()->all(),
+            $came->pluck('supplier')->unique()->all()]);
+        // The open form shows the items that came, each with its number and its purchase.
+        $this->assertSame($variant->stockUnits()->inStock()->orderBy('id')->pluck('id')->all(), array_values(array_column($rows(), 'id')));
+        $this->assertSame([[$came[0]->code, '650', 'alza'], [$came[1]->code, '650', 'alza']], array_values(array_map(
+            fn (array $row): array => [$row['code'], (string) $row['purchase_price'], $row['supplier']],
+            array_filter($rows(), fn (array $row): bool => in_array($row['id'], $came->pluck('id')->all(), true)))));
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame([6, 6], [$variant->fresh()->quantity, StockUnit::query()->count()]);
+        // A purchase says what the items cost.
+        $page->callAction($block, data: ['quantity' => 1, 'purchase_price' => null])->assertHasActionErrors(['purchase_price' => ['required']]);
+        $page->unmountAction();
+        // A configuration not saved yet has no shelf for items to come to.
+        $page->callAction(TestAction::make('add')->schemaComponent('variants'));
+        $page->assertActionHidden(TestAction::make('purchaseVariant')->schemaComponent('variants')->arguments(['item' => array_key_last($page->get('data.variants'))]));
+
+        // Where no product is at hand - the pages of the stock and the list of products - the product is chosen in the form.
+        Livewire::test(ListPurchases::class)->callAction('recordPurchase', data: ['variant_id' => $variant->id, 'quantity' => 2, 'purchase_price' => 500, 'purchase_document' => 'F-78'])
+            ->assertHasNoActionErrors();
+        $this->assertSame([8, 2], [$variant->fresh()->quantity, StockUnit::query()->where('purchase_document', 'F-78')->where('purchase_price', 500)->count()]);
+        // The day of a purchase written today is today unless another is named.
+        $this->assertSame(['2026-12-12'], StockUnit::query()->where('purchase_document', 'F-78')->get()->map(fn (StockUnit $unit): string => $unit->purchased_at->toDateString())->unique()->all());
+        Livewire::test(ListStockUnits::class)->assertActionVisible('recordPurchase');
+        Livewire::test(ListProducts::class)->assertActionVisible('recordPurchase')
+            ->callAction('recordPurchase', data: ['variant_id' => null, 'quantity' => 1, 'purchase_price' => 500])->assertHasActionErrors(['variant_id']);
+        $this->assertSame(8, StockUnit::query()->count());
+    }
+
+    /**
+     * Decision of 2026-12-12: one purchase is written to many items at once - on the product's page to the
+     * configuration's items in stock, in the lists of the stock to the units ticked, sold ones too. Only what is
+     * filled in is written, and an item that has a purchase price keeps it unless all were named.
+     */
+    public function test_one_purchase_is_written_to_many_items_at_once(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 4, price: 1000);
+        [$first, $second, $third, $fourth] = $variant->stockUnits()->orderBy('id')->get()->all();
+        $first->update(['purchase_price' => 500]);
+        Supplier::named('Alza');
+
+        $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $rows = fn (): array => $page->get("data.variants.$key.stock_units");
+        $rowOf = fn (StockUnit $unit): string => (string) collect($rows())->search(fn (array $row): bool => ($row['id'] ?? null) === $unit->id);
+        $button = TestAction::make('describeUnits')->schemaComponent("variants.$key.stockUnitsSection");
+        // A price typed into a row and not saved yet counts as that item's, and a row not saved yet is an item too.
+        $page->set("data.variants.$key.stock_units.".$rowOf($second).'.purchase_price', '650');
+        $page->callAction(TestAction::make('add')->schemaComponent("variants.$key.stock_units"));
+        $new = (string) array_key_last($rows());
+
+        $page->mountAction($button);
+        $this->assertSame(PurchaseAction::MISSING, $page->instance()->mountedActions[0]['data']['which']);
+        $page->setActionData(['purchase_price' => 700, 'supplier' => 'Alza'])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame([['500.00', null], ['650.00', null], ['700.00', 'Alza'], ['700.00', 'Alza']], collect([$first, $second, $third, $fourth])
+            ->map(fn (StockUnit $unit): array => [$unit->fresh()->purchase_price, $unit->fresh()->supplier])->all());
+        $this->assertSame([['500', null], ['650', null], ['700', 'Alza'], ['700', 'Alza'], ['700', 'Alza']], array_values(array_map(
+            fn (array $row): array => [(string) $row['purchase_price'], $row['supplier']], $rows())));
+        $this->assertNull($rows()[$new]['id']);
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame([5, 3], [$variant->fresh()->quantity, $variant->stockUnits()->where('purchase_price', 700)->where('supplier', 'Alza')->count()]);
+
+        // Every item has a price now: there is no choice to make, and what is filled in goes to all of them.
+        $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $button = TestAction::make('describeUnits')->schemaComponent("variants.$key.stockUnitsSection");
+        $page->mountAction($button)->assertSchemaComponentHidden('which', 'mountedActionSchema0');
+        $page->setActionData(['purchased_at' => '2026-12-01'])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame([['2026-12-01'], ['500.00', '650.00', '700.00']], [
+            $variant->stockUnits()->get()->map(fn (StockUnit $unit): string => $unit->purchased_at->toDateString())->unique()->values()->all(),
+            $variant->stockUnits()->orderBy('purchase_price')->pluck('purchase_price')->unique()->values()->all()]);
+        // Nothing filled in is nothing to write.
+        $page->callAction($button, data: [])->assertHasActionErrors(['purchase_price']);
+
+        // In the lists of the stock: the units ticked, whatever became of them.
+        app(StockUnits::class)->sell($fourth, '950');
+        Livewire::test(ListPurchases::class)->callTableBulkAction('describePurchase', [$first, $fourth], data: ['purchase_price' => 800, 'purchase_document' => 'F-1'])
+            ->assertHasNoTableBulkActionErrors();
+        $this->assertSame([['800.00', 'F-1', '2026-12-01'], ['800.00', 'F-1', '2026-12-01'], ['650.00', null, '2026-12-01']], collect([$first, $fourth, $second])
+            ->map(fn (StockUnit $unit): array => [$unit->fresh()->purchase_price, $unit->fresh()->purchase_document, $unit->fresh()->purchased_at->toDateString()])->all());
+        // The sale of the unit sold counts its profit from the purchase written afterwards.
+        $this->assertSame(150.0, (float) Sale::query()->withMoney()->sole()->profit);
+        Livewire::test(ListStockUnits::class)->callTableBulkAction('describePurchase', [$second], data: ['supplier' => 'Alza'])->assertHasNoTableBulkActionErrors();
+        $this->assertSame(['650.00', 'Alza'], [$second->fresh()->purchase_price, $second->fresh()->supplier]);
+    }
+
+    /** Decision of 2026-12-12: an item sold left the product's page without a trace, and nothing there led to it. */
+    public function test_the_products_page_says_where_its_items_went(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 4, price: 1000);
+        $other = $this->variant(quantity: 2);
+        [$first, $second, $third, $fourth] = $variant->stockUnits()->orderBy('id')->get()->all();
+        // What stands under the table of a configuration's items: the words, and where each link leads.
+        $line = function () use ($variant): array {
+            $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+            $key = array_key_first($page->get('data.variants'));
+            $below = $page->instance()->getSchema('form')->getComponentByStatePath("variants.$key.stock_units")
+                ->getChildSchema(Field::BELOW_CONTENT_SCHEMA_KEY)?->getComponents() ?? [];
+
+            return array_map(fn (Text|Action $part): array|string => $part instanceof Action
+                ? [$part->getLabel(), $part->getUrl(), $part->shouldOpenUrlInNewTab()] : $part->getContent(), $below);
+        };
+        // Everything is in stock: there is nothing to say.
+        $this->assertSame([], $line());
+
+        $firstSale = app(StockUnits::class)->sell($first, '950');
+        $product = ['filters' => ['product' => ['value' => $variant->product_id]]];
+        $sales = SaleResource::getUrl('index', $product);
+        $writtenOff = StockUnitResource::getUrl('index', ['tab' => 'written_off', ...$product]);
+        $this->assertSame(['Ушли из наличия:', ['продано 1 шт.', $sales, true]], $line());
+        $secondSale = app(StockUnits::class)->sell($second, '900');
+        app(StockUnits::class)->writeOff($third);
+        $otherSale = app(StockUnits::class)->sell($other->stockUnits()->first(), '800');
+        $this->assertSame(['Ушли из наличия:', ['продано 2 шт.', $sales, true], ['списано 1 шт.', $writtenOff, true]], $line());
+
+        // The sold ones open as the product's sales: what each went for, to whom, and what it earned.
+        $list = Livewire::withQueryParams($product)->test(ListSales::class)
+            ->assertCanSeeTableRecords([$firstSale, $secondSale])->assertCanNotSeeTableRecords([$otherSale]);
+        $this->assertSame(['Товар: Samsung PM9A1 512 GB'], array_map(fn (Indicator $indicator): string => (string) $indicator->getLabel(),
+            array_values($list->instance()->getTable()->getFilterIndicators())));
+        // The written-off ones open in the stock's list, on their tab, with the product chosen.
+        Livewire::withQueryParams(['tab' => 'written_off', ...$product])->test(ListStockUnits::class)
+            ->assertCanSeeTableRecords([$third])->assertCanNotSeeTableRecords([$first, $fourth, ...$other->stockUnits])
+            ->set('activeTab', 'sold')->assertCanSeeTableRecords([$first, $second])->assertCanNotSeeTableRecords([$third, ...$other->stockUnits]);
+        // The same choice in the history of purchases: every item the product had, and no other product's.
+        Livewire::test(ListPurchases::class)->set('tableFilters.product.value', $other->product_id)
+            ->assertCanSeeTableRecords($other->stockUnits)->assertCanNotSeeTableRecords([$first, $third, $fourth]);
     }
 
     private function variant(int $quantity, int $price = 1000): ProductVariant

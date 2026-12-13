@@ -17,6 +17,18 @@ class ProductVariant extends Model
     /** The name a card's only configuration gets when nothing names it (no colour). */
     public const DEFAULT_NAME = 'Базовая конфигурация';
 
+    /**
+     * What the storefront says about a configuration. «В наличии» and «нет» follow its units in stock by themselves
+     * (`StockUnits`, decision of 2026-12-12); «предзаказ» and «уточнить» are words somebody chose for no item here.
+     */
+    public const string IN_STOCK = 'in_stock';
+
+    public const string OUT_OF_STOCK = 'out_of_stock';
+
+    public const string PREORDER = 'preorder';
+
+    public const string UNKNOWN = 'unknown';
+
     protected $fillable = [
         'translations',
         'product_id', 'fingerprint', 'name', 'sku', 'mpn', 'gtin', 'color', 'condition',

@@ -2,12 +2,18 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Filament\Resources\Sales\SaleResource;
+use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
 use App\Filament\Schemas\ProductTranslations;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\RelatedCatalogForms;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Schemas\WriteOffAction;
 use App\Filament\Support\LocalizedName;
+use App\Filament\Support\ProductFilter;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductVariantFormState;
 use App\Filament\Support\StockUnitRows;
@@ -17,6 +23,8 @@ use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\CustomerGroupPrice;
 use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\StockUnit;
 use App\Services\Catalog\StockUnits;
 use App\Services\Catalog\TitleComposer;
 use App\Services\Products\CatalogEditRevision;
@@ -39,16 +47,21 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class ProductForm
 {
     public static function configure(Schema $schema): Schema
     {
         return $schema->dense()->columns(1)->components([
+            // A product that waits for a decision says so first, with what is to be decided (decision of 2026-12-12).
+            ProductAttentionActions::plate(),
             Grid::make(['default' => 1, 'lg' => 3])
                 ->extraAttributes(fn ($livewire): array => method_exists($livewire, 'pollProductAi')
                     && in_array($livewire->productAiStatus, ['queued', 'running'], true)
@@ -147,7 +160,9 @@ class ProductForm
                         ->default('new')->required()->live(),
                     TextInput::make('price')->label(__('Цена'))->numeric()->minValue(0),
                     TextInput::make('currency')->label(__('Валюта'))->default('CZK')->length(3),
-                    Select::make('stock_status')->label(__('Наличие'))->options(ProductOptions::stockStatuses())->default('in_stock')->required(),
+                    // The word follows the items by itself (decision of 2026-12-12); a hint, not a paragraph, in a dense row.
+                    Select::make('stock_status')->label(__('Наличие'))->options(ProductOptions::stockStatuses())->default('in_stock')->required()
+                        ->hintIcon('heroicon-o-question-mark-circle', tooltip: __('Следует за штуками: ушла последняя — «Нет», пришли — «В наличии». «Предзаказ» и «Уточнить» ставятся вручную.')),
                     TextInput::make('quantity')->label(__('Количество'))->integer()->minValue(0)->default(1)->required()
                         ->live(onBlur: true)
                         ->afterStateUpdated(fn (Get $get, Set $set, mixed $state) => $set('stock_units',
@@ -186,8 +201,10 @@ class ProductForm
             ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
             ->afterStateHydrated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
             ->afterStateUpdated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
-            // A configuration in stock is sold from its own block too (decision of 2026-12-08).
-            ->extraItemActions([self::followingSale(SaleAction::forVariant())])
+            // A configuration in stock is sold from its own block too (decision of 2026-12-08); items that came are
+            // written there in one step, and so are items that left without a sale (decisions of 2026-12-12).
+            ->extraItemActions([self::followingStock(SaleAction::forVariant()), self::followingStock(PurchaseAction::forVariant()),
+                self::followingStock(WriteOffAction::forVariant())])
             ->cloneable()
             ->cloneAction(fn (Action $action): Action => $action->label(__('catalog-form.copy_variant'))
                 ->tooltip(__('catalog-form.copy_variant_help'))
@@ -228,15 +245,19 @@ class ProductForm
     {
         // No count in the heading: after «Добавить единицу» only the table is drawn again, and a number here went stale.
         return Section::make(__('Единицы на складе'))
-            ->description(__('Каждая штука в наличии — своя строка со своим номером. Добавить штуку: кнопка «Добавить единицу» или количество выше. Продать штуку: «Продать» в её строке — откроется форма продажи с этой штукой. Для своего учёта: на сайте этого не видно. Сниженное количество уводит штуки из наличия как проданные по текущей цене, без покупателя; они остаются в разделе «Закупки», там же их можно вернуть или удалить как ошибку.'))
+            // Short on purpose (decision of 2026-12-12): what the rows are, the three things that happen to an item,
+            // and the one trap - a quantity lowered by hand is a sale.
+            ->description(__('Каждая штука в наличии — строка со своим номером; на сайте этого не видно. Пришли штуки — «Новая закупка», ушли — «Продать» или «Списать»: кнопки вверху блока и в строке штуки. Сниженное количество записывает штуки проданными по текущей цене, без покупателя.'))
             ->schema([
                 Repeater::make('stock_units')->hiddenLabel()
                     ->table([
+                        // The supplier's cell holds a name, a cross, an arrow and the button of a new supplier: left to
+                        // share what remains, it shrank to one letter in a line. The serial number and the note share the rest.
                         TableColumn::make(__('Номер'))->width('7.5rem'),
                         TableColumn::make(__('Серийный номер')),
-                        TableColumn::make(__('Цена закупки'))->width('9rem'),
-                        TableColumn::make(__('Дата закупки'))->width('11rem'),
-                        TableColumn::make(__('Поставщик')),
+                        TableColumn::make(__('Цена закупки'))->width('8rem'),
+                        TableColumn::make(__('Дата закупки'))->width('10rem'),
+                        TableColumn::make(__('Поставщик'))->width('14rem'),
                         TableColumn::make(__('Заметка')),
                     ])
                     ->schema([
@@ -250,9 +271,10 @@ class ProductForm
                         SupplierSelect::make()->hiddenLabel(),
                         TextInput::make('note')->hiddenLabel()->maxLength(2000),
                     ])
-                    // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08);
-                    // the bin stays only for a row not saved yet, which is not an item of the shop.
-                    ->extraItemActions([self::followingSale(SaleAction::forUnit())])
+                    // A saved item leaves by a sale from its own row, in place of the bin (decision of 2026-12-08), or
+                    // by a write-off beside it (decision of 2026-12-12); the bin stays only for a row not saved yet,
+                    // which is not an item of the shop.
+                    ->extraItemActions([self::followingStock(SaleAction::forUnit()), self::followingStock(WriteOffAction::forUnit())])
                     ->deleteAction(fn (Action $action): Action => $action
                         ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::idOfRow($arguments, $component) === null))
                     ->compact()->addActionLabel(__('Добавить единицу'))->reorderable(false)->defaultItems(0)
@@ -262,37 +284,131 @@ class ProductForm
                     ->default(fn (): array => StockUnitRows::resize([], 1))
                     // A row added is an item that came in, a row taken away is that item out of the stock:
                     // the quantity follows either way.
-                    ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? []))),
+                    ->afterStateUpdated(fn (Set $set, ?array $state) => $set('quantity', count($state ?? [])))
+                    ->belowContent(fn (Get $get): array => self::gone($get('id'))),
             ])
+            // One purchase for many items at once (decision of 2026-12-12): a price typed once, not into every row.
+            // The section is named by itself, not by its heading: the button is found whatever the language.
+            ->key('stockUnitsSection', isInheritable: false)
+            ->headerActions([self::followingStock(PurchaseAction::forRows())])
             // Open by default: the table is what one looks for under the quantity (decision of 2026-11-11).
-            // Always there, even with nothing in stock: this is where an item is added (2026-11-11, «не вижу где добавление единицы»).
+            // Always there, even with nothing in stock: this is where an item is added (decision of 2026-11-11).
             ->compact()->collapsible()->columnSpanFull();
     }
 
     /**
-     * A sale started on the product page - from the page's header, a configuration's block or an item's row - writes
-     * past the open form: afterwards the rows of the items that left go and each quantity is its rows again, and when
-     * the form was current before the sale, the page's revision takes the sale in. Saving the form later neither fails
-     * nor brings the items back as new ones.
+     * Where the configuration's items that are no longer in stock went (decision of 2026-12-12). The table above has
+     * a row only for an item in stock: an item sold left the page without a trace, and neither its sale nor its
+     * purchase price could be found from here. The line says how many were sold and written off; the sold ones open
+     * as the product's sales, the written-off ones as its items in the stock's list - in another tab, so the form
+     * stays as it is.
+     *
+     * @return list<Text|Action>
      */
-    public static function followingSale(Action $sale): Action
+    private static function gone(mixed $variantId): array
+    {
+        if (! is_numeric($variantId)) {
+            return [];
+        }
+        $gone = StockUnit::query()->where('product_variant_id', $variantId)->where('status', '!=', StockUnit::IN_STOCK)
+            ->toBase()->selectRaw('status, count(*) as units')->groupBy('status')->pluck('units', 'status');
+        $productId = $gone->isEmpty() ? null : ProductVariant::query()->whereKey($variantId)->value('product_id');
+        if ($productId === null) {
+            return [];
+        }
+        $product = ProductFilter::of((int) $productId);
+        $count = fn (string $status): int => (int) $gone->get($status, 0);
+        $link = fn (string $name, string $status, string $label, string $url): array => $count($status) === 0 ? []
+            : [Action::make($name)->label($label)->link()->url($url)->openUrlInNewTab()];
+
+        return [
+            Text::make(__('Ушли из наличия:'))->color('gray'),
+            ...$link('soldUnits', StockUnit::SOLD, __('продано :count шт.', ['count' => $count(StockUnit::SOLD)]), SaleResource::getUrl('index', $product)),
+            ...$link('writtenOffUnits', StockUnit::WRITTEN_OFF, __('списано :count шт.', ['count' => $count(StockUnit::WRITTEN_OFF)]),
+                StockUnitResource::getUrl('index', ['tab' => StockUnit::WRITTEN_OFF, ...$product])),
+        ];
+    }
+
+    /**
+     * An action started on the product page that changes the stock past the open form - a sale from the page's
+     * header, a configuration's block or an item's row, a purchase, a write-off. Afterwards the rows of saved items
+     * are what the books say again (`StockUnitRows::following()`), and when the form was current before the action,
+     * the page's revision takes the action in. Saving the form later neither fails nor undoes the action.
+     *
+     * Before the action's window opens, what the open form says about the items in stock is written (decision of
+     * 2026-12-12): a purchase price typed into the rows and not saved yet went with the rows of the items sold, and
+     * the sale had no purchase price and no profit. The window then names each item as the rows do.
+     */
+    public static function followingStock(Action $action): Action
     {
         $formWasCurrent = false;
+        $described = false;
+        $known = [];
+        $said = [];
+        $describe = function (HasSchemas $livewire) use (&$described): void {
+            if (! $described && $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product && is_array($livewire->data['variants'] ?? null)) {
+                app(StockUnits::class)->describe($livewire->getRecord(), self::itemRows($livewire->data['variants']));
+                $described = true;
+            }
+        };
 
-        return $sale
-            ->before(function (HasSchemas $livewire) use (&$formWasCurrent): void {
+        return $action
+            ->beforeFormFilled($describe)
+            ->before(function (HasSchemas $livewire) use (&$formWasCurrent, &$known, &$said, $describe): void {
+                // An action without a window of its own has not written the rows yet.
+                $describe($livewire);
                 $formWasCurrent = property_exists($livewire, 'catalogEditRevision') && $livewire instanceof EditRecord
                     && $livewire->catalogEditRevision === app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
+                $product = $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product ? $livewire->getRecord() : null;
+                $known = $product === null ? [] : app(StockUnits::class)->inStockOf($product);
+                // What the storefront said before: the word follows the items, and the form shows it where it moved.
+                $said = $product === null ? [] : $product->variants()->pluck('stock_status', 'id')->all();
             })
-            ->after(function (HasSchemas $livewire) use (&$formWasCurrent): void {
+            ->after(function (HasSchemas $livewire) use (&$formWasCurrent, &$known, &$said): void {
                 if (! $livewire instanceof EditRecord || ! is_array($livewire->data['variants'] ?? null)) {
                     return;
                 }
-                $livewire->data['variants'] = StockUnitRows::withoutGone($livewire->data['variants']);
+                $livewire->data['variants'] = StockUnitRows::following($livewire->data['variants'], $known, $said);
                 if ($formWasCurrent) {
                     $livewire->catalogEditRevision = app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
                 }
             });
+    }
+
+    /**
+     * The form's rows of saved items, checked as saving the form checks them: what is not a price or a day is said
+     * under its own cell, and then nothing is written and the sale form does not open.
+     *
+     * @param  array<string, mixed>  $variants  the form's configurations
+     * @return list<array<string, mixed>>
+     */
+    private static function itemRows(array $variants): array
+    {
+        $rows = [];
+        $errors = [];
+        foreach ($variants as $key => $variant) {
+            foreach (is_array($variant) ? (array) ($variant['stock_units'] ?? []) : [] as $row => $item) {
+                if (! is_array($item) || ! is_numeric($item['id'] ?? null)) {
+                    continue;
+                }
+                $checked = Validator::make($item, [
+                    'serial_number' => ['nullable', 'string', 'max:255'],
+                    'purchase_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+                    'purchased_at' => ['nullable', 'date', 'before_or_equal:today'],
+                    'note' => ['nullable', 'string', 'max:2000'],
+                ], attributes: ['serial_number' => __('Серийный номер'), 'purchase_price' => __('Цена закупки'),
+                    'purchased_at' => __('Дата закупки'), 'note' => __('Заметка')]);
+                foreach ($checked->errors()->messages() as $field => $messages) {
+                    $errors["data.variants.{$key}.stock_units.{$row}.{$field}"] = $messages;
+                }
+                $rows[] = $item;
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $rows;
     }
 
     private static function sourceData(array $data): array

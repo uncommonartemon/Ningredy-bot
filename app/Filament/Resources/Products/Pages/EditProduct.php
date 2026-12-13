@@ -7,6 +7,7 @@ use App\Filament\Resources\Products\Pages\Concerns\HandlesProductPhotoUploads;
 use App\Filament\Resources\Products\Pages\Concerns\InteractsWithProductFormAssistant;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Products\Schemas\ProductForm;
+use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductSaleActions;
 use App\Filament\Schemas\SaleAction;
 use Filament\Actions\Action;
@@ -53,7 +54,13 @@ class EditProduct extends EditRecord
             $this->productAiAssistantAction(),
             $this->getSaveFormAction()->formId('form')->keyBindings([]),
             // A sale is found at the top of the product's page (decision of 2026-12-08); the item itself is chosen in the form.
-            ProductForm::followingSale(SaleAction::forProduct()),
+            ProductForm::followingStock(SaleAction::forProduct()),
+            // A reminder for oneself (decision of 2026-12-12), a flag among the buttons: one more word would take the
+            // row of buttons to a second line. A product marked already says so in the plate at the top of the form,
+            // where the note is changed and the mark taken off; the mark is no field of the form, so nothing typed
+            // in it is lost.
+            ProductAttentionActions::mark()->iconButton()->tooltip(__('Отметить: ждёт решения'))
+                ->visible(fn (): bool => $this->record->attention_at === null),
             // Two different buttons (operator, 2026-11-11): the card goes to sleep and comes back, or is deleted for good.
             ProductSaleActions::takeOff()->after(fn () => $this->saleChanged()),
             Action::make('putBackOnSale')->label(__('Вернуть в продажу'))->icon(Heroicon::OutlinedEye)->color('gray')

@@ -5,6 +5,7 @@ namespace App\Filament\Widgets\Accounting;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Support\BooksPeriod;
+use App\Models\StockUnit;
 use App\Services\Catalog\StockBooks;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget;
@@ -56,6 +57,14 @@ class BooksStats extends StatsOverviewWidget
                 $books['sold_cost'] > 0 ? sprintf('%+d %%', (int) round(100 * $books['profit'] / $books['sold_cost'])) : '—')
                 ->description(__('Прибыль к закупке проданного'))
                 ->color($books['sold_cost'] > 0 && $books['profit'] < 0 ? 'danger' : 'gray'),
+            // Shown only when something was written off in the period (decision of 2026-12-12): the money paid for
+            // items that left without a sale. It stands apart from the profit, which counts sales alone.
+            ...($books['written_off_count'] === 0 ? [] : [
+                Stat::make(__('Списано за период'), $money($books['written_off']))
+                    ->description(__('Единиц: :count · закупка списанного, в прибыль не входит', ['count' => $books['written_off_count']])
+                        .($books['written_off_unpriced'] > 0 ? ' · '.__('без цены закупки: :count', ['count' => $books['written_off_unpriced']]) : ''))
+                    ->color('danger')->url(StockUnitResource::getUrl('index', ['tab' => StockUnit::WRITTEN_OFF])),
+            ]),
         ];
     }
 }

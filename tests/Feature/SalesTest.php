@@ -9,6 +9,7 @@ use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\BooksPeriod;
 use App\Filament\Widgets\Accounting\BooksStats;
 use App\Filament\Widgets\Accounting\PaymentChart;
@@ -17,6 +18,8 @@ use App\Filament\Widgets\Accounting\SalesChart;
 use App\Filament\Widgets\Accounting\TopProductsChart;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\CustomerGroup;
+use App\Models\CustomerGroupPrice;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
@@ -30,6 +33,8 @@ use App\Services\DatabaseOperator\DatabaseOperatorService;
 use Filament\Actions\Action;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Text;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -263,6 +268,194 @@ class SalesTest extends TestCase
     }
 
     /**
+     * Decision of 2026-12-12: a sale started on the product's page first writes what the open form says about the items
+     * in stock. A purchase price typed into the rows and not saved yet used to be lost: the sale wrote past the form,
+     * the rows of the items that went were dropped with what was typed in them, and the sale had no purchase price
+     * and no profit.
+     */
+    public function test_a_sale_from_the_product_page_first_writes_what_the_form_says_about_the_items(): void
+    {
+        $this->admin();
+        $memory = $this->variant('Kingston Fury 32 GB', quantity: 3, price: 8000);
+        [$first, $second, $third] = $memory->stockUnits()->orderBy('id')->get()->all();
+
+        $page = Livewire::test(EditProduct::class, ['record' => $memory->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $cell = fn (StockUnit $unit, string $field): string => "data.variants.$key.stock_units."
+            .collect($page->get("data.variants.$key.stock_units"))->search(fn (array $row): bool => ($row['id'] ?? null) === $unit->id).'.'.$field;
+        // Typed into every row; the form is not saved.
+        foreach ([$first, $second, $third] as $unit) {
+            $page->set($cell($unit, 'purchase_price'), '7000');
+        }
+        $page->set($cell($third, 'serial_number'), 'SN-3')->set($cell($third, 'supplier'), 'Alza');
+        $block = TestAction::make('sellVariant')->schemaComponent('variants')->arguments(['item' => $key]);
+
+        // The sale form opens on what was typed: an item is named by its purchase price in the list of items.
+        $page->mountAction($block);
+        $this->assertSame(['7000.00', '7000.00', '7000.00'], $memory->stockUnits()->orderBy('id')->pluck('purchase_price')->all());
+        $line = array_key_first($page->instance()->mountedActions[0]['data']['lines']);
+        $page->setActionData(['lines' => [$line => ['quantity' => 2, 'price' => 7500]]])->callMountedAction()->assertHasNoActionErrors();
+
+        $sale = Sale::query()->sole();
+        $this->assertSame([[$first->id, '7000.00', '7500.00'], [$second->id, '7000.00', '7500.00']],
+            $sale->units()->orderBy('id')->get()->map(fn (StockUnit $unit): array => [$unit->id, $unit->purchase_price, $unit->sold_price])->all());
+        // The item that stayed keeps what was typed, in the books and in the form, and saving the form changes nothing.
+        $this->assertSame(['7000.00', 'SN-3', 'Alza'], [$third->fresh()->purchase_price, $third->fresh()->serial_number, $third->fresh()->supplier]);
+        $this->assertSame([[$third->id, '7000', 'SN-3']], array_values(array_map(fn (array $row): array => [$row['id'], (string) $row['purchase_price'], $row['serial_number']],
+            $page->get("data.variants.$key.stock_units"))));
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame([1, 3, 1], [$memory->fresh()->quantity, StockUnit::query()->count(), Sale::query()->count()]);
+
+        // The item's own row and the page's header write it too.
+        $page->set($cell($third, 'purchase_price'), '6500');
+        $page->mountAction(TestAction::make('sellUnit')->schemaComponent("variants.$key.stock_units")
+            ->arguments(['item' => explode('.', $cell($third, 'id'))[4]]));
+        $this->assertSame('6500.00', $third->fresh()->purchase_price);
+        $page->unmountAction();
+        $page->set($cell($third, 'note'), 'коробка помята')->mountAction('sellProduct');
+        $this->assertSame('коробка помята', $third->fresh()->note);
+        $page->unmountAction();
+
+        // What is not a price is said under its cell: the sale form does not open and nothing is written.
+        $page->set($cell($third, 'purchase_price'), 'дорого')->set($cell($third, 'note'), 'другая заметка');
+        $page->mountAction($block)->assertHasErrors([$cell($third, 'purchase_price')]);
+        $this->assertSame([], $page->instance()->mountedActions);
+        $this->assertSame(['6500.00', 'коробка помята', 1], [$third->fresh()->purchase_price, $third->fresh()->note, Sale::query()->count()]);
+
+        // A row emptied by hand is written as empty: the form is what the item is known by.
+        $page->set($cell($third, 'purchase_price'), '')->set($cell($third, 'note'), '')->mountAction($block);
+        $this->assertSame([null, null, 'SN-3'], [$third->fresh()->purchase_price, $third->fresh()->note, $third->fresh()->serial_number]);
+    }
+
+    /**
+     * Decision of 2026-12-12: the sale form takes its prices from the configuration's own price or from the price a
+     * group of customers has for it, by the seller's choice; a customer of a group brings the group's prices with them,
+     * as on the site. A price typed by hand stays whatever is chosen.
+     */
+    public function test_the_sale_form_prices_its_lines_for_a_group_of_customers(): void
+    {
+        $this->admin();
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 3, price: 1000);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
+        $wholesale = CustomerGroup::query()->create(['name' => 'Wholesale']);
+        CustomerGroupPrice::query()->create(['customer_group_id' => $wholesale->id, 'product_variant_id' => $drives->id, 'price' => 800]);
+        $partner = Customer::query()->create(['customer_group_id' => $wholesale->id, 'name' => 'Ivan Novák', 'email' => 'ivan@example.test',
+            'password' => 'secret-password', 'is_active' => true]);
+        $walkIn = Customer::query()->create(['name' => 'Petra', 'email' => 'petra@example.test', 'password' => 'secret-password', 'is_active' => true]);
+
+        $list = Livewire::test(ListProducts::class)->mountTableBulkAction('sellProducts', [$drives->product, $memory->product]);
+        $data = fn (): array => $list->instance()->mountedActions[0]['data'];
+        $line = fn (ProductVariant $variant): string => (string) collect($data()['lines'])->search(fn (array $line): bool => (int) $line['variant_id'] === $variant->id);
+        [$first, $second] = [$line($drives), $line($memory)];
+        $prices = fn (): array => [(float) $data()['lines'][$first]['price'], (float) $data()['lines'][$second]['price']];
+        $this->assertSame([SaleAction::ORDINARY, [1000.0, 600.0]], [$data()['price_source'], $prices()]);
+
+        // The group's price where the group has one, the ordinary one where it has none.
+        $list->setTableBulkActionData(['price_source' => (string) $wholesale->id]);
+        $this->assertSame([800.0, 600.0], $prices());
+        // A price typed by hand is not the source's to change, there and back.
+        $list->setTableBulkActionData(['lines' => [$second => ['price' => 550]]])->setTableBulkActionData(['price_source' => SaleAction::ORDINARY]);
+        $this->assertSame([1000.0, 550.0], $prices());
+
+        // A customer of the group brings its prices; a customer of no group brings the ordinary ones.
+        $list->setTableBulkActionData(['customer_id' => $partner->id]);
+        $this->assertSame([(string) $wholesale->id, [800.0, 550.0]], [(string) $data()['price_source'], $prices()]);
+        $list->setTableBulkActionData(['customer_id' => $walkIn->id]);
+        $this->assertSame([SaleAction::ORDINARY, [1000.0, 550.0]], [$data()['price_source'], $prices()]);
+        $list->setTableBulkActionData(['customer_id' => $partner->id]);
+
+        // A product chosen in a line comes at the price of the source chosen.
+        $list->setTableBulkActionData(['lines' => [$second => ['variant_id' => $drives->id]]]);
+        $this->assertSame([800.0, 800.0], $prices());
+        $list->callMountedTableBulkAction()->assertHasNoTableBulkActionErrors();
+
+        $sale = Sale::query()->sole();
+        $this->assertSame([$partner->id, ['800.00', '800.00']], [$sale->customer_id, $sale->units()->pluck('sold_price')->all()]);
+
+        // A group no longer in use is not a source of prices, and a shop without groups in use has no choice to make.
+        $wholesale->update(['is_active' => false]);
+        $list = Livewire::test(ListProducts::class)->mountTableAction('sellProduct', $drives->product);
+        $list->setTableActionData(['customer_id' => $partner->id]);
+        $this->assertSame([SaleAction::ORDINARY, 1000.0], [$list->instance()->mountedActions[0]['data']['price_source'],
+            (float) collect($list->instance()->mountedActions[0]['data']['lines'])->sole()['price']]);
+        $list->assertSchemaComponentHidden('price_source', 'mountedActionSchema0');
+    }
+
+    /**
+     * Decision of 2026-12-12: the sale form shows what the items of a line were bought for and what the deal earns,
+     * and asks for a purchase price nobody wrote - at the moment the profit depends on it. A sale used to be written
+     * without it silently, and its profit was found missing only when somebody opened the sale.
+     */
+    public function test_the_sale_form_shows_what_the_items_cost_and_asks_for_a_purchase_nobody_wrote(): void
+    {
+        $this->admin();
+        $drives = $this->variant('Samsung PM9A1 512 GB', quantity: 3, price: 1000);
+        [$first, $second, $third] = $drives->stockUnits()->orderBy('id')->get()->all();
+        $first->update(['purchase_price' => 700]);
+        $second->update(['purchase_price' => 650]);
+        $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
+
+        // What a sale would take, with nothing written: a line that cannot be sold as it stands takes none.
+        $leaving = app(Sales::class)->leaving(['x' => ['variant_id' => $drives->id, 'quantity' => 2], 'y' => ['variant_id' => $drives->id, 'quantity' => 5], 'z' => 'junk']);
+        $this->assertSame(['x' => [$third->id, $first->id], 'y' => [], 'z' => []], array_map(fn ($units): array => $units->pluck('id')->all(), $leaving));
+        $this->assertSame([3, 0], [$drives->fresh()->quantity, Sale::query()->count()]);
+
+        $list = Livewire::test(ListProducts::class)->mountTableBulkAction('sellProducts', [$drives->product, $memory->product]);
+        $data = fn (): array => $list->instance()->mountedActions[0]['data'];
+        $line = fn (ProductVariant $variant): string => (string) collect($data()['lines'])->search(fn (array $line): bool => (int) $line['variant_id'] === $variant->id);
+        [$x, $y] = [$line($drives), $line($memory)];
+        // The open form of whichever page is looked at: the purchase field of a line, and the line under the table.
+        $form = function () use (&$list) {
+            return $list->instance()->getSchema('mountedActionSchema0');
+        };
+        $purchase = fn (string $key): TextInput => collect($form()->getFlatFields(withHidden: true))
+            ->first(fn ($field): bool => str_ends_with($field->getStatePath(), "lines.$key.purchase_price"));
+        $shown = fn (string $key): array => [$purchase($key)->isDisabled(), $purchase($key)->getPlaceholder()];
+        $summary = fn (): string => (string) collect($form()->getFlatComponents(withHidden: true))
+            ->first(fn ($component): bool => $component instanceof Text && str_ends_with((string) $component->getKey(), 'saleSummary'))->getContent();
+
+        // One item of each: the drive nobody described goes first, and the memory has no purchase price at all.
+        $this->assertSame([[false, 'нет у 1 шт.'], [false, 'нет у 1 шт.']], [$shown($x), $shown($y)]);
+        $this->assertStringContainsString('У 2 шт. нет цены закупки', $summary());
+        // The very item named has a purchase price: it is shown, and it is not the sale's to change.
+        $list->setTableBulkActionData(['lines' => [$x => ['unit_ids' => [$first->id]]]]);
+        $this->assertSame([true, '700'], $shown($x));
+        // Two of them, bought for different money: the range, and one more takes the item without a price.
+        $list->setTableBulkActionData(['lines' => [$x => ['unit_ids' => [$first->id, $second->id]]]]);
+        $this->assertSame([2, [true, '650–700']], [(int) $data()['lines'][$x]['quantity'], $shown($x)]);
+        $list->setTableBulkActionData(['lines' => [$x => ['quantity' => 3, 'price' => 950]]]);
+        $this->assertSame([false, 'нет у 1 шт.'], $shown($x));
+
+        // The purchase typed into the lines goes to the items that had none, and the deal says what it earns.
+        $list->setTableBulkActionData(['lines' => [$x => ['purchase_price' => 600], $y => ['quantity' => 2, 'purchase_price' => 400]]]);
+        $this->assertSame('Итого: 5 шт. на 4 050 CZK · закупка 2 750 · прибыль 1 300', str_replace("\u{a0}", ' ', $summary()));
+        $list->callMountedTableBulkAction()->assertHasNoTableBulkActionErrors();
+
+        $sale = Sale::query()->withMoney()->sole();
+        $this->assertSame(['700.00', '650.00', '600.00', '400.00', '400.00'], $sale->units()->orderBy('id')->pluck('purchase_price')->all());
+        $this->assertSame([4050.0, 1300.0], [(float) $sale->total, (float) $sale->profit]);
+
+        // A line that asks for more than there is shows no purchase: the refusal comes when the sale is written.
+        $rest = $this->variant('Crucial P3 1 TB', quantity: 1, price: 1500);
+        $list = Livewire::test(ListProducts::class)->mountTableAction('sellProduct', $rest->product);
+        $only = (string) array_key_first($list->instance()->mountedActions[0]['data']['lines']);
+        $list->setTableActionData(['lines' => [$only => ['quantity' => 4]]]);
+        $this->assertSame([true, null], [$purchase($only)->isDisabled(), $purchase($only)->getPlaceholder()]);
+        $this->assertSame('', $summary());
+        // Left empty, the purchase stays unknown: the sale is written, and it is listed among those that wait for it.
+        $list->setTableActionData(['lines' => [$only => ['quantity' => 1]]])->callMountedTableAction()->assertHasNoTableActionErrors();
+        $unpriced = Sale::query()->withoutPurchase()->sole();
+        $this->assertSame([[$rest->stockUnits()->sole()->id], null], [$unpriced->units()->pluck('id')->all(), Sale::query()->withMoney()->findOrFail($unpriced->id)->profit]);
+
+        $page = Livewire::test(ListSales::class)->set('activeTab', 'unpriced')->assertCanSeeTableRecords([$unpriced])->assertCanNotSeeTableRecords([$sale]);
+        // One price for the items of the sale that have none, from the sale's own row; a sale that has it all has no such button.
+        $page->assertTableActionVisible('completePurchase', $unpriced)->set('activeTab', 'all')->assertTableActionHidden('completePurchase', $sale)
+            ->callTableAction('completePurchase', $unpriced, data: ['purchase_price' => 1100])->assertHasNoTableActionErrors();
+        $this->assertSame(['1100.00', 400.0, 0], [$rest->stockUnits()->sole()->purchase_price, (float) Sale::query()->withMoney()->findOrFail($unpriced->id)->profit,
+            Sale::query()->withoutPurchase()->count()]);
+    }
+
+    /**
      * Decision of 2026-12-08: a sale is found at the top of the product's page and in each configuration's block,
      * not only in the table of items further down. Both open the same form, and the open product form follows.
      */
@@ -316,7 +509,7 @@ class SalesTest extends TestCase
         $list = Livewire::test(ListSales::class);
         $list->assertOk()->assertCanSeeTableRecords([$named, $quick])->assertSee('Samsung PM9A1 512 GB ×2')->assertSee('Ivan Novák')
             ->assertTableColumnSummarySet('total', 'total', 2800.0)->assertTableColumnSummarySet('profit', 'profit', 700.0);
-        $this->assertSame(['all' => 2, 'unnamed' => 1], array_map(fn ($tab): int => (int) $tab->getBadge(), $list->instance()->getTabs()));
+        $this->assertSame(['all' => 2, 'unnamed' => 1, 'unpriced' => 0], array_map(fn ($tab): int => (int) $tab->getBadge(), $list->instance()->getTabs()));
         $list->set('activeTab', 'unnamed')->assertCanSeeTableRecords([$quick])->assertCanNotSeeTableRecords([$named]);
         $list->set('activeTab', 'all')->searchTable('S5H7NS0R')->assertCanNotSeeTableRecords([$named, $quick]);
         $unit->update(['serial_number' => 'S5H7NS0R']);
@@ -330,6 +523,18 @@ class SalesTest extends TestCase
         $list->setTableActionData(['buyer_name' => 'Petra', 'units' => [$row => ['sold_price' => 880]]])
             ->callMountedTableAction()->assertHasNoTableActionErrors();
         $this->assertSame(['Petra', '880.00', '700.00'], [$quick->fresh()->buyer_name, $unit->fresh()->sold_price, $unit->fresh()->purchase_price]);
+        // What the unit was bought for is written in the card too (decision of 2026-12-12): a sale without it shows no profit.
+        $list->mountTableAction('edit', $quick);
+        $row = array_key_first($list->instance()->mountedActions[0]['data']['units']);
+        $this->assertSame(700.0, (float) $list->instance()->mountedActions[0]['data']['units'][$row]['purchase_price']);
+        $list->setTableActionData(['units' => [$row => ['purchase_price' => 650]]])->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame(['650.00', '880.00', StockUnit::SOLD, $quick->id], [$unit->fresh()->purchase_price, $unit->fresh()->sold_price, $unit->fresh()->status, $unit->fresh()->sale_id]);
+        $list->mountTableAction('edit', $quick)->setTableActionData(['units' => [$row => ['purchase_price' => 'дорого']]])
+            ->callMountedTableAction()->assertHasTableActionErrors(["units.{$row}.purchase_price"]);
+        $list->unmountTableAction();
+        $list->mountTableAction('edit', $quick)->setTableActionData(['units' => [$row => ['purchase_price' => '']]])
+            ->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame([null, '880.00'], [$unit->fresh()->purchase_price, $unit->fresh()->sold_price]);
         $list->assertTableActionExists('view');
 
         // The page's own button writes a new sale.
@@ -412,10 +617,14 @@ class SalesTest extends TestCase
         $this->assertSame([true, 'S-000001', 20.0, 'CZK', 'Иван'], [$answer['ok'], $answer['sale'], (float) $answer['total'], $answer['currency'], $answer['buyer_name']]);
         $this->assertSame([['product_id' => $drives->product_id, 'title' => 'Samsung PM9A1 512 GB', 'in_stock' => 2, 'on_sale' => true]], $answer['left']);
         $this->assertDatabaseHas('ai_operations', ['tool' => 'RecordSale', 'action' => 'record_sale', 'status' => 'completed']);
+        // Nobody wrote what the item was bought for: the answer says the profit is not known, so the person is asked.
+        $this->assertSame([null, 1], [$answer['profit'], $answer['without_purchase_price']]);
 
-        // A unit is named by its number or its serial number, and it is that very unit that goes.
-        $answer = $tool(['items' => [['ref' => 's5h7ns0r', 'price' => 900], ['ref' => "product:{$drives->product_id}"]], 'document' => '114']);
+        // A unit is named by its number or its serial number, and it is that very unit that goes. A purchase price
+        // said with the sale goes to the item that had none.
+        $answer = $tool(['items' => [['ref' => 's5h7ns0r', 'price' => 900, 'purchase_price' => 600], ['ref' => "product:{$drives->product_id}", 'purchase_price' => 650]], 'document' => '114']);
         $this->assertSame([true, 1900.0, 2], [$answer['ok'], (float) $answer['total'], count($answer['units'])]);
+        $this->assertSame([650.0, 0, '600.00'], [(float) $answer['profit'], $answer['without_purchase_price'], $unit->fresh()->purchase_price]);
         $this->assertSame([StockUnit::SOLD, '900.00', 0], [$unit->fresh()->status, $unit->fresh()->sold_price, $drives->fresh()->quantity]);
 
         // A product with two configurations in stock is asked about; nothing is written meanwhile.

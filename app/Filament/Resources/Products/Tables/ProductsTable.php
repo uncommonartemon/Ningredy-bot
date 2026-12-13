@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Products\Tables;
 
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductCategoryActions;
 use App\Filament\Schemas\ProductCommercialAction;
 use App\Filament\Schemas\ProductSaleActions;
@@ -13,6 +14,7 @@ use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductSearchHint;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Products\ProductCondition;
@@ -23,6 +25,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Contracts\HasTable;
@@ -49,9 +52,15 @@ class ProductsTable
             ->defaultSort('id', 'desc')->columns([
                 TextColumn::make('id')->label('#')->sortable()->toggleable(),
                 TextColumn::make('title')->label(__('Название'))->sortable()
+                    // A product that waits for a decision carries a flag and says for what (decision of 2026-12-12).
+                    ->icon(fn (Product $record): ?Heroicon => $record->attention_at === null ? null : Heroicon::Flag)
+                    ->iconColor('warning')
                     // Found by something the row does not show - a serial number, a characteristic: the row says by what.
-                    ->description(fn (Product $record, HasTable $livewire): ?string => ProductSearchHint::for($record, $livewire))
-                    ->extraCellAttributes(['class' => 'products-title-cell'])
+                    ->description(fn (Product $record, HasTable $livewire): ?string => implode(' · ', array_filter([
+                        self::waiting($record), ProductSearchHint::for($record, $livewire),
+                    ])) ?: null)
+                    ->extraCellAttributes(fn (Product $record): array => ['class' => 'products-title-cell'
+                        .($record->attention_at === null ? '' : ' products-title-cell-waiting')])
                     ->extraAttributes(fn (Product $record): array => ['title' => $record->title])
                     ->tooltip(fn (Product $record): string => $record->title),
                 TextColumn::make('defaultVariant.sku')->label('SKU')->placeholder('—')->copyable()
@@ -63,7 +72,15 @@ class ProductsTable
                 TextColumn::make('category.name')->label(__('Категория'))->formatStateUsing(LocalizedName::ofRelation('category'))->sortable()->toggleable(),
                 TextColumn::make('defaultVariant.price')->label(__('Цена'))->numeric(decimalPlaces: 2)
                     ->suffix(fn (Product $record): string => filled($record->defaultVariant?->currency) ? ' '.$record->defaultVariant->currency : '')
-                    ->tooltip(__('product-table.primary_variant'))->placeholder('—')->alignEnd()->toggleable(),
+                    ->tooltip(__('product-table.primary_variant'))->placeholder('—')->alignEnd()
+                    // Sorted by the price the row shows, the main configuration's (decision of 2026-12-12); a product
+                    // without a price is last either way - it has no place among the prices.
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $price = ProductVariant::query()->select('price')->whereColumn('product_variants.product_id', 'products.id')
+                            ->where('is_default', true)->limit(1);
+
+                        return $query->orderByRaw('('.$price->toSql().') is null', $price->getBindings())->orderBy($price, $direction);
+                    })->toggleable(),
                 TextColumn::make('visibility')->label(__('product-table.visibility'))->badge()
                     ->state(fn (Product $record): string => $record->status === 'published'
                         ? ($record->is_active ? 'visible' : 'hidden') : $record->status)
@@ -73,7 +90,12 @@ class ProductsTable
                     })
                     ->color(fn (string $state): string => match ($state) {
                         'visible' => 'success', 'draft' => 'warning', default => 'gray',
-                    })->toggleable(),
+                    })
+                    // Sorted as the badge reads: on the site, hidden from it, then the cards not published, by their state.
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderByRaw("case when products.status = 'published' and products.is_active = 1 then 0 when products.status = 'published' then 1 else 2 end "
+                            .($direction === 'desc' ? 'desc' : 'asc'))
+                        ->orderBy('products.status', $direction))->toggleable(),
                 // Units on hand across all of the product's offers (operator, 2026-11-08).
                 TextColumn::make('variants_sum_quantity')->label(__('На складе, шт.'))->sum('variants', 'quantity')
                     ->numeric()->placeholder('—')->alignEnd()->sortable()->toggleable(),
@@ -140,12 +162,21 @@ class ProductsTable
             ->filtersLayout(FiltersLayout::AboveContentCollapsible)->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])->recordActions([ActionGroup::make([
                 ProductCommercialAction::make(), SaleAction::forProduct(), ViewAction::make(), EditAction::make(),
                 // Two different ways out (operator, 2026-11-11): to sleep and back, or deleted for good.
+                // A reminder for oneself (decision of 2026-12-12): the product waits for a decision, and says for what.
+                ProductAttentionActions::mark(), ProductAttentionActions::clear(),
                 ProductSaleActions::takeOff(), ProductCommercialAction::putBackOnSale(),
                 ProductSaleActions::delete(DeleteAction::make()),
             ])])
             // A sale of what is ticked stands by itself (decision of 2026-12-06): it is what a selection is most often made for.
-            ->toolbarActions([SaleAction::bulk(), ProductSaleActions::bulk(), ProductCategoryActions::bulkMove()])
+            ->toolbarActions([SaleAction::bulk(), ProductSaleActions::bulk(ProductAttentionActions::bulk()), ProductCategoryActions::bulkMove()])
             ->recordUrl(fn ($record): string => ProductResource::getUrl('edit', ['record' => $record]));
+    }
+
+    /** «Ждёт решения с 12.12.2026: по системе 4 шт., нашёл 2» - under the name of a product that waits. */
+    private static function waiting(Product $product): ?string
+    {
+        return $product->attention_at === null ? null
+            : ProductAttentionActions::since($product).(filled($product->attention_note) ? ': '.$product->attention_note : '');
     }
 
     /**

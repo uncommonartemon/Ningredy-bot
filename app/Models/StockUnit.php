@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * rows are the history of purchases (decision of 2026-11-30). Kept for the shop's own books; the storefront never shows it.
  * A unit without a configuration is one whose product was deleted from the catalog: it stays as history.
  * A sold unit is a line of a sale (decision of 2026-12-06): it keeps its own price, and the sale says to whom and when.
+ * A unit written off left without a sale (decision of 2026-12-12): it says when and why itself.
  */
 class StockUnit extends Model
 {
@@ -27,14 +28,15 @@ class StockUnit extends Model
 
     protected $fillable = [
         'product_variant_id', 'serial_number', 'purchase_price', 'purchased_at', 'supplier', 'purchase_document', 'note', 'status', 'sold_at', 'sold_price',
-        'product_title', 'currency',
+        'written_off_at', 'write_off_reason', 'product_title', 'currency',
     ];
 
     protected $attributes = ['status' => self::IN_STOCK];
 
     protected function casts(): array
     {
-        return ['purchase_price' => 'decimal:2', 'sold_price' => 'decimal:2', 'purchased_at' => 'date', 'sold_at' => 'datetime'];
+        return ['purchase_price' => 'decimal:2', 'sold_price' => 'decimal:2', 'purchased_at' => 'date', 'sold_at' => 'datetime',
+            'written_off_at' => 'datetime'];
     }
 
     protected static function booted(): void
@@ -71,6 +73,15 @@ class StockUnit extends Model
                     $unit->sold_at = null;
                     $unit->sold_price = null;
                 }
+            }
+            // A write-off has a day and may have a reason (decision of 2026-12-12): written off without a day is
+            // written off now, a day ahead of today is today; in any other state there is no write-off to describe.
+            if ($unit->status === self::WRITTEN_OFF) {
+                $unit->written_off_at = $unit->written_off_at === null || $unit->written_off_at->isFuture() ? now() : $unit->written_off_at;
+                $unit->write_off_reason = filled($unit->write_off_reason) ? mb_substr(trim((string) $unit->write_off_reason), 0, 255) : null;
+            } elseif ($unit->written_off_at !== null || $unit->write_off_reason !== null) {
+                $unit->written_off_at = null;
+                $unit->write_off_reason = null;
             }
         });
         // A unit that left the stock or came back changes its configuration's quantity.

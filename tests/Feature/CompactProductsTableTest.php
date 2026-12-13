@@ -122,6 +122,31 @@ class CompactProductsTableTest extends TestCase
     }
 
     /**
+     * Decision of 2026-12-12: the list is put in order by the price a row shows and by its visibility, as it is by the
+     * units in stock. A product without a price is last either way.
+     */
+    public function test_the_list_is_sorted_by_the_shown_price_and_by_visibility(): void
+    {
+        $cheap = $this->product('Cheap laptop', ['status' => 'published', 'is_active' => false]);
+        // The price shown is the main configuration's, whatever the others cost.
+        $cheap->variants()->create($this->offer(['price' => 500]));
+        $cheap->variants()->create($this->offer(['price' => 90000, 'is_default' => false, 'sku' => 'CHEAP-OTHER']));
+        $dear = $this->product('Dear laptop', ['status' => 'published']);
+        $dear->variants()->create($this->offer(['price' => 20000]));
+        $middle = $this->product('Middle laptop');
+        $middle->variants()->create($this->offer(['price' => 7000]));
+        $unpriced = $this->product('Unpriced laptop', ['status' => 'archived']);
+        $unpriced->variants()->create($this->offer(['price' => null]));
+
+        $list = Livewire::test(ListProducts::class);
+        $list->sortTable('defaultVariant.price')->assertCanSeeTableRecords([$cheap, $middle, $dear, $unpriced], inOrder: true);
+        $list->sortTable('defaultVariant.price', 'desc')->assertCanSeeTableRecords([$dear, $middle, $cheap, $unpriced], inOrder: true);
+        // On the site, hidden from it, then the cards not published.
+        $list->sortTable('visibility')->assertCanSeeTableRecords([$dear, $cheap, $unpriced, $middle], inOrder: true);
+        $list->sortTable('visibility', 'desc')->assertCanSeeTableRecords([$middle, $unpriced, $cheap, $dear], inOrder: true);
+    }
+
+    /**
      * Decision of 2026-11-30: the list of products is searched by what names a product - its name,
      * model, brand and codes. The description is prose and names everything around the product: a
      * monitor whose text mentions a graphics card maker came up for that maker's name.

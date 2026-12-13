@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Products\Pages;
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Schemas\ProductCategoryActions;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\ProductTablePreferences;
 use App\Models\Product;
@@ -39,6 +40,12 @@ class ListProducts extends ListRecords
             'sold_out' => Tab::make(__('Нет в наличии'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereDoesntHave('variants',
                     fn (Builder $variant) => $variant->where('quantity', '>', 0))),
+            // What the operator marked for themselves (decision of 2026-12-12): products that wait for a decision,
+            // each with its note. The tab shows while any wait, and stays for whoever takes the last mark off.
+            'attention' => Tab::make(__('Ждут решения'))
+                ->badge(fn (): int => $this->awaitingDecisionCount())->badgeColor('warning')
+                ->visible(fn (): bool => $this->activeTab === 'attention' || $this->awaitingDecisionCount() > 0)
+                ->modifyQueryUsing(fn (Builder $query) => $query->awaitingDecision()),
             // In a category that has kinds, the product's kind is still to be chosen (decision of 2026-11-25);
             // the tab shows while any wait, and stays for whoever is moving the last of them.
             'awaiting_kind' => Tab::make(__('Вид не выбран'))
@@ -52,6 +59,12 @@ class ListProducts extends ListRecords
                 ->visible(fn (): bool => $this->activeTab === 'untranslated' || $this->untranslatedIds() !== [])
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereKey($this->untranslatedIds())),
         ];
+    }
+
+    private function awaitingDecisionCount(): int
+    {
+        // Counted at each drawing, as the kinds are: a mark set or taken off in this same request changes it.
+        return Product::query()->awaitingDecision()->count();
     }
 
     private function awaitingKindCount(): int
@@ -130,6 +143,8 @@ class ListProducts extends ListRecords
         return [
             // Always there, not only once products are ticked (decision of 2026-12-08): a sale starts from an empty line.
             SaleAction::make(),
+            // The other everyday step beside it (decision of 2026-12-12): items that came, with what they cost.
+            PurchaseAction::make(),
             CreateAction::make(),
             $this->catalogCleanupAction('catalog'),
         ];

@@ -7,13 +7,17 @@ use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Schemas\WriteOffAction;
+use App\Filament\Support\ProductFilter;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Services\Catalog\StockUnits;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -120,6 +124,11 @@ class StockUnitResource extends Resource
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::SOLD),
             DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now())
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::SOLD),
+            // A write-off is corrected where it is read: the day and the reason of an item that left without a sale.
+            TextInput::make('write_off_reason')->label(__('Причина списания'))->maxLength(255)->datalist(WriteOffAction::reasons())
+                ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::WRITTEN_OFF),
+            DateTimePicker::make('written_off_at')->label(__('Дата списания'))->seconds(false)->maxDate(now())
+                ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::WRITTEN_OFF),
             Textarea::make('note')->label(__('Заметка'))->rows(3)->maxLength(2000)->columnSpanFull(),
         ]);
     }
@@ -157,12 +166,14 @@ class StockUnitResource extends Resource
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
             ])
             ->filters([
+                ProductFilter::make(),
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereNull('purchase_price')),
                 SelectFilter::make('supplier')->label(__('Поставщик'))
                     ->options(fn (): array => Supplier::options()),
             ])
-            ->recordActions(self::unitActions());
+            ->recordActions(self::unitActions())
+            ->toolbarActions(self::unitsActions());
     }
 
     /** The unit's own copy of its product's name: it is still there when the product is deleted. */
@@ -186,7 +197,16 @@ class StockUnitResource extends Resource
             ->formatStateUsing(fn (string $state): string => self::statuses()[$state] ?? $state)
             ->color(fn (string $state): string => match ($state) {
                 StockUnit::IN_STOCK => 'success', StockUnit::SOLD => 'info', default => 'gray',
-            })->sortable();
+            })
+            // An item written off says when and why under its badge (decision of 2026-12-12).
+            ->description(fn (StockUnit $record): ?string => self::writeOffOf($record))->sortable();
+    }
+
+    /** «12.12.2026 · не найдена при пересчёте»: the day and the reason of a write-off, as much as is known. */
+    public static function writeOffOf(StockUnit $unit): ?string
+    {
+        return $unit->status !== StockUnit::WRITTEN_OFF ? null
+            : (implode(' · ', array_filter([$unit->written_off_at?->format('d.m.Y'), $unit->write_off_reason])) ?: null);
     }
 
     /**
@@ -210,11 +230,7 @@ class StockUnitResource extends Resource
                         Fieldset::make(__('Кому и как'))->columns(2)->schema(SaleAction::details(withDate: false)),
                     ])
                     ->action(fn (StockUnit $record, array $data) => app(StockUnits::class)->sell($record, (string) $data['sold_price'], $data['sold_at'], $data)),
-                Action::make('writeOff')->label(__('Списать'))->icon(Heroicon::OutlinedArchiveBoxXMark)->color('gray')
-                    ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
-                    ->requiresConfirmation()
-                    ->modalDescription(__('Единица уйдёт из наличия без продажи: потеряна, сломана, пошла на запчасти.'))
-                    ->action(fn (StockUnit $record) => app(StockUnits::class)->writeOff($record)),
+                WriteOffAction::forRecord(),
                 Action::make('restore')->label(__('Вернуть в наличие'))->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
                     // A unit whose product was deleted has no shelf to return to.
                     ->visible(fn (StockUnit $record): bool => $record->status !== StockUnit::IN_STOCK && $record->product_variant_id !== null)
@@ -230,6 +246,16 @@ class StockUnitResource extends Resource
         ];
     }
 
+    /**
+     * What is done with the units ticked, the same in the stock and in the history of purchases.
+     *
+     * @return list<BulkAction>
+     */
+    public static function unitsActions(): array
+    {
+        return [PurchaseAction::bulk(), WriteOffAction::bulk()];
+    }
+
     /** The whole list for a spreadsheet: semicolons and a byte order mark, as Excel opens it. */
     public static function downloadAction(): Action
     {
@@ -238,13 +264,14 @@ class StockUnitResource extends Resource
                 $out = fopen('php://output', 'w');
                 fwrite($out, "\xEF\xBB\xBF");
                 fputcsv($out, ['code', 'product', 'sku', 'serial_number', 'status', 'purchase_price', 'purchased_at', 'supplier',
-                    'purchase_document', 'sold_price', 'sold_at', 'currency', 'note', 'entered_at'], ';');
+                    'purchase_document', 'sold_price', 'sold_at', 'currency', 'note', 'entered_at', 'written_off_at', 'write_off_reason'], ';');
                 StockUnit::query()->with('variant')->orderBy('id')->chunk(500, function ($units) use ($out): void {
                     foreach ($units as $unit) {
                         fputcsv($out, [$unit->code, $unit->product_title, $unit->variant?->sku, $unit->serial_number,
                             $unit->status, $unit->purchase_price, $unit->purchased_at?->toDateString(), $unit->supplier,
                             $unit->purchase_document, $unit->sold_price, $unit->sold_at?->format('Y-m-d H:i'),
-                            $unit->variant?->currency ?? $unit->currency, $unit->note, $unit->created_at?->toDateString()], ';');
+                            $unit->variant?->currency ?? $unit->currency, $unit->note, $unit->created_at?->toDateString(),
+                            $unit->written_off_at?->format('Y-m-d H:i'), $unit->write_off_reason], ';');
                     }
                 });
                 fclose($out);
