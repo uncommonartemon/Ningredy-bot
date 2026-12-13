@@ -26,6 +26,9 @@ use Illuminate\Validation\ValidationException;
  * The books are a history, and a sold-out product is deleted from the catalog sooner or later.
  * So a unit carries its product's name and currency itself, and what the books know about it
  * stays when the product goes.
+ *
+ * What the storefront says about a configuration follows its units too (decision of 2026-12-12): the
+ * last one gone makes «в наличии» «нет», and items there again are «в наличии» (`recount()`).
  */
 class StockUnits
 {
@@ -81,12 +84,15 @@ class StockUnits
         if ($this->busy || ($rows === null && ! $inserted && ! $variant->wasChanged('quantity'))) {
             return;
         }
+        // Counted before the units follow the save: the storefront's word moves only when their number crosses zero.
+        $before = $variant->stockUnits()->inStock()->count();
         // What leaves in this one step is one deal.
-        app(Sales::class)->together(fn () => $this->quietly(function () use ($variant, $rows): void {
+        app(Sales::class)->together(fn () => $this->quietly(function () use ($variant, $rows, $before, $inserted): void {
             if ($rows !== null) {
                 $this->applyRows($variant, $rows);
             }
             $this->matchQuantity($variant);
+            $this->recount($variant, $before, saved: true, inserted: $inserted);
         }));
     }
 
@@ -99,7 +105,10 @@ class StockUnits
         $this->quietly(function () use ($unit): void {
             foreach (array_unique(array_filter([$unit->product_variant_id, $unit->getOriginal('product_variant_id')])) as $variantId) {
                 $variant = ProductVariant::query()->find($variantId);
-                $variant?->forceFill(['quantity' => $variant->stockUnits()->inStock()->count()])->saveQuietly();
+                // The stored quantity is the count of the moment before this unit changed: the two are kept equal.
+                if ($variant !== null) {
+                    $this->recount($variant, (int) $variant->quantity);
+                }
             }
         });
     }
@@ -238,16 +247,17 @@ class StockUnits
         if ($count < 1) {
             throw ValidationException::withMessages(['quantity' => __('Пришла хотя бы одна штука.')]);
         }
-        if ($variant->stockUnits()->inStock()->count() + $count > self::MOST_UNITS) {
+        $before = $variant->stockUnits()->inStock()->count();
+        if ($before + $count > self::MOST_UNITS) {
             throw ValidationException::withMessages(['quantity' => __('У одной конфигурации в наличии не больше :most шт.', ['most' => self::MOST_UNITS])]);
         }
         $details = [...self::purchase($purchase), ...self::nameOf($variant)];
         $units = new Collection;
-        $this->quietly(function () use ($variant, $count, $details, $units): void {
+        $this->quietly(function () use ($variant, $count, $details, $units, $before): void {
             for ($unit = 0; $unit < $count; $unit++) {
                 $units->push($variant->stockUnits()->create($details));
             }
-            $variant->forceFill(['quantity' => $variant->stockUnits()->inStock()->count()])->saveQuietly();
+            $this->recount($variant, $before);
         });
 
         return $units;
@@ -374,6 +384,44 @@ class StockUnits
         }
         foreach ($this->nextToLeave($variant, $inStock->count() - $wanted) as $unit) {
             $this->leave($variant, $unit);
+        }
+    }
+
+    /**
+     * Every recount of a configuration ends here, whoever changed its stock - the form, a button, a sale, a write-off, a
+     * purchase, the chat, a quantity typed by hand. Its quantity is its units in stock, and what the storefront says
+     * about it follows them (decision of 2026-12-12): the site went on saying «в наличии» with nothing left, and «нет»
+     * after a purchase. The word moves only when the number of units crosses zero in this one operation, so a word
+     * set by hand against the stock stays until the next crossing.
+     *
+     * @param  int  $before  the units in stock before the operation
+     * @param  bool  $saved  the operation is a save of the configuration itself: that save wrote the quantity, and a
+     *                       word it wrote is a word chosen
+     * @param  bool  $inserted  that save created the configuration
+     */
+    private function recount(ProductVariant $variant, int $before, bool $saved = false, bool $inserted = false): void
+    {
+        $after = $variant->stockUnits()->inStock()->count();
+        // A configuration created without a word has the column's own, «уточнить».
+        $said = $variant->stock_status ?? ProductVariant::UNKNOWN;
+        $says = match (true) {
+            // A new configuration's word was written with it; only «уточнить», nobody's word, gives way to its items.
+            $inserted => $after > 0 && $said === ProductVariant::UNKNOWN ? ProductVariant::IN_STOCK : $said,
+            // A word chosen in the very save that moved the items is respected.
+            $saved && $variant->wasChanged('stock_status') => $said,
+            // The last item gone. «Предзаказ» and «уточнить» were chosen for no item here and stay.
+            $before > 0 && $after === 0 && $said === ProductVariant::IN_STOCK => ProductVariant::OUT_OF_STOCK,
+            // Items there again: an item that arrived is in stock, whatever was said while there was none.
+            $before === 0 && $after > 0 => ProductVariant::IN_STOCK,
+            default => $said,
+        };
+        if (! $saved) {
+            $variant->forceFill(['quantity' => $after, 'stock_status' => $says])->saveQuietly();
+        } elseif ($says !== $variant->stock_status) {
+            // Inside the save that is still under way: its caller keeps what that save changed (`wasChanged()`), and
+            // its object - the one the product form is filled from again - reads the new word.
+            $variant->newQuery()->whereKey($variant->getKey())->toBase()->update(['stock_status' => $says]);
+            $variant->forceFill(['stock_status' => $says])->syncOriginalAttribute('stock_status');
         }
     }
 

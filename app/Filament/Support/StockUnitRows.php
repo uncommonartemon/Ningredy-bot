@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\ProductVariant;
 use App\Models\StockUnit;
 use App\Services\Catalog\StockUnits;
 use Illuminate\Support\Str;
@@ -81,15 +82,25 @@ final class StockUnitRows
      * Reading the saved rows anew loses nothing typed: such an action first writes what the form says about them
      * (`StockUnits::describe()`), and the form cannot be typed into while the action's window is open.
      *
+     * What the storefront says about a configuration follows its items (decision of 2026-12-12): where the action moved
+     * that word, the form shows the new one. Otherwise saving the form would write the old word back as a word chosen
+     * and undo the rule. Where the action did not move it, a word chosen in the form and not saved yet stays.
+     *
      * @param  array<string, array<string, mixed>>  $variants
      * @param  list<int>  $known  the product's units in stock before the action
+     * @param  array<int, string>  $said  what the storefront said about each configuration before the action, by its id
      * @return array<string, array<string, mixed>>
      */
-    public static function following(array $variants, array $known): array
+    public static function following(array $variants, array $known, array $said = []): array
     {
+        $says = ProductVariant::query()->whereKey(array_keys($said))->pluck('stock_status', 'id');
         foreach ($variants as $key => $variant) {
             if (! is_array($variant)) {
                 continue;
+            }
+            $id = is_numeric($variant['id'] ?? null) ? (int) $variant['id'] : null;
+            if ($id !== null && $says->has($id) && $says->get($id) !== ($said[$id] ?? null)) {
+                $variants[$key]['stock_status'] = $says->get($id);
             }
             $books = is_numeric($variant['id'] ?? null) ? collect(self::of((int) $variant['id'])) : collect();
             $byId = $books->keyBy('id');

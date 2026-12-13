@@ -160,7 +160,9 @@ class ProductForm
                         ->default('new')->required()->live(),
                     TextInput::make('price')->label(__('Цена'))->numeric()->minValue(0),
                     TextInput::make('currency')->label(__('Валюта'))->default('CZK')->length(3),
-                    Select::make('stock_status')->label(__('Наличие'))->options(ProductOptions::stockStatuses())->default('in_stock')->required(),
+                    // The word follows the items by itself (decision of 2026-12-12); a hint, not a paragraph, in a dense row.
+                    Select::make('stock_status')->label(__('Наличие'))->options(ProductOptions::stockStatuses())->default('in_stock')->required()
+                        ->hintIcon('heroicon-o-question-mark-circle', tooltip: __('Следует за штуками: ушла последняя — «Нет», пришли — «В наличии». «Предзаказ» и «Уточнить» ставятся вручную.')),
                     TextInput::make('quantity')->label(__('Количество'))->integer()->minValue(0)->default(1)->required()
                         ->live(onBlur: true)
                         ->afterStateUpdated(fn (Get $get, Set $set, mixed $state) => $set('stock_units',
@@ -342,6 +344,7 @@ class ProductForm
         $formWasCurrent = false;
         $described = false;
         $known = [];
+        $said = [];
         $describe = function (HasSchemas $livewire) use (&$described): void {
             if (! $described && $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product && is_array($livewire->data['variants'] ?? null)) {
                 app(StockUnits::class)->describe($livewire->getRecord(), self::itemRows($livewire->data['variants']));
@@ -351,19 +354,21 @@ class ProductForm
 
         return $action
             ->beforeFormFilled($describe)
-            ->before(function (HasSchemas $livewire) use (&$formWasCurrent, &$known, $describe): void {
+            ->before(function (HasSchemas $livewire) use (&$formWasCurrent, &$known, &$said, $describe): void {
                 // An action without a window of its own has not written the rows yet.
                 $describe($livewire);
                 $formWasCurrent = property_exists($livewire, 'catalogEditRevision') && $livewire instanceof EditRecord
                     && $livewire->catalogEditRevision === app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
-                $known = $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product
-                    ? app(StockUnits::class)->inStockOf($livewire->getRecord()) : [];
+                $product = $livewire instanceof EditRecord && $livewire->getRecord() instanceof Product ? $livewire->getRecord() : null;
+                $known = $product === null ? [] : app(StockUnits::class)->inStockOf($product);
+                // What the storefront said before: the word follows the items, and the form shows it where it moved.
+                $said = $product === null ? [] : $product->variants()->pluck('stock_status', 'id')->all();
             })
-            ->after(function (HasSchemas $livewire) use (&$formWasCurrent, &$known): void {
+            ->after(function (HasSchemas $livewire) use (&$formWasCurrent, &$known, &$said): void {
                 if (! $livewire instanceof EditRecord || ! is_array($livewire->data['variants'] ?? null)) {
                     return;
                 }
-                $livewire->data['variants'] = StockUnitRows::following($livewire->data['variants'], $known);
+                $livewire->data['variants'] = StockUnitRows::following($livewire->data['variants'], $known, $said);
                 if ($formWasCurrent) {
                     $livewire->catalogEditRevision = app(CatalogEditRevision::class)->fingerprint($livewire->getRecord());
                 }

@@ -1376,5 +1376,6 @@
     "Ждёт решения с :date": "Čeká na rozhodnutí od :date",
     "Что решить": "Co rozhodnout",
     "Например: по системе 4 шт., нашёл 2": "Například: podle systému 4 ks, nalezeny 2",
-    "Ждёт решения": "Čeká na rozhodnutí"
+    "Ждёт решения": "Čeká na rozhodnutí",
+    "Следует за штуками: ушла последняя — «Нет», пришли — «В наличии». «Предзаказ» и «Уточнить» ставятся вручную.": "Řídí se kusy: odešel poslední — «Není skladem», přišly — «Skladem». «Předobjednávka» a «Na dotaz» se nastavují ručně."
 }

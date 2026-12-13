@@ -141,7 +141,10 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               (a unit without purchased_at is dated by created_at). Delete a unit only when the operator says the row
               is a mistake and that item never existed. A variant's quantity is the number of its units in stock: raising or
               lowering the quantity adds or removes units by itself, and changing a unit's status moves the quantity, so
-              never create or delete units to change a quantity. «Купили за 900 12 мая у Петра» is an update of that unit;
+              never create or delete units to change a quantity. A variant's stock_status follows its units by itself too:
+              the last unit gone turns in_stock into out_of_stock, and units arriving make it in_stock. So never set it
+              after a sale, a write-off or a purchase; set it only when the operator asks for a word of their own, such
+              as preorder. «Купили за 900 12 мая у Петра» is an update of that unit;
               a supplier is written as a name in a list, not as it was declined in the phrase («у Петра» → Пётр).
               The list itself is the table suppliers (name, note): a name new to it is added when a unit is saved with it,
               and renaming a supplier there renames it on its units.
