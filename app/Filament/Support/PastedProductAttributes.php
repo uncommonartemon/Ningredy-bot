@@ -13,8 +13,13 @@ use Illuminate\Validation\ValidationException;
 /** Clipboard import into form state, not a product or variant save. */
 final class PastedProductAttributes
 {
-    /** @return array{rows: array, added: int, updated: int, skipped: int, created: int} */
-    public function merge(string $text, array $existing, bool $replaceFilled = false, bool $createMissing = false): array
+    /**
+     * A characteristic created from the product's own table is one of the product (`is_variant` off),
+     * so that table offers it again.
+     *
+     * @return array{rows: array, added: int, updated: int, skipped: int, created: int}
+     */
+    public function merge(string $text, array $existing, bool $replaceFilled = false, bool $createMissing = false, bool $ofProduct = false): array
     {
         $rows = $this->parse($text);
         $dictionary = app(AttributeDictionary::class);
@@ -55,8 +60,9 @@ final class PastedProductAttributes
                 'name' => $pair[0]['label'], 'value' => $pair[0]['value']])->values()->all());
 
         // Validate the entire clipboard before creating any dictionary records.
-        return DB::transaction(function () use ($resolved, $existing, $replaceFilled, $verdicts, $dictionary): array {
+        return DB::transaction(function () use ($resolved, $existing, $replaceFilled, $verdicts, $dictionary, $ofProduct): array {
             $result = ['rows' => $existing, 'added' => 0, 'updated' => 0, 'skipped' => 0, 'created' => 0];
+            $scope = $ofProduct ? ['is_variant' => false] : [];
             foreach ($resolved as [$row, $definition]) {
                 if (! $definition) {
                     $verdict = $verdicts[$this->pastedKey($row['label'])] ?? null;
@@ -66,8 +72,8 @@ final class PastedProductAttributes
                         // The operator's own name stays the label; the keeper's English name is the English one.
                         $definition = ($verdict['decision'] ?? null) === 'new'
                             ? AttributeDefinition::query()->firstOrCreate(['key' => $verdict['key']], ['label' => $row['label'], 'data_type' => 'text',
-                                'default_unit' => $row['unit'], 'translations' => filled($verdict['name']) ? ['en' => $verdict['name']] : null])
-                            : AttributeDefinition::query()->create(['label' => $row['label'], 'data_type' => 'text', 'default_unit' => $row['unit']]);
+                                'default_unit' => $row['unit'], 'translations' => filled($verdict['name']) ? ['en' => $verdict['name']] : null, ...$scope])
+                            : AttributeDefinition::query()->create(['label' => $row['label'], 'data_type' => 'text', 'default_unit' => $row['unit'], ...$scope]);
                         $result['created']++;
                     }
                     if ($definition->attribute_group_id === null && ($group = AiAttributeGroups::resolve($verdict['group'] ?? null)) !== null) {

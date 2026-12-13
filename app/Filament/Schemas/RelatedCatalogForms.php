@@ -108,10 +108,19 @@ final class RelatedCatalogForms
             ->helperText(__('catalog-groups.optional_help'));
     }
 
-    /** Native optgroups, also used by the nested attribute dialog in category forms. */
-    public static function attributeOptions(): array
+    /**
+     * Native optgroups, also used by the nested attribute dialog in category forms. With a scope,
+     * only the characteristics of that scope (`is_variant`), and those in $keep whatever theirs:
+     * a row keeps the name of what it holds.
+     *
+     * @param  array<int, mixed>  $keep
+     */
+    public static function attributeOptions(?bool $variant = null, array $keep = []): array
     {
-        return AttributeDefinition::query()->with('group')->get()
+        return AttributeDefinition::query()->with('group')
+            ->when($variant !== null, fn ($query) => $query->where(fn ($query) => $query->where('is_variant', $variant)
+                ->orWhereIn('id', array_filter($keep, fn (mixed $id): bool => is_numeric($id)))))
+            ->get()
             ->sortBy(fn (AttributeDefinition $definition): array => [
                 $definition->group === null ? 1 : 0, $definition->group?->sort_order ?? 0,
                 mb_strtolower($definition->group?->name ?? ''), $definition->group?->id ?? 0,

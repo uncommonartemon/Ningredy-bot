@@ -11,13 +11,18 @@ use Illuminate\Support\Str;
 /** Form helpers only: no AI, no changes to automatic card assembly. */
 class ManualProductAttributes
 {
-    public function defaults(int|string|null $categoryId): array
+    /**
+     * The category's form as empty rows. A scope picks part of it: false the characteristics of the
+     * product, true those that tell its configurations apart (`is_variant`); null all of them.
+     */
+    public function defaults(int|string|null $categoryId, ?bool $variant = null): array
     {
         if (! $categoryId) {
             return [];
         }
 
         return app(CategoryStandard::class)->form(Category::find($categoryId))
+            ->filter(fn (AttributeDefinition $definition): bool => $variant === null || (bool) $definition->is_variant === $variant)
             ->mapWithKeys(fn (AttributeDefinition $definition): array => [Str::uuid()->toString() => [
                 'attribute_definition_id' => $definition->id,
                 'value' => null,
@@ -26,22 +31,52 @@ class ManualProductAttributes
             ]])->all();
     }
 
-    /** Replace only untouched preset rows; never delete entered or persisted data. */
-    public function applyCategory(array $variants, int|string|null $categoryId): array
+    /** A new configuration's empty rows: none for a characteristic the product's table already holds. */
+    public function configurationDefaults(int|string|null $categoryId, array $productRows): array
     {
-        $defaults = $this->defaults($categoryId);
-        foreach ($variants as &$variant) {
-            $attributes = array_filter($variant['attributes'] ?? [], fn (array $row): bool => ! ($row['_category_default'] ?? false) || filled($row['value'] ?? null) || isset($row['id']));
-            $present = array_column($attributes, 'attribute_definition_id');
-            foreach ($defaults as $row) {
-                if (! in_array($row['attribute_definition_id'], $present)) {
-                    $attributes[Str::uuid()->toString()] = $row;
-                }
-            }
-            $variant['attributes'] = $attributes;
+        return $this->withDefaults([], $this->defaults($categoryId, variant: true), $productRows);
+    }
+
+    /**
+     * The category's empty rows, each where its value is kept (decision of 2026-12-13): a characteristic
+     * of the product in the product's table, one that tells configurations apart in each configuration's.
+     * A characteristic the form already holds in the other level gets no empty row: one the product's
+     * table holds is not added to a configuration, one a configuration holds (the assistant writes there)
+     * is not added to the product's table. Replace only untouched preset rows; never delete entered or
+     * persisted data.
+     *
+     * @param  array<string, mixed>  $form  the product form's state: «attributes» is the product's table, «variants» its configurations
+     */
+    public function applyCategory(array $form, int|string|null $categoryId): array
+    {
+        $variants = array_map(fn (array $variant): array => [...$variant, 'attributes' => $this->kept($variant['attributes'] ?? [])], $form['variants'] ?? []);
+        $form['attributes'] = $this->withDefaults($form['attributes'] ?? [], $this->defaults($categoryId, variant: false),
+            array_merge([], ...array_values(array_column($variants, 'attributes'))));
+        foreach ($variants as $key => $variant) {
+            $form['variants'][$key]['attributes'] = $this->withDefaults($variant['attributes'], $this->defaults($categoryId, variant: true), $form['attributes']);
         }
 
-        return $variants;
+        return $form;
+    }
+
+    /** Untouched preset rows give way to $defaults; a characteristic in $rows or $elsewhere is not added again. */
+    private function withDefaults(array $rows, array $defaults, array $elsewhere = []): array
+    {
+        $rows = $this->kept($rows);
+        $present = array_merge(array_column($rows, 'attribute_definition_id'), array_column($elsewhere, 'attribute_definition_id'));
+        foreach ($defaults as $key => $row) {
+            if (! in_array($row['attribute_definition_id'], $present)) {
+                $rows[$key] = $row;
+            }
+        }
+
+        return $rows;
+    }
+
+    /** Rows that stay when the category changes: entered, saved or chosen by hand, not an untouched preset. */
+    private function kept(array $rows): array
+    {
+        return array_filter($rows, fn (array $row): bool => ! ($row['_category_default'] ?? false) || filled($row['value'] ?? null) || isset($row['id']));
     }
 
     /** Suggestions belong to this attribute, not to all specs with similar words. */
