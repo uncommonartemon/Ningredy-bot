@@ -1,69 +1,15 @@
 // The depth behind the start page (decision of 2026-11-28). Two layers share the laptop's canvas:
 // registration marks far behind everything, and loose parts in flight - a memory module, a drive,
-// a processor, a fan, a screw, a key, a battery - drawn in the laptop's own lines. Each answers
+// a processor, a fan, a screw, a key, a battery - drawn in lines like the laptop's. Each answers
 // the scroll at its own pace: what is far moves slower than the page, what is near passes it.
 // Nothing here moves by itself; the scroll is the only clock.
-import { flat, ring, slab } from './laptopWire.js';
+import { wireOf } from './laptopWire.js';
+import { PARTS } from './modelLines.js';
 
-const blade = (index, count) => {
-    const from = (index / count) * Math.PI * 2;
-    const to = from + 0.5;
-    return [[Math.cos(from) * 0.2, 0, Math.sin(from) * 0.2], [Math.cos(to) * 0.7, 0, Math.sin(to) * 0.7]];
-};
-
-// Each part in its own space, about two and a half units across, lying flat like the laptop.
-export const MODELS = {
-    // A memory module: the board, eight chips, the row of contacts and the key notch.
-    ram: [
-        ...slab(-1.4, -0.3, 1.4, 0.3, -0.025, 0.025),
-        ...Array.from({ length: 8 }, (_, chip) => flat(-1.26 + chip * 0.33, -0.2, -1.02 + chip * 0.33, 0.1, 0.025)).flat(),
-        ...flat(-1.34, 0.2, 1.34, 0.27, 0.025),
-        [[0.2, 0.025, 0.2], [0.2, 0.025, 0.3]],
-    ],
-    // An M.2 drive: the board, the controller, two memory chips, the screw notch and the contacts.
-    ssd: [
-        ...slab(-1.1, -0.3, 1.1, 0.3, -0.02, 0.02),
-        ...flat(-0.95, -0.2, -0.45, 0.2, 0.02),
-        ...flat(-0.3, -0.2, 0.2, 0.2, 0.02),
-        ...flat(0.32, -0.2, 0.72, 0.2, 0.02),
-        ...ring(1.1, 0, 0.09, 0.02, 10),
-        ...flat(-1.1, -0.26, -1.02, 0.26, 0.02),
-    ],
-    // A processor: the package, its lid, the corner mark and a row of pins on two sides.
-    cpu: [
-        ...slab(-0.62, -0.62, 0.62, 0.62, -0.04, 0.04),
-        ...slab(-0.44, -0.44, 0.44, 0.44, 0.04, 0.1),
-        [[-0.62, 0.04, 0.44], [-0.44, 0.04, 0.62]],
-        ...[-0.62, 0.62].flatMap((z) => Array.from({ length: 6 }, (_, pin) => [[-0.5 + pin * 0.2, -0.04, z], [-0.5 + pin * 0.2, -0.12, z]])),
-    ],
-    // A fan: the frame, the ring, the hub and seven blades.
-    fan: [
-        ...flat(-0.8, -0.8, 0.8, 0.8, 0),
-        ...ring(0, 0, 0.72, 0, 28),
-        ...ring(0, 0, 0.2, 0, 12),
-        ...Array.from({ length: 7 }, (_, index) => blade(index, 7)),
-    ],
-    // A screw: the head with its cross, and the shaft.
-    screw: [
-        ...ring(0, 0, 0.32, 0.5, 14),
-        [[-0.2, 0.5, 0], [0.2, 0.5, 0]], [[0, 0.5, -0.2], [0, 0.5, 0.2]],
-        ...ring(0, 0, 0.12, 0.42, 8), ...ring(0, 0, 0.12, -0.5, 8),
-        [[-0.12, 0.42, 0], [-0.12, -0.5, 0]], [[0.12, 0.42, 0], [0.12, -0.5, 0]],
-    ],
-    // A key cap: the foot, the smaller top and the four edges between them.
-    key: [
-        ...flat(-0.5, -0.5, 0.5, 0.5, 0),
-        ...flat(-0.38, -0.4, 0.38, 0.34, 0.22),
-        ...[[-0.5, -0.5, -0.38, -0.4], [0.5, -0.5, 0.38, -0.4], [0.5, 0.5, 0.38, 0.34], [-0.5, 0.5, -0.38, 0.34]]
-            .map(([x0, z0, x1, z1]) => [[x0, 0, z0], [x1, 0.22, z1]]),
-    ],
-    // A battery pack: the shell, the lines between its cells and the connector.
-    battery: [
-        ...slab(-1.2, -0.42, 1.2, 0.42, -0.05, 0.05),
-        ...[-0.4, 0.4].map((x) => [[x, 0.05, -0.42], [x, 0.05, 0.42]]),
-        ...flat(1.2, -0.12, 1.3, 0.12, 0),
-    ],
-};
+// Each part in its own space, centred on itself and 2.4 units across, lying flat like the laptop:
+// the lines of a solid model (resources/models/parts.sculta, decision of 2026-12-14) that
+// scripts/models-to-lines.mjs turned into resources/js/modelLines.js.
+export const MODELS = Object.fromEntries(Object.entries(PARTS).map(([name, drawing]) => [name, wireOf(drawing)]));
 
 // How wide each drawing is in its own units, so a part's size below is its width on the screen.
 const SPAN = Object.fromEntries(Object.entries(MODELS).map(([name, segments]) => {

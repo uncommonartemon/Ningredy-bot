@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { gridMarks, partsInView } from '../../depthField';
-import { laptopLines, lidCorners, project, screenCorners } from '../../laptopWire';
+import { laptopLines, lidCorners, project, projector, screenCorners } from '../../laptopWire';
 import { standIn } from '../../screenStage';
 
 // The canvas behind the start page: the laptop, and the depth around it - registration marks far
@@ -32,6 +32,9 @@ let follower;
 
 const ACCENT = '128, 255, 219';
 const LINE = '214, 220, 236';
+// The two ends of the line being drawn, on the screen: kept, not made anew for every line.
+const from = [0, 0, 0];
+const to = [0, 0, 0];
 
 const drawMarks = () => {
     const { marks } = gridMarks(field.scroll, width / ratio, height / ratio);
@@ -62,12 +65,13 @@ const drawPart = (part) => {
     context.strokeStyle = `rgba(${part.accent ? ACCENT : LINE}, ${(part.alpha * field.power).toFixed(3)})`;
     // A nearer part is drawn with a heavier line, as a nearer thing is.
     context.lineWidth = ratio * (part.depth > 1 ? 1.5 : 1);
+    const see = projector(view);
     context.beginPath();
     for (const [a, b] of part.segments) {
-        const [ax, ay] = project(a, view);
-        const [bx, by] = project(b, view);
-        context.moveTo(ax, ay);
-        context.lineTo(bx, by);
+        see(a, from);
+        see(b, to);
+        context.moveTo(from[0], from[1]);
+        context.lineTo(to[0], to[1]);
     }
     context.stroke();
 };
@@ -86,21 +90,31 @@ const drawLaptop = () => {
     const alpha = pose.alpha * pose.fade;
     if (alpha <= 0.01) return;
     const view = viewOf(pose, width, height);
+    const see = projector(view);
     const { segments, labels } = laptopLines(pose.open * (1 - pose.close), pose.explode);
+    // Lines of one tone and one strength (in hundredths) are stroked together: a few dozen strokes
+    // a frame rather than one for each of the drawing's lines.
+    const strokes = { line: [], accent: [] };
+    for (const segment of segments) {
+        if (segment.alpha <= 0.02) continue;
+        see(segment.a, from);
+        see(segment.b, to);
+        // Lines farther from the eye are fainter: that alone gives the drawing its depth.
+        const depth = 1 - Math.max(0, Math.min(1, ((from[2] + to[2]) / 2 + 2.2) / 4.4)) * 0.62;
+        const level = Math.round(segment.alpha * depth * alpha * (segment.tone === 'accent' ? 90 : 50));
+        if (level > 0) (strokes[segment.tone][level] ??= []).push(from[0], from[1], to[0], to[1]);
+    }
     for (const tone of ['line', 'accent']) {
         const color = tone === 'accent' ? ACCENT : LINE;
-        for (const segment of segments) {
-            if (segment.tone !== tone || segment.alpha <= 0.02) continue;
-            const [ax, ay, depthA] = project(segment.a, view);
-            const [bx, by, depthB] = project(segment.b, view);
-            // Lines farther from the eye are fainter: that alone gives the drawing its depth.
-            const depth = 1 - Math.max(0, Math.min(1, ((depthA + depthB) / 2 + 2.2) / 4.4)) * 0.62;
-            context.strokeStyle = `rgba(${color}, ${(segment.alpha * depth * alpha * (tone === 'accent' ? 0.9 : 0.5)).toFixed(3)})`;
+        strokes[tone].forEach((ends, level) => {
+            context.strokeStyle = `rgba(${color}, ${(level / 100).toFixed(2)})`;
             context.beginPath();
-            context.moveTo(ax, ay);
-            context.lineTo(bx, by);
+            for (let index = 0; index < ends.length; index += 4) {
+                context.moveTo(ends[index], ends[index + 1]);
+                context.lineTo(ends[index + 2], ends[index + 3]);
+            }
             context.stroke();
-        }
+        });
     }
     // On a narrow screen the drawing lies under the page's own text: its part names would be
     // words on top of words, so they are left out there.
@@ -109,7 +123,7 @@ const drawLaptop = () => {
     context.textBaseline = 'middle';
     for (const label of labels) {
         if (label.alpha <= 0.02) continue;
-        const [x, y] = project(label.at, view);
+        const [x, y] = see(label.at);
         context.fillStyle = `rgba(${ACCENT}, ${(label.alpha * alpha).toFixed(3)})`;
         context.fillText(label.text, x + 8 * ratio, y - 12 * ratio);
     }

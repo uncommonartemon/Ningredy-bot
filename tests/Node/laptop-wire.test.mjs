@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { laptopLines, lidCorners, project, screenCorners } from '../../resources/js/laptopWire.js';
+import { STYLE, laptopLines, lidCorners, project, screenCorners, wireOf } from '../../resources/js/laptopWire.js';
+import { LAPTOP } from '../../resources/js/modelLines.js';
 
 const top = (segments) => Math.max(...segments.flatMap(({ a, b }) => [a[1], b[1]]));
 
@@ -57,4 +58,55 @@ test('the corners named are the corners of the screen the drawing shows, in any 
             );
         }
     }
+});
+
+const boxOf = (segments) => {
+    const ends = segments.flat();
+    return [Math.min, Math.max].map((pick) => [0, 1, 2].map((axis) => pick(...ends.map((end) => end[axis]))));
+};
+const minus = (a, b) => a.map((value, axis) => value - b[axis]);
+const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+test('the drawing is the model: every layer the page takes apart has lines of its own', () => {
+    const layers = new Set(Object.keys(LAPTOP).map((name) => name.split('__')[0]));
+    assert.deepEqual([...layers].sort(), ['board', 'bottom', 'deck', 'lid']);
+    for (const [name, drawing] of Object.entries(LAPTOP)) {
+        assert.ok(drawing.edges.length > 0, name);
+        assert.ok(drawing.edges.every((index) => index >= 0 && index < drawing.points.length / 3), `${name} joins a point it does not have`);
+    }
+});
+
+test('every part of the model is given a tone and a strength, and nothing else is', () => {
+    assert.deepEqual(Object.keys(STYLE).sort(), Object.keys(LAPTOP).sort());
+    assert.ok(Object.values(STYLE).every(([tone]) => tone === 'line' || tone === 'accent'));
+});
+
+test('the lid and the screen named are those of the model: its inner face and the screen set into it', () => {
+    const [[lx0, ly0, lz0], [lx1, , lz1]] = boxOf(wireOf(LAPTOP.lid__shell));
+    const [[sx0, sy0, sz0], [sx1, , sz1]] = boxOf(wireOf(LAPTOP.lid__screen));
+    assert.deepEqual(lidCorners(0), [[lx0, ly0, lz1], [lx1, ly0, lz1], [lx1, ly0, lz0], [lx0, ly0, lz0]]);
+    assert.deepEqual(screenCorners(0), [[sx0, sy0, sz1], [sx1, sy0, sz1], [sx1, sy0, sz0], [sx0, sy0, sz0]]);
+});
+
+test('in any pose the screen lies on the lid\'s inner face, inside its frame', () => {
+    for (const [open, explode] of [[0, 0], [35, 0], [104, 0], [104, 0.6], [135, 1]]) {
+        const [topLeft, topRight, , bottomLeft] = lidCorners(open, explode);
+        const across = minus(topRight, topLeft);
+        const down = minus(bottomLeft, topLeft);
+        const normal = cross(across, down);
+        for (const corner of screenCorners(open, explode)) {
+            const offset = minus(corner, topLeft);
+            assert.ok(Math.abs(dot(offset, normal)) < 1e-9, `a screen corner off the lid's face with the lid at ${open}`);
+            const along = dot(offset, across) / dot(across, across);
+            const below = dot(offset, down) / dot(down, down);
+            assert.ok(along > 0 && along < 1 && below > 0 && below < 1, `a screen corner outside the lid with the lid at ${open}`);
+        }
+    }
+});
+
+test('the laptop stays a drawing a phone redraws on every scroll frame: at most fifteen hundred lines', () => {
+    const count = Object.values(LAPTOP).reduce((sum, drawing) => sum + drawing.edges.length / 2, 0);
+    assert.ok(count <= 1500, `${count} lines`);
+    assert.equal(laptopLines(104, 0.5).segments.length, count);
 });
