@@ -35,8 +35,9 @@ final class ConfigurationOptions
 
     /**
      * A configuration's units in stock, each by its number and what tells it from its neighbours: serial number,
-     * the note written about it (a used one in better shape), purchase price. A sale and a write-off name the very
-     * items that left from this list.
+     * the note written about it (a used one in better shape), purchase price and supplier - items of one configuration
+     * often came from different suppliers at different prices, and that is why some are sold otherwise. A sale, a
+     * write-off and a change of price and condition name the very items from this list.
      *
      * @return array<int, string>
      */
@@ -50,6 +51,7 @@ final class ConfigurationOptions
             ->mapWithKeys(fn (StockUnit $unit): array => [$unit->id => implode(' · ', array_filter([
                 $unit->code, $unit->serial_number, Str::limit((string) $unit->note, 40),
                 $unit->purchase_price === null ? null : __('закупка :price', ['price' => Number::format((float) $unit->purchase_price, locale: app()->getLocale())]),
+                Str::limit((string) $unit->supplier, 24),
             ]))])->all();
     }
 

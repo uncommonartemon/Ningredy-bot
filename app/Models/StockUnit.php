@@ -7,6 +7,7 @@ use App\Services\Catalog\StockUnits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 /**
  * One physical item (operator, 2026-11-11): its own number, what it was bought for, when, from
@@ -55,6 +56,13 @@ class StockUnit extends Model
         // price is sold at the configuration's, sold without a sale gets one of its own, dated now unless
         // a day was given; any other state has no sale to keep.
         static::saving(function (StockUnit $unit): void {
+            // An item changes its offer within its product - another condition, another price (decision of
+            // 2026-12-13) - and stays that product's: its name in the books and its sales are that product's.
+            $from = $unit->exists ? $unit->getOriginal('product_variant_id') : null;
+            if ($from !== null && $unit->product_variant_id !== null && $unit->isDirty('product_variant_id')
+                && ProductVariant::query()->whereKey($from)->value('product_id') !== ProductVariant::query()->whereKey($unit->product_variant_id)->value('product_id')) {
+                throw ValidationException::withMessages(['product_variant_id' => __('Штука остаётся у своего товара: перенести её можно только в другую конфигурацию того же товара.')]);
+            }
             // A supplier is one of the list, spelt as the list spells it; a new name joins the list.
             if ($unit->isDirty('supplier')) {
                 $unit->supplier = Supplier::named($unit->supplier);

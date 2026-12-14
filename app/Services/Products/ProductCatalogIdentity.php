@@ -64,7 +64,9 @@ final class ProductCatalogIdentity
         $wanted = self::identifiers($specifications);
         $product->loadMissing('variants');
 
-        return $product->variants->sortByDesc('is_default')->first(function (ProductVariant $variant) use ($wanted, $condition, $activeOnly, $product, $model): bool {
+        // Several configurations of a product may share a code in one condition - the same model at another price
+        // (decision of 2026-12-13) - and the same one answers every time: the main one, then the oldest.
+        return $product->variants->sortBy([['is_default', 'desc'], ['id', 'asc']])->first(function (ProductVariant $variant) use ($wanted, $condition, $activeOnly, $product, $model): bool {
             if (($condition !== null && $variant->condition !== $condition) || ($activeOnly && ! $variant->is_active)) {
                 return false;
             }
@@ -72,7 +74,7 @@ final class ProductCatalogIdentity
                 return true;
             }
             $matched = false;
-            // One EAN names one trade item (and the catalog keeps one variant per EAN and condition).
+            // One EAN names one trade item (and one product holds it in one condition).
             $sameGtin = isset($wanted['gtin']) && filled($variant->gtin)
                 && self::normalized($wanted['gtin'], 'gtin') === self::normalized(self::cleanIdentifier($variant->gtin), 'gtin');
             foreach ($wanted as $kind => $value) {

@@ -32,6 +32,9 @@ class EditProduct extends EditRecord
 
     public static bool $formActionsAreSticky = false;
 
+    /** Set by the last step of a save of the form: a save that stopped on the way leaves it down. */
+    private bool $savedJustNow = false;
+
     protected function beforeValidate(): void
     {
         $this->guardProductAiEditRevision();
@@ -42,6 +45,31 @@ class EditProduct extends EditRecord
     {
         $this->saveProductPhotosAfterSave();
         $this->rememberCatalogRevision();
+        $this->savedJustNow = true;
+    }
+
+    /**
+     * The form written as «Сохранить» writes it, staying on the page and without its notification, for a button that
+     * changes the product past the form right after (decision of 2026-12-13): what was typed is kept, and the form is
+     * read again afterwards (`fillFormAgain()`). A form that cannot be saved - a field refused, the card changed since
+     * it was opened - throws as saving does; a save that stopped without a reason returns false.
+     */
+    public function saveBeforeChange(): bool
+    {
+        $this->savedJustNow = false;
+        $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+
+        return $this->savedJustNow;
+    }
+
+    /**
+     * The form read from the books again after a button changed the product past it - configurations made or removed
+     * included - and the page's revision with it, so the next save neither fails nor undoes the change.
+     */
+    public function fillFormAgain(): void
+    {
+        $this->fillForm();
+        $this->rememberData();
     }
 
     protected function getHeaderActions(): array

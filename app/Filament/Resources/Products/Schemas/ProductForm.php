@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Exceptions\CodeHeldByAnotherProductException;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Schemas\OfferAction;
 use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductAttributeFields;
 use App\Filament\Schemas\ProductPhotoUpload;
@@ -52,6 +54,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -156,14 +159,18 @@ class ProductForm
 
     private static function variants(): Repeater
     {
-        return Repeater::make('variants')->relationship()->label(__('Конфигурации'))->hiddenLabel()
+        // The main configuration first, then the others in the order they were made (decision of 2026-12-14): a
+        // variant made for some of the items no longer lands above the main one by an accident of the index.
+        return Repeater::make('variants')->relationship(modifyQueryUsing: fn (Builder $query): Builder => $query->orderByDesc('is_default')->orderBy('id'))
+            ->label(__('Конфигурации'))->hiddenLabel()
             ->schema([
                 ProductAttributeFields::make(),
                 Group::make([
+                    // The block is named by its condition and price (`ProductVariantFormState::label()`): the name follows them.
                     Select::make('condition')->label(__('Состояние'))->options(ProductCondition::options())
                         ->default('new')->required()->live(),
-                    TextInput::make('price')->label(__('Цена'))->numeric()->minValue(0),
-                    TextInput::make('currency')->label(__('Валюта'))->default('CZK')->length(3),
+                    TextInput::make('price')->label(__('Цена'))->numeric()->minValue(0)->live(onBlur: true),
+                    TextInput::make('currency')->label(__('Валюта'))->default('CZK')->length(3)->live(onBlur: true),
                     // The word follows the items by itself (decision of 2026-12-12); a hint, not a paragraph, in a dense row.
                     Select::make('stock_status')->label(__('Наличие'))->options(ProductOptions::stockStatuses())->default('in_stock')->required()
                         ->hintIcon('heroicon-o-question-mark-circle', tooltip: __('Следует за штуками: ушла последняя — «Нет», пришли — «В наличии». «Предзаказ» и «Уточнить» ставятся вручную.')),
@@ -177,15 +184,13 @@ class ProductForm
                 ...self::groupPrices(),
                 self::stockUnits(),
                 Section::make(__('Дополнительные данные конфигурации'))->schema([
-                    TextInput::make('name')->label(__('Название конфигурации'))->maxLength(255)
+                    TextInput::make('name')->label(__('Название конфигурации'))->maxLength(255)->live(onBlur: true)
                         ->placeholder(__('Например: 16 GB / 512 GB'))->columnSpanFull(),
                     TextInput::make('sku')->label('SKU')->maxLength(255)
-                        ->rules(fn (Get $get): array => [self::uniqueOfferIdentifier($get, 'sku')])
-                        ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, Get $get) => $rule->where('condition', $get('condition') ?? 'new')),
+                        ->rules(fn (Get $get): array => [self::codeOfThisProduct($get, 'sku')]),
                     TextInput::make('mpn')->label('MPN')->maxLength(255),
                     TextInput::make('gtin')->label('GTIN')->maxLength(255)
-                        ->rules(fn (Get $get): array => [self::uniqueOfferIdentifier($get, 'gtin')])
-                        ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule, Get $get) => $rule->where('condition', $get('condition') ?? 'new')),
+                        ->rules(fn (Get $get): array => [self::codeOfThisProduct($get, 'gtin')]),
                     TextInput::make('color')->label(__('Цвет'))->maxLength(255),
                     TextInput::make('compare_at_price')->label(__('Старая цена'))->numeric()->minValue(0),
                     TextInput::make('warranty_months')->label(__('Гарантия, месяцев'))->integer()->minValue(0),
@@ -219,25 +224,38 @@ class ProductForm
                     $component->collapsed(false, shouldMakeComponentCollapsible: false);
                     $component->callAfterStateUpdated();
                 }))
-            ->itemLabel(fn (array $state): string => ($state['name'] ?? '') ?: (($state['sku'] ?? '') ?: __('Конфигурация товара')))
+            ->itemLabel(fn (array $state): string => ProductVariantFormState::label($state))
             ->addActionLabel(__('Добавить конфигурацию'))->collapsible()->columnSpanFull();
     }
 
     /**
      * A price field for every group of customers (operator, 2026-11-11): as many prices as
-     * there are groups; one left empty means the group sees the ordinary price.
+     * there are groups; one left empty means the group sees the ordinary price. Live, a field
+     * tells the form when it is left - for a window whose line says what a typed price will do.
      *
      * @return list<Fieldset>
      */
-    private static function groupPrices(): array
+    public static function groupPrices(bool $live = false): array
     {
-        $fields = CustomerGroup::query()->orderBy('sort_order')->orderBy('id')->get()
-            ->map(fn (CustomerGroup $group): TextInput => TextInput::make("group_prices.{$group->id}")
-                ->label($group->name.($group->is_active ? '' : ' · '.__('выключена')))
-                ->numeric()->minValue(0)->placeholder(__('Как обычная цена')))->all();
+        $fields = self::groupPriceFields($live);
 
         return $fields === [] ? [] : [Fieldset::make(__('Цены для групп клиентов'))->schema($fields)
             ->columns(['default' => 1, 'sm' => 2, 'xl' => 3])->columnSpanFull()];
+    }
+
+    /**
+     * The fields themselves, `group_prices.{id}`: a configuration's block and the window that moves its items into
+     * another offer ask for a group's price alike.
+     *
+     * @return list<TextInput>
+     */
+    private static function groupPriceFields(bool $live): array
+    {
+        return CustomerGroup::query()->orderBy('sort_order')->orderBy('id')->get()
+            ->map(fn (CustomerGroup $group): TextInput => TextInput::make("group_prices.{$group->id}")
+                ->label($group->name.($group->is_active ? '' : ' · '.__('выключена')))
+                ->numeric()->minValue(0)->placeholder(__('Как обычная цена'))
+                ->when($live, fn (TextInput $field): TextInput => $field->live(onBlur: true)))->all();
     }
 
     /**
@@ -294,7 +312,9 @@ class ProductForm
             // One purchase for many items at once (decision of 2026-12-12): a price typed once, not into every row.
             // The section is named by itself, not by its heading: the button is found whatever the language.
             ->key('stockUnitsSection', isInheritable: false)
-            ->headerActions([self::followingStock(PurchaseAction::forRows())])
+            // Items of the block sold otherwise - another condition, another price - get an offer of their own
+            // (decision of 2026-12-13), beside the purchase that so often is the reason.
+            ->headerActions([self::followingStock(PurchaseAction::forRows()), self::followingStock(OfferAction::forRows())])
             // Open by default: the table is what one looks for under the quantity (decision of 2026-11-11).
             // Always there, even with nothing in stock: this is where an item is added (decision of 2026-11-11).
             ->compact()->collapsible()->columnSpanFull();
@@ -422,16 +442,17 @@ class ProductForm
         return $data;
     }
 
-    private static function uniqueOfferIdentifier(Get $get, string $field): \Closure
+    /**
+     * One SKU or EAN in one condition belongs to one product (decision of 2026-12-13): this product's configurations
+     * may share it - the same model at another price - and a code another product holds in this condition is named
+     * under the field, with that product, before anything is saved.
+     */
+    private static function codeOfThisProduct(Get $get, string $field): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail) use ($get, $field): void {
-            if (blank($value)) {
-                return;
-            }
-            $condition = $get('condition') ?? 'new';
-            $matches = collect($get('../../variants') ?? [])->filter(fn ($row) => ($row[$field] ?? null) === $value && ($row['condition'] ?? 'new') === $condition);
-            if ($matches->count() > 1) {
-                $fail(__('validation.unique', ['attribute' => strtoupper($field)]));
+            $holder = ProductVariant::holderOf($field, $value, $get('condition'), $get('../../id'), $get('id'));
+            if ($holder !== null) {
+                $fail(CodeHeldByAnotherProductException::describe($field, $holder));
             }
         };
     }

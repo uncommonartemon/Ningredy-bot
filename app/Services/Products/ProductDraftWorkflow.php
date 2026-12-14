@@ -504,12 +504,12 @@ class ProductDraftWorkflow
             ...(isset($commercial['quantity']) ? ['quantity' => $commercial['quantity']] : ($firstItem ? ['quantity' => 1] : [])),
             ...(array_key_exists('warranty_months', $commercial) ? ['warranty_months' => $commercial['warranty_months']] : []),
         ]);
-        // One EAN is one item in one condition, and the catalog holds it once. A card whose other
-        // codes say it is not the item already holding its EAN stops here with both named, instead
-        // of the database refusing the row (#454 on the second installation, decision of 2026-11-22).
+        // One EAN is one item in one condition, and one product holds it (decision of 2026-12-13: its own
+        // configurations may share it). A card whose other codes say it is not the item already holding
+        // its EAN stops here with both named, instead of the code rule refusing the row without the codes
+        // (#454 on the second installation, decision of 2026-11-22).
         if (filled($variant->gtin)) {
-            $holder = ProductVariant::query()->with('product:id,title')->where('gtin', $variant->gtin)->where('condition', $variant->condition)
-                ->when($variant->exists, fn ($query) => $query->whereKeyNot($variant->id))->first();
+            $holder = ProductVariant::holderOf('gtin', $variant->gtin, $variant->condition, $variant->product_id, $variant->getKey());
             throw_if($holder !== null, \RuntimeException::class, 'Товар не добавлен: EAN '.$variant->gtin.' уже у товара #'.$holder?->product_id
                 .' «'.$holder?->product?->title.'»'.(filled($holder?->mpn) ? ', артикул '.$holder?->mpn : '')
                 .'. Коды этой карточки с ним не сходятся, а один EAN — это один товар. Проверьте EAN и артикул в карточке или откройте товар #'

@@ -212,6 +212,47 @@ class StockUnits
         return [...$units->all(), ...$more->all()];
     }
 
+    /**
+     * Items in stock moved into another configuration of their product in one step (decision of 2026-12-13): the
+     * offer they are sold as changed - another condition, another price - and the items did not. Each keeps its
+     * number, its purchase and its note; the configurations they left and the one they joined are counted again, so
+     * each says what it has. An item that is no longer in stock stays where it is.
+     *
+     * @param  iterable<StockUnit>  $units
+     * @return int how many moved
+     */
+    public function move(iterable $units, ProductVariant $to): int
+    {
+        $ids = [];
+        foreach ($units as $unit) {
+            $ids[] = (int) $unit->getKey();
+        }
+        $moved = 0;
+        $this->quietly(function () use ($ids, $to, &$moved): void {
+            // The books decide, not the objects in hand: another step may have taken an item meanwhile.
+            $leaving = StockUnit::query()->whereKey($ids)->inStock()->where('product_variant_id', '!=', $to->getKey())->get();
+            if ($leaving->isEmpty()) {
+                return;
+            }
+            $from = ProductVariant::query()->whereKey($leaving->pluck('product_variant_id')->unique()->all())->get();
+            $before = [$to->getKey() => $to->stockUnits()->inStock()->count()];
+            foreach ($from as $variant) {
+                $before[$variant->getKey()] = $variant->stockUnits()->inStock()->count();
+            }
+            foreach ($leaving as $unit) {
+                // A unit's currency is its configuration's (`afterVariantSaved`).
+                $unit->update(['product_variant_id' => $to->getKey(), 'currency' => $to->currency]);
+            }
+            foreach ($from as $variant) {
+                $this->recount($variant, $before[$variant->getKey()]);
+            }
+            $this->recount($to, $before[$to->getKey()]);
+            $moved = $leaving->count();
+        });
+
+        return $moved;
+    }
+
     /** Puts a unit back: a sale that did not happen, a mistake in the books. */
     public function restore(StockUnit $unit): void
     {
