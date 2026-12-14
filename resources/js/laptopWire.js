@@ -1,65 +1,113 @@
 // A laptop drawn as lines in space, for the start page's background. The page's scroll opens
 // its lid, takes it apart into layers (lid, keyboard deck, board with its parts, bottom plate)
-// and puts it back together. No 3D library: the model is a few hundred line segments and one
-// perspective projection, cheap enough to redraw on every scroll frame.
+// and puts it back together. No 3D library: the drawing is about fourteen hundred line segments
+// and one perspective projection, cheap enough to redraw on every scroll frame. The lines are
+// those of a solid model of a 14-inch laptop (resources/models/laptop.sculta, decision of
+// 2026-12-14), which scripts/models-to-lines.mjs turns into resources/js/modelLines.js.
+import { LAPTOP } from './modelLines.js';
 
-const W = 3.2; // width (x), depth (z) and the back edge the lid turns on
-const D = 2.2;
-const HINGE = -D / 2;
+/**
+ * A generated drawing as segments, each a pair of points in the drawing's own units.
+ * @param {{points: number[], edges: number[]}} drawing points in whole thousandths of a unit
+ * @returns {number[][][]}
+ */
+export function wireOf({ points, edges }) {
+    const point = (index) => [points[index * 3] / 1000, points[index * 3 + 1] / 1000, points[index * 3 + 2] / 1000];
+    const segments = [];
+    for (let index = 0; index < edges.length; index += 2) segments.push([point(edges[index]), point(edges[index + 1])]);
 
-// The shapes every drawing here is made of; the parts in flight behind the page use them too.
-export const loop = (points) => points.map((point, index) => [point, points[(index + 1) % points.length]]);
-export const flat = (x0, z0, x1, z1, y) => loop([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]);
-export const slab = (x0, z0, x1, z1, y0, y1) => [
-    ...flat(x0, z0, x1, z1, y0), ...flat(x0, z0, x1, z1, y1),
-    ...[[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [[x, y0, z], [x, y1, z]]),
-];
-export const ring = (cx, cz, radius, y, sides = 20) => loop(Array.from({ length: sides }, (_, index) => {
-    const angle = (index / sides) * Math.PI * 2;
-    return [cx + Math.cos(angle) * radius, y, cz + Math.sin(angle) * radius];
-}));
-const lift = (segments, dy, dz = 0) => segments.map(([a, b]) => [[a[0], a[1] + dy, a[2] + dz], [b[0], b[1] + dy, b[2] + dz]]);
-const tagged = (segments, tone, alpha = 1) => segments.map(([a, b]) => ({ a, b, tone, alpha }));
+    return segments;
+}
 
-// Built once: these never change shape, only their height in the exploded view.
-const BOTTOM = slab(-W / 2, -D / 2, W / 2, D / 2, -0.13, -0.09);
-const DECK = [
-    ...slab(-W / 2, -D / 2, W / 2, D / 2, -0.05, 0),
-    ...flat(-0.55, 0.42, 0.55, 0.98, 0), // trackpad
-    ...Array.from({ length: 5 }, (_, row) => Array.from({ length: 14 }, (_, column) => {
-        const x = -1.44 + column * 0.206;
-        const z = -0.86 + row * 0.235;
-        return flat(x, z, x + 0.17, z + 0.19, 0);
-    })).flat(2),
-];
-const PARTS = [
-    { key: 'battery', label: null, lines: flat(-1.35, 0.25, 1.35, 0.95, 0) },
-    { key: 'ssd', label: 'SSD', at: [-0.95, 0, -0.38], lines: [...flat(-1.35, -0.5, -0.55, -0.27, 0), ...flat(-1.31, -0.46, -1.05, -0.31, 0)] },
-    { key: 'ram', label: 'RAM', at: [0.05, 0, -0.5], lines: [...flat(-0.35, -0.72, 0.45, -0.52, 0), ...flat(-0.35, -0.47, 0.45, -0.27, 0)] },
-    { key: 'cpu', label: 'CPU', at: [0.95, 0, -0.36], lines: [...flat(0.72, -0.6, 1.18, -0.14, 0), ...flat(0.82, -0.5, 1.08, -0.24, 0)] },
-    { key: 'fan', label: null, lines: [...ring(0.98, -0.82, 0.2, 0), ...ring(0.98, -0.82, 0.07, 0, 10), [[0.6, 0, -0.82], [-1.2, 0, -0.82]]] },
-];
-const BOARD = flat(-1.45, -0.98, 1.45, 0.15, 0);
+// The box round some segments: its least corner and its greatest.
+const boxOf = (segments) => {
+    const ends = segments.flat();
+    return [Math.min, Math.max].map((pick) => [0, 1, 2].map((axis) => pick(...ends.map((end) => end[axis]))));
+};
 
-// The lid in its own space: x across, y through its thickness, z from the hinge to its free edge.
-// Its inner face and the screen on it are named by their corners the way someone sitting at the
-// laptop reads them: top left, top right, bottom right, bottom left.
-const LID_FACE_LOCAL = [[-W / 2, 0, D], [W / 2, 0, D], [W / 2, 0, 0], [-W / 2, 0, 0]];
-const SCREEN_LOCAL = [[-W / 2 + 0.1, 0, D - 0.14], [W / 2 - 0.1, 0, D - 0.14], [W / 2 - 0.1, 0, 0.1], [-W / 2 + 0.1, 0, 0.1]];
-const LID_LOCAL = [
-    ...slab(-W / 2, 0, W / 2, D, 0, 0.06),
-    ...loop(SCREEN_LOCAL),
-];
-const turnLid = ([x, y, z], angle) => [x, y * Math.cos(angle) + z * Math.sin(angle), HINGE + z * Math.cos(angle) - y * Math.sin(angle)];
+/**
+ * How each part of the model is drawn: its tone, its strength while the laptop is whole, and the
+ * strength it gains as it is taken apart. What shapes the laptop is drawn firmly; what lies inside
+ * it shows only when it opens up, the parts the shop sells in the accent; small detail is fainter
+ * than the outline it sits in, so the drawing keeps its shape from afar.
+ */
+export const STYLE = {
+    lid__shell: ['accent', 0.95, 0],
+    lid__screen: ['accent', 0.95, 0],
+    lid__camera: ['accent', 0.5, 0],
+    lid__hinges: ['line', 0.6, 0],
+    deck__case: ['line', 0.8, 0],
+    deck__keys: ['line', 0.7, 0],
+    deck__trackpad: ['line', 0.65, 0],
+    deck__grilles: ['line', 0.35, 0],
+    deck__ports: ['line', 0.5, 0],
+    board__pcb: ['line', 0.35, 0.4],
+    board__ssd: ['accent', 0, 1],
+    board__ram: ['accent', 0, 1],
+    board__cpu: ['accent', 0, 1],
+    board__chips: ['line', 0, 0.5],
+    board__cooler: ['line', 0, 0.7],
+    board__fan: ['line', 0, 0.7],
+    board__impeller: ['line', 0, 0.45],
+    board__battery: ['line', 0, 0.7],
+    bottom__plate: ['line', 0.7, 0],
+    bottom__feet: ['line', 0, 0.5],
+    bottom__vents: ['line', 0, 0.45],
+    bottom__screws: ['line', 0, 0.45],
+};
+
+// The model's parts, read once: each with its layer (the first word of its name) and its lines.
+const PARTS = Object.entries(LAPTOP).map(([name, drawing]) => {
+    const [tone, whole, apartGain] = STYLE[name] ?? ['line', 0, 0.5];
+    return { name, layer: name.split('__')[0], segments: wireOf(drawing), tone, whole, apartGain };
+});
+const part = (name) => PARTS.find((item) => item.name === name);
+
+// The lid turns on the axis its hinge barrels share; the page reads the axis from them.
+const [hingeLow, hingeHigh] = boxOf(part('lid__hinges').segments);
+const AXIS_Y = (hingeLow[1] + hingeHigh[1]) / 2;
+const AXIS_Z = (hingeLow[2] + hingeHigh[2]) / 2;
+
+// The lid's inner face and the screen set into it, by their corners the way someone sitting at the
+// laptop reads them: top left, top right, bottom right, bottom left. The closed lid's free edge,
+// the top of the open screen, is its front edge.
+const cornersOf = (segments) => {
+    const [[x0, y0, z0], [x1, , z1]] = boxOf(segments);
+    return [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]];
+};
+const LID_FACE = cornersOf(part('lid__shell').segments);
+const SCREEN = cornersOf(part('lid__screen').segments);
+
+// The part names the exploded view shows, at the top of the part they name.
+const LABELS = [['SSD', 'board__ssd'], ['RAM', 'board__ram'], ['CPU', 'board__cpu']].map(([text, name]) => {
+    const [low, high] = boxOf(part(name).segments);
+    return { text, at: [(low[0] + high[0]) / 2, high[1], (low[2] + high[2]) / 2] };
+});
+
 // How far the lid is open, in radians, and how far the laptop is taken apart: both held in their range.
 const lidAngle = (open) => (Math.max(0, Math.min(open, 135)) * Math.PI) / 180;
 const apart = (explode) => Math.max(0, Math.min(explode, 1));
-// Taken apart, the lid rises off the body and moves back a little.
+// Taken apart, the layers move away from each other: the deck rises, the board drops, the bottom
+// plate drops farther, and the lid rises off the body and moves back a little.
+const BOARD_DROP = 0.42;
+const BOTTOM_DROP = 1.05;
+const DECK_RISE = 0.42;
 const LID_RISE = 1.0;
 const LID_BACK = -0.25;
 
+// A point of the lid with the lid open by the angle and the laptop taken apart by e.
+const onLid = ([x, y, z], cos, sin, e) => {
+    const across = y - AXIS_Y;
+    const along = z - AXIS_Z;
+    return [x, AXIS_Y + across * cos + along * sin + e * LID_RISE, AXIS_Z + along * cos - across * sin + e * LID_BACK];
+};
+
+// The page draws one pose many times over (the laptop turns, fades and follows the pointer while
+// its lid and its layers stay put): the lines of the last pose are kept and given again.
+let last = { angle: NaN, e: NaN, result: null };
+
 /**
- * The laptop's lines for a pose.
+ * The laptop's lines for a pose. The same pose twice gives the same object: read it, do not change it.
  * @param {number} open lid angle in degrees: 0 closed, about 105 in use
  * @param {number} explode 0 assembled, 1 taken apart
  * @returns {{segments: {a: number[], b: number[], tone: string, alpha: number}[], labels: {text: string, at: number[], alpha: number}[]}}
@@ -67,32 +115,37 @@ const LID_BACK = -0.25;
 export function laptopLines(open, explode) {
     const angle = lidAngle(open);
     const e = apart(explode);
-    const boardY = -0.07 - e * 0.42;
-    const lid = LID_LOCAL.map(([a, b]) => [turnLid(a, angle), turnLid(b, angle)]);
-    const partAlpha = Math.min(1, e * 1.6);
+    if (angle === last.angle && e === last.e) return last.result;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    // How much of the inside shows: all of it once the layers are a little apart.
+    const shown = Math.min(1, e * 1.6);
+    const lift = { deck: e * DECK_RISE, board: -e * BOARD_DROP, bottom: -e * BOTTOM_DROP };
+    const segments = [];
+    for (const { layer, segments: lines, tone, whole, apartGain } of PARTS) {
+        const alpha = whole + shown * apartGain;
+        if (layer === 'lid') {
+            for (const [a, b] of lines) segments.push({ a: onLid(a, cos, sin, e), b: onLid(b, cos, sin, e), tone, alpha });
+            continue;
+        }
+        const dy = lift[layer] ?? 0;
+        for (const [a, b] of lines) segments.push({ a: [a[0], a[1] + dy, a[2]], b: [b[0], b[1] + dy, b[2]], tone, alpha });
+    }
 
-    return {
-        segments: [
-            ...tagged(lift(BOTTOM, -e * 1.05), 'line', 0.7),
-            ...tagged(lift(BOARD, boardY), 'line', 0.35 + partAlpha * 0.4),
-            ...PARTS.flatMap((part) => tagged(lift(part.lines, boardY), part.label ? 'accent' : 'line', partAlpha * (part.label ? 1 : 0.7))),
-            ...tagged(lift(DECK, e * 0.42), 'line', 0.8),
-            ...tagged(lift(lid, e * LID_RISE, e * LID_BACK), 'accent', 0.95),
-        ],
-        labels: PARTS.filter((part) => part.label).map((part) => ({
-            text: part.label, at: [part.at[0], boardY, part.at[2]], alpha: Math.max(0, (e - 0.45) / 0.55),
-        })),
+    const result = {
+        segments,
+        labels: LABELS.map(({ text, at }) => ({ text, at: [at[0], at[1] + lift.board, at[2]], alpha: Math.max(0, (e - 0.45) / 0.55) })),
     };
+    last = { angle, e, result };
+
+    return result;
 }
 
-const onLid = (corners, open, explode) => {
+const onLidCorners = (corners, open, explode) => {
     const angle = lidAngle(open);
     const e = apart(explode);
 
-    return corners.map((corner) => {
-        const [x, y, z] = turnLid(corner, angle);
-        return [x, y + e * LID_RISE, z + e * LID_BACK];
-    });
+    return corners.map((corner) => onLid(corner, Math.cos(angle), Math.sin(angle), e));
 };
 
 /**
@@ -103,7 +156,7 @@ const onLid = (corners, open, explode) => {
  * @param {number} explode 0 assembled, 1 taken apart
  * @returns {number[][]}
  */
-export const screenCorners = (open, explode = 0) => onLid(SCREEN_LOCAL, open, explode);
+export const screenCorners = (open, explode = 0) => onLidCorners(SCREEN, open, explode);
 
 /**
  * The four corners of the lid's inner face, in the same order: the screen with its frame. The
@@ -112,7 +165,35 @@ export const screenCorners = (open, explode = 0) => onLid(SCREEN_LOCAL, open, ex
  * @param {number} explode 0 assembled, 1 taken apart
  * @returns {number[][]}
  */
-export const lidCorners = (open, explode = 0) => onLid(LID_FACE_LOCAL, open, explode);
+export const lidCorners = (open, explode = 0) => onLidCorners(LID_FACE, open, explode);
+
+/**
+ * A view's projection as a function of a point, its turn worked out once: for drawing many points
+ * seen the same way. The answer can be written into an array the caller keeps, so that thousands
+ * of points a frame leave nothing behind to collect.
+ * @param {{yaw: number, pitch: number, size: number, cx: number, cy: number}} view size in pixels per unit at the origin
+ * @returns {(point: number[], into?: number[]) => number[]} x, y and depth (larger is farther)
+ */
+export function projector(view) {
+    const cosYaw = Math.cos(view.yaw);
+    const sinYaw = Math.sin(view.yaw);
+    const cosPitch = Math.cos(view.pitch);
+    const sinPitch = Math.sin(view.pitch);
+    const camera = 9;
+
+    return (point, into = [0, 0, 0]) => {
+        const x1 = point[0] * cosYaw + point[2] * sinYaw;
+        const z1 = -point[0] * sinYaw + point[2] * cosYaw;
+        const y1 = point[1] * cosPitch - z1 * sinPitch;
+        const z2 = point[1] * sinPitch + z1 * cosPitch;
+        const scale = (camera / (camera - z2)) * view.size;
+        into[0] = view.cx + x1 * scale;
+        into[1] = view.cy - y1 * scale;
+        into[2] = -z2;
+
+        return into;
+    };
+}
 
 /**
  * A point in the laptop's space onto the screen, as an eye before the laptop and above it sees it:
@@ -122,17 +203,4 @@ export const lidCorners = (open, explode = 0) => onLid(LID_FACE_LOCAL, open, exp
  * @param {{yaw: number, pitch: number, size: number, cx: number, cy: number}} view size in pixels per unit at the origin
  * @returns {[number, number, number]} x, y and depth (larger is farther)
  */
-export function project([x, y, z], view) {
-    const cosYaw = Math.cos(view.yaw);
-    const sinYaw = Math.sin(view.yaw);
-    const x1 = x * cosYaw + z * sinYaw;
-    const z1 = -x * sinYaw + z * cosYaw;
-    const cosPitch = Math.cos(view.pitch);
-    const sinPitch = Math.sin(view.pitch);
-    const y1 = y * cosPitch - z1 * sinPitch;
-    const z2 = y * sinPitch + z1 * cosPitch;
-    const camera = 9;
-    const scale = (camera / (camera - z2)) * view.size;
-
-    return [view.cx + x1 * scale, view.cy - y1 * scale, -z2];
-}
+export const project = (point, view) => projector(view)(point);

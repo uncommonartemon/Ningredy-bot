@@ -86,3 +86,14 @@ test('the rail has a tick where each section begins and knows the section the re
     assert.equal(state(MAX).index, 6);
     assert.deepEqual(railState([], 0, 0), { ticks: [], index: 0 });
 });
+
+test('each part in flight is a drawing of at most a hundred and fifty lines, as wide as the others', () => {
+    for (const [name, segments] of Object.entries(MODELS)) {
+        assert.ok(segments.length <= 150, `${name}: ${segments.length} lines`);
+        const across = segments.flatMap(([a, b]) => [a[0], b[0]]);
+        const deep = segments.flatMap(([a, b]) => [a[2], b[2]]);
+        const span = Math.max(Math.max(...across) - Math.min(...across), Math.max(...deep) - Math.min(...deep));
+        // Its size in the flight plan is its width on the screen only if every drawing is as wide.
+        assert.ok(Math.abs(span - 2.4) < 0.002, `${name} is ${span} across`);
+    }
+});
