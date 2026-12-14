@@ -94,6 +94,23 @@ class StickerLineCodeTest extends TestCase
         $this->assertSame(1, Product::query()->count());
     }
 
+    /**
+     * Decision of 2026-12-13: a product may offer one item in several configurations - the same kit in the same
+     * condition at another price. Its EAN is still that product's own, so a repeat of the kit joins the product
+     * instead of being stopped as a second card of an item the catalog already holds.
+     */
+    public function test_a_repeat_joins_the_product_that_offers_its_ean_in_two_configurations(): void
+    {
+        $kit = app(ProductDraftWorkflow::class)->approve($this->draft('VEUR548G6028K', self::EAN));
+        $main = $kit->variants()->sole();
+        $kit->variants()->create(['mpn' => 'VEUR548G6028K', 'gtin' => self::EAN, 'condition' => $main->condition,
+            'price' => 1000, 'currency' => $main->currency, 'quantity' => 0, 'is_default' => false]);
+
+        $again = app(ProductDraftWorkflow::class)->approve($this->draft('VEUR548G6028K', self::EAN));
+
+        $this->assertSame([$kit->id, 1, 2], [$again->id, Product::query()->count(), $kit->variants()->count()]);
+    }
+
     public function test_a_code_inside_a_line_under_another_ean_is_another_item(): void
     {
         $kit = app(ProductDraftWorkflow::class)->approve($this->draft('VEUR548G6028K', self::EAN));

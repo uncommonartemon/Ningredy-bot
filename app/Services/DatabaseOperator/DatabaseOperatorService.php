@@ -809,13 +809,8 @@ class DatabaseOperatorService
                 Validator::make([$column => $row->{$column}], [$column => [Rule::unique($row->getTable(), $column)->ignore($row->exists ? $row->getKey() : null)]])->validate();
             }
         }
-        if ($row instanceof ProductVariant) {
-            foreach (['sku', 'gtin'] as $column) {
-                if (filled($row->{$column})) {
-                    Validator::make([$column => $row->{$column}], [$column => [Rule::unique($row->getTable(), $column)->where('condition', $row->condition ?: 'new')->ignore($row->exists ? $row->id : null)]])->validate();
-                }
-            }
-        }
+        // A configuration's SKU and EAN are checked by the model (`ProductVariant::holderOf()`, decision of 2026-12-13): one
+        // code in one condition belongs to one product, and its message names that product.
         if ($row instanceof AttributeValue) {
             $ownerColumn = $row->product_variant_id ? 'product_variant_id' : 'product_id';
             $duplicate = AttributeValue::query()->where('attribute_definition_id', $row->attribute_definition_id)

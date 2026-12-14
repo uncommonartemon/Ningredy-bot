@@ -2,8 +2,11 @@
 
 namespace App\Filament\Support;
 
+use App\Models\ProductVariant;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\ManualProductAttributes;
+use App\Services\Products\ProductCondition;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
 /** Native repeater state only; copying a form never copies an inventory offer. */
@@ -44,6 +47,27 @@ final class ProductVariantFormState
         }
 
         return $copy;
+    }
+
+    /**
+     * A configuration's block is named by what it offers (decision of 2026-12-13): its own name when it has one, then
+     * the condition and the price - «Black · Б/у · 700 CZK». Configurations of one product may share a code, so the
+     * code no longer tells them apart. No count of items: it would go stale between redraws of the block.
+     *
+     * @param  array<string, mixed>  $state  a configuration's fields
+     */
+    public static function label(array $state, bool $named = true): string
+    {
+        $name = trim((string) ($state['name'] ?? ''));
+        $price = is_numeric($state['price'] ?? null)
+            ? trim(Number::format((float) $state['price'], locale: app()->getLocale()).' '.trim((string) ($state['currency'] ?? '')))
+            : null;
+
+        return implode(' · ', array_filter([
+            $named && $name !== ProductVariant::DEFAULT_NAME ? $name : null,
+            ProductCondition::options()[(string) ($state['condition'] ?? '')] ?? null,
+            $price,
+        ])) ?: __('Конфигурация товара');
     }
 
     private static function emptyTranslations(): array

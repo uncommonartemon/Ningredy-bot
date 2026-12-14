@@ -24,16 +24,23 @@ class ManualProductCrudTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_duplicate_sku_for_same_condition_is_a_form_error_not_a_database_crash(): void
+    public function test_a_sku_another_product_holds_in_the_same_condition_is_a_form_error_not_a_database_crash(): void
     {
-        Livewire::test(CreateProduct::class)->fillForm([
+        // One code in one condition belongs to one product (decision of 2026-12-13); the message names the holder.
+        $holder = Product::create(['title' => 'Holder of the code', 'category_id' => Category::where('slug', 'laptops')->value('id'),
+            'product_type' => 'laptop', 'status' => 'draft']);
+        $holder->variants()->create(['sku' => 'SAME-123', 'condition' => 'new', 'currency' => 'CZK', 'quantity' => 0, 'is_default' => true]);
+
+        $page = Livewire::test(CreateProduct::class)->fillForm([
             'title' => 'Duplicate offers', 'status' => 'draft',
             'category_id' => Category::where('slug', 'laptops')->value('id'),
             'variants' => [
                 'one' => ['sku' => 'SAME-123', 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'unknown', 'quantity' => 0, 'is_default' => true, 'is_active' => true],
                 'two' => ['sku' => 'SAME-123', 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'unknown', 'quantity' => 0, 'is_default' => false, 'is_active' => true],
             ],
-        ])->call('create')->assertHasFormErrors(['variants.one.sku', 'variants.two.sku']);
+        ]);
+        $page->call('create')->assertHasFormErrors(['variants.one.sku', 'variants.two.sku']);
+        $this->assertStringContainsString('уже у товара #'.$holder->id.' «Holder of the code»', $page->errors()->first('data.variants.one.sku'));
         $this->assertDatabaseMissing('products', ['title' => 'Duplicate offers']);
     }
 

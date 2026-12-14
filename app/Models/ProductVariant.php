@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\CodeHeldByAnotherProductException;
 use App\Models\Concerns\InvalidatesStaleTextTranslations;
 use App\Services\Catalog\StockUnits;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +29,25 @@ class ProductVariant extends Model
     public const string PREORDER = 'preorder';
 
     public const string UNKNOWN = 'unknown';
+
+    /**
+     * The configuration of another product that holds this SKU or EAN in this condition, the oldest one; null when the
+     * code is empty or nobody else holds it. One code in one condition belongs to one product, while the product may
+     * offer it in several configurations - another price, items of another batch (decision of 2026-12-13).
+     */
+    public static function holderOf(string $field, mixed $code, mixed $condition, mixed $productId, mixed $exceptId = null): ?self
+    {
+        if (! in_array($field, ['sku', 'gtin'], true) || blank($code) || ! is_scalar($code)) {
+            return null;
+        }
+
+        return self::query()->with('product:id,title')
+            ->where($field, (string) $code)->where('condition', filled($condition) ? (string) $condition : 'new')
+            ->when(is_numeric($productId), fn (Builder $query): Builder => $query->where('product_id', '!=', (int) $productId))
+            // A configuration moved to another product is not its own rival.
+            ->when(is_numeric($exceptId), fn (Builder $query): Builder => $query->whereKeyNot((int) $exceptId))
+            ->orderBy('id')->first();
+    }
 
     protected $fillable = [
         'translations',
@@ -58,6 +78,19 @@ class ProductVariant extends Model
 
     protected static function booted(): void
     {
+        // Whoever writes - the form, a button, a card approved in the chat, the chat's database tool - a code already
+        // held by another product in this condition is refused with that product named (decision of 2026-12-13).
+        static::saving(function (ProductVariant $variant): void {
+            if (! $variant->isDirty(['sku', 'gtin', 'condition', 'product_id'])) {
+                return;
+            }
+            foreach (['sku', 'gtin'] as $field) {
+                $holder = self::holderOf($field, $variant->getAttribute($field), $variant->condition, $variant->product_id, $variant->getKey());
+                if ($holder !== null) {
+                    throw new CodeHeldByAnotherProductException($field, $holder);
+                }
+            }
+        });
         static::creating(function (ProductVariant $variant): void {
             if (blank($variant->fingerprint)) {
                 $variant->fingerprint = sha1(implode('|', array_filter([
