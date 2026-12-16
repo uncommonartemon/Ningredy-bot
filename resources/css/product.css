@@ -22,15 +22,27 @@
 .product-show__price > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 .product-show__price strong { color: var(--accent); font: 600 clamp(27px, 2.7vw, 36px)/1.15 var(--display); letter-spacing: -.04em; }
 .product-show__price del { color: var(--muted); font-size: 14px; }
-.product-show__variant-picker { display: grid; gap: 9px; min-width: 0; margin: 24px 0 0; padding: 0; border: 0; }
+/* The offers of one model (decision of 2026-12-14), a row each: what tells it apart on the left; how many are left
+   and its price on the right, in columns every row shares, so the prices line up. One line on a wide screen. */
+.product-show__variant-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 9px 12px; min-width: 0; margin: 24px 0 0; padding: 0; border: 0; }
 .product-show__variant-picker legend { margin-bottom: 10px; padding: 0; color: #ceced9; font-size: 13px; }
-.product-show__variant-picker label { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 46px; border: 1px solid #444454; border-radius: 9px; color: #c5c5d0; font-size: 13px; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
+.product-show__variant-picker label { position: relative; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; row-gap: 2px; padding: 12px 14px; min-height: 46px; border: 1px solid #444454; border-radius: 9px; color: #c5c5d0; font-size: 13px; line-height: 1.45; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
 .product-show__variant-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .product-show__variant-picker label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .product-show__variant-picker label:hover { border-color: #9494a6; }
 .product-show__variant-picker label.active { color: var(--accent); border-color: var(--accent); background: #21302e; }
-.product-show__variant-picker label > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.product-show__variant-check { opacity: 0; }
+/* The words break between their parts, and inside one only when it is wider than the line; the dot before a part
+   that begins a line falls outside and is cut off. */
+.product-show__variant-words { grid-column: 1; min-width: 0; overflow: hidden; }
+.product-show__variant-words > span { display: flex; flex-wrap: wrap; margin-left: -1.3em; }
+.product-show__variant-words > span > * { position: relative; min-width: 0; padding-left: 1.3em; overflow-wrap: anywhere; }
+.product-show__variant-words > span > *::before { content: '·'; position: absolute; left: 0; width: 1.3em; color: var(--muted); text-align: center; }
+.product-show__variant-words b { font-weight: 650; }
+.product-show__variant-words i { color: var(--muted); font-style: normal; }
+.product-show__variant-stock { grid-column: 2; justify-self: end; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.product-show__variant-price { grid-column: 3; justify-self: end; color: var(--text); font: 600 15px/1.3 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.product-show__variant-picker label.active .product-show__variant-price { color: inherit; }
+.product-show__variant-check { grid-column: 4; opacity: 0; }
 .product-show__variant-picker label.active .product-show__variant-check { opacity: 1; }
 .product-show__configuration { margin-top: 22px; }
 .product-show__configuration strong { font-size: 14px; font-weight: 550; }
@@ -140,6 +152,13 @@
     .product-gallery__hint { display: none; }
     .product-show__offer { padding: 20px 18px; border-radius: 12px; }
     .product-show__price strong { font-size: 30px; }
+    /* A narrow row keeps the price at its top right, with how many are left under it. */
+    .product-show__variant-picker { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .product-show__variant-picker label { grid-template-rows: auto 1fr; }
+    .product-show__variant-words { grid-row: 1 / span 2; }
+    .product-show__variant-price { grid-column: 2; grid-row: 1; }
+    .product-show__variant-stock { grid-column: 2; grid-row: 2; align-self: start; }
+    .product-show__variant-check { grid-column: 3; grid-row: 1 / span 2; }
     .product-show__highlights { padding: 26px 0; }
     .product-show__highlights dl { gap: 18px 16px; }
     .product-show__highlights dd { font-size: 13px; }

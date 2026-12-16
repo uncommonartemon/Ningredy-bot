@@ -8,7 +8,7 @@ import { usePrice } from '../../price';
 // The start page's search works like a launcher: answers while typing, arrows to move,
 // Enter opens the highlighted product or the whole catalog list for the same words.
 const { t, translatedText } = useI18n();
-const { formatPrice } = usePrice();
+const { formatPrice, priceFrom } = usePrice();
 const query = ref('');
 const items = ref([]);
 const total = ref(0);
@@ -92,7 +92,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', focusOnSlash); cle
                 class="home-search__item" :class="{ active: index === active }" @mouseenter="active = index" @click.prevent="router.visit(item.url)">
                 <span class="home-search__thumb"><img v-if="item.image" :src="item.image" alt="" loading="lazy" decoding="async" /></span>
                 <span class="home-search__name"><small>{{ item.brand }}</small>{{ titleOf(item) }}</span>
-                <strong>{{ formatPrice(item.price, item.currency) }}</strong>
+                <strong><small v-if="priceFrom(item)" class="price-from">{{ priceFrom(item) }}</small> {{ formatPrice(item.price, item.currency) }}</strong>
             </a>
             <button v-if="total > items.length" type="submit" class="home-search__all" @mousedown.prevent @click="active = -1">{{ t('home.searchAll') }} ({{ total }})</button>
         </div>

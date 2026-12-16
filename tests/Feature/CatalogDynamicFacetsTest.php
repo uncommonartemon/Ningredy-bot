@@ -137,7 +137,9 @@ class CatalogDynamicFacetsTest extends TestCase
 
     public function test_all_variant_filters_and_counts_require_the_same_active_variant(): void
     {
-        $product = $this->product('laptops', variant: ['color' => 'Red', 'price' => 100, 'stock_status' => 'out_of_stock']);
+        // On preorder, not sold out: a sold-out configuration beside one on sale is no offer at all (decision of
+        // 2026-12-14), and this one must be counted where the filters other than its own let it.
+        $product = $this->product('laptops', variant: ['color' => 'Red', 'price' => 100, 'stock_status' => 'preorder']);
         $this->attribute($product->defaultVariant, 'ram', '16 GB');
         $silver = $product->variants()->create(['color' => 'Silver', 'price' => 200,
             'stock_status' => 'in_stock', 'is_active' => true]);
@@ -151,7 +153,7 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->assertSame(0, $page['products']['total']);
         $this->assertSame(0, $this->option($page, 'attributes', 'ram', '32 gb')['count']);
         $this->assertSame(1, $this->option($page, 'columns', 'colors', 'Silver')['count']);
-        $this->assertSame(1, $this->option($page, 'columns', 'stock', 'out_of_stock')['count']);
+        $this->assertSame(1, $this->option($page, 'columns', 'stock', 'preorder')['count']);
         $this->assertNull($page['facets']['price']['min']);
         $this->assertNull($page['facets']['price']['max']);
 

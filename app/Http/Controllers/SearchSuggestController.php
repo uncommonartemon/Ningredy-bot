@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
+use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,20 +33,19 @@ class SearchSuggestController extends Controller
             'category:id,name,slug',
             'category.translations:id,category_id,locale,name',
             'brand:id,name,country',
+            // Chosen and written as the catalog's cards are: the cheapest offer, «from» when there are more prices.
             'variants' => function ($query) use ($filterQuery, $filters): void {
                 $filterQuery->variants($query->getQuery(), $filters);
-                $query->orderByDesc('is_default')->orderBy('id');
+                $query->cheapestFirst();
             },
-            'media' => fn ($query) => $query->where('type', 'image')
-                ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])
-                ->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
+            'media' => fn ($query) => OfferPhotos::shown($query)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
         ])->orderByDesc('published_at')->orderByDesc('id')->limit(self::LIMIT)->get();
 
         return response()->json([
             'items' => $products->map(function (Product $product) use ($cards): array {
                 $card = $cards->for($product, $product->variants->first());
 
-                return collect($card)->only(['id', 'url', 'title', 'translations', 'brand', 'category', 'price', 'currency', 'own_price', 'stock_status', 'image'])->all();
+                return collect($card)->only(['id', 'url', 'title', 'translations', 'brand', 'category', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image'])->all();
             })->values(),
             'total' => $total,
         ]);

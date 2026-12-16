@@ -351,7 +351,9 @@ class CatalogFacetBuilder
                     ->on('product_variants.product_id', '=', 'attribute_values.product_id')
                     ->whereNull('attribute_values.product_variant_id')))
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
-            ->where('product_variants.is_active', true)->where('attribute_definitions.is_filterable', true)
+            // Characteristics of the offers the storefront shows: a hidden sold-out offer brings no option of its own.
+            ->whereIn('product_variants.id', ProductVariant::query()->offered()->select('id'))
+            ->where('attribute_definitions.is_filterable', true)
             ->whereNotIn('attribute_definitions.key', self::REPEATING_A_COLUMN)
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
             ->whereIn('product_variants.product_id', Product::query()->visibleInCatalog()->select('id'))

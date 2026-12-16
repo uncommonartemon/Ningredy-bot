@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class ProductVariant extends Model
@@ -181,5 +183,62 @@ class ProductVariant extends Model
     public function scopeAvailable(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    /**
+     * The configurations the storefront offers (decision of 2026-12-14). An active configuration is offered unless it is
+     * sold out. A sold-out one is offered only while its product has nothing else to offer, and then one stands for the
+     * product - the main one, else the oldest: one-off items leave sold-out configurations behind, and a product sold
+     * out keeps its page and its card instead of listing every offer it ever had. A configuration on preorder or with
+     * its stock unknown is offered. `offeredAmong()` applies the same rule to configurations already loaded.
+     */
+    public function scopeOffered(Builder $query): Builder
+    {
+        $own = fn (string $column): string => $query->qualifyColumn($column);
+
+        return $query->where($own('is_active'), true)->where(fn (Builder $offered): Builder => $offered
+            ->where($own('stock_status'), '!=', self::OUT_OF_STOCK)
+            ->orWhere(fn (Builder $standIn): Builder => $standIn
+                ->whereNotExists(fn (QueryBuilder $selling) => $selling->selectRaw('1')->from('product_variants as selling')
+                    ->whereColumn('selling.product_id', $own('product_id'))->where('selling.is_active', true)
+                    ->where('selling.stock_status', '!=', self::OUT_OF_STOCK))
+                ->where($own('id'), fn (QueryBuilder $first) => $first->select('first_active.id')->from('product_variants as first_active')
+                    ->whereColumn('first_active.product_id', $own('product_id'))->where('first_active.is_active', true)
+                    ->orderByDesc('first_active.is_default')->orderBy('first_active.id')->limit(1))));
+    }
+
+    /**
+     * The order the storefront shows offers in (decision of 2026-12-14): the cheapest first and one without a price
+     * last, then the main one, then the oldest. A card shows the first, and the price is what the buyer chooses by.
+     * `offeredAmong()` sorts configurations already loaded the same way.
+     */
+    public function scopeCheapestFirst(Builder $query): Builder
+    {
+        $grammar = $query->getQuery()->getGrammar();
+
+        return $query->orderByRaw($grammar->wrap($query->qualifyColumn('price')).' IS NULL')->orderBy($query->qualifyColumn('price'))
+            ->orderByDesc($query->qualifyColumn('is_default'))->orderBy($query->qualifyColumn('id'));
+    }
+
+    /**
+     * Of one product's configurations already in hand, the ones `scopeOffered()` gives, in the order `scopeCheapestFirst()`
+     * gives: a card drawn from loaded configurations asks the database nothing. Configurations already narrowed to the
+     * offered ones come back as they are.
+     *
+     * @param  Collection<int, self>  $variants
+     * @return Collection<int, self>
+     */
+    public static function offeredAmong(Collection $variants): Collection
+    {
+        $active = $variants->filter(fn (self $variant): bool => (bool) $variant->is_active);
+        $selling = $active->reject(fn (self $variant): bool => $variant->stock_status === self::OUT_OF_STOCK);
+        $offered = $selling->isNotEmpty() ? $selling : $active->sortBy([['is_default', 'desc'], ['id', 'asc']])->take(1);
+
+        return $offered->sortBy([
+            fn (self $a, self $b): int => ($a->price === null) <=> ($b->price === null),
+            fn (self $a, self $b): int => (float) $a->price <=> (float) $b->price,
+            ['is_default', 'desc'],
+            ['id', 'asc'],
+        ])->values();
     }
 }

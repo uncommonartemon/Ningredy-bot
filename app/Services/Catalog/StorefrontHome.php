@@ -31,7 +31,8 @@ class StorefrontHome
     {
         $visible = Product::query()->visibleInCatalog()
             ->get(['id', 'category_id', 'brand_id', 'product_type', 'published_at']);
-        $configurations = ProductVariant::query()->available()->whereIn('product_id', $visible->pluck('id'))
+        // What the catalog offers (decision of 2026-12-14): a sold-out offer beside others on sale is neither counted nor priced.
+        $configurations = ProductVariant::query()->offered()->whereIn('product_id', $visible->pluck('id'))
             ->get(['product_id', 'condition', 'price', 'currency'])
             ->map(fn (ProductVariant $variant): array => ['product_id' => (int) $variant->product_id,
                 'condition' => (string) $variant->condition, 'price' => $variant->price === null ? null : (float) $variant->price,
@@ -55,7 +56,7 @@ class StorefrontHome
             'budgets' => $this->budgets($priced->groupBy('product_id')),
             'stats' => [
                 'products' => $visible->count(),
-                'in_stock' => ProductVariant::query()->available()->where('stock_status', 'in_stock')
+                'in_stock' => ProductVariant::query()->offered()->where('stock_status', 'in_stock')
                     ->whereIn('product_id', $visible->pluck('id'))->distinct()->count('product_id'),
                 'lowest' => $this->lowest($priced),
                 'updated_at' => $visible->max('published_at')?->toIso8601String(),
@@ -70,8 +71,8 @@ class StorefrontHome
             'category.translations:id,category_id,locale,name',
             'brand:id,name,country',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
-            'variants' => fn ($query) => $query->available()->with('attributes.definition.group')
-                ->orderByDesc('is_default')->orderBy('id'),
+            // Chosen and written as the catalog's cards are: the cheapest offer, «from» when there are more prices.
+            'variants' => fn ($query) => $query->offered()->with('attributes.definition.group')->cheapestFirst(),
             'media' => fn ($query) => $this->catalogImages($query)
                 ->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
         ]);
@@ -79,7 +80,7 @@ class StorefrontHome
 
     private function catalogImages($query)
     {
-        return $query->where('type', 'image')->whereIn('verification_status', ['verified', 'source_verified', 'manual']);
+        return OfferPhotos::shown($query);
     }
 
     /**

@@ -39,7 +39,7 @@ const props = defineProps({
     stats: { type: Object, required: true },
 });
 const { t, locale, localeTag, categoryName, productCount, translatedText } = useI18n();
-const { formatPrice } = usePrice();
+const { formatPrice, priceFrom, cardPrice } = usePrice();
 const root = ref(null);
 const wire = ref(null);
 const track = ref(null);
@@ -51,7 +51,7 @@ const rail = reactive({ ticks: [], index: 0 });
 // scroll (decision of 2026-11-30). It is written out twice, so the run has no end.
 const tapeRun = ref(null);
 const tape = computed(() => {
-    const items = props.arrivals.slice(0, 8).map((product) => ({ title: titleOf(product), price: product.price === null ? null : formatPrice(product.price, product.currency) }));
+    const items = props.arrivals.slice(0, 8).map((product) => ({ title: titleOf(product), price: product.price === null ? null : cardPrice(product) }));
     if (!items.length) return [];
     const once = Array.from({ length: Math.ceil(8 / items.length) }, () => items).flat();
 
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
                                     <span class="hero__pane-no" aria-hidden="true">{{ padded(index + 1) }}</span>
                                     <span class="hero__pane-kind">{{ kindOf(product) }}</span>
                                     <strong class="hero__pane-title">{{ titleOf(product) }}</strong>
-                                    <em v-if="product.price !== null" class="hero__pane-price">{{ formatPrice(product.price, product.currency) }}</em>
+                                    <em v-if="product.price !== null" class="hero__pane-price"><small v-if="priceFrom(product)" class="price-from">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</em>
                                     <svg class="hero__pane-go" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
                                 </span>
                             </Link>
@@ -483,7 +483,7 @@ onBeforeUnmount(() => {
                     <span class="gallery__photo" data-transition-photo><img v-if="product.image" :src="product.image" :alt="titleOf(product)" loading="lazy" decoding="async" /></span>
                     <span class="gallery__meta"><span>{{ padded(index + 1) }}</span><span>{{ product.brand || categoryName(product.category) }}</span><span :class="`stock stock--${product.stock_status}`">{{ t(`stock.${product.stock_status}`, product.stock_status) }}</span></span>
                     <strong class="gallery__title">{{ titleOf(product) }}</strong>
-                    <span class="gallery__price" :class="{ 'gallery__price--none': product.price === null }">{{ formatPrice(product.price, product.currency) }}</span>
+                    <span class="gallery__price" :class="{ 'gallery__price--none': product.price === null }"><small v-if="priceFrom(product)" class="price-from">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</span>
                 </Link>
                 <Link href="/catalog" class="gallery__more"><span>{{ t('home.catalogWord') }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg><small>{{ productCount(stats.products) }}</small></Link>
             </div>

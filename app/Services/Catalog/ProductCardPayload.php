@@ -17,11 +17,18 @@ class ProductCardPayload
     /** As many characteristics as a card shows. */
     public const int SHOWN = 4;
 
-    /** @return array<string, mixed> */
+    /**
+     * The card of a product, showing the configuration given or, without one, the first the storefront offers. The
+     * configurations loaded with the product are the ones the card speaks for - in the catalog those matching its
+     * filters: the card says «from» when they have more than one price (decision of 2026-12-14), decided on ordinary
+     * prices as filters and sorting are.
+     *
+     * @return array<string, mixed>
+     */
     public function for(Product $product, ?ProductVariant $selectedVariant = null): array
     {
-        $variants = $product->variants->where('is_active', true)->sortBy('id');
-        $variant = $selectedVariant ?? ($variants->firstWhere('is_default', true) ?: $variants->first());
+        $offers = ProductVariant::offeredAmong($product->variants);
+        $variant = $selectedVariant ?? $offers->first();
         $attributes = $product->relationLoaded('attributes')
             ? $product->attributes->whereNull('product_variant_id') : collect();
         $attributes = $attributes->concat($variant?->attributes ?? [])->keyBy('attribute_definition_id');
@@ -50,6 +57,8 @@ class ProductCardPayload
             'compare_at_price' => $pricing['regular_price'] !== null && $pricing['regular_price'] > $pricing['price']
                 ? $pricing['regular_price'] : ($variant?->compare_at_price !== null ? (float) $variant->compare_at_price : null),
             'own_price' => $pricing['regular_price'] !== null,
+            'price_from' => $offers->pluck('price')->reject(fn (mixed $price): bool => $price === null)
+                ->map(fn (mixed $price): string => (string) $price)->unique()->count() > 1,
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stock_status ?: 'unknown',
             'image' => $this->imageUrl($product, $variant),
@@ -102,12 +111,11 @@ class ProductCardPayload
         return array_slice([...$chosen, ...$others], 0, self::SHOWN);
     }
 
+    /** The first photo the offer shows (OfferPhotos); the caller loads `media` through `OfferPhotos::shown()`. */
     private function imageUrl(Product $product, ?ProductVariant $variant): ?string
     {
-        $media = $product->relationLoaded('media')
-            ? ($product->media->firstWhere('product_variant_id', $variant?->id)
-                ?? $product->media->firstWhere('product_variant_id', null))
-            : $product->catalogMedia;
+        $photos = $product->relationLoaded('media') ? $product->media : OfferPhotos::shown($product->media())->get();
+        $media = OfferPhotos::of($photos, OfferPhotos::source($photos, $variant))->first();
 
         if (! $media?->path || ! $media?->disk) {
             return $media?->url;

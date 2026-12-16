@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductMedia;
 use App\Models\ProductVariant;
+use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,9 @@ class ProductCardPayloadMediaTest extends TestCase
         $products = [];
         foreach (['Laptop one', 'Laptop two'] as $title) {
             $product = $this->product($title);
-            $previous = $product->variants()->create(['name' => 'Previous', 'price' => 100, 'is_default' => false, 'is_active' => true]);
+            // A card shows the cheapest offer (decision of 2026-12-14); at one price the main configuration stands first,
+            // here a newer one the main mark was switched to.
+            $previous = $product->variants()->create(['name' => 'Previous', 'price' => 200, 'is_default' => false, 'is_active' => true]);
             $selected = $product->variants()->create(['name' => 'Selected', 'price' => 200, 'is_default' => true, 'is_active' => true]);
             $this->media($product, $previous, 'previous.jpg', primary: true);
             $this->media($product, null, 'shared.jpg', primary: true);
@@ -32,7 +35,7 @@ class ProductCardPayloadMediaTest extends TestCase
         }
         $loaded = Product::query()->whereKey(collect($products)->pluck('id'))->with([
             'brand', 'category.translations', 'variants.attributes.definition',
-            'catalogMedia:id,product_id,product_variant_id,disk,path,url',
+            'media' => fn ($query) => OfferPhotos::shown($query)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
         ])->orderBy('id')->get();
         DB::enableQueryLog();
         DB::flushQueryLog();
@@ -40,6 +43,7 @@ class ProductCardPayloadMediaTest extends TestCase
             foreach ($loaded as $product) {
                 $card = app(ProductCardPayload::class)->for($product);
                 $this->assertSame(200.0, $card['price']);
+                $this->assertFalse($card['price_from']);
                 $this->assertSame('/storage/products/'.$product->id.'/selected.jpg', $card['image']);
             }
             $this->assertSame([], DB::getQueryLog());

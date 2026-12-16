@@ -189,9 +189,12 @@ class CatalogTest extends TestCase
             ->where('products.data.0.id', $first->id)->where('products.data.0.variant_id', $cheap->id)
             ->where('products.data.0.price', 500)->where('products.data.1.id', $middle->id)
             ->where('products.data.1.price', 1000));
+        // Both ways by the price the card shows, its cheapest offer (decision of 2026-12-14): the dearest card comes
+        // first, not the product with the dearest configuration behind a cheaper card.
         $this->get('/catalog?sort=price_desc')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('products.data.0.id', $first->id)->where('products.data.0.price', 3000)
-            ->where('products.data.1.price', 1000));
+            ->where('products.data.0.id', $middle->id)->where('products.data.0.price', 1000)
+            ->where('products.data.1.id', $first->id)->where('products.data.1.price', 500)
+            ->where('products.data.1.price_from', true));
     }
 
     private function product(Category $category, array $attributes = []): Product

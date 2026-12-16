@@ -66,9 +66,13 @@ class CatalogFilterQuery
         }
     }
 
+    /**
+     * The configurations the storefront offers (`ProductVariant::scopeOffered()`) that match the filters. The cards, the
+     * sorting by price and the counts of the filters read them; the admin does not, and keeps seeing every configuration.
+     */
     public function variants(Builder $query, array $filters): void
     {
-        $query->available()
+        $query->offered()
             ->when($filters['colors'] ?? null, fn (Builder $query, array $values) => $query->whereIn('color', $values))
             ->when($filters['stock'] ?? null, fn (Builder $query, array $values) => $query->whereIn('stock_status', $values))
             ->when($filters['condition'] ?? null, fn (Builder $query, array $values) => $query->whereIn('condition', $values))

@@ -127,21 +127,6 @@ class Product extends Model
         return $this->hasOne(ProductMedia::class)->where('is_primary', true);
     }
 
-    public function catalogMedia(): HasOne
-    {
-        $selectedVariant = ProductVariant::query()->available()->select('id')
-            ->whereColumn('product_variants.product_id', 'product_media.product_id')
-            ->orderByDesc('is_default')->orderBy('id')->limit(1);
-
-        return $this->hasOne(ProductMedia::class)
-            ->where('type', 'image')
-            ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])
-            ->where(fn (Builder $query) => $query->where('product_variant_id', $selectedVariant)->orWhereNull('product_variant_id'))
-            ->orderByRaw('product_media.product_variant_id IS NULL')
-            ->orderByDesc('is_primary')
-            ->orderBy('sort_order')->orderBy('id');
-    }
-
     public function sources(): HasMany
     {
         return $this->hasMany(ProductSource::class);
