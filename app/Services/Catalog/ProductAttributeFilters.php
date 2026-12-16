@@ -51,7 +51,13 @@ final class ProductAttributeFilters
             ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.unit) as unit')
             ->groupBy('attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.translations',
                 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value')
-            ->get();
+            ->get()
+            // «Да» and «Нет» are named by the word in the admin's language, never by the first card's spelling (decision of 2026-12-14).
+            ->each(function (object $row): void {
+                if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
+                    [$row->option_label, $row->unit] = [YesNo::word($answer, app()->getLocale()), null];
+                }
+            });
         $productsWith = $this->values($categories)->groupBy('attribute_definitions.key')
             ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT products.id) as products')
             ->pluck('products', 'attribute_key')->map(fn ($count): int => (int) $count)->all();
@@ -65,8 +71,10 @@ final class ProductAttributeFilters
                 'label' => $this->label($values->first()),
                 'sort_order' => (int) $values->first()->sort_order,
                 'group' => AttributePresentation::group($groups->get($values->first()->attribute_group_id)),
-                'options' => $values->sortBy(fn (object $value): string => mb_strtolower((string) $value->option_label))
-                    ->mapWithKeys(fn (object $value): array => [(string) $value->normalized_value => $this->optionLabel($value)])->all(),
+                'options' => $values->sortBy([
+                    fn (object $left, object $right): int => YesNo::place($left->normalized_value) <=> YesNo::place($right->normalized_value),
+                    fn (object $left, object $right): int => mb_strtolower((string) $left->option_label) <=> mb_strtolower((string) $right->option_label),
+                ])->mapWithKeys(fn (object $value): array => [(string) $value->normalized_value => $this->optionLabel($value)])->all(),
             ]);
 
         return $this->byCategory[$categoryId] = AttributePresentation::sort($attributes)
@@ -91,9 +99,12 @@ final class ProductAttributeFilters
             ->all();
     }
 
-    /** A chosen value as the list shows it: «16 GB», not its normalized «16 gb». */
+    /** A chosen value as the list shows it: «16 GB», not its normalized «16 gb»; «Да», not the first card's «Yes, XMP 3.0». */
     public function optionName(string $key, string $value): string
     {
+        if (($answer = YesNo::ofKey(YesNo::cell($value))) !== null) {
+            return YesNo::word($answer, app()->getLocale());
+        }
         $label = DB::table('attribute_values')
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
             ->where('attribute_definitions.key', $key)->where('attribute_values.normalized_value', $value)

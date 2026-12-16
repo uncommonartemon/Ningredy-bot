@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\ProductAttributeFilters;
+use App\Services\Catalog\YesNo;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Text;
@@ -71,7 +72,9 @@ final class CharacteristicsFilter
     }
 
     /**
-     * The values chosen in this filter's fields: key => non-empty list of values.
+     * The values chosen in this filter's fields: key => non-empty list of values. A table saved
+     * before «Да» and «Нет» were one row each (decision of 2026-12-14) may still hold an old
+     * spelling such as «no (unbuffered)»: it stands for «Нет» now.
      *
      * @return array<string, list<string>>
      */
@@ -82,7 +85,8 @@ final class CharacteristicsFilter
             if (! is_string($key) || preg_match('/^[a-z0-9_]{1,100}$/', $key) !== 1 || ! is_array($values)) {
                 continue;
             }
-            $values = array_values(array_unique(array_filter($values, fn (mixed $value): bool => is_string($value) && $value !== '' && mb_strlen($value) <= 255)));
+            $values = array_values(array_unique(array_map(YesNo::cell(...),
+                array_filter($values, fn (mixed $value): bool => is_string($value) && $value !== '' && mb_strlen($value) <= 255))));
             if ($values !== []) {
                 $chosen[$key] = $values;
             }

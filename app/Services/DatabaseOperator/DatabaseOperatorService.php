@@ -35,6 +35,7 @@ use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\YesNo;
 use App\Services\Products\CatalogEditRevision;
 use App\Services\Products\CatalogLocales;
 use App\Services\Telegram\DraftAccess;
@@ -778,15 +779,15 @@ class DatabaseOperatorService
                 if (! array_key_exists('numeric_value', $values)) {
                     $row->numeric_value = $definition->data_type === 'number' && is_numeric($row->value) ? $row->value : null;
                 }
-                if (! array_key_exists('boolean_value', $values)) {
-                    $row->boolean_value = $definition->data_type === 'boolean' ? filter_var($row->value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
-                }
             }
+            // The answer is the value's own: the value reads it again on saving, whoever writes (AttributeValue::saving),
+            // so a boolean_value given beside a value that says otherwise would not stay. «1» and «0» only for a yes/no type.
+            $row->boolean_value = YesNo::read((string) $row->value, digits: $definition->data_type === 'boolean');
             if ($definition->data_type === 'number') {
                 $this->assert(is_numeric($row->numeric_value), 'numeric_value', 'Для числовой характеристики нужно числовое значение.');
             }
             if ($definition->data_type === 'boolean') {
-                $this->assert($row->boolean_value !== null, 'boolean_value', 'Для логической характеристики нужно true/false.');
+                $this->assert($row->boolean_value !== null, 'boolean_value', 'Значение логической характеристики начинается с Yes или No (или равно 1 или 0).');
             }
         }
         if ($row instanceof ProductMedia || $row instanceof ProductSource) {

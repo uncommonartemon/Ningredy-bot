@@ -122,13 +122,16 @@ class CardTranslationTest extends TestCase
         $product = $this->translatedProduct();
         $definition = fn (string $key): int => AttributeDefinition::query()->create(['key' => $key, 'label' => $key, 'data_type' => 'text',
             'translations' => ['en' => $key, 'cs' => $key, 'uk' => $key]])->id;
-        $typed = $product->attributes()->create(['attribute_definition_id' => $definition('test_backlight'), 'value' => 'ДА']);
+        $typed = $product->attributes()->create(['attribute_definition_id' => $definition('test_backlight'), 'value' => 'белая']);
+        // A bare answer is no text to translate (decision of 2026-12-14): «ДА» is written «Yes», with the shop's own word in every language.
+        $answer = $product->attributes()->create(['attribute_definition_id' => $definition('test_lighting'), 'value' => 'ДА']);
         $withUnit = $product->variants()->sole()->attributes()->create(['attribute_definition_id' => $definition('test_capacity'), 'value' => '512', 'unit' => 'ГБ']);
         $latinUnit = $product->attributes()->create(['attribute_definition_id' => $definition('test_cache'), 'value' => '512', 'unit' => 'GB']);
 
         $missing = app(CardTranslationState::class)->missing($product->fresh());
 
-        $this->assertSame('ДА', $missing["value.{$typed->id}"]['text']);
+        $this->assertSame('белая', $missing["value.{$typed->id}"]['text']);
+        $this->assertArrayNotHasKey("value.{$answer->id}", $missing);
         // A bare number is read with its unit; a unit in Cyrillic is a word and goes with its number.
         $this->assertSame('512 ГБ', $missing["value.{$withUnit->id}"]['text']);
         $this->assertArrayNotHasKey("value.{$latinUnit->id}", $missing);

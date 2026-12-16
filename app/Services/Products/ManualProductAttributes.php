@@ -6,6 +6,7 @@ use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\YesNo;
 use Illuminate\Support\Str;
 
 /** Form helpers only: no AI, no changes to automatic card assembly. */
@@ -112,11 +113,8 @@ class ManualProductAttributes
             'normalized_value' => Str::limit(Str::lower($value), 255, ''),
             'unit' => $unit !== '' ? $unit : null,
             'numeric_value' => $definition->data_type === 'number' && is_numeric($numeric) ? $numeric : null,
-            'boolean_value' => $definition->data_type === 'boolean' ? match (Str::lower($value)) {
-                '1', 'true', 'yes', 'да', 'ano' => true,
-                '0', 'false', 'no', 'нет', 'ne' => false,
-                default => null,
-            } : null,
+            // The value's own rule reads it again on saving (AttributeValue::saving); «1» and «0» only for a yes/no type.
+            'boolean_value' => YesNo::read($value, digits: $definition->data_type === 'boolean'),
         ];
         if (array_key_exists('translations', $data)) {
             $normalized['translations'] = [];

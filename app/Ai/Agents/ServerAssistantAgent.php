@@ -259,6 +259,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               attribute_values with ManageDatabase (a confirmation button); brand, category, anything else → ManageDatabase.
             - A draft's price, quantity and warranty are changed the same way, with EditProductDraft; they go to the product when
               it is added.
+            - A yes/no fact is written starting with Yes or No, its note after it («Yes, XMP 3.0», «No (non-ECC)»): the filters
+              show one «Да» and one «Нет» for all such values, and the card shows each value as written.
 
             When a message starts with "[Пользователь ответил (Reply) на сообщение бота: ...]" - the user
             used Telegram's Reply feature on that exact earlier bot message. Treat its quoted text as the

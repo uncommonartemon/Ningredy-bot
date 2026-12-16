@@ -289,14 +289,15 @@ class CatalogDynamicFacetsTest extends TestCase
         $product = $this->product('laptops');
         $definition = AttributeDefinition::create(['key' => 'wireless_lan_standard', 'label' => 'Wi-Fi standard', 'is_filterable' => true,
             'translations' => ['en' => 'Wi-Fi standard', 'cs' => 'Standard Wi-Fi']]);
-        $product->defaultVariant->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => 'Yes',
-            'translations' => ['cs' => 'Ano']]);
+        // A word to translate; «Yes» and «No» carry fixed words of their own (YesNoCharacteristicsTest).
+        $product->defaultVariant->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => 'Dual band',
+            'translations' => ['cs' => 'Dvoupásmový']]);
         $this->product('laptops');
 
         $facet = collect($this->catalog()['facets']['attributes'])->firstWhere('key', 'wireless_lan_standard');
 
         $this->assertSame(['en' => 'Wi-Fi standard', 'cs' => 'Standard Wi-Fi'], $facet['label_translations']);
-        $this->assertSame(['cs' => 'Ano'], $facet['options'][0]['translations']);
+        $this->assertSame(['cs' => 'Dvoupásmový'], $facet['options'][0]['translations']);
     }
 
     public function test_a_filter_where_every_product_has_its_own_value_is_left_out(): void

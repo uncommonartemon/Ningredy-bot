@@ -7,6 +7,7 @@ use App\Models\AttributeGroup;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Products\CatalogLocales;
 use App\Services\Products\ProductCondition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -67,9 +68,11 @@ class CatalogFacetBuilder
             [$filters['min_price'], $filters['max_price']] = [$filters['max_price'], $filters['min_price']];
         }
         $allowed = $this->scopedAttributes($filters['category'] ?? '')->pluck('key')->flip();
+        // An address made before «Да» and «Нет» were one row each still names «no (unbuffered)»: it ticks «Нет».
         $filters['attributes'] = collect($filters['attributes'] ?? [])
             ->filter(fn ($values, $key) => $allowed->has($key) && is_array($values) && $values !== [])
-            ->map(fn (array $values) => array_values(array_unique($values)))->all();
+            ->map(fn (array $values) => array_values(array_unique(array_map(fn (mixed $value): mixed => is_string($value) ? YesNo::cell($value) : $value, $values))))
+            ->all();
 
         return $filters;
     }
@@ -130,9 +133,12 @@ class CatalogFacetBuilder
         $attributes = $this->inFormOrder(AttributePresentation::sort($attributeRows->groupBy('key')
             ->filter(fn (Collection $rows, string $key): bool => $offered($filters['attributes'][$key] ?? [], $rows, $productsWith[$key] ?? 0))
             ->map(function (Collection $rows, string $key) use ($filters, $total, $groups, $labelTranslations, $valueTranslations, $form): array {
+                // «Да» and «Нет» are named by their words in every language, never by the first row's
+                // translation: that one may carry its card's note.
                 $options = $this->optionOrder($rows)
                     ->map(fn (object $row): array => ['label' => $row->option_label, 'value' => (string) $row->normalized_value,
-                        'translations' => $valueTranslations[$key][(string) $row->normalized_value] ?? []])->values();
+                        'translations' => ($answer = YesNo::ofKey($row->normalized_value)) !== null ? YesNo::translations($answer)
+                            : $valueTranslations[$key][(string) $row->normalized_value] ?? []])->values();
 
                 return [
                     'key' => $key, 'label' => $rows->first()->label,
@@ -268,8 +274,9 @@ class CatalogFacetBuilder
     }
 
     /**
-     * Options in the order a person reads them: by size when the characteristic is a number
-     * (8 GB before 16 GB), otherwise by name with its numbers read as numbers (Gen 9 before Gen 10).
+     * Options in the order a person reads them: «Да» and «Нет» first, in that order; then by size when
+     * the characteristic is a number (8 GB before 16 GB), otherwise by name with its numbers read as
+     * numbers (Gen 9 before Gen 10).
      *
      * @param  Collection<int, object>  $rows  rows of one characteristic
      * @return Collection<int, object> one row per value
@@ -285,7 +292,7 @@ class CatalogFacetBuilder
                 return (object) ['normalized_value' => $same->first()->normalized_value, 'option_label' => (string) $same->first()->option_label,
                     'number' => $numbers->isEmpty() ? null : (float) $numbers->min()];
             })
-            ->sort(fn (object $left, object $right): int => match (true) {
+            ->sort(fn (object $left, object $right): int => YesNo::place($left->normalized_value) <=> YesNo::place($right->normalized_value) ?: match (true) {
                 $left->number !== null && $right->number !== null && $left->number !== $right->number => $left->number <=> $right->number,
                 ($left->number === null) !== ($right->number === null) => $left->number === null ? 1 : -1,
                 default => self::natural($left->option_label, $right->option_label)
@@ -322,7 +329,14 @@ class CatalogFacetBuilder
             ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.numeric_value) as numeric_value')
             ->groupBy('products.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
                 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value')
-            ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get();
+            ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get()
+            // An answer's row is named by its word, never by the first spelling found: «Yes; five RGB zones»
+            // would name «Да» after one card's note and read as a sentence to the rule of what is worth a filter.
+            ->each(function (object $row): void {
+                if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
+                    $row->option_label = YesNo::word($answer, CatalogLocales::CONTENT_SOURCE);
+                }
+            });
         if ($category === '') {
             return $rows;
         }
