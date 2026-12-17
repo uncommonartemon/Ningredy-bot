@@ -59,6 +59,9 @@ class ResetCatalogTestData extends Command
         // The books of a cleared catalog go with it; a product deleted one by one keeps what it sold.
         $this->deleteIfPresent('stock_units');
         $this->deleteIfPresent('sales');
+        // Carts with an address go with the goods in them (decision of 2026-12-17).
+        $this->deleteIfPresent('cart_items');
+        $this->deleteIfPresent('carts');
         Product::query()->eachById(fn (Product $product) => $product->delete());
 
         DB::transaction(function (): void {
@@ -92,13 +95,15 @@ class ResetCatalogTestData extends Command
 
         $after = $this->counts();
         $this->info(sprintf(
-            'Catalog test data cleared: products %d->%d, drafts %d->%d, recipes %d->%d.',
+            'Catalog test data cleared: products %d->%d, drafts %d->%d, recipes %d->%d, carts %d->%d.',
             $before['products'],
             $after['products'],
             $before['product_drafts'],
             $after['product_drafts'],
             $before['product_gallery_recipes'],
             $after['product_gallery_recipes'],
+            $before['carts'],
+            $after['carts'],
         ));
 
         if ($orphanedFiles > 0) {
@@ -122,13 +127,14 @@ class ResetCatalogTestData extends Command
         return $files;
     }
 
-    /** @return array{products: int, product_drafts: int, product_gallery_recipes: int} */
+    /** @return array{products: int, product_drafts: int, product_gallery_recipes: int, carts: int} */
     private function counts(): array
     {
         return [
             'products' => $this->countIfPresent('products'),
             'product_drafts' => $this->countIfPresent('product_drafts'),
             'product_gallery_recipes' => $this->countIfPresent('product_gallery_recipes'),
+            'carts' => $this->countIfPresent('carts'),
         ];
     }
 

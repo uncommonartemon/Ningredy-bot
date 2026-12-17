@@ -11,6 +11,8 @@ use App\Models\AttributeGroup;
 use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\BrandCatalog;
+use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Category;
 use App\Models\CategoryTranslation;
 use App\Models\Customer;
@@ -183,6 +185,15 @@ class DatabaseOperatorService
                     'customer_group_id' => $fk('customer_groups'), 'name' => 'required|string|max:120', 'phone' => 'nullable|string|max:40',
                     'company' => 'nullable|string|max:160', 'is_active' => $bool, 'note' => 'nullable|string|max:2000',
                 ]],
+            // Carts with an address of their own (decision of 2026-12-17): the shop puts a set together and sends its
+            // address /cart/<code>. The code is made by the model and only read; the note and the customer are the
+            // shop's and never reach the page. A line is a configuration and how many pieces of it: one to ninety-nine,
+            // one line per configuration, fifty lines at most - the models refuse anything else, whoever writes.
+            'carts' => ['model' => Cart::class, 'writable' => ['note' => 'nullable|string|max:2000', 'customer_id' => $fk('customers')]],
+            'cart_items' => ['model' => CartItem::class, 'writable' => [
+                'cart_id' => $fk('carts', false), 'product_variant_id' => $fk('product_variants', false),
+                'quantity' => 'integer|min:1|max:'.CartItem::MOST,
+            ]],
             // The shop's own books (operator, 2026-11-11): one row per physical item. Rows appear
             // and leave with the configuration's quantity, so they are changed here, not created.
             'stock_units' => ['model' => StockUnit::class, 'create' => false, 'writable' => [
@@ -309,7 +320,8 @@ class DatabaseOperatorService
             $values = $command['values'] ?? [];
             $this->assert(is_array($values) && ($values === [] || ! array_is_list($values)), 'values', 'values должен быть объектом полей.');
             $this->assert($action !== 'delete' || $values === [], 'values', 'Удаление не принимает значения полей.');
-            $this->assert($action === 'delete' || $values !== [], 'values', 'Не указаны изменяемые поля.');
+            // A cart needs nothing written: its code is the model's, the note is optional.
+            $this->assert($action === 'delete' || $values !== [] || ($action === 'create' && $table === 'carts'), 'values', 'Не указаны изменяемые поля.');
             $this->validateValues($table, $values, $action, $refs);
             $ref = $command['ref'] ?? null;
             if ($ref !== null) {
@@ -400,12 +412,14 @@ class DatabaseOperatorService
                             $this->save($row, $values, $context);
                             $ids[] = $row->getKey();
                             if ($command['ref'] !== null) {
-                                $references[$command['ref']] = ['id' => $row->getKey()];
+                                // A cart's code is its address: the answer gives it without another query.
+                                $references[$command['ref']] = ['id' => $row->getKey(), ...($row instanceof Cart ? ['code' => $row->code] : [])];
                             }
                         }
                     }
                 }
-                $results[] = ['action' => $action, 'table' => $table, 'count' => count($ids), 'ids' => $ids];
+                $results[] = ['action' => $action, 'table' => $table, 'count' => count($ids), 'ids' => $ids,
+                    ...($table === 'carts' && $action !== 'delete' ? ['codes' => Cart::query()->whereKey($ids)->pluck('code', 'id')->all()] : [])];
             }
             foreach (array_keys($this->retranslate) as $productId) {
                 TranslateProductText::dispatch($productId)->afterCommit();
@@ -602,6 +616,7 @@ class DatabaseOperatorService
                 'product_sources' => ['product_id', 'title', 'url'], 'product_source_domains' => ['domain'], 'product_drafts' => ['title'],
                 'reference_sites' => ['domain', 'applies_to'], 'brand_catalogs' => ['brand'],
                 'customer_groups' => ['name'], 'customer_group_prices' => ['customer_group_id', 'product_variant_id', 'price'],
+                'cart_items' => ['cart_id', 'product_variant_id'],
                 default => [],
             };
             foreach ($required as $column) {
@@ -636,7 +651,7 @@ class DatabaseOperatorService
     {
         return ['attribute_group_id' => 'attribute_groups', 'attribute_definition_id' => 'attribute_definitions',
             'category_id' => 'categories', 'parent_id' => 'categories', 'brand_id' => 'brands',
-            'product_id' => 'products', 'product_variant_id' => 'product_variants'][$column] ?? null;
+            'product_id' => 'products', 'product_variant_id' => 'product_variants', 'cart_id' => 'carts'][$column] ?? null;
     }
 
     private function resolveReferences(array $values, array $references): array
@@ -902,11 +917,17 @@ class DatabaseOperatorService
                 ->where('product_id', $row->id)->orWhereIn('product_variant_id', $variantIds))->count());
             $add('product_drafts', ProductDraft::query()->where('approved_product_id', $row->id)->count(), 'update', ['approved_product_id' => null]);
             $add('product_drafts', ProductDraft::query()->whereIn('approved_variant_id', $variantIds)->count(), 'update', ['approved_variant_id' => null]);
+            $add('cart_items', CartItem::query()->whereIn('product_variant_id', $variantIds)->count());
         } elseif ($row instanceof ProductVariant) {
             $add('attribute_values', $row->attributes()->count());
             $add('product_media', $row->media()->count());
             $add('product_sources', $row->sources()->count());
             $add('product_drafts', ProductDraft::query()->where('approved_variant_id', $row->id)->count(), 'update', ['approved_variant_id' => null]);
+            $add('cart_items', CartItem::query()->where('product_variant_id', $row->id)->count());
+        } elseif ($row instanceof Cart) {
+            $add('cart_items', $row->items()->count());
+        } elseif ($row instanceof Customer) {
+            $add('carts', Cart::query()->where('customer_id', $row->id)->count(), 'update', ['customer_id' => null]);
         } elseif ($row instanceof ProductDraft) {
             $add('product_draft_media', $row->media()->count());
             $add('product_source_page_evidence', ProductSourcePageEvidence::query()->where('product_draft_id', $row->id)->count());

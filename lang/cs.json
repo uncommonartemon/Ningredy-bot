@@ -1399,5 +1399,12 @@
     "Вся конфигурация теперь: :offer": "Celá konfigurace je nyní: :offer",
     ":count шт. теперь отдельным вариантом: :offer": ":count ks je nyní samostatnou variantou: :offer",
     ":count шт. теперь в варианте: :offer": ":count ks je nyní ve variantě: :offer",
-    "Прежняя конфигурация «:offer» опустела и удалена.": "Dřívější konfigurace „:offer“ zůstala prázdná a byla odstraněna."
+    "Прежняя конфигурация «:offer» опустела и удалена.": "Dřívější konfigurace „:offer“ zůstala prázdná a byla odstraněna.",
+    "В строке корзины от 1 до :most штук.": "Řádek košíku má 1 až :most kusů.",
+    "В корзине не больше :lines разных позиций.": "V košíku může být nejvýše :lines různých položek.",
+    "Эта конфигурация уже есть в корзине: измените количество в её строке.": "Tato konfigurace už v košíku je: změňte počet kusů v jejím řádku.",
+    "Эта конфигурация сейчас не продаётся: товар снят с продажи, конфигурация выключена или распродана.": "Tato konfigurace se teď neprodává: produkt je stažený z prodeje, konfigurace je vypnutá nebo vyprodaná.",
+    "В наличии только :left шт.": "Skladem jen :left ks.",
+    "Строки корзин": "Řádky košíků",
+    "Корзины по ссылке": "Košíky s odkazem"
 }

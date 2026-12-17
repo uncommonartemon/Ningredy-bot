@@ -126,6 +126,16 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               update that row, to take it away, delete the row). A group is made to be sent to people: after creating
               one, give its sign-up link in the same answer - public_url from GetSystemStatus plus /account/join/ plus
               the new row's invite_code (QueryDatabase if the result did not return it).
+            - A cart is a set of goods with an address of its own, /cart/<code>: whoever has the address sees it and can
+              change it, and a buyer can open it, change it and send it back. It is a carts row (note: whom it was put
+              together for, the shop's own words, never shown on the site; customer_id when it is a customer's) and one
+              cart_items row per configuration (product_variant_id, quantity 1-99; one row per configuration, at most
+              50). «Собери корзину из …», «сделай ссылку на корзину для Ивана» = ManageDatabase in one batch: create a
+              carts row with a ref, then a cart_items row per configuration with cart_id {"$ref":"<ref>.id"}; take
+              configurations that are on sale (a line of one off sale is shown dimmed and not counted). Give the
+              address in the same answer - public_url from GetSystemStatus plus /cart/ plus the code the result
+              returned. «Что в корзине <ссылка>»: find the carts row by the code at the end of the address, then its
+              cart_items. A cart reserves nothing and is not a sale.
             - What a buyer reads is in the shop's languages, and the bot translates it by itself within minutes: a card's
               title and description (products.translations), a configuration's name and colour (product_variants.translations),
               a value (attribute_values.translations), and the names beside them - a characteristic's and a group's

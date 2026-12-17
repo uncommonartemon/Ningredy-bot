@@ -59,6 +59,9 @@ class ProductCardPayload
             'own_price' => $pricing['regular_price'] !== null,
             'price_from' => $offers->pluck('price')->reject(fn (mixed $price): bool => $price === null)
                 ->map(fn (mixed $price): string => (string) $price)->unique()->count() > 1,
+            // How many offers the card stands for (decision of 2026-12-17): one is put into the cart from the card, more
+            // are chosen on the product's page.
+            'offers' => $offers->count(),
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stock_status ?: 'unknown',
             'image' => $this->imageUrl($product, $variant),
@@ -109,6 +112,24 @@ class ProductCardPayload
         $others = array_filter($ordered, fn (array $value): bool => ! isset($position[$value['key']]));
 
         return array_slice([...$chosen, ...$others], 0, self::SHOWN);
+    }
+
+    /**
+     * The words a cart's line and the cart's search name an offer by, beside the product's title: its own name unless it
+     * is the default one (stored in Russian, named in the visitor's language by the page), its colour, and their
+     * translations.
+     *
+     * @return array{name: ?string, is_base_configuration: bool, color: ?string, translations: array<string, array<string, string>>}
+     */
+    public static function offerWords(ProductVariant $variant): array
+    {
+        return [
+            'name' => $variant->name,
+            'is_base_configuration' => $variant->name === ProductVariant::DEFAULT_NAME,
+            'color' => $variant->color,
+            'translations' => array_filter(array_map(fn (mixed $text): array => array_filter(array_intersect_key((array) $text, ['name' => true, 'color' => true]),
+                fn (mixed $value): bool => is_string($value) && trim($value) !== ''), (array) ($variant->translations ?? []))),
+        ];
     }
 
     /** The first photo the offer shows (OfferPhotos); the caller loads `media` through `OfferPhotos::shown()`. */

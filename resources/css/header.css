@@ -78,6 +78,10 @@
     .store-header__nav { justify-content: flex-end; }
     .store-header__nav a:first-child { display: none; }
 }
+/* The narrowest phones: the wordmark, the catalog, the language and the cart stand in one row. */
+@media (max-width: 400px) {
+    .store-header__bar, .store-header__side { gap: 10px; }
+}
 @media (prefers-reduced-motion: reduce) {
     .store-header__bar, .store-header__bar::before, .store-header__word, .store-header__line, .store-header__progress { transition: none; }
     .store-header__led--busy { animation: none; }

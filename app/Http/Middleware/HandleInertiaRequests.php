@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Catalog\Carts;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\ShopContacts;
 use App\Services\Products\CatalogLocales;
@@ -37,6 +38,9 @@ class HandleInertiaRequests extends Middleware
 
                 return $customer === null ? null : ['name' => $customer->name, 'group' => $pricing->group()?->name];
             },
+            // The browser's current cart for the header and the buttons (decision of 2026-12-17): its code, how many
+            // pieces it counts, which offers are in it and how many, and when it was read. No cookie, no query.
+            'cart' => fn (): array => app(Carts::class)->summary($request),
         ];
     }
 }

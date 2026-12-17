@@ -27,7 +27,8 @@ final class StorefrontHead
 
     /**
      * The head's words in the interface languages: the same as in resources/js/i18n.js
-     * (`home.title`, `home.lead`, `catalog`, `notFound.title`); StorefrontHeadTest keeps them equal.
+     * (`home.title`, `home.lead`, `catalog`, `notFound.title`, `cart.title`, `cart.pieces`, `cart.empty`,
+     * `cart.missing`); StorefrontHeadTest keeps them equal.
      */
     public const TEXTS = [
         'en' => [
@@ -35,18 +36,30 @@ final class StorefrontHead
             'lead' => 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
             'catalog' => 'Electronics catalog',
             'notFound' => 'Page not found',
+            'cart' => 'Cart',
+            'pieces' => 'pcs',
+            'cartEmpty' => 'The cart is empty',
+            'cartMissing' => 'This cart no longer exists',
         ],
         'cs' => [
             'home' => 'Repasované i nové notebooky a komponenty',
             'lead' => 'Repasované i nové notebooky a komponenty za ceny, které stojí za vidění. Stačí nahlédnout do katalogu.',
             'catalog' => 'Katalog techniky',
             'notFound' => 'Stránka nenalezena',
+            'cart' => 'Košík',
+            'pieces' => 'ks',
+            'cartEmpty' => 'Košík je prázdný',
+            'cartMissing' => 'Tento košík už neexistuje',
         ],
         'uk' => [
             'home' => 'Відновлені та нові ноутбуки й комплектуючі',
             'lead' => 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
             'catalog' => 'Каталог техніки',
             'notFound' => 'Сторінку не знайдено',
+            'cart' => 'Кошик',
+            'pieces' => 'шт.',
+            'cartEmpty' => 'Кошик порожній',
+            'cartMissing' => 'Цього кошика вже немає',
         ],
     ];
 
@@ -107,6 +120,51 @@ final class StorefrontHead
             'price' => $price,
             'currency' => $currency,
         ];
+    }
+
+    /**
+     * A cart's page (decision of 2026-12-17): what a link sent in a chat shows under it - how many pieces, the sums, the
+     * first names in the visitor's language, the first photo. A cart is somebody's and is never indexed. A reader
+     * without the page's cookie, as a search engine or a messenger is, reads the shop's main language and ordinary
+     * prices.
+     *
+     * @param  array<string, mixed>|null  $sheet  the cart as `Carts::sheet()` gives it; null for the empty page `/cart`
+     * @return array<string, mixed>
+     */
+    public function cart(Request $request, ?array $sheet): array
+    {
+        $text = $this->texts($request);
+        $address = $sheet['url'] ?? url('/cart');
+        if ($sheet === null || $sheet['lines'] === []) {
+            return [...$this->head($request, $text['cart'], $text['cartEmpty'], $address), 'robots' => 'noindex'];
+        }
+        $visitor = CatalogLocales::visitorLocale($request);
+        $chain = CatalogLocales::contentChain($visitor);
+        $name = fn (array $line): string => collect($chain)->map(fn (string $code): mixed => $line['translations'][$code]['title'] ?? null)
+            ->first(fn (mixed $value): bool => is_string($value) && trim($value) !== '') ?? (string) $line['title'];
+        $counted = array_values(array_filter($sheet['lines'], fn (array $line): bool => $line['counted'] > 0)) ?: $sheet['lines'];
+        $sums = implode(' + ', array_filter(array_map(fn (array $total): ?string => $this->price($total['sum'], $total['currency'], $visitor), $sheet['totals'])));
+        $description = implode(' · ', array_filter([
+            $sheet['pieces'] > 0 ? $sheet['pieces'].' '.$text['pieces'] : null,
+            $sums,
+            implode(', ', array_map($name, array_slice($counted, 0, 3))),
+        ], 'filled'));
+        $image = collect($sheet['lines'])->pluck('image')->first(fn (mixed $image): bool => filled($image));
+
+        return [
+            ...$this->head($request, $text['cart'], $description, $address),
+            'image' => $image ? url($image) : url('/apple-touch-icon.png'),
+            'card' => $image ? 'summary_large_image' : 'summary',
+            'robots' => 'noindex',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function cartMissing(Request $request): array
+    {
+        $text = $this->texts($request);
+
+        return [...$this->head($request, $text['cartMissing'], $text['lead'], null), 'robots' => 'noindex'];
     }
 
     /** @return array<string, mixed> */

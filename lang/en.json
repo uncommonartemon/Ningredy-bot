@@ -1399,5 +1399,12 @@
     "Вся конфигурация теперь: :offer": "The whole variant is now: :offer",
     ":count шт. теперь отдельным вариантом: :offer": ":count pcs are now a separate variant: :offer",
     ":count шт. теперь в варианте: :offer": ":count pcs are now in the variant: :offer",
-    "Прежняя конфигурация «:offer» опустела и удалена.": "The former variant «:offer» became empty and was removed."
+    "Прежняя конфигурация «:offer» опустела и удалена.": "The former variant «:offer» became empty and was removed.",
+    "В строке корзины от 1 до :most штук.": "A cart line holds 1 to :most pieces.",
+    "В корзине не больше :lines разных позиций.": "A cart holds at most :lines different items.",
+    "Эта конфигурация уже есть в корзине: измените количество в её строке.": "This variant is already in the cart: change the quantity in its line.",
+    "Эта конфигурация сейчас не продаётся: товар снят с продажи, конфигурация выключена или распродана.": "This variant is not on sale now: the product is off sale, the variant is switched off or sold out.",
+    "В наличии только :left шт.": "Only :left pcs in stock.",
+    "Строки корзин": "Cart lines",
+    "Корзины по ссылке": "Carts by link"
 }

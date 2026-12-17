@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
 import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
+import CartAdd from '../../Components/Cart/CartAdd.vue';
 import ProductGallery from '../../Components/ProductGallery.vue';
 import { useI18n } from '../../i18n';
 import { groupAttributeBlocks, orderedAttributes } from '../../attributeGroups';
@@ -181,6 +182,8 @@ const jumpTo = (id) => {
                     </fieldset>
                     <div v-else-if="variantName(variant)" class="product-show__configuration"><span>{{ copy.configuration }}</span><strong>{{ variantName(variant) }}</strong></div>
                     <div v-if="variant?.sku || variant?.warranty_months" class="product-show__offer-meta"><span v-if="variant?.sku">SKU <b>{{ variant.sku }}</b></span><span v-if="variant?.warranty_months">{{ copy.warranty }} <b>{{ variant.warranty_months }} {{ copy.months }}</b></span></div>
+                    <!-- The chosen offer into the cart (decision of 2026-12-17); a sold-out one has no button. -->
+                    <CartAdd v-if="variant && variant.stock_status !== 'out_of_stock'" :key="variant.id" :variant-id="variant.id" look="page" />
                 </section>
                 <section v-if="highlights.length" class="product-show__highlights" :aria-label="copy.highlights">
                     <div class="product-show__section-heading"><h2>{{ copy.highlights }}</h2><button type="button" @click="jumpTo('product-specifications')">{{ copy.allSpecs }} <span aria-hidden="true">↗</span></button></div>

@@ -281,13 +281,14 @@ class StorefrontOffersTest extends TestCase
             'value' => 'Intel Core i5-1335U', 'translations' => [], 'unit' => null, 'sort_order' => 10, 'group' => null];
         $ram = ['key' => 'ram', 'label' => 'Оперативная память', 'label_translations' => ['en' => 'Memory', 'cs' => 'Operační paměť', 'uk' => 'Оперативна пам’ять'],
             'value' => '16', 'translations' => [], 'unit' => 'GB', 'sort_order' => 30, 'group' => null];
-        // The payload as it was before offers, with two keys added: «from» is false, and the photos are the shared ones.
+        // The payload as it was before offers, with keys added since: «from» is false, the card stands for one offer, and
+        // the photos are the shared ones.
         $card = [
             'id' => $product->id, 'slug' => 'lenovo-thinkpad-e14-gen-5', 'variant_id' => $only->id,
             'url' => "/products/lenovo-thinkpad-e14-gen-5?variant={$only->id}", 'title' => 'Lenovo ThinkPad E14 Gen 5',
             'translations' => ['cs' => ['title' => 'Notebook Lenovo ThinkPad E14 Gen 5']], 'condition' => 'new', 'brand' => 'Lenovo',
             'model' => 'ThinkPad E14 Gen 5', 'type' => 'laptop', 'category' => $category,
-            'price' => 18990.0, 'compare_at_price' => 19990.0, 'own_price' => false, 'price_from' => false, 'currency' => 'CZK',
+            'price' => 18990.0, 'compare_at_price' => 19990.0, 'own_price' => false, 'price_from' => false, 'offers' => 1, 'currency' => 'CZK',
             'stock_status' => 'in_stock', 'image' => $url, 'attributes' => [$cpu, $ram], 'card_keys' => [],
         ];
         $this->assertSame($card, $this->card('/catalog', $product));

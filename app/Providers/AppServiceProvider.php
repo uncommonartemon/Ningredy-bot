@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\Carts;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\ProductAttributeFilters;
 use App\Services\Catalog\Sales;
@@ -16,11 +17,14 @@ use App\Services\Products\ProductImageResolver;
 use App\Services\Support\SqliteUnicode;
 use App\Services\Support\WorkerMemory;
 use App\Services\Telegram\TelegramBotToken;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Events\ConnectionEstablished;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -45,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(BrowserProductImageTransferStore::class);
         // The visitor's group and its price list are read once per request.
         $this->app->scoped(CustomerPricing::class);
+        // The browser's carts are read from its cookie once per request, and kept as the request changed them.
+        $this->app->scoped(Carts::class);
         // One instance, so its own writes to units are not taken for changes to react to.
         $this->app->scoped(StockUnits::class);
         $this->app->scoped(Sales::class);
@@ -77,6 +83,12 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->applyStoredSecrets();
+
+        // The cart's answers (decision of 2026-12-17), counted apart from every other limit: reading is cheap and
+        // follows the visitor around the shop, a change writes.
+        RateLimiter::for('cart', fn (Request $request): Limit => $request->isMethodSafe()
+            ? Limit::perMinute(240)->by('cart-read|'.$request->ip())
+            : Limit::perMinute(120)->by('cart-write|'.$request->ip()));
 
         // Queue workers only run boot() once per process (see the comment on
         // applyStoredSecrets below) - a fresh, random value here is
