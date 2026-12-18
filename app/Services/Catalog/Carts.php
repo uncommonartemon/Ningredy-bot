@@ -734,12 +734,14 @@ final class Carts
     /**
      * Opening a cart says it is in use, without counting as a change. The first opening after it was made is written at
      * once, so the shop's list tells a sent cart that was opened from one that was not (`Cart::openedAt()`); later ones
-     * at most once a day.
+     * at most once a day. Moments are kept to the second: an opening in the second the cart was made is written as the
+     * next one, or it would not read as an opening and every request of that second would write it again.
      */
     private function seen(Cart $cart): void
     {
         if ($cart->openedAt() === null || $cart->seen_at->lessThan(now()->subDay())) {
-            $cart->seen_at = now();
+            $moment = now()->startOfSecond();
+            $cart->seen_at = $cart->created_at !== null && $moment->lessThanOrEqualTo($cart->created_at) ? $cart->created_at->copy()->addSecond() : $moment;
             Cart::query()->whereKey($cart->getKey())->toBase()->update(['seen_at' => $cart->seen_at]);
             $cart->syncOriginalAttribute('seen_at');
         }
