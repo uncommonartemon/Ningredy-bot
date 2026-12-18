@@ -1458,5 +1458,8 @@
     "Собрана магазином": "Sestavil obchod",
     "ещё не открывали": "zatím neotevřen",
     "открыта :when": "otevřen :when",
-    "Для кого или адрес корзины": "Pro koho nebo adresa košíku"
+    "Для кого или адрес корзины": "Pro koho nebo adresa košíku",
+    "Что бот ищет и заполняет у каждого товара категории, в этом порядке. Эти же характеристики — фильтры на сайте и в списке товаров. Пример — как писать значение; несколько через « / » — допустимые варианты. Производитель и модель товара есть всегда. Пустая форма — действует форма родительской категории.": "Co bot hledá a vyplňuje u každého produktu kategorie, v tomto pořadí. Tytéž vlastnosti jsou filtry na webu a v seznamu produktů. Příklad ukazuje, jak hodnotu psát; několik oddělených « / » jsou povolené varianty. Výrobce a model produktu jsou vždy. Prázdný formulář znamená, že platí formulář nadřazené kategorie.",
+    "В этой категории товары разных видов. Выберите вид — здесь появятся фильтры по его характеристикам.": "V této kategorii jsou produkty různých druhů. Vyberte druh: zde se objeví filtry podle jeho vlastností.",
+    "У товаров этой категории пока нет характеристик, по которым стоит фильтровать.": "Produkty této kategorie zatím nemají vlastnosti, podle kterých by stálo za to filtrovat."
 }

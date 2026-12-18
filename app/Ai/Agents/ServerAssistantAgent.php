@@ -99,6 +99,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               itself); «это одно и то же», «объедини характеристики» → its merge; «покажи, что предлагаешь, ничего не меняя»
               → its review, then apply only what the operator confirms. Other names a characteristic answers to are its
               aliases column.
+            - The filters of the site and of the admin's product list for a kind of goods are its category's form (rows of
+              attribute_definition_category with is_default or is_required; a kind without rows has its parent's): «добавь
+              фильтр по сокету» adds that row to the form, «убери фильтр веса» sets both to false on it.
             - Use the original selector for a whole-set operation, not IDs from the first query page.
               Query results are paginated; the reported total may exceed the returned rows.
             - A batch containing deletion only prepares a preview. Return response_type database_confirmation

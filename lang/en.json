@@ -1458,5 +1458,8 @@
     "Собрана магазином": "Put together by the shop",
     "ещё не открывали": "not opened yet",
     "открыта :when": "opened :when",
-    "Для кого или адрес корзины": "For whom, or the cart address"
+    "Для кого или адрес корзины": "For whom, or the cart address",
+    "Что бот ищет и заполняет у каждого товара категории, в этом порядке. Эти же характеристики — фильтры на сайте и в списке товаров. Пример — как писать значение; несколько через « / » — допустимые варианты. Производитель и модель товара есть всегда. Пустая форма — действует форма родительской категории.": "What the bot looks for and fills in for every product of the category, in this order. The same characteristics are the filters on the site and in the product list. The example shows how to write the value; several separated by « / » are the allowed variants. The manufacturer and model of the product are always there. An empty form means the parent category's form applies.",
+    "В этой категории товары разных видов. Выберите вид — здесь появятся фильтры по его характеристикам.": "This category holds products of different kinds. Choose a kind: filters by its characteristics will appear here.",
+    "У товаров этой категории пока нет характеристик, по которым стоит фильтровать.": "The products of this category have no characteristics worth filtering by yet."
 }

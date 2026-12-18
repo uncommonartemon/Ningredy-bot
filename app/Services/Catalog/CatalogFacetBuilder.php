@@ -53,7 +53,7 @@ class CatalogFacetBuilder
 
     private ?Collection $attributeRows = null;
 
-    public function __construct(private readonly CatalogFilterQuery $query, private readonly CategoryStandard $standard) {}
+    public function __construct(private readonly CatalogFilterQuery $query) {}
 
     public function reset(): void
     {
@@ -92,8 +92,12 @@ class CatalogFacetBuilder
             ->map(fn (mixed $count): int => (int) $count))->choice($chosen);
         $categoryProducts = $this->products($this->normalize(['category' => $category]))->count();
         // A ticked filter stays where it can be unticked, whatever the rule says of it.
-        $offered = fn (array $ticked, Collection $rows, int $carriers): bool => $ticked !== []
-            || FilterableAttributes::useful($rows, $carriers, $categoryProducts);
+        $offered = fn (array $ticked, Collection $rows, int $carriers, bool $ofTheKind = true): bool => $ticked !== []
+            || ($ofTheKind && FilterableAttributes::useful($rows, $carriers, $categoryProducts));
+        // The characteristics of the page's kind of goods (decision of 2026-12-17): asked of every visible
+        // product under the category, so a section does not come and go with the words or the other filters.
+        $kind = FilterableAttributes::ofKinds($this->ways()->holding($chosen));
+        $form = collect($kind ?? [])->flip();
 
         $columns = collect(self::COLUMNS)->map(function (array $column, string $key) use ($filters, $total, $category, $offered, $categoryProducts): ?array {
             // What the category holds, whatever else is ticked: a section does not come and go with the other filters.
@@ -127,11 +131,11 @@ class CatalogFacetBuilder
         $labelTranslations = AttributeDefinition::query()->whereIn('key', $keys)->pluck('translations', 'key');
         $valueTranslations = $this->valueTranslations($keys);
         $productsWith = $this->productsPerAttribute($category);
-        $form = $this->formOrder($chosen);
         // A filter carried by one laptop in forty narrows almost nothing; the
         // catalog page then lists dozens of such sections.
         $attributes = $this->inFormOrder(AttributePresentation::sort($attributeRows->groupBy('key')
-            ->filter(fn (Collection $rows, string $key): bool => $offered($filters['attributes'][$key] ?? [], $rows, $productsWith[$key] ?? 0))
+            ->filter(fn (Collection $rows, string $key): bool => $offered($filters['attributes'][$key] ?? [], $rows, $productsWith[$key] ?? 0,
+                $kind === null || $form->has($key)))
             ->map(function (Collection $rows, string $key) use ($filters, $total, $groups, $labelTranslations, $valueTranslations, $form): array {
                 // «Да» and «Нет» are named by their words in every language, never by the first row's
                 // translation: that one may carry its card's note.
@@ -243,25 +247,9 @@ class CatalogFacetBuilder
     }
 
     /**
-     * The characteristics the category's form names (its own form or the nearest parent's),
-     * the required ones first, each in the form's order. Empty when no category is chosen.
-     *
-     * @return Collection<string, int> key => place
-     */
-    private function formOrder(?Category $category): Collection
-    {
-        if ($category === null) {
-            return collect();
-        }
-
-        return $this->standard->form($category)
-            ->sortBy(fn (AttributeDefinition $definition): int => $definition->pivot->is_required ? 0 : 1)
-            ->pluck('key')->values()->flip();
-    }
-
-    /**
-     * The category's own parameters lead in the order its form gives them; whatever else is
-     * worth filtering by follows in the shop's usual order.
+     * The kind's own parameters lead in the order its form gives them; what else stands in the panel
+     * - a characteristic ticked outside the form, or any of a kind without a form - follows in the
+     * shop's usual order.
      *
      * @param  Collection<int, array<string, mixed>>  $attributes  in the usual order
      * @param  Collection<string, int>  $form

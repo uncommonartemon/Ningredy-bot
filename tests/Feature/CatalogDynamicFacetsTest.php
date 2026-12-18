@@ -292,6 +292,7 @@ class CatalogDynamicFacetsTest extends TestCase
         // A word to translate; «Yes» and «No» carry fixed words of their own (YesNoCharacteristicsTest).
         $product->defaultVariant->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => 'Dual band',
             'translations' => ['cs' => 'Dvoupásmový']]);
+        $this->intoForm($product, $definition);
         $this->product('laptops');
 
         $facet = collect($this->catalog()['facets']['attributes'])->firstWhere('key', 'wireless_lan_standard');
@@ -368,10 +369,16 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->assertSame(['brands'], array_column($page['facets']['columns'], 'key'));
         $this->assertSame(['capacity'], array_column($page['facets']['attributes'], 'key'));
 
-        // The same filters tell products apart once the whole catalog is shown.
+        // The same columns tell products apart once the whole catalog is shown. It holds two kinds of goods, so
+        // no characteristic is offered there (decision of 2026-12-17).
         $all = $this->catalog();
         $this->assertSame(['brands', 'colors', 'types'], array_column($all['facets']['columns'], 'key'));
-        $this->assertContains('module_type', array_column($all['facets']['attributes'], 'key'));
+        $this->assertSame([], $all['facets']['attributes']);
+
+        // A module of another type: the type now tells the modules apart.
+        $other = $this->product('components', ['brand' => 'Alpha'], ['color' => null]);
+        $this->attribute($other, 'module_type', 'DIMM');
+        $this->assertContains('module_type', array_column($this->catalog(['category' => 'components'])['facets']['attributes'], 'key'));
 
         // A module that is sold out: availability now narrows the category.
         $this->product('components', ['brand' => 'Alpha'], ['color' => null, 'stock_status' => 'out_of_stock']);
@@ -472,7 +479,12 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->get('/catalog?condition[]=broken')->assertSessionHasErrors('condition.0');
     }
 
-    public function test_a_category_lists_the_characteristics_of_its_form_first_with_the_required_ones_leading(): void
+    /**
+     * Decision of 2026-12-17: a kind of goods is filtered by the characteristics of its category's form, so the
+     * person who fills the form decides the filters. A colour written for every drive but not asked by the form
+     * is no filter of drives.
+     */
+    public function test_a_category_offers_only_the_characteristics_of_its_form_with_the_required_ones_leading(): void
     {
         // The drives sit in a kind without a form of its own: the parent's form applies to it.
         $kind = Category::create(['slug' => 'drives-kind', 'name' => 'Drives', 'is_active' => true,
@@ -493,13 +505,17 @@ class CatalogDynamicFacetsTest extends TestCase
 
         foreach (['components', $kind->slug] as $slug) {
             $attributes = $this->catalog(['category' => $slug])['facets']['attributes'];
-            $this->assertSame(['form_factor', 'capacity', 'interface', 'board_colour'], array_column($attributes, 'key'), $slug);
-            // What the form names stands open on the page; the rest waits closed.
-            $this->assertSame([true, true, true, false], array_column($attributes, 'in_form'), $slug);
+            $this->assertSame(['form_factor', 'capacity', 'interface'], array_column($attributes, 'key'), $slug);
+            // What the form names stands open on the page.
+            $this->assertSame([true, true, true], array_column($attributes, 'in_form'), $slug);
         }
 
-        // The whole catalog has no form: the usual order, nothing marked.
-        $attributes = $this->catalog()['facets']['attributes'];
+        // The whole catalog holds drives alone: it is a page of their kind.
+        $this->assertSame(['form_factor', 'capacity', 'interface'], array_column($this->catalog()['facets']['attributes'], 'key'));
+
+        // Without a form anywhere up the path the kind keeps the usual order, nothing marked.
+        app(CategoryStandard::class)->syncForm(Category::where('slug', 'components')->firstOrFail(), []);
+        $attributes = $this->catalog(['category' => $kind->slug])['facets']['attributes'];
         $this->assertSame(['board_colour', 'capacity', 'form_factor', 'interface'], array_column($attributes, 'key'));
         $this->assertSame([false, false, false, false], array_column($attributes, 'in_form'));
     }
@@ -595,10 +611,20 @@ class CatalogDynamicFacetsTest extends TestCase
         return $product;
     }
 
+    /**
+     * A characteristic of the product, standing in the form its kind is filled by: a kind with a form offers only
+     * its form's characteristics (decision of 2026-12-17), and these tests are about what else decides a filter.
+     */
     private function attribute(Product|ProductVariant $owner, string $key, string $value, bool $filterable = true): void
     {
         $definition = AttributeDefinition::firstOrCreate(['key' => $key], ['label' => $key, 'is_filterable' => $filterable]);
         $owner->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => $value]);
+        $this->intoForm($owner instanceof Product ? $owner : $owner->product, $definition);
+    }
+
+    private function intoForm(Product $product, AttributeDefinition $definition): void
+    {
+        $product->category->standardSource('form')?->attributeDefinitions()->syncWithoutDetaching([$definition->id => ['is_default' => true]]);
     }
 
     private function catalog(array $filters = []): array

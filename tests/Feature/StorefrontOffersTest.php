@@ -206,6 +206,8 @@ class StorefrontOffersTest extends TestCase
     {
         $ram = AttributeDefinition::query()->where('key', 'ram')->firstOrFail();
         $product = $this->product('Model with a sold-out offer');
+        // The filters of a kind are its form (decision of 2026-12-17): memory stands in the form of this one.
+        $product->category->standardSource('form')?->attributeDefinitions()->syncWithoutDetaching([$ram->id => ['is_default' => true]]);
         $onSale = $this->offer($product, ['price' => 1000, 'is_default' => true]);
         $sold = $this->offer($product, ['price' => 800, 'condition' => 'refurbished', 'stock_status' => 'out_of_stock']);
         $onSale->attributes()->create(['attribute_definition_id' => $ram->id, 'value' => '16', 'normalized_value' => '16']);

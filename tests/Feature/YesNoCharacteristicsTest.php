@@ -358,6 +358,9 @@ class YesNoCharacteristicsTest extends TestCase
 
     private function write(Product $product, string $key, string $value, ?array $translations = null): AttributeValue
     {
+        // A kind is filtered by its form's characteristics (decision of 2026-12-17): what is written stands in the form.
+        $product->category->standardSource('form')?->attributeDefinitions()->syncWithoutDetaching([$this->definition($key)->id => ['is_default' => true]]);
+
         return AttributeValue::query()->create(['attribute_definition_id' => $this->definition($key)->id, 'product_id' => $product->id,
             'value' => $value, 'translations' => $translations])->fresh();
     }

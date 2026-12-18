@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Models\Concerns\GeneratesCatalogCode;
 use App\Services\Products\ProductPhotoIdentity;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -195,7 +197,22 @@ class Category extends Model
     /** The form of the category: the characteristics a card of it carries, in their order (decision of 2026-11-13). */
     public function formDefinitions(): BelongsToMany
     {
-        return $this->attributeDefinitions()->where(fn ($query) => $query->where('attribute_definition_category.is_default', true)
+        return $this->attributeDefinitions()->where(fn ($query) => self::inForm($query));
+    }
+
+    /**
+     * Rows of `attribute_definition_category` that stand in a form: chosen for it, or required (a
+     * required characteristic is always in the form). The filters read forms by it too. The two
+     * conditions are one group, so the query it is added to keeps its other conditions.
+     *
+     * @template TQuery of EloquentBuilder|QueryBuilder
+     *
+     * @param  TQuery  $rows
+     * @return TQuery
+     */
+    public static function inForm(EloquentBuilder|QueryBuilder $rows): EloquentBuilder|QueryBuilder
+    {
+        return $rows->where(fn (EloquentBuilder|QueryBuilder $row) => $row->where('attribute_definition_category.is_default', true)
             ->orWhere('attribute_definition_category.is_required', true));
     }
 

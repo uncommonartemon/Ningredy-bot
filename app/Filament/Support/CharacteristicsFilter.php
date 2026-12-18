@@ -17,7 +17,8 @@ use Illuminate\Database\Eloquent\Builder;
  * The product list filtered by characteristics, as the storefront is (decision of 2026-11-12).
  * The characteristics depend on the category: a laptop is filtered by memory and screen, a
  * drive by interface and speed. So the fields appear once a category is chosen in the
- * category filter, each with the values that category's products carry.
+ * category filter, each with the values that category's products carry - those of its kind's
+ * form (decision of 2026-12-17).
  */
 final class CharacteristicsFilter
 {
@@ -32,14 +33,21 @@ final class CharacteristicsFilter
             ->columnSpanFull()
             ->schema(fn (): array => [
                 Fieldset::make(__('Характеристики'))->columns(['default' => 1, 'md' => 2, 'xl' => 4])->schema([
-                    Text::make(__('Выберите категорию — здесь появятся фильтры по её характеристикам.'))
+                    Text::make(fn (Get $get): string => match (true) {
+                        blank($get(self::CATEGORY)) => __('Выберите категорию — здесь появятся фильтры по её характеристикам.'),
+                        $filters()->severalKinds($get(self::CATEGORY)) => __('В этой категории товары разных видов. Выберите вид — здесь появятся фильтры по его характеристикам.'),
+                        default => __('У товаров этой категории пока нет характеристик, по которым стоит фильтровать.'),
+                    })
                         ->visible(fn (Get $get): bool => $filters()->forCategory($get(self::CATEGORY)) === [])
                         ->columnSpanFull(),
+                    // A value chosen before - saved with the list, or ticked before the category's kind changed its
+                    // form - keeps its field, so it still filters and can be taken off: removing a chip resets only
+                    // the fields that are shown.
                     ...collect($filters()->labels())->map(fn (string $label, string $key): Select => Select::make($key)
                         ->label(fn (Get $get): string => $filters()->forCategory($get(self::CATEGORY))[$key]['label'] ?? $label)
                         ->multiple()->searchable()
-                        ->options(fn (Get $get): array => $filters()->forCategory($get(self::CATEGORY))[$key]['options'] ?? [])
-                        ->visible(fn (Get $get): bool => isset($filters()->forCategory($get(self::CATEGORY))[$key])))
+                        ->options(fn (Get $get): array => self::options($key, $get($key), $filters()->forCategory($get(self::CATEGORY))[$key]['options'] ?? []))
+                        ->visible(fn (Get $get): bool => isset($filters()->forCategory($get(self::CATEGORY))[$key]) || self::chosen([$key => $get($key)]) !== []))
                         ->values()->all(),
                 ]),
             ])
@@ -56,6 +64,24 @@ final class CharacteristicsFilter
                     ($labels[$key] ?? $key).': '.implode(', ', array_map(fn (string $value): string => $filters()->optionName($key, $value), $values)),
                 )->removeField($key))->values()->all();
             });
+    }
+
+    /**
+     * A field's options: the values the category offers, and whatever is chosen besides, named as
+     * the list names it. A `Select` shows only a value that is among its options.
+     *
+     * @param  array<string, string>  $offered
+     * @return array<string, string>
+     */
+    private static function options(string $key, mixed $chosen, array $offered): array
+    {
+        foreach (is_array($chosen) ? $chosen : [] as $value) {
+            if (is_string($value) && $value !== '' && ! isset($offered[$value]) && ! isset($offered[YesNo::cell($value)])) {
+                $offered[$value] = app(ProductAttributeFilters::class)->optionName($key, $value);
+            }
+        }
+
+        return $offered;
     }
 
     /**

@@ -21,12 +21,16 @@ final class ProductAttributeFilters
     /** @var array<string, array<string, array{label: string, options: array<string, string>}>> */
     private array $byCategory = [];
 
+    /** @var array<int, bool> category id => its products are of several kinds */
+    private array $severalKinds = [];
+
     /** @var array<string, string>|null */
     private ?array $labels = null;
 
     /**
      * The characteristics worth filtering by in a category and the kinds under it, in the
-     * order the card shows them, each with the values its products carry.
+     * order the card shows them, each with the values its products carry. Only those of the
+     * products' kind of goods (decision of 2026-12-17), as on the storefront.
      *
      * @return array<string, array{label: string, options: array<string, string>}>
      */
@@ -44,6 +48,10 @@ final class ProductAttributeFilters
         if ($categories === []) {
             return $this->byCategory[$categoryId] = [];
         }
+        $filed = Product::query()->whereIn('category_id', $categories)->groupBy('category_id')
+            ->selectRaw('category_id, COUNT(*) as products')->toBase()->pluck('products', 'category_id');
+        $kind = FilterableAttributes::ofKinds($filed->keys());
+        $this->severalKinds[$categoryId] = $kind === [];
 
         $rows = $this->values($categories)
             ->select(['attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.translations',
@@ -61,11 +69,12 @@ final class ProductAttributeFilters
         $productsWith = $this->values($categories)->groupBy('attribute_definitions.key')
             ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT products.id) as products')
             ->pluck('products', 'attribute_key')->map(fn ($count): int => (int) $count)->all();
-        $products = Product::query()->whereIn('category_id', $categories)->count();
+        $products = (int) $filed->sum();
         $groups = AttributeGroup::query()->whereIn('id', $rows->pluck('attribute_group_id')->filter()->unique())->get()->keyBy('id');
 
         $attributes = $rows->groupBy('key')
-            ->filter(fn (Collection $values, string $key): bool => FilterableAttributes::useful($values, $productsWith[$key] ?? 0, $products))
+            ->filter(fn (Collection $values, string $key): bool => ($kind === null || in_array($key, $kind, true))
+                && FilterableAttributes::useful($values, $productsWith[$key] ?? 0, $products))
             ->map(fn (Collection $values, string $key): array => [
                 'key' => $key,
                 'label' => $this->label($values->first()),
@@ -80,6 +89,17 @@ final class ProductAttributeFilters
         return $this->byCategory[$categoryId] = AttributePresentation::sort($attributes)
             ->mapWithKeys(fn (array $attribute): array => [$attribute['key'] => ['label' => $attribute['label'], 'options' => $attribute['options']]])
             ->all();
+    }
+
+    /**
+     * Whether the products of the category and the kinds under it are of several kinds of goods:
+     * such a list offers no characteristics, a kind chosen in its place does.
+     */
+    public function severalKinds(int|string|null $categoryId): bool
+    {
+        $this->forCategory($categoryId);
+
+        return $this->severalKinds[(int) $categoryId] ?? false;
     }
 
     /**
