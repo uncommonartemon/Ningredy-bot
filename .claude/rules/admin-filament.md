@@ -34,6 +34,9 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - `fillForm()` replaces the fields' own defaults: a field left out of the array opens empty, required or not. Put every default into that array (`SaleAction::state()`).
 - An action gets a repeater's rows as a plain list, while the form knows each row by its key. An error for one row must be keyed by that row's key from the raw state, or it is shown nowhere (`SaleAction`).
 - A model object stays "recently created" for its whole life. Hooks that should react to the first save only need their own mark (`ProductVariant::$justInserted`).
+- A plain text in a cell of a table repeater is an infolist entry (`TextEntry` with `state()`): the table gives an entry the cell's margins, while `Text` gets none and sticks to the border. Name it in Russian and hide the label: a narrow screen stacks the cells, and a screen reader reads the label (`CartAction`, `ProductAttributeFields`).
+- A handler that writes a repeater back whole (`$set('lines', ...)`) reads the numbers the fields already held as numbers, and the rows it adds carry the strings they were given. Write every number of a column one way, or the column shows «14787» beside «14990,00» (`SaleAction::takeCart()`).
+- A window that must stay after its action ran is an action of its own, defined on the page and put in place of the first (`replaceMountedAction()`; `CartAction::made()`, `ListProducts::cartMadeAction()`).
 
 ## Tests
 
