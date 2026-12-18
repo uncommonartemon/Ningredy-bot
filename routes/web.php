@@ -7,6 +7,7 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\SearchEngineController;
 use App\Http\Controllers\SearchSuggestController;
 use App\Http\Middleware\AdminerAccess;
 use App\Services\Products\CatalogLocales;
@@ -33,6 +34,10 @@ Route::middleware('throttle:cart')->group(function (): void {
     Route::post('/cart/{code}/take', [CartController::class, 'take'])->name('cart.take');
     Route::get('/cart/{code}', [CartController::class, 'show'])->name('cart.show');
 });
+
+// What a search engine asks for before it reads a page: the shop's pages and where not to go. No session, no cookie.
+Route::get('/sitemap.xml', [SearchEngineController::class, 'sitemap'])->withoutMiddleware('web')->name('sitemap');
+Route::get('/robots.txt', [SearchEngineController::class, 'robots'])->withoutMiddleware('web')->name('robots');
 
 // The shop's accounts: no open sign-up, a customer comes through their group's invitation link.
 Route::get('/account', [AccountController::class, 'show'])->name('account');

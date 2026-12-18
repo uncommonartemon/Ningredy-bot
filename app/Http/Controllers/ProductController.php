@@ -108,7 +108,9 @@ class ProductController extends Controller
         $cover = OfferPhotos::of($product->media, $photosOf($opened))->first();
 
         return Inertia::render('Products/Show', $page)->withViewData('head', $head->product(
-            $request, $product, $cover ? $this->mediaUrl($cover) : null,
+            $request, $product,
+            // The photo of the offer the page opens with leads; the other photos follow, for the product's facts.
+            array_values(array_unique(array_filter([$cover ? $this->mediaUrl($cover) : null, ...$page['product']['media']->pluck('url')->all()]))),
             $opened?->price === null ? null : (float) $opened->price, $opened?->currency ?: 'CZK',
             ProductCardPayload::shown($facts, array_values((array) ($product->card_attribute_keys ?? []))),
         ));
