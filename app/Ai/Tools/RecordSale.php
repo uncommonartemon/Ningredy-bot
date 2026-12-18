@@ -4,10 +4,12 @@ namespace App\Ai\Tools;
 
 use App\Ai\Tools\Concerns\FindsStockItems;
 use App\Ai\Tools\Concerns\RecordsOperations;
+use App\Models\Cart;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\Carts;
 use App\Services\Catalog\Sales;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +21,8 @@ use Stringable;
  * A sale told in the chat (decision of 2026-12-06): «продан 35312 за 20 крон Ивану». What was
  * named is found by a unit's number, a serial number, a code of a configuration or a product's
  * id; when it names nothing or more than one thing, nothing is written and the tool says what
- * it found, so the person is asked instead of a guess being sold.
+ * it found, so the person is asked instead of a guess being sold. A cart's address stands for
+ * its lines (decision of 2026-12-17): «продай корзину <ссылка>, 12 000, наличными».
  */
 class RecordSale implements Tool
 {
@@ -36,6 +39,9 @@ class RecordSale implements Tool
             .'quantity on the site goes down by itself. Returns the sale number (S-000012), the units sold, what the deal earned and what is left '
             .'in stock; `without_purchase_price` counts the units sold that nobody wrote a purchase price for - the profit is not known until it is written. When a '
             .'ref is not found, is ambiguous or has nothing in stock, nothing is recorded and `problems` lists what was found: ask the person. '
+            .'A cart is sold whole by its address or code in `cart` instead of `items`: its lines at the prices its customer sees, the customer '
+            .'becomes the buyer; `total` is the sum the person named. A cart of one line is sold for that sum; for a cart of several lines a sum '
+            .'other than the cart\'s records nothing and comes back in `problems`, as does a line the stock cannot give as asked. '
             .'A sale is undone by putting its units back in stock; it needs no confirmation.';
     }
 
@@ -47,7 +53,13 @@ class RecordSale implements Tool
             'document' => $request->string('document')->toString(), 'note' => $request->string('note')->toString(),
             'customer_id' => $request->integer('customer_id') ?: null];
 
-        [$lines, $problems] = $this->lines($items);
+        $address = trim($request->string('cart')->toString());
+        if ($address !== '') {
+            [$lines, $problems, $cart] = $this->cartLines($address, $items, $request['total'] ?? null);
+            $details['customer_id'] ??= $cart?->customer_id;
+        } else {
+            [$lines, $problems, $cart] = [...$this->lines($items), null];
+        }
         if ($problems !== [] || $lines === []) {
             return $this->json(['ok' => false, 'recorded' => false,
                 'problems' => $problems ?: [['reason' => 'no_items', 'hint' => 'Name at least one item sold.']]]);
@@ -55,7 +67,7 @@ class RecordSale implements Tool
 
         try {
             $result = $this->recordOperation($this->update, class_basename(self::class), 'record_sale',
-                ['items' => $items, 'details' => $details],
+                ['items' => $items, 'cart' => $cart?->code, 'details' => $details],
                 function () use ($lines, $details): array {
                     $sale = app(Sales::class)->record($lines, $details);
                     $units = $sale->units()->with('variant.product')->get();
@@ -130,6 +142,48 @@ class RecordSale implements Tool
         return [$lines, $problems];
     }
 
+    /**
+     * The sale's lines for a cart: each line as the cart gives it to a sale (`Carts::forSale()`), at the prices its
+     * customer sees. A sum named for a cart of one line is what that line was sold for, as a sum named for several items
+     * of one kind is divided. A line the stock cannot give as asked - off sale, sold out, fewer in stock - and, for a
+     * cart of several lines, a sum named other than the cart's come back as problems, and nothing is sold: which line
+     * the difference belongs to is the person's to say.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: ?Cart}
+     */
+    private function cartLines(string $address, array $items, mixed $total): array
+    {
+        if ($items !== []) {
+            return [[], [['reason' => 'cart_and_items', 'hint' => 'Pass either the cart or the items, not both.']], null];
+        }
+        $cart = Carts::byAddress($address);
+        if ($cart === null) {
+            return [[], [['reason' => 'cart_not_found', 'cart' => $address, 'hint' => 'No cart has this address or code. Ask for the address as it was sent.']], null];
+        }
+        $sale = app(Carts::class)->forSale($cart);
+        $hints = ['off_sale' => 'Taken off sale, or its configuration switched off: it cannot be sold from the cart.',
+            'sold_out' => 'Nothing of it is in stock.', 'short' => 'Fewer are in stock than the cart asks for.'];
+        $problems = array_map(fn (array $line): array => ['ref' => 'variant:'.$line['variant_id'], 'product' => Carts::title($line),
+            'reason' => $line['reason'], 'asked' => $line['asked'], 'in_stock' => $line['units'], 'hint' => $hints[$line['reason']]], $sale['refused']);
+        if ($problems === [] && $sale['lines'] === []) {
+            $problems[] = ['reason' => 'empty_cart', 'cart' => $cart->code, 'hint' => 'The cart has nothing in it.'];
+        }
+        $each = $problems === [] && is_numeric($total) && count($sale['lines']) === 1 ? round((float) $total / $sale['lines'][0]['quantity'], 2) : null;
+        if ($each !== null && abs($each * $sale['lines'][0]['quantity'] - (float) $total) < 0.005) {
+            $sale['lines'][0]['price'] = $each;
+        } elseif ($problems === [] && is_numeric($total) && ($sale['totals'] === [] || count($sale['totals']) > 1
+            || abs((float) $total - $sale['totals'][0]['sum']) >= 0.01 || $sale['unpriced'] > 0)) {
+            $problems[] = ['reason' => 'other_total', 'cart' => $cart->code, 'named_total' => (float) $total, 'cart_totals' => $sale['totals'],
+                'unpriced' => $sale['unpriced'], 'lines' => array_map(fn (array $line): array => ['ref' => 'variant:'.$line['variant_id'],
+                    'product' => Carts::title($line), 'quantity' => $line['quantity'], 'price' => $line['price'], 'currency' => $line['currency']], $sale['lines']),
+                'hint' => 'The cart does not come to the sum named. Say both sums and ask what each line was sold for; then pass items with the variant refs and prices from `lines`.'];
+        }
+
+        return [$problems === [] ? array_map(fn (array $line): array => ['variant_id' => $line['variant_id'], 'quantity' => $line['quantity'],
+            'price' => $line['price']], $sale['lines']) : [], $problems, $cart];
+    }
+
     public function schema(JsonSchema $schema): array
     {
         return [
@@ -139,7 +193,9 @@ class RecordSale implements Tool
                 'price' => $schema->number()->min(0)->description('The price of ONE item, in the product\'s currency. A sum named for several items is divided. Omit when no price was named: the product\'s own price is used.'),
                 'purchase_price' => $schema->number()->min(0)->description('What ONE item was bought for, when the person said it with the sale («закупка 7000»). Written to the sold items that have no purchase price yet; one already in the books is kept.'),
                 'currency' => $schema->string()->max(3)->description('The currency the person named, as an ISO code (CZK, EUR), when they named one.'),
-            ]))->required(),
+            ]))->description('What was sold. Not with cart.'),
+            'cart' => $schema->string()->max(500)->description('A cart sold whole: its address as it was sent (https://…/cart/<code>) or its code, instead of items.'),
+            'total' => $schema->number()->min(0)->description('With cart: the sum the person named for the whole cart («продай корзину …, 12 000»).'),
             'buyer_name' => $schema->string()->max(255)->description('Who bought: a name or a company, when said.'),
             'buyer_contact' => $schema->string()->max(255)->description('The buyer\'s phone, e-mail or Telegram, when said.'),
             'customer_id' => $schema->integer()->description('The id of the shop\'s registered customer who bought, when the person named one and it was found in customers.'),

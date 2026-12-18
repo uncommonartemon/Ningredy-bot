@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Products\Tables;
 
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Schemas\CartAction;
 use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductCategoryActions;
 use App\Filament\Schemas\ProductCommercialAction;
@@ -168,7 +169,8 @@ class ProductsTable
                 ProductSaleActions::delete(DeleteAction::make()),
             ])])
             // A sale of what is ticked stands by itself (decision of 2026-12-06): it is what a selection is most often made for.
-            ->toolbarActions([SaleAction::bulk(), ProductSaleActions::bulk(ProductAttentionActions::bulk()), ProductCategoryActions::bulkMove()])
+            // A cart to send (decision of 2026-12-17) is put together from a selection too, in the same menu.
+            ->toolbarActions([SaleAction::bulk(), ProductSaleActions::bulk([CartAction::bulk(), ...ProductAttentionActions::bulk()]), ProductCategoryActions::bulkMove()])
             ->recordUrl(fn ($record): string => ProductResource::getUrl('edit', ['record' => $record]));
     }
 

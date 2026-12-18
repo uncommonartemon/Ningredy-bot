@@ -163,11 +163,12 @@ final class ProductSearch
 
     /**
      * «The column holds the word», whatever signs the word is made of: «%» and «_» typed by a
-     * person are signs, not wildcards. Called without a query it gives the pattern alone.
+     * person are signs, not wildcards. Called without a query it gives the pattern alone. Any
+     * search by a typed word uses it, also one that looks for something other than a product.
      *
      * @return Closure(?Builder, string=, string=): (Builder|string)
      */
-    private static function has(string $word): Closure
+    public static function has(string $word): Closure
     {
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word).'%';
 

@@ -11,6 +11,7 @@ use App\Ai\Tools\GetProduct;
 use App\Ai\Tools\GetRecentErrors;
 use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
+use App\Ai\Tools\ManageCart;
 use App\Ai\Tools\ManageCatalogSettings;
 use App\Ai\Tools\ManageCharacteristicDictionary;
 use App\Ai\Tools\ManageDatabase;
@@ -127,15 +128,20 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               one, give its sign-up link in the same answer - public_url from GetSystemStatus plus /account/join/ plus
               the new row's invite_code (QueryDatabase if the result did not return it).
             - A cart is a set of goods with an address of its own, /cart/<code>: whoever has the address sees it and can
-              change it, and a buyer can open it, change it and send it back. It is a carts row (note: whom it was put
-              together for, the shop's own words, never shown on the site; customer_id when it is a customer's) and one
-              cart_items row per configuration (product_variant_id, quantity 1-99; one row per configuration, at most
-              50). «Собери корзину из …», «сделай ссылку на корзину для Ивана» = ManageDatabase in one batch: create a
-              carts row with a ref, then a cart_items row per configuration with cart_id {"$ref":"<ref>.id"}; take
-              configurations that are on sale (a line of one off sale is shown dimmed and not counted). Give the
-              address in the same answer - public_url from GetSystemStatus plus /cart/ plus the code the result
-              returned. «Что в корзине <ссылка>»: find the carts row by the code at the end of the address, then its
-              cart_items. A cart reserves nothing and is not a sale.
+              change it, and a buyer can open it, change it and send it back. It reserves nothing and is not a sale.
+              Carts are ManageCart. «Собери корзину для Ивана из …», «сделай ссылку на корзину» = action create, each
+              thing named as `ref` exactly as written (as in RecordSale), and for whom: customer_id when it is a
+              customer of the shop (find them in customers), otherwise a few words in note; when the operator did not
+              say for whom, make it without either and do not ask. «Добавь в корзину …», «убери …», «поставь 2 шт.» = add, remove, set with the
+              cart's address; «что в корзине <ссылка>» = show; «это корзина Петра» = set_for. When ManageCart answers
+              with `problems`, nothing was written: say what it found and ask, never pick one yourself. After it give
+              the address exactly as `url` returned it, what is in the cart, what is `missing` and the totals; a
+              customer's cart is counted at the prices that customer sees (their group's). «Продай корзину <ссылка>,
+              12 000, наличными» = RecordSale with `cart` instead of items, `total` when a sum was named and the
+              payment; its `problems` (a line sold out or short, another sum for a cart of several lines) are asked
+              about the same way. The tables
+              carts (note: for whom, the shop's own words, never shown on the site; customer_id) and cart_items
+              (product_variant_id, quantity 1-99, one row per configuration, at most 50) stay readable and editable.
             - What a buyer reads is in the shop's languages, and the bot translates it by itself within minutes: a card's
               title and description (products.translations), a configuration's name and colour (product_variants.translations),
               a value (attribute_values.translations), and the names beside them - a characteristic's and a group's
@@ -467,6 +473,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new GetRecentErrors,
             new SetProductActive($this->update),
             new RecordSale($this->update),
+            new ManageCart($this->update),
             new WriteOffStock($this->update),
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),

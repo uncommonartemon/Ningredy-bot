@@ -5,6 +5,8 @@ namespace App\Filament\Schemas;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Support\ConfigurationOptions;
+use App\Filament\Support\CustomerSelect;
+use App\Models\Cart;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\CustomerGroupPrice;
@@ -12,11 +14,14 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\StockUnit;
+use App\Services\Catalog\Carts;
+use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\Sales;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -29,18 +34,21 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The sale form (decision of 2026-12-06): what went, how many and at what price each, and to
  * whom. One definition for every place a sale is written from - several products ticked in the
- * list, one product's row, the «Продажи» page - and one list of what is known about a buyer,
- * shared with a unit's own «Продана» button and with the sale's card.
+ * list, one product's row, the «Продажи» page, a cart's row - and one list of what is known about
+ * a buyer, shared with a unit's own «Продана» button and with the sale's card. A cart's address
+ * pasted at the top fills the lines from that cart (decision of 2026-12-17).
  */
 final class SaleAction
 {
@@ -123,6 +131,19 @@ final class SaleAction
     }
 
     /**
+     * On a cart's row in the list of carts (decision of 2026-12-17): the form opens filled from that cart, as if its
+     * address had been pasted into the field at the top - with its customer and the lines it can give.
+     */
+    public static function forCart(): Action
+    {
+        return self::form(Action::make('sellCart')->label(__('Продажа'))->icon(Heroicon::OutlinedBanknotes))
+            ->mountUsing(function (Schema $schema, Cart $record): void {
+                $schema->fill([...self::state([]), 'cart' => app(Carts::class)->address($record)]);
+                $schema->getComponent('cart')?->callAfterStateUpdated();
+            });
+    }
+
+    /**
      * What is known about the deal besides its lines. `$withDate` is off where the date stands beside the price already.
      * `$onCustomer` is told when a customer of the shop is chosen: the sale form prices its lines for them.
      *
@@ -133,28 +154,48 @@ final class SaleAction
         return [
             ...($withDate ? [DateTimePicker::make('sold_at')->label(__('Дата продажи'))->seconds(false)->maxDate(now()->addDay()->startOfDay())->default(now())->required()] : []),
             Select::make('payment_method')->label(__('Оплата'))->options(self::payments()),
-            Select::make('customer_id')->label(__('Клиент магазина'))->searchable()
-                ->options(fn (): array => Customer::query()->orderBy('name')->limit(500)->get()
-                    ->mapWithKeys(fn (Customer $customer): array => [$customer->id => implode(' · ', array_filter([$customer->name, $customer->company, $customer->phone ?: $customer->email]))])->all())
+            CustomerSelect::make()
                 ->helperText(__('Если покупатель зарегистрирован на сайте; имя и контакт подставятся сами.'))
                 ->live()
-                ->afterStateUpdated(function (Get $get, Set $set, $state) use ($onCustomer): void {
-                    $customer = filled($state) ? Customer::query()->find($state) : null;
-                    if ($customer !== null && blank($get('buyer_name'))) {
-                        $set('buyer_name', implode(', ', array_filter([$customer->name, $customer->company])));
-                    }
-                    if ($customer !== null && blank($get('buyer_contact'))) {
-                        $set('buyer_contact', $customer->phone ?: $customer->email);
-                    }
-                    if ($customer !== null && $onCustomer !== null) {
-                        $onCustomer($get, $set, $customer);
-                    }
-                }),
+                ->afterStateUpdated(fn (Get $get, Set $set, $state) => self::chosen($get, $set,
+                    filled($state) ? Customer::query()->find($state) : null, $onCustomer)),
             TextInput::make('buyer_name')->label(__('Покупатель'))->maxLength(255)->placeholder(__('имя или фирма')),
             TextInput::make('buyer_contact')->label(__('Контакт покупателя'))->maxLength(255)->placeholder(__('телефон, почта, Telegram')),
             TextInput::make('document')->label(__('Документ продажи'))->maxLength(120)->placeholder(__('номер чека или счёта')),
             Textarea::make('note')->label(__('Заметка'))->rows(2)->maxLength(2000)->columnSpanFull(),
         ];
+    }
+
+    /**
+     * A customer of the shop chosen for the deal - by hand, or by a cart of theirs: their name and contact fill what is
+     * still empty, and the form is told (`$onCustomer`).
+     */
+    private static function chosen(Get $get, Set $set, ?Customer $customer, ?Closure $onCustomer): void
+    {
+        if ($customer === null) {
+            return;
+        }
+        if (blank($get('buyer_name'))) {
+            $set('buyer_name', implode(', ', array_filter([$customer->name, $customer->company])));
+        }
+        if (blank($get('buyer_contact'))) {
+            $set('buyer_contact', $customer->phone ?: $customer->email);
+        }
+        if ($onCustomer !== null) {
+            $onCustomer($get, $set, $customer);
+        }
+    }
+
+    /** A customer of a group buys at the group's prices, as they see them on the site; the choice of prices stays open. */
+    private static function pricedFor(Get $get, Set $set, Customer $customer): void
+    {
+        $group = CustomerPricing::groupOf($customer);
+        $to = $group === null ? self::ORDINARY : (string) $group->id;
+        $from = $get('price_source') ?? self::ORDINARY;
+        if ((string) $from !== $to) {
+            $set('price_source', $to);
+            self::reprice($get, $set, $from, $to);
+        }
     }
 
     /**
@@ -171,17 +212,29 @@ final class SaleAction
             ->modalWidth(Width::SixExtraLarge)
             ->modalSubmitActionLabel(__('Записать продажу'))
             ->schema([
-                // Where a line's price comes from (decision of 2026-12-12): the configuration's own price or the price a
-                // group of customers has for it, as that group sees it on the site. A shop without groups has no choice to show.
                 Grid::make(['default' => 1, 'md' => 3])->schema([
+                    // A cart a customer sent, or one the shop put together (decision of 2026-12-17): its address or code
+                    // fills the lines. The field is not part of the sale; nothing is written until the sale is.
+                    TextInput::make('cart')->label(__('Корзина по ссылке'))
+                        ->placeholder(__('адрес или код корзины'))
+                        ->dehydrated(false)->columnSpan(['md' => 2])
+                        ->live(debounce: 600)
+                        ->afterStateUpdated(fn (Get $get, Set $set, mixed $state) => self::takeCart($get, $set, $state))
+                        ->belowContent(fn (Get $get): array => self::cartSaid($get)),
+                    // Where a line's price comes from (decision of 2026-12-12): the configuration's own price or the price a
+                    // group of customers has for it, as that group sees it on the site. A shop without groups has no choice to show.
                     Select::make('price_source')->label(__('Цены'))
                         // A union, not a spread: a group is chosen by its id, and a spread would number the groups anew.
                         ->options(fn (): array => [self::ORDINARY => __('Обычные')] + self::groups())
                         ->default(self::ORDINARY)->selectablePlaceholder(false)
                         ->helperText(__('Обычная цена товара или цена группы клиентов. Цену в строке можно поправить руками.'))
                         ->live()
-                        ->afterStateUpdated(fn (Get $get, Set $set, mixed $state, mixed $old) => self::reprice($get, $set, $old, $state)),
-                ])->visible(fn (): bool => self::groups() !== []),
+                        ->afterStateUpdated(fn (Get $get, Set $set, mixed $state, mixed $old) => self::reprice($get, $set, $old, $state))
+                        ->visible(fn (): bool => self::groups() !== []),
+                ]),
+                // What taking the cart said, kept for the field to show until another cart is taken.
+                Hidden::make('cart_taken')->dehydrated(false),
+                Hidden::make('cart_missing')->dehydrated(false),
                 Repeater::make('lines')->label(__('Что продано'))
                     ->table([
                         TableColumn::make(__('Товар')),
@@ -232,14 +285,7 @@ final class SaleAction
                 Text::make(fn (Get $get, mixed $livewire): string => self::summary((array) ($get('lines') ?? []), $livewire)['text'])->key('saleSummary')
                     ->color(fn (Get $get, mixed $livewire): string => self::summary((array) ($get('lines') ?? []), $livewire)['missing'] > 0 ? 'warning' : 'gray'),
                 // A customer of a group buys at the group's prices, as on the site; the choice above stays open.
-                Fieldset::make(__('Кому и как'))->columns(3)->schema(self::details(onCustomer: function (Get $get, Set $set, Customer $customer): void {
-                    $group = $customer->group?->is_active ? (string) $customer->group->id : self::ORDINARY;
-                    $from = $get('price_source') ?? self::ORDINARY;
-                    if ((string) $from !== $group) {
-                        $set('price_source', $group);
-                        self::reprice($get, $set, $from, $group);
-                    }
-                })),
+                Fieldset::make(__('Кому и как'))->columns(3)->schema(self::details(onCustomer: self::pricedFor(...))),
             ])
             ->action(function (array $data, $livewire): void {
                 // The form hands its lines over as a plain list, while each line's fields are known to it by the
@@ -266,6 +312,79 @@ final class SaleAction
                     ->actions([Action::make('open')->label(__('Открыть продажи'))->url(SaleResource::getUrl('index', ['search' => $sale->code]))]);
                 ($unpriced > 0 ? $notification->persistent() : $notification)->send();
             });
+    }
+
+    /**
+     * A cart's address pasted at the top (decision of 2026-12-17): the cart's customer is chosen as by hand - and with them
+     * their group's prices - and the cart's lines join the form at the prices of the source chosen, no more of each than
+     * is in stock. An untouched empty line gives way; a line typed already stays, and the same configuration in both is
+     * one line with the larger quantity. What could not be taken is said under the field, product by product. Neither
+     * the cart nor the stock changes here.
+     */
+    private static function takeCart(Get $get, Set $set, mixed $typed): void
+    {
+        [$taken, $missing] = ['', []];
+        $cart = blank($typed) ? null : Carts::byAddress($typed);
+        if (filled($typed) && $cart === null) {
+            $missing[] = __('По этому адресу корзины нет.');
+        }
+        if ($cart !== null) {
+            $customer = $cart->customer;
+            if ($customer !== null && (string) $get('customer_id') !== (string) $customer->id) {
+                $set('customer_id', $customer->id);
+                self::chosen($get, $set, $customer, self::pricedFor(...));
+            }
+            $sale = app(Carts::class)->forSale($cart);
+            $lines = (array) ($get('lines') ?? []);
+            if ($sale['lines'] !== []) {
+                $lines = array_filter($lines, fn (mixed $line): bool => ! self::untouched($line));
+            }
+            $source = $get('price_source') ?? self::ORDINARY;
+            foreach ($sale['lines'] as $line) {
+                $same = array_key_first(array_filter($lines, fn (mixed $own): bool => is_array($own) && (int) ($own['variant_id'] ?? 0) === $line['variant_id']));
+                if ($same !== null) {
+                    $lines[$same]['quantity'] = max((int) ($lines[$same]['quantity'] ?? 0), $line['quantity']);
+
+                    continue;
+                }
+                $lines[(string) Str::uuid()] = ['variant_id' => $line['variant_id'], 'quantity' => $line['quantity'],
+                    'price' => self::priceOf($line['variant_id'], $source), 'purchase_price' => null, 'unit_ids' => []];
+            }
+            // The lines are written back whole, and the form reads a price it already had as a number: every line's
+            // price is written the same way, so one column does not show «14787» beside «14990,00».
+            $set('lines', array_map(fn (mixed $line): mixed => is_array($line) && is_numeric($line['price'] ?? null)
+                ? [...$line, 'price' => number_format((float) $line['price'], 2, '.', '')] : $line, $lines));
+            foreach ($sale['refused'] as $line) {
+                $missing[] = match ($line['reason']) {
+                    'off_sale' => __(':title — снят с продажи', ['title' => Carts::title($line)]),
+                    'sold_out' => __(':title — нет в наличии', ['title' => Carts::title($line)]),
+                    default => __(':title — в наличии :left шт. из :asked', ['title' => Carts::title($line), 'left' => $line['units'], 'asked' => $line['asked']]),
+                };
+            }
+            $taken = $sale['lines'] === [] ? ($sale['refused'] === [] ? __('Корзина пуста.') : '')
+                : __('Из корзины взято: :count шт.', ['count' => array_sum(array_column($sale['lines'], 'quantity'))]);
+        }
+        $set('cart_taken', $taken);
+        $set('cart_missing', implode("\n", $missing));
+    }
+
+    /** @return list<Text> what taking the cart said: what was taken, then each thing that was not */
+    private static function cartSaid(Get $get): array
+    {
+        $taken = (string) $get('cart_taken');
+        $missing = array_filter(explode("\n", (string) $get('cart_missing')), 'filled');
+
+        return [
+            ...($taken === '' ? [] : [Text::make($taken)->color('gray')]),
+            ...array_map(fn (string $line): Text => Text::make($line)->color('warning'), array_values($missing)),
+        ];
+    }
+
+    /** A line nobody has touched: the empty one a form opens with. */
+    private static function untouched(mixed $line): bool
+    {
+        return is_array($line) && blank($line['variant_id'] ?? null) && blank($line['price'] ?? null)
+            && blank($line['purchase_price'] ?? null) && blank($line['unit_ids'] ?? null) && in_array((string) ($line['quantity'] ?? '1'), ['', '1'], true);
     }
 
     /**

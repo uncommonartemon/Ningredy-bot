@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockUnit;
 use App\Services\Catalog\ProductSearch;
+use App\Services\Products\ProductCondition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
@@ -53,6 +54,23 @@ final class ConfigurationOptions
                 $unit->purchase_price === null ? null : __('закупка :price', ['price' => Number::format((float) $unit->purchase_price, locale: app()->getLocale())]),
                 Str::limit((string) $unit->supplier, 24),
             ]))])->all();
+    }
+
+    /**
+     * An offer of a product, as a cart's line is chosen (decision of 2026-12-17): «Б/у · 16 GB · Silver — в наличии 2,
+     * 12 990 CZK». The product's title stands beside it; an offer on preorder or with its stock unknown says so.
+     */
+    public static function offer(ProductVariant $variant): string
+    {
+        $name = $variant->name === ProductVariant::DEFAULT_NAME ? null : $variant->name;
+        $stock = match (true) {
+            $variant->stock_status === ProductVariant::IN_STOCK && (int) $variant->quantity > 0 => __('в наличии :count', ['count' => (int) $variant->quantity]),
+            $variant->stock_status === ProductVariant::PREORDER => __('предзаказ'),
+            default => __('наличие уточнить'),
+        };
+
+        return implode(' · ', array_filter([ProductCondition::options()[$variant->condition] ?? null, $name, $variant->color]))
+            .' — '.$stock.($variant->price === null ? '' : ', '.Number::format((float) $variant->price, locale: app()->getLocale()).' '.$variant->currency);
     }
 
     /** «Samsung PM9A1 · Silver · SKU — в наличии 3, 1 000 CZK». */

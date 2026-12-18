@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * as Shopify's cart permalinks and PCPartPicker's part lists do. The code is the cart's only key outside the shop: ten
  * characters drawn from a cryptographic source, from an alphabet without look-alikes (no 0/o, 1/l/i), so it can be read
  * aloud or typed from a screen. Nothing personal is in it; the customer who made it (`customer_id`) and the shop's
- * note (`note`, whom it was put together for) are for the shop only and never reach a page.
+ * note (`note`, whom it was put together for) are for the shop only and never reach a page. A cart with neither is a
+ * visitor's own, anonymous; the shop's list shows those apart.
  */
 class Cart extends Model
 {
@@ -51,6 +53,42 @@ class Cart extends Model
                 $cart->code = $cart->getOriginal('code');
             }
         });
+        // Whom the cart is for, in the shop's words: spaces alone say nothing, so the cart stays a visitor's own.
+        static::saving(function (Cart $cart): void {
+            $note = is_string($cart->note) ? trim($cart->note) : $cart->note;
+            $cart->note = $note === '' ? null : $note;
+        });
+    }
+
+    /**
+     * When the cart was last opened after it was made, as far as it is written (`Carts::seen()`: the first opening at
+     * once, later ones once a day); null while nobody opened it. Making it is not opening it.
+     */
+    public function openedAt(): ?CarbonInterface
+    {
+        return $this->seen_at !== null && ($this->created_at === null || $this->seen_at->greaterThan($this->created_at)) ? $this->seen_at : null;
+    }
+
+    /** A cart nobody named: no customer of the shop and no words of whom it is for - a visitor's own, from the site. */
+    public function isAnonymous(): bool
+    {
+        return $this->customer_id === null && $this->note === null;
+    }
+
+    /** @param  Builder<Cart>  $query */
+    public function scopeAnonymous(Builder $query): Builder
+    {
+        return $query->whereNull('customer_id')->whereNull('note');
+    }
+
+    /**
+     * Carts somebody is named for: the shop's own, put together for somebody, and the carts of customers of the shop.
+     *
+     * @param  Builder<Cart>  $query
+     */
+    public function scopeNamed(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $named): Builder => $named->whereNotNull('customer_id')->orWhereNotNull('note'));
     }
 
     /** A code nobody has: ten characters of the alphabet, each from `random_int` (a cryptographic source). */
