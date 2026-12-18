@@ -450,13 +450,19 @@ class CartTest extends TestCase
                 count($this->queries(fn () => $this->in('a')->send('PUT', "/cart/{$shown->code}/items/{$line}", ['quantity' => 2])->assertOk())),
             ];
         };
-        // The first answer of a test also reads what later ones find at hand (the signed-in customer's group).
+        // The first answer of a test also reads what later ones find at hand (the signed-in customer's group), and the
+        // first opening of a cart is written, once: each cart is opened before it is counted.
         $this->browsers['a'] = $small->code;
         $count($small);
         $few = $count($small);
         $this->browsers['a'] = $large->code;
+        $count($large);
         $many = $count($large);
         $this->assertSame($few, $many);
+        // An opening in the second the cart was made reads as one and was written once, whatever the clock showed.
+        $this->assertNotNull($large->refresh()->openedAt());
+        $this->assertSame([], array_filter($this->queries(fn () => $this->in('a')->visit("/cart/{$large->code}")->assertOk()),
+            fn (string $sql): bool => str_starts_with(strtolower($sql), 'update')));
 
         // A visitor without the cookie: the header's cart is known without a query.
         $this->assertSame([], $this->queries(fn () => $this->in('nobody')->send('GET', '/cart/state')->assertOk()->assertJsonPath('current.code', null)));
