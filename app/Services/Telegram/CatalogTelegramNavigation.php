@@ -47,9 +47,22 @@ final class CatalogTelegramNavigation
                 .'Карточка, фото и характеристики сохранены — когда такой товар появится снова, верните его кнопкой ниже.';
         }
         $inStock = (int) $product->variants()->sum('quantity');
+        $reason = $product->notShownReason();
+        // Back on sale is not yet on the site for a product without a price (decision of 2026-12-19), nor for one
+        // whose configuration with a price is switched off: each is told its own cure.
+        $notShown = match ($reason) {
+            Product::NO_PRICE => ' Цены у него нет, поэтому на сайте он не показывается: назовите цену — и он появится.',
+            Product::PRICED_VARIANT_INACTIVE => ' Его конфигурация с ценой выключена, поэтому на сайте он не показывается: включите её («Активен» в данных конфигурации) — и он появится.',
+            default => '',
+        };
+        $stock = match (true) {
+            $inStock > 0 => " В наличии: {$inStock} шт.",
+            // The price was asked a sentence before: only how many came is left to ask.
+            $reason === Product::NO_PRICE => ' В наличии 0 шт. — напишите, сколько штук пришло.',
+            default => ' В наличии 0 шт. — напишите, сколько штук пришло и цену, если она изменилась.',
+        };
 
-        return "✅ Товар #{$product->id} «{$product->title}» снова в продаже."
-            .($inStock > 0 ? " В наличии: {$inStock} шт." : ' В наличии 0 шт. — напишите, сколько штук пришло и цену, если она изменилась.');
+        return "✅ Товар #{$product->id} «{$product->title}» снова в продаже.".$notShown.$stock;
     }
 
     private function baseUrl(): ?string

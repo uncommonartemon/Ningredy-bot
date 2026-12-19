@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Products\Schemas;
 use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
+use App\Filament\Support\ProductVisibility;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Products\ProductCondition;
@@ -45,7 +46,8 @@ class ProductInfolist
                     ->formatStateUsing(fn ($state) => ProductOptions::types()[$state] ?? $state),
                 TextEntry::make('status')->label(__('Статус'))->badge()
                     ->formatStateUsing(fn ($state) => ProductOptions::statuses()[$state] ?? $state),
-                IconEntry::make('is_active')->label(__('Показывается на сайте'))->boolean(),
+                // Whether the site shows it, and why not, as the list's badge says (decision of 2026-12-19).
+                ProductVisibility::entry(),
                 IconEntry::make('is_featured')->label(__('Рекомендуемый'))->boolean(),
                 TextEntry::make('description')->label(__('Описание'))->columnSpanFull()->placeholder('—'),
             ])->columns(4)->columnSpanFull(),

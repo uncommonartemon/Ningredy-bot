@@ -33,6 +33,7 @@ use App\Services\Telegram\DraftTelegramActionConfirmation;
 use App\Services\Telegram\DraftTelegramInteractionState;
 use App\Services\Telegram\DraftTelegramPresenter;
 use App\Services\Telegram\PhotoReadingCheck;
+use App\Services\Telegram\ProductCardPresenter;
 use App\Services\Telegram\TelegramCatalogDeletion;
 use App\Services\Telegram\TelegramClient;
 use App\Services\Telegram\TelegramDatabaseOperator;
@@ -726,7 +727,9 @@ class TelegramCallbackHandler
         $result = $approved
             ? ($draft->isManualUpload() && data_get($draft->manualIntake(), 'target_product_id')
                 ? "✅ Изменения товара #{$product->id} сохранены."
-                : "✅ Товар #{$product->id} добавлен в каталог и активен.").($translation === null ? '' : ' '.$translation)." Операция #{$operation->id}."
+                // The configuration the card was published as: one without a price in a product the site shows is said
+                // to wait for its price.
+                : ProductCardPresenter::published($product, $draft->fresh()?->variant)).($translation === null ? '' : ' '.$translation)." Операция #{$operation->id}."
             : "✖ Черновик #{$draft->id} отклонён. Операция #{$operation->id}.";
         $this->telegram->answerCallbackQuery($callbackId, $result);
 

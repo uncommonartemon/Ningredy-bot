@@ -26,6 +26,9 @@ use Illuminate\Support\Str;
 
 class DraftTelegramPresenter
 {
+    /** How the review post's footer begins - the photo count, then the source and the notes it keeps whole. */
+    public const string FOOTER_START = '📷 Фото: ';
+
     public function __construct(
         private readonly DraftTelegramMessageLifecycle $messageLifecycle,
     ) {}
@@ -616,7 +619,7 @@ class DraftTelegramPresenter
             .($identityNotice ? PHP_EOL.$identityNotice : '')
             .$usageFootnote;
         $footer = implode("\n", array_filter([
-            "📷 Фото: {$galleryCount}",
+            self::FOOTER_START.$galleryCount,
             ($photoNotice = $this->photoNotice($draft)) !== '' ? 'ℹ️ '.$photoNotice : null,
             // Where «Добавить» puts the product, and why when the server chose (decision of 2026-11-25).
             app(DraftFormActions::class)->categoryLine($draft),
@@ -688,18 +691,18 @@ class DraftTelegramPresenter
         $fixed = $header."\n\n".$footer.$usageFootnote;
         $available = max(0, 1024 - mb_strlen($fixed) - 8);
         $body = implode("\n\n", array_filter([
-            $this->clip(CatalogLocales::cardText($draft->translations, 'description', $draft->description, $locale), (int) floor($available * 0.55)),
+            self::clip(CatalogLocales::cardText($draft->translations, 'description', $draft->description, $locale), (int) floor($available * 0.55)),
             $specifications !== '' ? "⚙️ Характеристики:\n".$specifications : null,
         ]));
 
-        return mb_substr($header."\n\n".$this->clip($body, $available, wholeLines: true)."\n\n".$footer.$usageFootnote, 0, 1024);
+        return mb_substr($header."\n\n".self::clip($body, $available, wholeLines: true)."\n\n".$footer.$usageFootnote, 0, 1024);
     }
 
     /**
      * Cuts at the last word (or whole line) that fits, so a caption never
      * ends mid-word - live #1's card read "…support c" and "▸ Displ".
      */
-    private function clip(string $text, int $limit, bool $wholeLines = false): string
+    public static function clip(string $text, int $limit, bool $wholeLines = false): string
     {
         if (mb_strlen($text) <= $limit) {
             return $text;

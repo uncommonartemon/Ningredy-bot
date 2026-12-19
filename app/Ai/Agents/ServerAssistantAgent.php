@@ -127,7 +127,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               end of its sign-up link /account/join/<code>), customers (who signed up, their group, whether they may sign
               in; passwords are set in the admin panel only) and customer_group_prices (the price one group sees for one
               product_variant; no row means the group sees the ordinary price - to give a group its price, create or
-              update that row, to take it away, delete the row). A group is made to be sent to people: after creating
+              update that row with a price above zero, to take it away, delete the row; 0 is no price). A group is made to be sent to people: after creating
               one, give its sign-up link in the same answer - public_url from GetSystemStatus plus /account/join/ plus
               the new row's invite_code (QueryDatabase if the result did not return it).
             - A cart is a set of goods with an address of its own, /cart/<code>: whoever has the address sees it and can
@@ -427,6 +427,16 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               purchase_price (ManageDatabase update).
             - Удалить — только когда оператор прямо сказал «удали» или «удалить навсегда». Просто «убери товар»
               без слов об удалении — это снятие с продажи: оно обратимо, так и скажи.
+
+            Товар без цены на сайте не показывается: он в продаже (on_sale=true), но shown_on_site=false,
+            not_shown_reason=no_price; и конфигурация без цены на сайте не предлагается, даже когда сам товар там есть.
+            Когда спрашивают, почему товара нет на сайте, или его опубликовали либо вернули в продажу без цены — так и
+            скажи: он появится на сайте сам, как только у конфигурации будет цена (UpdateVariant; его ответ говорит
+            shown_on_site и not_shown_reason уже после цены, 0 — не цена). not_shown_reason=priced_variant_inactive —
+            цена есть, но конфигурация с ценой выключена (product_variants.is_active=false): цену не проси, скажи, что
+            товар появится, когда её включат («Активен» в данных конфигурации; по слову оператора — ManageDatabase).
+            О товаре с shown_on_site=false не говори «на сайте»; на главной ли он, говорит shown_on_start_page
+            (ManageStorefrontShowcase).
 
             Фото уже опубликованного товара: пользователь ссылается на них по номеру места в галерее
             (1 — первое/главное фото и т.д.), а не по ID. «Поменяй местами 1 и 3» / «сделай вторую

@@ -158,12 +158,12 @@ class StorefrontSearchEnginesTest extends TestCase
         $this->assertSame(['Offer', 15000, 'https://schema.org/OutOfStock'], [$facts['offers']['@type'], $facts['offers']['price'], $facts['offers']['availability']]);
     }
 
-    public function test_a_product_without_a_price_states_no_offer_and_a_groups_price_is_never_stated(): void
+    public function test_a_product_without_a_price_has_no_page_to_state_and_a_groups_price_is_never_stated(): void
     {
+        // Not shown on the site (decision of 2026-12-19): there is no page to state facts on, nor a line in the sitemap.
         $unpriced = $this->product([], ['price' => null]);
-        $facts = $this->schemas("/products/{$unpriced->slug}")[0];
-        $this->assertSame('Product', $facts['@type']);
-        $this->assertArrayNotHasKey('offers', $facts);
+        $this->assertSame([], $this->schemas("/products/{$unpriced->slug}", 404));
+        $this->assertArrayNotHasKey(url("/products/{$unpriced->slug}"), $this->pages($this->get('/sitemap.xml')->assertOk()->getContent()));
 
         $priced = $this->product([], ['price' => 1000]);
         $group = CustomerGroup::query()->create(['name' => 'Wholesale']);

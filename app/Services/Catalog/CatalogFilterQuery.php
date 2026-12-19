@@ -145,11 +145,14 @@ class CatalogFilterQuery
                 ->whereRaw('LOWER(sku) = ?', [$exact])->orWhereRaw('LOWER(mpn) = ?', [$exact])
                 ->orWhereRaw('LOWER(gtin) = ?', [$exact]))
                 ->orWhere(function (Builder $fallback) use ($exact, $words, $titles): void {
-                    // An exact active identifier wins over generic product text.
+                    // An exact identifier of an active configuration with a price wins over generic product text. One
+                    // without a price is no offer (decision of 2026-12-19), so its code must not hide the offers beside it;
+                    // «priced» is written as `ProductVariant::scopePriced()` writes it.
                     $fallback->whereNotExists(fn (QueryBuilder $sibling) => $sibling
                         ->selectRaw('1')->from('product_variants as identifier_variants')
                         ->whereColumn('identifier_variants.product_id', 'product_variants.product_id')
                         ->where('identifier_variants.is_active', true)
+                        ->where('identifier_variants.price', '>=', ProductVariant::LEAST_PRICE)
                         ->where(fn (QueryBuilder $id) => $id
                             ->whereRaw('LOWER(identifier_variants.sku) = ?', [$exact])
                             ->orWhereRaw('LOWER(identifier_variants.mpn) = ?', [$exact])

@@ -41,7 +41,7 @@ class ManageCart implements Tool
             .'for whom it is (`customer_id` and `note` replace both). `cart` is the cart\'s address as it was sent, or its code, for every '
             .'action but create. Items are named by `ref` as in RecordSale: a unit number, a serial number, an SKU, MPN or GTIN, or a product '
             .'id; variant:45 and product:12 name exactly that. Only a configuration that can be bought goes in - its product on sale, the '
-            .'configuration active and not sold out - no more than is in stock, 1-99 per line, at most '.CartItem::LINES.' lines. When anything '
+            .'configuration active, with a price and not sold out - no more than is in stock, 1-99 per line, at most '.CartItem::LINES.' lines. When anything '
             .'is not found, is ambiguous or cannot be bought, nothing is written and `problems` says what: ask the person. The answer has the '
             .'cart\'s address (`url`, give it exactly), its lines as they stand now, `missing` (lines that cannot be bought now or have fewer '
             .'left than asked), the pieces and the totals by currency; a customer\'s cart is counted at the prices that customer sees.';
@@ -190,7 +190,6 @@ class ManageCart implements Tool
             // What the customer will not get as asked: a line that cannot be bought now, or one with fewer left.
             'missing' => array_values(array_filter($lines, fn (array $line): bool => $line['state'] !== 'ok')),
             'pieces' => $overview['pieces'],
-            'unpriced' => $overview['unpriced'],
             'totals' => $overview['totals'],
             'made_at' => $cart->created_at?->toDateTimeString(),
             'opened_at' => $cart->openedAt()?->toDateTimeString(),

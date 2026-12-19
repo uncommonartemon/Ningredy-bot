@@ -271,7 +271,7 @@ class CatalogLanguagesTest extends TestCase
         $product->attributes()->create(['attribute_definition_id' => $cpu->id, 'value' => 'Intel Core i5', 'normalized_value' => 'intel core i5']);
         $product->attributes()->create(['attribute_definition_id' => $ram->id, 'value' => '16 GB', 'normalized_value' => '16 gb']);
         // The draft workflow gives a card's only configuration this name and the card's own translations.
-        $product->variants()->create(['name' => ProductVariant::DEFAULT_NAME, 'currency' => 'CZK', 'is_default' => true, 'is_active' => true,
+        $product->variants()->create(['name' => ProductVariant::DEFAULT_NAME, 'price' => 18990, 'currency' => 'CZK', 'is_default' => true, 'is_active' => true,
             'translations' => ['cs' => ['title' => 'Ruční název']]]);
 
         return $product;

@@ -26,6 +26,7 @@ use App\Services\Products\CardTranslationState;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\CatalogTextTranslator;
 use App\Services\Products\ProductDraftWorkflow;
+use App\Services\Telegram\ProductCardPresenter;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -393,12 +394,16 @@ class CardTranslationTest extends TestCase
 
         $untranslated = $this->draft(null);
         $this->press("draft:add:{$untranslated->id}", 4101);
+        // The card came without a price: it is saved, and the site shows it once it has one (decision of 2026-12-19).
+        // Its translation is on its way too, and is not promised to a site that does not show the product.
         Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/answerCallbackQuery')
-            && str_contains((string) $request['text'], 'добавлен в каталог и активен. 🌐 Перевод на чешский и украинский готовится и появится на сайте сам.'));
+            && str_contains((string) $request['text'], ProductCardPresenter::SAVED_WITHOUT_PRICE.' 🌐 Перевод на чешский и украинский готовится. Операция'));
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains((string) ($request['text'] ?? ''), 'появится на сайте сам'));
 
         $product = Product::query()->sole();
         $product->update(['translations' => ['cs' => ['title' => 'Notebook', 'description' => 'Popis.'], 'uk' => ['title' => 'Ноутбук', 'description' => 'Опис.']]]);
         AttributeValue::query()->update(['translations' => json_encode(['cs' => 'Až 16 GB', 'uk' => 'До 16 ГБ'])]);
+        $product->variants()->update(['price' => 18990]);
         $product->takeOffSale();
         $again = $this->draft(['cs' => ['title' => 'Notebook', 'description' => 'Popis.'], 'uk' => ['title' => 'Ноутбук', 'description' => 'Опис.']]);
         $this->press("draft:add:{$again->id}", 4102);

@@ -56,14 +56,14 @@ class StorefrontHomeTest extends TestCase
         $this->product('ThinkPad E14 Gen 5', 'laptops', null, 18990, 'laptop');
         $this->product('Samsung PM9A1 used', 'components', null, 1290, 'component', condition: 'used');
         $this->product('Kingston Fury 16GB', 'components', null, 890, 'component');
-        // A part without a price is still a part the catalog lists.
+        // A part without a price is not on the site (decision of 2026-12-19): no way counts it, no link opens it.
         $this->product('Unpriced part', 'components', null, null, 'component');
         $this->product('Sleeping restored', 'laptops', null, 990, 'laptop', active: false, condition: 'refurbished');
 
         $ways = $this->get('/')->assertOk()->viewData('page')['props']['ways'];
 
         $this->assertSame(['restored', 'new', 'parts'], array_column($ways, 'key'));
-        $this->assertSame([3, 3, 3], array_column($ways, 'count'));
+        $this->assertSame([3, 2, 2], array_column($ways, 'count'));
         $this->assertSame([['price' => 1290.0, 'currency' => 'CZK'], ['price' => 890.0, 'currency' => 'CZK'], ['price' => 890.0, 'currency' => 'CZK']],
             array_column($ways, 'lowest'));
         // Restored is every condition but new that the catalog actually holds.
@@ -76,30 +76,40 @@ class StorefrontHomeTest extends TestCase
         }
     }
 
-    public function test_a_way_with_nothing_in_it_is_left_out_and_without_prices_no_price_is_shown(): void
+    public function test_a_way_with_nothing_in_it_is_left_out(): void
     {
-        $this->product('ThinkPad E14 Gen 5', 'laptops', null, null, 'laptop', photo: true);
-        $this->product('ThinkPad X1', 'laptops', null, null, 'laptop');
+        $this->product('ThinkPad E14 Gen 5', 'laptops', null, 18990, 'laptop', photo: true);
+        $this->product('ThinkPad X1', 'laptops', null, 24990, 'laptop');
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('ways', [['key' => 'new', 'count' => 2, 'lowest' => null, 'href' => '/catalog?condition%5B0%5D=new']])
-            ->where('stats.lowest', null)
-            ->where('categories.0.lowest', null)
-            ->where('screen.0.price', null)
+            ->where('ways', [['key' => 'new', 'count' => 2, 'lowest' => ['price' => 18990, 'currency' => 'CZK'], 'href' => '/catalog?condition%5B0%5D=new']])
             ->etc());
     }
 
-    public function test_the_screen_picks_products_with_a_price_before_one_without(): void
+    public function test_products_without_a_price_give_the_start_page_nothing_to_show(): void
+    {
+        // Neither nothing nor zero is a price, and a product without one is not on the site (decision of 2026-12-19):
+        // the start page knows none of them, so it shows no product and no price it cannot open.
+        $this->product('ThinkPad E14 Gen 5', 'laptops', null, null, 'laptop', photo: true);
+        $this->product('ThinkPad X1', 'laptops', null, 0, 'laptop', photo: true);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('screen', [])->where('arrivals', [])->where('ways', [])->where('categories', [])
+            ->where('stats.products', 0)->where('stats.lowest', null)
+            ->etc());
+    }
+
+    public function test_the_screen_and_the_row_leave_out_a_product_without_a_price(): void
     {
         $older = $this->product('ThinkPad E14', 'laptops', null, 24990, 'laptop', photo: true);
         $part = $this->product('Samsung 990 Pro', 'components', null, 3490, 'component', photo: true);
-        // The newest laptop has no price yet: it takes a row only while priced products are too few.
+        // The newest laptop has no price yet: the site does not show it (decision of 2026-12-19).
         $unpriced = $this->product('Latitude without a price', 'laptops', null, null, 'laptop', photo: true);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$older->id, $part->id, $unpriced->id])
+            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$older->id, $part->id])
             // The row of new products is the catalog's own order and keeps it.
-            ->where('arrivals.0.id', $unpriced->id)
+            ->where('arrivals', fn ($arrivals) => collect($arrivals)->pluck('id')->all() === [$part->id, $older->id])
             ->etc());
 
         // The price of a product may stand on a configuration that is not its first one: the screen shows that one.
@@ -113,12 +123,16 @@ class StorefrontHomeTest extends TestCase
             ->where('screen.0.variant_id', $priced->id)
             ->etc());
 
-        // What the shop chose itself is shown as chosen, with a price or without one.
+        // Chosen by the shop, it is still skipped while it has no price, as one without a photo is; priced, it leads.
         StorefrontShowcase::save([$unpriced->id]);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$second->id, $older->id, $part->id])
+            ->etc());
+        $unpriced->variants()->update(['price' => 21990]);
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$unpriced->id, $second->id, $older->id])
-            ->where('screen.0.price', null)
+            ->where('screen.0.price', 21990)
             ->etc());
     }
 

@@ -93,7 +93,6 @@
 .cart-totals__sums { display: grid; grid-column: 1 / -1; gap: 2px; }
 .cart-totals__sums strong { font: 650 clamp(24px, 2.2vw, 30px)/1.15 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .cart-totals__plus { margin-right: .3em; color: var(--muted); font-weight: 500; }
-.cart-totals__unpriced { grid-column: 1 / -1; color: #e4c48f; font-size: 13px; }
 
 /* The lines: on the page one row each - the photo, the name and what is true of it, the price, the quantity, the sum. */
 .cart-lines { margin: 0; padding: 0; list-style: none; }

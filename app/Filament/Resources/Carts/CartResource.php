@@ -107,7 +107,7 @@ class CartResource extends Resource
                     ->state(fn (Cart $record, ListCarts $livewire): int => $overview($record, $livewire)['pieces']),
                 TextColumn::make('sum')->label(__('Сумма'))->alignEnd()->wrap()
                     ->state(fn (Cart $record, ListCarts $livewire): ?string => self::sum($overview($record, $livewire)['totals']))
-                    ->description(fn (Cart $record, ListCarts $livewire): ?string => self::prices($record, $overview($record, $livewire)['unpriced']))
+                    ->description(fn (Cart $record): ?string => self::prices($record))
                     ->placeholder('—'),
                 // When it was made, and under it when it was last opened: one column, so the row's buttons stay in sight.
                 // Making a cart is not opening it (`Cart::openedAt()`): a cart sent and not yet looked at says so.
@@ -208,15 +208,15 @@ class CartResource extends Resource
             locale: app()->getLocale())."\u{00A0}".$total['currency'], $totals));
     }
 
-    /** Under the sum: the group whose prices it was counted at, and the pieces it could not count without a price. */
-    private static function prices(Cart $cart, int $unpriced): ?string
+    /**
+     * Under the sum: the group whose prices it was counted at. A line without a price counts nothing: it is not offered
+     * (decision of 2026-12-19).
+     */
+    private static function prices(Cart $cart): ?string
     {
         $group = CustomerPricing::groupOf($cart->customer);
 
-        return implode(' · ', array_filter([
-            $group === null ? null : __('цены группы «:name»', ['name' => $group->name]),
-            $unpriced > 0 ? __('без цены: :count шт.', ['count' => $unpriced]) : null,
-        ])) ?: null;
+        return $group === null ? null : __('цены группы «:name»', ['name' => $group->name]);
     }
 
     public static function getPages(): array

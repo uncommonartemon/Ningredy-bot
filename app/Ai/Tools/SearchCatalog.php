@@ -21,7 +21,7 @@ class SearchCatalog implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Search the complete local electronics catalog, including product attributes and variants. Use this before web research. Pass structured brand, type, CPU, GPU, RAM, color or price filters when the request contains them. Results explicitly show whether a product is published and active. A product whose model, SKU, MPN or EAN exactly equals a code in the query is listed first with exact_code_match=true; one whose code stands whole inside a longer code of the query (a sticker line with a lot or serial) follows with code_part_match=true and the rest in extra_in_query.';
+        return 'Search the complete local electronics catalog, including product attributes and variants. Use this before web research. Pass structured brand, type, CPU, GPU, RAM, color or price filters when the request contains them. Results explicitly show whether a product is published and active, whether it is on sale (on_sale), and whether the public site shows it (shown_on_site, with not_shown_reason: not_published, off_sale, priced_variant_inactive - on sale, its configuration with a price is switched off - or no_price - on sale, no configuration has a price). active_only lists what the site shows. A product whose model, SKU, MPN or EAN exactly equals a code in the query is listed first with exact_code_match=true; one whose code stands whole inside a longer code of the query (a sticker line with a lot or serial) follows with code_part_match=true and the rest in extra_in_query.';
     }
 
     /**
@@ -49,7 +49,7 @@ class SearchCatalog implements Tool
             ->unique()->values()->all();
         $matches = [];
         ProductVariant::query()
-            ->when($activeOnly, fn ($variant) => $variant->where('is_active', true)->whereHas('product', fn ($product) => $product->visibleInCatalog()))
+            ->when($activeOnly, fn ($variant) => $variant->available()->priced()->whereHas('product', fn ($product) => $product->visibleInCatalog()))
             ->where(fn ($variant) => $variant->whereIn(DB::raw('lower(sku)'), $codes)->orWhereIn(DB::raw('lower(mpn)'), $codes)
                 ->when($gtins !== [], fn ($gtin) => $gtin->orWhereIn('gtin', $gtins)))
             ->orderBy('id')
@@ -85,7 +85,7 @@ class SearchCatalog implements Tool
             return $matches;
         }
         ProductVariant::query()
-            ->when($activeOnly, fn ($variant) => $variant->where('is_active', true)->whereHas('product', fn ($product) => $product->visibleInCatalog()))
+            ->when($activeOnly, fn ($variant) => $variant->available()->priced()->whereHas('product', fn ($product) => $product->visibleInCatalog()))
             ->where(fn ($variant) => $variant->whereIn(DB::raw('lower(sku)'), array_keys($parts))->orWhereIn(DB::raw('lower(mpn)'), array_keys($parts)))
             ->orderBy('id')
             ->get(['id', 'product_id', 'sku', 'mpn'])
@@ -168,7 +168,8 @@ class SearchCatalog implements Tool
         }
         $variantFilter = function (Builder $variant) use ($condition, $color, $cpu, $gpu, $ramMin, $ramMax, $priceMin, $priceMax, $activeOnly): void {
             $variant->when($condition !== null, fn ($q) => $q->where('condition', $condition))
-                ->when($activeOnly, fn ($q) => $q->where('is_active', true))
+                // What the site offers: an active configuration with a price (decision of 2026-12-19).
+                ->when($activeOnly, fn ($q) => $q->available()->priced())
                 ->when($color !== '', fn ($q) => $q->where('color', 'like', $this->like($color)))
                 ->when($priceMin !== null, fn ($q) => $q->where('price', '>=', $priceMin))
                 ->when($priceMax !== null, fn ($q) => $q->where('price', '<=', $priceMax));
@@ -193,6 +194,7 @@ class SearchCatalog implements Tool
                 'variants.attributes.definition:id,key,label',
             ])
             ->when($activeOnly, fn (Builder $builder) => $builder->visibleInCatalog())
+            ->withPricedOffer()
             ->when($hasVariantFilters, fn ($q) => $q->whereHas('variants', $variantFilter))
             ->when($productType !== '', fn (Builder $builder) => $builder->where('product_type', $productType))
             ->when($brand !== '', fn (Builder $builder) => $builder->whereHas(
@@ -228,9 +230,13 @@ class SearchCatalog implements Tool
         // assistant can see the catalog already has it before paying for research.
         $exact = $this->exactCodeMatches($query, $activeOnly);
         if ($exact !== []) {
+            // Its configurations as the site offers them when active_only asks for what the site shows, so the row names
+            // the same configuration as on any other path; the other filters are not applied to a product listed for its code.
             $products = Product::query()
-                ->with(['brand:id,name', 'category:id,name,slug', 'variants' => fn ($q) => $q->orderByDesc('is_default')->orderBy('id'),
+                ->with(['brand:id,name', 'category:id,name,slug',
+                    'variants' => fn ($q) => $q->when($activeOnly, fn ($offers) => $offers->available()->priced())->orderByDesc('is_default')->orderBy('id'),
                     'variants.attributes.definition:id,key,label'])
+                ->withPricedOffer()
                 ->whereKey(array_diff(array_keys($exact), $products->modelKeys()))->get()
                 ->merge($products)
                 ->sortByDesc(fn (Product $product): int => isset($exact[$product->id]) ? (isset($exact[$product->id]['part_of']) ? 1 : 2) : 0)
@@ -254,8 +260,11 @@ class SearchCatalog implements Tool
                     'category' => $product->category?->name,
                     'status' => $product->status,
                     'active' => $product->is_active,
-                    // false = taken off sale: the card sleeps until the same product comes in again.
-                    'on_sale' => $product->isOnSale(),
+                    // on_sale false = taken off sale: the card sleeps until the same product comes in again.
+                    // shown_on_site false = the site does not show it, not_shown_reason says why: no_price is a
+                    // product on sale that waits for a price (decision of 2026-12-19), priced_variant_inactive one on
+                    // sale whose configuration with a price is switched off.
+                    ...$product->siteState(),
                     'in_stock' => (int) $product->variants->sum('quantity'),
                     'variant_id' => $variant?->id,
                     'condition' => $variant?->condition,

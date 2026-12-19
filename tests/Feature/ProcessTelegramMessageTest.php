@@ -1416,6 +1416,9 @@ class ProcessTelegramMessageTest extends TestCase
         $this->assertSame('already_in_catalog', $result['status']);
         $this->assertSame($existing->id, $result['product_id']);
         $this->assertSame(0, ProductDraft::query()->count());
+        // It has no price: on sale, and the site does not show it - the answer says so, not «it is on the site»
+        // (decision of 2026-12-19).
+        $this->assertSame([true, false, Product::NO_PRICE], [$result['on_sale'], $result['shown_on_site'], $result['not_shown_reason']]);
     }
 
     public function test_research_sends_the_real_catalog_card_when_it_recognizes_an_existing_product(): void

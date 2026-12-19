@@ -33,9 +33,11 @@ class GetSystemStatus implements Tool
             'catalog_url' => $publicUrl !== '' ? $publicUrl.'/catalog' : null,
             'admin_url' => $publicUrl !== '' ? $publicUrl.'/admin' : null,
             'telegram_webhook_url' => $publicUrl !== '' ? $publicUrl.'/api/telegram/webhook' : null,
+            // What the site shows, and what is on sale but not shown for want of a price (decision of 2026-12-19).
             'catalog' => [
                 'total' => Product::query()->count(),
-                'active' => Product::query()->visibleInCatalog()->count(),
+                'shown_on_site' => Product::query()->visibleInCatalog()->count(),
+                'waiting_for_price' => Product::query()->waitingForPrice()->count(),
                 'inactive' => Product::query()->where('is_active', false)->count(),
             ],
             'pending_drafts' => ProductDraft::query()->where('status', 'pending_review')->count(),

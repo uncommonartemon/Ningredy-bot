@@ -58,9 +58,12 @@ class AiAttributeGroupsTest extends TestCase
         $this->assertSame(0, $group->sort_order);
         $this->assertSame($group->id, $definition->attribute_group_id);
         $this->assertFalse($definition->is_variant);
-        // A second product without the characteristic: a value every product shares would be no filter.
+        // A second product without the characteristic: a value every product shares would be no filter. Both have a
+        // price, as a product the site shows does (decision of 2026-12-19).
+        $product->variants()->update(['price' => 1000]);
         Product::query()->create(['title' => 'Another product', 'category_id' => $product->category_id,
-            'product_type' => $product->product_type, 'status' => 'published', 'is_active' => true]);
+            'product_type' => $product->product_type, 'status' => 'published', 'is_active' => true])
+            ->variants()->create(['condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
         $catalog = $this->get('/catalog')->assertOk()->viewData('page')['props'];
         $this->assertContains('gpu_bus_width', array_column($catalog['facets']['attributes'], 'key'));
         $this->assertDatabaseHas('attribute_values', ['product_id' => $product->id,

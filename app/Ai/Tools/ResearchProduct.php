@@ -576,7 +576,7 @@ class ResearchProduct implements Tool
                     'product_id' => $existingProduct->id,
                     'title' => $existingProduct->title,
                     'active' => $existingProduct->is_active,
-                    'on_sale' => $existingProduct->isOnSale(),
+                    ...$existingProduct->siteState(),
                     'found_specifications' => $foundSpecifications,
                     ...($foundSpecifications === [] ? [] : ['message' => 'found_specifications — характеристики со страниц, которых в товаре нет.'
                         .' Если оператор просил их дописать, передай нужные в AddProductSpecifications (facts_json, как есть): повторный поиск не нужен.']),

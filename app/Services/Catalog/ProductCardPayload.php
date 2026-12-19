@@ -57,8 +57,7 @@ class ProductCardPayload
             'compare_at_price' => $pricing['regular_price'] !== null && $pricing['regular_price'] > $pricing['price']
                 ? $pricing['regular_price'] : ($variant?->compare_at_price !== null ? (float) $variant->compare_at_price : null),
             'own_price' => $pricing['regular_price'] !== null,
-            'price_from' => $offers->pluck('price')->reject(fn (mixed $price): bool => $price === null)
-                ->map(fn (mixed $price): string => (string) $price)->unique()->count() > 1,
+            'price_from' => $offers->pluck('price')->map(fn (mixed $price): string => (string) $price)->unique()->count() > 1,
             // How many offers the card stands for (decision of 2026-12-17): one is put into the cart from the card, more
             // are chosen on the product's page.
             'offers' => $offers->count(),

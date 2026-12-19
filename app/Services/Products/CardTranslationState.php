@@ -179,7 +179,8 @@ final class CardTranslationState
     /**
      * One line for the operator when the product still waits for a translation, or null: the
      * translation is asked by itself (at approval, by the scheduler within ten minutes) and
-     * appears on the site when it is made; until then the site shows the text it has.
+     * appears on the site when it is made; until then the site shows the text it has. For a
+     * product the site does not show - without a price, say - the site is not promised.
      */
     public function pendingNote(Product $product): ?string
     {
@@ -191,7 +192,7 @@ final class CardTranslationState
         $names = ['cs' => 'чешский', 'uk' => 'украинский', 'ru' => 'русский', 'en' => 'английский'];
 
         return '🌐 Перевод на '.$locales->map(fn (string $locale): string => $names[$locale] ?? $locale)->join(', ', ' и ')
-            .' готовится и появится на сайте сам.';
+            .($product->isShownOnSite() ? ' готовится и появится на сайте сам.' : ' готовится.');
     }
 
     /**

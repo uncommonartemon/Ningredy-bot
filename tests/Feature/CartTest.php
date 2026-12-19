@@ -201,7 +201,7 @@ class CartTest extends TestCase
         $page = $this->visit('/cart')->assertOk()->viewData('page')['props'];
         $this->assertSame([null, null, 0], [$page['shown'], $page['cart']['code'], $page['cart']['pieces']]);
         $this->assertSame([['code' => $former, 'url' => url('/cart/'.$former), 'current' => false, 'lines' => 1, 'pieces' => 2,
-            'unpriced' => 0, 'totals' => [['currency' => 'CZK', 'sum' => 1980.0]]]], $page['others']);
+            'totals' => [['currency' => 'CZK', 'sum' => 1980.0]]]], $page['others']);
 
         // The next item starts the new cart; the former stays remembered after it.
         $new = $this->send('POST', '/cart/items', ['variant_id' => $offer->id])->json('cart.code');
@@ -255,7 +255,7 @@ class CartTest extends TestCase
         $soldOut = $this->offer($product, ['price' => 18000, 'condition' => 'used', 'quantity' => 1]);
         $resting = $this->offer($this->product('Taken off sale'), ['price' => 500]);
         $deleted = $this->offer($this->product('Deleted later'), ['price' => 700]);
-        $unpriced = $this->offer($this->product('Ask for the price'), ['price' => null, 'stock_status' => 'unknown']);
+        $unpriced = $this->offer($this->product('Price taken back'), ['price' => 300, 'stock_status' => 'unknown']);
         $euro = $this->offer($this->product('Priced in euro'), ['price' => 120, 'currency' => 'EUR']);
         $code = $this->send('POST', '/cart/items', ['variant_id' => $short->id, 'quantity' => 3])->json('cart.code');
         foreach ([[$soldOut, 1], [$resting, 1], [$deleted, 1], [$unpriced, 2], [$euro, 1]] as [$offer, $quantity]) {
@@ -263,11 +263,12 @@ class CartTest extends TestCase
         }
 
         // Meanwhile two of the three were sold elsewhere, one offer sold out, a product went to sleep, a configuration
-        // was deleted.
+        // was deleted, another lost its price.
         $short->update(['quantity' => 1]);
         $soldOut->update(['quantity' => 0, 'stock_status' => 'out_of_stock']);
         $resting->product->update(['is_active' => false]);
         $deleted->delete();
+        $unpriced->update(['price' => null]);
 
         $sheet = $this->visit("/cart/{$code}")->assertOk()->viewData('page')['props']['shown'];
         $line = collect($sheet['lines'])->keyBy('variant_id');
@@ -281,16 +282,19 @@ class CartTest extends TestCase
         $this->assertSame(['gone', 0, null, null], [$line[$resting->id]['state'], $line[$resting->id]['counted'], $line[$resting->id]['url'], $line[$resting->id]['others_url']]);
         // A deleted configuration took its line.
         $this->assertFalse($line->has($deleted->id));
-        // Without a price: counted in pieces, left out of the sums, and the cart says how many.
-        $this->assertSame([null, null, 2], [$line[$unpriced->id]['price'], $line[$unpriced->id]['sum'], $sheet['unpriced']]);
+        // Without a price the offer is no longer sold (decision of 2026-12-19): still there, counted in no sum, and the
+        // product with no other price has no page to lead to.
+        $this->assertSame(['gone', 0, null, null, null, null], [$line[$unpriced->id]['state'], $line[$unpriced->id]['counted'],
+            $line[$unpriced->id]['price'], $line[$unpriced->id]['sum'], $line[$unpriced->id]['url'], $line[$unpriced->id]['others_url']]);
         // Two currencies, two totals.
         $this->assertSame([['currency' => 'CZK', 'sum' => 20000.0], ['currency' => 'EUR', 'sum' => 120.0]], $sheet['totals']);
-        $this->assertSame(1 + 2 + 1, $sheet['pieces']);
+        $this->assertSame(1 + 1, $sheet['pieces']);
         $summary = $this->send('GET', '/cart/state')->json('current');
-        $this->assertSame([4, [$short->id => 1, $unpriced->id => 2, $euro->id => 1]], [$summary['pieces'], $summary['offers']]);
-        // A sold-out line cannot be raised, only lowered or removed.
+        $this->assertSame([2, [$short->id => 1, $euro->id => 1]], [$summary['pieces'], $summary['offers']]);
+        // A sold-out line cannot be raised, only lowered or removed; nor can one without a price.
         $this->send('PUT', "/cart/{$code}/items/{$short->id}", ['quantity' => 2])->assertOk();
         $this->send('PUT', "/cart/{$code}/items/{$soldOut->id}", ['quantity' => 2])->assertStatus(422)->assertJsonPath('reason', 'gone');
+        $this->send('PUT', "/cart/{$code}/items/{$unpriced->id}", ['quantity' => 3])->assertStatus(422)->assertJsonPath('reason', 'gone');
     }
 
     public function test_a_cart_holds_fifty_lines_and_its_models_hold_the_bounds_whoever_writes(): void

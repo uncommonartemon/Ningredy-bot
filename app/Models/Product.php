@@ -16,6 +16,19 @@ class Product extends Model
 {
     use InvalidatesStaleTextTranslations;
 
+    /** Why the storefront does not show a product (`notShownReason()`). */
+    public const string NOT_PUBLISHED = 'not_published';
+
+    public const string OFF_SALE = 'off_sale';
+
+    /**
+     * On sale, and a configuration has a price, but no configuration with a price is switched on («Активен»): the price
+     * is there, and switching that configuration on shows the product. Not «without a price».
+     */
+    public const string PRICED_VARIANT_INACTIVE = 'priced_variant_inactive';
+
+    public const string NO_PRICE = 'no_price';
+
     protected $fillable = [
         'translations',
         'category_id', 'brand_id', 'canonical_key', 'product_type', 'status', 'slug',
@@ -137,17 +150,121 @@ class Product extends Model
         return $this->hasMany(ProductDraft::class, 'approved_product_id');
     }
 
-    public function scopeVisibleInCatalog(Builder $query): Builder
+    /**
+     * The shop's switch (decision of 2026-11-11): published and not taken off sale. It says what the shop sells, not what
+     * the storefront shows: that is `scopeVisibleInCatalog()`.
+     */
+    public function scopeOnSale(Builder $query): Builder
     {
         return $query
             ->where($query->getModel()->qualifyColumn('status'), 'published')
             ->where($query->getModel()->qualifyColumn('is_active'), true);
     }
 
-    /** On the storefront: published and not taken off sale. */
+    /**
+     * What the storefront shows (decision of 2026-12-19): a product on sale that has a configuration it can offer - an
+     * active one with a price (`ProductVariant::scopePriced()`). A product without a price stays in the admin, in the
+     * stock and in the chat, and appears on the site by itself when it gets a price; nothing is taken off sale. The
+     * ordinary price decides for everyone: a group's price does not show a product that has none.
+     */
+    public function scopeVisibleInCatalog(Builder $query): Builder
+    {
+        return $query->onSale()->whereHas('variants', fn (Builder $variant): Builder => $variant->available()->priced());
+    }
+
+    /**
+     * Products on sale that the storefront does not show for want of a price: no configuration has one, so they wait
+     * for one. A product whose configuration with a price is switched off does not wait for a price
+     * (`PRICED_VARIANT_INACTIVE`).
+     */
+    public function scopeWaitingForPrice(Builder $query): Builder
+    {
+        return $query->onSale()->whereDoesntHave('variants', fn (Builder $variant): Builder => $variant->priced());
+    }
+
+    /**
+     * Each product read, in the same query, with the two facts that decide whether the storefront shows it besides the
+     * switch: a configuration the storefront can offer (`has_priced_offer`), and a configuration with a price at all,
+     * switched on or not (`has_priced_variant`). A list that says for every row whether the site shows it, and why
+     * not, asks nothing more per row.
+     */
+    public function scopeWithPricedOffer(Builder $query): Builder
+    {
+        return $query->withExists([
+            'variants as has_priced_offer' => fn (Builder $variant): Builder => $variant->available()->priced(),
+            'variants as has_priced_variant' => fn (Builder $variant): Builder => $variant->priced(),
+        ]);
+    }
+
+    /**
+     * The shop's switch: published and not taken off sale. Whether the storefront shows the product is `isShownOnSite()`;
+     * the two differ for a product without a price.
+     */
     public function isOnSale(): bool
     {
         return $this->status === 'published' && $this->is_active;
+    }
+
+    /**
+     * Whether the product has an active configuration with a price. Read from `has_priced_offer` when the query asked for
+     * it (`withPricedOffer()`), else asked of the database: loaded configurations may be narrowed by a filter, or older
+     * than a save of the form.
+     */
+    public function hasPricedOffer(): bool
+    {
+        if (array_key_exists('has_priced_offer', $this->attributes)) {
+            return (bool) $this->attributes['has_priced_offer'];
+        }
+
+        return $this->variants()->available()->priced()->exists();
+    }
+
+    /**
+     * Whether a configuration has a price, switched on or not. Read from `has_priced_variant` when the query asked for
+     * it (`withPricedOffer()`), else asked of the database, as `hasPricedOffer()` is.
+     */
+    public function hasPricedVariant(): bool
+    {
+        if (array_key_exists('has_priced_variant', $this->attributes)) {
+            return (bool) $this->attributes['has_priced_variant'];
+        }
+
+        return $this->variants()->priced()->exists();
+    }
+
+    /** Whether the storefront shows the product: the same rule as `scopeVisibleInCatalog()`, for one product. */
+    public function isShownOnSite(): bool
+    {
+        return $this->notShownReason() === null;
+    }
+
+    /**
+     * Why the storefront does not show the product, or null when it does, in this order: `not_published` (a card not
+     * published), `off_sale` (taken off sale), `priced_variant_inactive` (on sale, a configuration has a price but none
+     * of those is switched on), `no_price` (on sale, no configuration has a price).
+     */
+    public function notShownReason(): ?string
+    {
+        return match (true) {
+            $this->status !== 'published' => self::NOT_PUBLISHED,
+            ! $this->is_active => self::OFF_SALE,
+            $this->hasPricedOffer() => null,
+            $this->hasPricedVariant() => self::PRICED_VARIANT_INACTIVE,
+            default => self::NO_PRICE,
+        };
+    }
+
+    /**
+     * The product's place on the storefront as the chat's tools report it: `on_sale` is the shop's switch,
+     * `shown_on_site` what the site really shows, and `not_shown_reason` why not.
+     *
+     * @return array{on_sale: bool, shown_on_site: bool, not_shown_reason: ?string}
+     */
+    public function siteState(): array
+    {
+        $reason = $this->notShownReason();
+
+        return ['on_sale' => $this->isOnSale(), 'shown_on_site' => $reason === null, 'not_shown_reason' => $reason];
     }
 
     /**

@@ -25,8 +25,12 @@ class ManageStorefrontShowcase implements Tool
     public function description(): Stringable|string
     {
         return 'The products the site\'s start page shows first («Витрина», «товары на главной»), at most '.StorefrontShowcase::LIMIT.', in order: '
-            .'the first three stand on the laptop\'s screen at the top of the start page, all of them lead the row of new products; one taken off sale or without '
-            .'a photo is skipped by the site until it can be shown; with none chosen the page takes the newest products with photos. '
+            .'the first three stand on the laptop\'s screen at the top of the start page, all of them lead the row of new products; one the site does not show '
+            .'(taken off sale, without a price, or with its configuration that has a price switched off) or without a photo is skipped by the start page until '
+            .'it can be shown: each listed product says on_sale, shown_on_site and not_shown_reason as SearchCatalog does (whether the site shows the product '
+            .'and why not: not_published, off_sale, priced_variant_inactive, no_price), has_price (a price is there, on a configuration switched on or not), '
+            .'has_photo, and shown_on_start_page (the site shows it and it has a photo: the start page shows it). '
+            .'With none chosen the page takes the newest products with photos. '
             .'action=show lists them; action=set replaces the whole list with product_ids in that order (an empty list clears it); '
             .'action=add puts product_ids at position (1-based, the end when omitted); action=remove takes product_ids out.';
     }
@@ -65,14 +69,20 @@ class ManageStorefrontShowcase implements Tool
     private function shown(): array
     {
         $ids = StorefrontShowcase::ids();
-        $products = Product::query()->whereIn('id', $ids)->withCount(['media as catalog_photos' => fn ($media) => $media->where('type', 'image')
+        $products = Product::query()->whereIn('id', $ids)->withPricedOffer()->withCount(['media as catalog_photos' => fn ($media) => $media->where('type', 'image')
             ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])])->get(['id', 'title', 'status', 'is_active'])->keyBy('id');
 
-        return ['products' => collect($ids)->values()->map(fn (int $id, int $index): array => [
-            'position' => $index + 1, 'product_id' => $id, 'title' => $products[$id]->title,
-            'on_sale' => $products[$id]->isOnSale(), 'has_photo' => $products[$id]->catalog_photos > 0,
-            'shown_on_site' => $products[$id]->isOnSale() && $products[$id]->catalog_photos > 0,
-        ])->all(), 'limit' => StorefrontShowcase::LIMIT];
+        // The start page skips one the site does not show - taken off sale, without a price (decision of 2026-12-19),
+        // with its configuration that has a price switched off - or one without a photo. shown_on_site means what it
+        // means in every tool; the start page's own answer is shown_on_start_page. has_price is whether a price is there
+        // at all: a switched-off configuration has one, and the reason says what keeps the product off the site.
+        return ['products' => collect($ids)->values()->map(function (int $id, int $index) use ($products): array {
+            $state = $products[$id]->siteState();
+
+            return ['position' => $index + 1, 'product_id' => $id, 'title' => $products[$id]->title, ...$state,
+                'has_price' => $products[$id]->hasPricedVariant(), 'has_photo' => $products[$id]->catalog_photos > 0,
+                'shown_on_start_page' => $state['shown_on_site'] && $products[$id]->catalog_photos > 0];
+        })->all(), 'limit' => StorefrontShowcase::LIMIT];
     }
 
     /**

@@ -27,6 +27,8 @@ class GetProduct implements Tool
 
         return json_encode([
             'found' => true,
+            // Whether the site shows it and why not, so the answer to «почему его нет на сайте» is not guessed from the row.
+            ...$product->siteState(),
             'product' => $product->toArray(),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }

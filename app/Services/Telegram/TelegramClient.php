@@ -12,6 +12,13 @@ use Throwable;
 
 class TelegramClient
 {
+    /** Telegram's limits, in characters: a message's text, a photo's or album's caption, the answer to a button. */
+    public const int TEXT_LIMIT = 4096;
+
+    public const int CAPTION_LIMIT = 1024;
+
+    public const int CALLBACK_ANSWER_LIMIT = 200;
+
     public function sendMessage(
         string $chatId,
         string $text,
@@ -21,7 +28,7 @@ class TelegramClient
     ): array {
         $payload = [
             'chat_id' => $chatId,
-            'text' => mb_substr($text, 0, 4096),
+            'text' => mb_substr($text, 0, self::TEXT_LIMIT),
             'disable_web_page_preview' => true,
         ];
         if ($replyMarkup !== null) {
@@ -47,7 +54,7 @@ class TelegramClient
         $payload = [
             'chat_id' => $chatId,
             'message_id' => $messageId,
-            'text' => mb_substr($text, 0, 4096),
+            'text' => mb_substr($text, 0, self::TEXT_LIMIT),
             'disable_web_page_preview' => true,
         ];
         if ($parseMode !== null) {
@@ -65,7 +72,7 @@ class TelegramClient
         return $this->post('editMessageCaption', [
             'chat_id' => $chatId,
             'message_id' => $messageId,
-            'caption' => mb_substr($caption, 0, 1024),
+            'caption' => mb_substr($caption, 0, self::CAPTION_LIMIT),
         ]);
     }
 
@@ -73,7 +80,7 @@ class TelegramClient
     {
         $payload = ['chat_id' => $chatId, 'photo' => $photoUrl];
         if ($caption !== null) {
-            $payload['caption'] = mb_substr($caption, 0, 1024);
+            $payload['caption'] = mb_substr($caption, 0, self::CAPTION_LIMIT);
         }
         if ($replyMarkup !== null) {
             $payload['reply_markup'] = $replyMarkup;
@@ -93,7 +100,7 @@ class TelegramClient
         try {
             return $this->post('answerCallbackQuery', [
                 'callback_query_id' => $callbackQueryId,
-                'text' => mb_substr($text, 0, 200),
+                'text' => mb_substr($text, 0, self::CALLBACK_ANSWER_LIMIT),
             ]);
         } catch (RuntimeException $exception) {
             report($exception);
@@ -122,7 +129,7 @@ class TelegramClient
             }
             try {
                 return $this->multipartRequest()->attach('document', $handle, basename($path))
-                    ->post('sendDocument', ['chat_id' => $chatId, 'caption' => mb_substr((string) $caption, 0, 1024)])->throw()->json();
+                    ->post('sendDocument', ['chat_id' => $chatId, 'caption' => mb_substr((string) $caption, 0, self::CAPTION_LIMIT)])->throw()->json();
             } catch (Throwable $exception) {
                 throw new RuntimeException($token === '' ? $exception->getMessage() : str_replace($token, '[redacted]', $exception->getMessage()), (int) $exception->getCode());
             } finally {
@@ -146,7 +153,7 @@ class TelegramClient
 
         $payload = [
             'chat_id' => $chatId,
-            'caption' => mb_substr((string) $caption, 0, 1024),
+            'caption' => mb_substr((string) $caption, 0, self::CAPTION_LIMIT),
         ];
 
         if ($replyMarkup !== null) {
@@ -222,7 +229,7 @@ class TelegramClient
                 $item = ['type' => 'photo', 'media' => "attach://{$name}"];
 
                 if ($index === 0 && $caption !== null) {
-                    $item['caption'] = mb_substr($caption, 0, 1024);
+                    $item['caption'] = mb_substr($caption, 0, self::CAPTION_LIMIT);
                 }
 
                 $media[] = $item;

@@ -67,6 +67,7 @@ class ManualProductCrudTest extends TestCase
             ->set('data.category_id', Category::where('slug', 'laptops')->value('id'));
         $variantKey = array_key_first($page->get('data.variants'));
         $page->set("data.variants.$variantKey.condition", 'open_box')
+            ->set("data.variants.$variantKey.price", 9990)
             ->fillForm(['title' => 'Manual open box laptop'])
             ->call('create')->assertHasNoFormErrors();
         $product = Product::where('title', 'Manual open box laptop')->sole();

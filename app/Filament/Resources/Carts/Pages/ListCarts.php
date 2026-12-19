@@ -24,7 +24,7 @@ class ListCarts extends ListRecords
      * A row's lines, pieces and sums. Counted for all the rows drawn at once (`Carts::overview()`): the queries do not
      * grow with the rows or their lines.
      *
-     * @return array{lines: list<array<string, mixed>>, pieces: int, unpriced: int, totals: list<array{currency: string, sum: float}>}
+     * @return array{lines: list<array<string, mixed>>, pieces: int, totals: list<array{currency: string, sum: float}>}
      */
     public function overviewOf(Cart $cart): array
     {

@@ -43,19 +43,18 @@ export function serial() {
 
 /**
  * The message a cart goes to the shop with: the greeting, the first lines it counts - name, condition, pieces, price -
- * how many more there are, the totals, the pieces without a price, and the address. The words come from the visitor's
- * language; the lines from the server, as the page shows them.
- * @param {{url: string, lines: object[], totals: {currency: string, sum: number}[], unpriced: number}} sheet
- * @param {{greeting: string, pieces: string, total: string, name: Function, condition: Function, price: Function, andMore: Function, unpriced: Function}} words
+ * how many more there are, the totals and the address. A line the cart counts has a price (decision of 2026-12-19). The
+ * words come from the visitor's language; the lines from the server, as the page shows them.
+ * @param {{url: string, lines: object[], totals: {currency: string, sum: number}[]}} sheet
+ * @param {{greeting: string, pieces: string, total: string, name: Function, condition: Function, price: Function, andMore: Function}} words
  * @returns {string}
  */
 export function cartMessage(sheet, words) {
     const counted = sheet.lines.filter((line) => line.counted > 0);
     const lines = counted.slice(0, MESSAGE_LINES).map((line) => {
         const what = [words.name(line), words.condition(line)].filter(Boolean).join(', ');
-        const price = line.price === null || line.price === undefined ? '' : ` × ${words.price(line.price, line.currency)}`;
 
-        return `— ${what}: ${line.counted} ${words.pieces}${price}`;
+        return `— ${what}: ${line.counted} ${words.pieces} × ${words.price(line.price, line.currency)}`;
     });
     const rest = counted.length - lines.length;
     const totals = sheet.totals.map((total) => words.price(total.sum, total.currency)).join(' + ');
@@ -65,7 +64,6 @@ export function cartMessage(sheet, words) {
         ...lines,
         rest > 0 ? words.andMore(rest) : null,
         totals ? `${words.total}: ${totals}` : null,
-        sheet.unpriced > 0 ? words.unpriced(sheet.unpriced) : null,
         sheet.url,
     ].filter(Boolean).join('\n');
 }

@@ -156,7 +156,8 @@ class CatalogFacetBuilder
 
         $priceFilters = $filters;
         unset($priceFilters['min_price'], $priceFilters['max_price']);
-        $price = $this->variants($priceFilters)->whereNotNull('price')
+        // Every offer has a price (decision of 2026-12-19): the range is read from the offers alone.
+        $price = $this->variants($priceFilters)
             ->selectRaw('MIN(price) as min_price, MAX(price) as max_price, MIN(currency) as min_currency, MAX(currency) as max_currency')->first();
 
         return [

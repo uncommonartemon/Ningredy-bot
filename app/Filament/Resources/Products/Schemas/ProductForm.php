@@ -118,11 +118,20 @@ class ProductForm
                             }),
                     ])->compact()->gridContainer()->columns(['default' => 1, '@md' => 2, '@xl' => 3])
                         ->columnSpan(['default' => 1, 'lg' => 2]),
-                    Section::make(__('Публикация'))->schema([
-                        Select::make('status')->label(__('Статус'))->options(ProductOptions::statuses())->default('published')->required(),
-                        Toggle::make('is_active')->label(__('Показывать в каталоге'))->default(true),
-                        Toggle::make('is_featured')->label(__('Рекомендуемый')),
-                    ])->compact(),
+                    Section::make(__('Публикация'))
+                        // The switch below says what the shop sells; a product on sale without a price is still not on
+                        // the site (decision of 2026-12-19), and the section says so, as the list's badge does. One whose
+                        // configuration with a price is switched off has its price: the cure is switching it on.
+                        ->description(fn (?Product $record): ?string => match ($record?->exists ? $record->notShownReason() : null) {
+                            Product::NO_PRICE => __('Не на сайте: нет цены. Укажите цену конфигурации, и товар появится на сайте.'),
+                            Product::PRICED_VARIANT_INACTIVE => __('Не на сайте: конфигурация с ценой выключена. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте.'),
+                            default => null,
+                        })
+                        ->schema([
+                            Select::make('status')->label(__('Статус'))->options(ProductOptions::statuses())->default('published')->required(),
+                            Toggle::make('is_active')->label(__('Показывать в каталоге'))->default(true),
+                            Toggle::make('is_featured')->label(__('Рекомендуемый')),
+                        ])->compact(),
                     // The product's characteristics directly above its configurations (decision of 2026-12-13).
                     Section::make(__('Характеристики и конфигурации'))
                         ->contained(false)->schema([ProductAttributeFields::forProduct(), self::variants()])->columnSpanFull(),
@@ -169,7 +178,10 @@ class ProductForm
                     // The block is named by its condition and price (`ProductVariantFormState::label()`): the name follows them.
                     Select::make('condition')->label(__('Состояние'))->options(ProductCondition::options())
                         ->default('new')->required()->live(),
-                    TextInput::make('price')->label(__('Цена'))->numeric()->minValue(0)->live(onBlur: true),
+                    // Said where the price is typed, while there is none (decision of 2026-12-19).
+                    TextInput::make('price')->label(__('Цена'))->numeric()->minValue(0)->live(onBlur: true)
+                        ->helperText(fn (Get $get): ?string => ProductVariant::pricedValue($get('price')) ? null
+                            : __('Без цены конфигурация не предлагается на сайте, а товар без единой цены не показывается.')),
                     TextInput::make('currency')->label(__('Валюта'))->default('CZK')->length(3)->live(onBlur: true),
                     // The word follows the items by itself (decision of 2026-12-12); a hint, not a paragraph, in a dense row.
                     Select::make('stock_status')->label(__('Наличие'))->options(ProductOptions::stockStatuses())->default('in_stock')->required()
@@ -199,9 +211,11 @@ class ProductForm
                 ])->compact()->columns(['default' => 1, 'md' => 3])->collapsed()->columnSpanFull(),
                 Section::make(__('Переводы конфигурации'))->compact()->schema([ProductTranslations::make(configuration: true)])->collapsed(),
             ])->defaultItems(1)->columns(1)
-            // The prices for groups are rows of their own; the form shows them as fields of the configuration.
+            // The prices for groups are rows of their own; the form shows them as fields of the configuration. A row whose
+            // price is no price (zero, decision of 2026-12-19) is none: the field is empty, as the group sees the ordinary price.
             ->mutateRelationshipDataBeforeFillUsing(fn (array $data): array => [...$data, 'group_prices' => isset($data['id'])
                 ? CustomerGroupPrice::query()->where('product_variant_id', $data['id'])->pluck('price', 'customer_group_id')
+                    ->filter(fn (mixed $price): bool => ProductVariant::pricedValue($price))
                     ->map(fn (mixed $price): string => rtrim(rtrim((string) $price, '0'), '.'))->all()
                 : [],
                 // A row per unit in stock, as many as the quantity.

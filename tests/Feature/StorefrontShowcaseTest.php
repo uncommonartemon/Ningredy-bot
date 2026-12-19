@@ -90,9 +90,10 @@ class StorefrontShowcaseTest extends TestCase
 
         $added = $call(['action' => 'add', 'product_ids' => [$products[2]->id], 'position' => 1]);
         $this->assertSame([$products[2]->id, $products[1]->id, $products[0]->id], array_column($added['products'], 'product_id'));
-        // A chosen product without a photo is said to be skipped on the site.
-        $this->assertFalse($added['products'][0]['shown_on_site']);
-        $this->assertTrue($added['products'][1]['shown_on_site']);
+        // A chosen product without a photo is said to be skipped on the start page; the site itself shows it, as every
+        // tool says.
+        $this->assertSame([false, true], [$added['products'][0]['shown_on_start_page'], $added['products'][0]['shown_on_site']]);
+        $this->assertSame([true, true], [$added['products'][1]['shown_on_start_page'], $added['products'][1]['shown_on_site']]);
 
         $call(['action' => 'add', 'product_ids' => [$products[3]->id]]);
         $call(['action' => 'remove', 'product_ids' => [$products[1]->id]]);

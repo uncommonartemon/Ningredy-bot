@@ -357,6 +357,7 @@ final class SaleAction
             foreach ($sale['refused'] as $line) {
                 $missing[] = match ($line['reason']) {
                     'off_sale' => __(':title — снят с продажи', ['title' => Carts::title($line)]),
+                    'no_price' => __(':title — без цены', ['title' => Carts::title($line)]),
                     'sold_out' => __(':title — нет в наличии', ['title' => Carts::title($line)]),
                     default => __(':title — в наличии :left шт. из :asked', ['title' => Carts::title($line), 'left' => $line['units'], 'asked' => $line['asked']]),
                 };
@@ -508,7 +509,10 @@ final class SaleAction
             ->map(fn (string $name): string => __('Группа «:name»', ['name' => $name]))->all();
     }
 
-    /** One item's price by the source chosen: the group's price for the configuration where it has one, otherwise the ordinary one. */
+    /**
+     * One item's price by the source chosen: the group's price for the configuration where it has one, otherwise the
+     * ordinary one. A group's price that is no price - zero - is none (decision of 2026-12-19), as the site reads it.
+     */
     private static function priceOf(mixed $variantId, mixed $source): mixed
     {
         if (! is_numeric($variantId)) {
@@ -517,7 +521,7 @@ final class SaleAction
         $own = is_numeric($source) ? CustomerGroupPrice::query()->where('customer_group_id', (int) $source)
             ->where('product_variant_id', (int) $variantId)->value('price') : null;
 
-        return $own ?? ProductVariant::query()->whereKey((int) $variantId)->value('price');
+        return ProductVariant::pricedValue($own) ? $own : ProductVariant::query()->whereKey((int) $variantId)->value('price');
     }
 
     /**

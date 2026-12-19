@@ -68,14 +68,19 @@ class CustomerPricing
 
     /**
      * The price to show for a configuration. `regular_price` is set only when the group's
-     * price replaced the ordinary one.
+     * price replaced the ordinary one. The ordinary price decides for everyone (decision of
+     * 2026-12-19): a configuration without one - none, or zero - has no price for anybody, and a
+     * group's own price on it is not shown.
      *
      * @return array{price: float|null, regular_price: float|null}
      */
     public function for(?ProductVariant $variant): array
     {
-        $regular = $variant?->price !== null ? (float) $variant->price : null;
-        $own = $variant === null ? null : $this->groupPrice($variant->id);
+        if ($variant === null || ! $variant->isPriced()) {
+            return ['price' => null, 'regular_price' => null];
+        }
+        $regular = (float) $variant->price;
+        $own = $this->groupPrice($variant->id);
         if ($own === null || $own === $regular) {
             return ['price' => $regular, 'regular_price' => null];
         }
@@ -91,7 +96,9 @@ class CustomerPricing
         }
         $this->groupPrices ??= CustomerGroupPrice::query()->where('customer_group_id', $group->id)
             ->pluck('price', 'product_variant_id')->all();
+        $own = $this->groupPrices[$variantId] ?? null;
 
-        return isset($this->groupPrices[$variantId]) ? (float) $this->groupPrices[$variantId] : null;
+        // A group's price that is no price - zero - is none (decision of 2026-12-19): the group sees the ordinary one.
+        return ProductVariant::pricedValue($own) ? (float) $own : null;
     }
 }

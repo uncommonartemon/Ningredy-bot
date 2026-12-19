@@ -109,7 +109,7 @@ final class StorefrontHead
      * For a search engine the page also states the product's facts (decision of 2026-12-11, schema.org
      * `Product`): its name, photos, brand and codes, and what it is offered for - the ordinary
      * price, never a group's, with the availability and the condition of each configuration on
-     * sale. A product without a price states no offer.
+     * sale. A product without a price has no page (decision of 2026-12-19), so every page states an offer.
      *
      * @param  list<string>  $images  the addresses of the product's photos, the one shown first leading
      * @param  list<array<string, mixed>>  $facts  the card's characteristics, as ProductCardPayload::shown gives them
@@ -195,7 +195,7 @@ final class StorefrontHead
      * The product as schema.org states one. What it is offered for is what a buyer is offered
      * (`ProductVariant::offeredAmong()`, decision of 2026-12-14): a single offer is an `Offer` and gives
      * the product its codes; several are an `AggregateOffer` from the lowest price to the highest,
-     * each an offer of its own at its own address.
+     * each an offer of its own at its own address. An offer always has a price (decision of 2026-12-19).
      *
      * @param  list<string>  $images
      * @return array<string, mixed>
@@ -203,8 +203,7 @@ final class StorefrontHead
     private function facts(Product $product, string $name, ?string $description, array $images, string $locale): array
     {
         $address = url('/products/'.$product->slug);
-        // An offer has a price above nothing: a configuration without one, or at zero, states none.
-        $priced = ProductVariant::offeredAmong($product->variants)->filter(fn (ProductVariant $variant): bool => (float) $variant->price > 0)->values();
+        $priced = ProductVariant::offeredAmong($product->variants);
         $offer = fn (ProductVariant $variant, bool $alone): array => array_filter([
             '@type' => 'Offer',
             'url' => $alone ? $address : $address.'?variant='.$variant->id,

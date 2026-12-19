@@ -189,10 +189,15 @@ class PhotoSourceContextTest extends TestCase
 
     private function product(): Product
     {
-        return Product::create(['canonical_key' => 'photo-context-fixture', 'slug' => 'photo-context-fixture',
+        $product = Product::create(['canonical_key' => 'photo-context-fixture', 'slug' => 'photo-context-fixture',
             'category_id' => Category::where('slug', 'laptops')->firstOrFail()->id,
             'brand_id' => Brand::firstOrCreate(['slug' => 'msi'], ['name' => 'MSI'])->id,
             'title' => 'MSI Vector', 'model' => 'A8WHG-018', 'product_type' => 'laptop',
             'status' => 'published', 'is_active' => true, 'published_at' => now()]);
+        // The site shows a product with a price (decision of 2026-12-19).
+        $product->variants()->create(['condition' => 'new', 'price' => 39990, 'currency' => 'CZK', 'stock_status' => 'in_stock',
+            'is_default' => true, 'is_active' => true]);
+
+        return $product;
     }
 }
