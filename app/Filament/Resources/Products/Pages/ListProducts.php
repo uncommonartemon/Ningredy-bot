@@ -33,8 +33,9 @@ class ListProducts extends ListRecords
     {
         return [
             'all' => Tab::make(__('Все')),
+            // What the site really shows: on sale and with a price (decision of 2026-12-19).
             'visible' => Tab::make(__('На сайте'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'published')->where('is_active', true)),
+                ->modifyQueryUsing(fn (Builder $query) => $query->visibleInCatalog()),
             // Asleep: off the storefront, the card kept for when the same product comes in again.
             'hidden' => Tab::make(__('Сняты с продажи'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->where(fn (Builder $hidden) => $hidden
@@ -42,6 +43,12 @@ class ListProducts extends ListRecords
             'sold_out' => Tab::make(__('Нет в наличии'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereDoesntHave('variants',
                     fn (Builder $variant) => $variant->where('quantity', '>', 0))),
+            // On sale, and not on the site until a configuration gets a price (decision of 2026-12-19). The tab shows
+            // while any wait, and stays for whoever is pricing the last of them.
+            'unpriced' => Tab::make(__('Без цены'))
+                ->badge(fn (): int => $this->waitingForPriceCount())->badgeColor('warning')
+                ->visible(fn (): bool => $this->activeTab === 'unpriced' || $this->waitingForPriceCount() > 0)
+                ->modifyQueryUsing(fn (Builder $query) => $query->waitingForPrice()),
             // What the operator marked for themselves (decision of 2026-12-12): products that wait for a decision,
             // each with its note. The tab shows while any wait, and stays for whoever takes the last mark off.
             'attention' => Tab::make(__('Ждут решения'))
@@ -61,6 +68,12 @@ class ListProducts extends ListRecords
                 ->visible(fn (): bool => $this->activeTab === 'untranslated' || $this->untranslatedIds() !== [])
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereKey($this->untranslatedIds())),
         ];
+    }
+
+    private function waitingForPriceCount(): int
+    {
+        // Counted at each drawing: a price given in this same request changes it.
+        return Product::query()->waitingForPrice()->count();
     }
 
     private function awaitingDecisionCount(): int

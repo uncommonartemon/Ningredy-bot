@@ -31,24 +31,27 @@ class StorefrontOffersTest extends TestCase
         // The main mark was moved to a newer configuration: at one price the main one goes first, then the older.
         $main = $this->offer($product, ['price' => 200, 'is_default' => true]);
         $cheapest = $this->offer($product, ['price' => 100, 'condition' => 'used']);
+        // Without a price, or at zero, a configuration is no offer (decision of 2026-12-19).
         $unpriced = $this->offer($product, ['price' => null, 'stock_status' => 'preorder']);
+        $this->offer($product, ['price' => 0, 'condition' => 'used']);
         $sold = $this->offer($product, ['price' => 50, 'condition' => 'refurbished', 'stock_status' => 'out_of_stock']);
         $this->offer($product, ['price' => 10, 'is_active' => false]);
 
         $page = $this->page($product);
-        $this->assertSame([$cheapest->id, $main->id, $older->id, $unpriced->id], array_column($page['variants'], 'id'));
-        $this->assertSame([100.0, 200.0, 200.0, null], array_column($page['variants'], 'price'));
+        $this->assertSame([$cheapest->id, $main->id, $older->id], array_column($page['variants'], 'id'));
+        $this->assertSame([100.0, 200.0, 200.0], array_column($page['variants'], 'price'));
         // The address names the offer the page selects; a hidden one is not selected, and without one the page
         // selects the main offer itself.
         $this->assertSame($older->id, $this->page($product, $older->id)['selected_variant_id']);
         $this->assertNull($this->page($product, $sold->id)['selected_variant_id']);
+        $this->assertNull($this->page($product, $unpriced->id)['selected_variant_id']);
         $this->assertNull($page['selected_variant_id']);
         // The same rule, asked of the database and of configurations already loaded.
-        $this->assertSame([$older->id, $main->id, $cheapest->id, $unpriced->id],
+        $this->assertSame([$older->id, $main->id, $cheapest->id],
             ProductVariant::query()->offered()->where('product_id', $product->id)->orderBy('id')->pluck('id')->all());
-        $this->assertSame([$cheapest->id, $main->id, $older->id, $unpriced->id],
+        $this->assertSame([$cheapest->id, $main->id, $older->id],
             ProductVariant::offeredAmong($product->variants()->get())->pluck('id')->all());
-        $this->assertSame([$cheapest->id, $main->id, $older->id, $unpriced->id],
+        $this->assertSame([$cheapest->id, $main->id, $older->id],
             ProductVariant::query()->offered()->cheapestFirst()->where('product_id', $product->id)->pluck('id')->all());
     }
 

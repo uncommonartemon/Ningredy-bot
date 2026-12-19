@@ -12,6 +12,7 @@ use App\Services\Products\ProductImageStorage;
 use App\Services\Products\ProductPhotoManager;
 use App\Services\Support\WorkerMemory;
 use App\Services\Telegram\DraftTelegramMessageLifecycle;
+use App\Services\Telegram\ProductCardPresenter;
 use App\Services\Telegram\TelegramCatalogDraftMedia;
 use App\Services\Telegram\TelegramClient;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -113,6 +114,7 @@ class StoreProductImages implements ShouldQueue
                         $reviewTarget,
                         $draft,
                         $product,
+                        $variant,
                         $usageFootnote,
                     );
                 } catch (Throwable $exception) {
@@ -127,7 +129,7 @@ class StoreProductImages implements ShouldQueue
             }
 
             try {
-                if ($this->sendProductPost($telegram, $chatId, $product, $usageFootnote, $draft)) {
+                if ($this->sendProductPost($telegram, $chatId, $product, $variant, $usageFootnote, $draft)) {
                     $messageLifecycle->finalizeFallbackPost($telegram, $draft);
 
                     return;
@@ -215,7 +217,7 @@ class StoreProductImages implements ShouldQueue
         }
     }
 
-    private function sendProductPost(TelegramClient $telegram, string $chatId, Product $product, string $usageFootnote = '', ?ProductDraft $draft = null): bool
+    private function sendProductPost(TelegramClient $telegram, string $chatId, Product $product, ProductVariant $variant, string $usageFootnote = '', ?ProductDraft $draft = null): bool
     {
         $media = $product->media()
             ->where('type', 'image')
@@ -236,7 +238,7 @@ class StoreProductImages implements ShouldQueue
         }
 
         $paths = $media->map(fn ($item): string => Storage::disk($item->disk)->path($item->path))->all();
-        $caption = $this->caption($product, $media->pluck('source_url')->filter()->all(), $draft).$usageFootnote;
+        $caption = $this->caption($product, $variant, $media->pluck('source_url')->filter()->all(), $draft).$usageFootnote;
         $telegram->sendMediaGroupFiles($chatId, $paths, $caption);
 
         return true;
@@ -253,11 +255,11 @@ class StoreProductImages implements ShouldQueue
         array $reviewTarget,
         ProductDraft $draft,
         Product $product,
+        ProductVariant $variant,
         string $usageFootnote = '',
     ): bool {
-        $result = data_get($draft->manualIntake(), 'target_product_id') ? 'обновлён' : 'добавлен в каталог';
         $caption = app(DraftTelegramMessageLifecycle::class)
-            ->finalizedReviewCaption($draft, "✅ Товар #{$product->id} {$result}");
+            ->finalizedReviewCaption($draft, $this->result($product, $variant, $draft, $product->notShownReason()));
 
         // Drafts created before telegram_review_caption was introduced still
         // need the old final-post fallback.
@@ -272,7 +274,7 @@ class StoreProductImages implements ShouldQueue
                 ->pluck('source_url')
                 ->filter()
                 ->all();
-            $caption = $this->caption($product, $sourceUrls, $draft).$usageFootnote;
+            $caption = $this->caption($product, $variant, $sourceUrls, $draft).$usageFootnote;
         }
 
         if ($reviewTarget['has_media']) {
@@ -293,12 +295,13 @@ class StoreProductImages implements ShouldQueue
     }
 
     /** @param array<int, string> $photoSourceUrls */
-    private function caption(Product $product, array $photoSourceUrls = [], ?ProductDraft $draft = null): string
+    private function caption(Product $product, ProductVariant $variant, array $photoSourceUrls = [], ?ProductDraft $draft = null): string
     {
         $product->loadMissing('brand');
         $identity = collect([$product->brand?->name, $product->model])->filter()->unique()->implode(' · ');
-        $result = $draft && data_get($draft->manualIntake(), 'target_product_id') ? 'обновлён' : 'добавлен в каталог';
-        $header = "✅ Товар #{$product->id} {$result}\n\n{$product->title}";
+        $reason = $product->notShownReason();
+        $result = $this->result($product, $variant, $draft, $reason);
+        $header = "{$result}\n\n{$product->title}";
 
         if ($identity !== '') {
             $header .= "\n{$identity}";
@@ -308,7 +311,13 @@ class StoreProductImages implements ShouldQueue
             AppSetting::TELEGRAM_PROXY_URL,
             (string) config('services.telegram.proxy_url'),
         ), '/');
-        $footer = $publicUrl !== '' ? "\n\n{$publicUrl}/products/{$product->slug}" : '';
+        // A product the site does not show has no page to link (decision of 2026-12-19): the post says why instead,
+        // unless its first line already did.
+        $footer = match (true) {
+            $reason === null => $publicUrl !== '' ? "\n\n{$publicUrl}/products/{$product->slug}" : '',
+            $result === ProductCardPresenter::savedNotShown($product, $reason) => '',
+            default => "\n\n".ProductCardPresenter::notShownLine($reason),
+        };
         // Still waiting for its translation when the photos are in: said once, in the card that stays.
         $translation = app(CardTranslationState::class)->pendingNote($product);
         $footer .= $translation !== null ? "\n{$translation}" : '';
@@ -318,6 +327,20 @@ class StoreProductImages implements ShouldQueue
         $available = max(0, 1024 - mb_strlen($header.$footer) - 4);
 
         return $header.($description !== '' ? "\n\n".mb_substr($description, 0, $available) : '').$footer;
+    }
+
+    /**
+     * The post's first line: what happened to the product. A card confirmed without a price is saved and appears on the
+     * site once it has a price (decision of 2026-12-19), so it is not «добавлен в каталог» like one the site shows; one
+     * whose configuration with a price is switched off appears once that is switched on; a configuration without a price
+     * added to a product the site shows is saved and offered once it has a price.
+     */
+    private function result(Product $product, ProductVariant $variant, ?ProductDraft $draft, ?string $reason): string
+    {
+        return match (true) {
+            $draft !== null && (bool) data_get($draft->manualIntake(), 'target_product_id') => "✅ Товар #{$product->id} обновлён",
+            default => ProductCardPresenter::savedNotShown($product, $reason, $variant) ?? "✅ Товар #{$product->id} добавлен в каталог",
+        };
     }
 
     /** @param array<int, string> $sourceUrls */

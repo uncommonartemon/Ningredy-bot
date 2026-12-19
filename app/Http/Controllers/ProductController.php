@@ -20,7 +20,8 @@ class ProductController extends Controller
 {
     public function __invoke(Product $product, Request $request, StorefrontHead $head): Response
     {
-        abort_unless($product->isOnSale(), 404);
+        // A product the storefront does not show - taken off sale, or without a price - has no page (decision of 2026-12-19).
+        abort_unless($product->isShownOnSite(), 404);
 
         $product->load([
             'brand:id,name,country,country_translations,website_url',

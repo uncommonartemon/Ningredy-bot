@@ -252,7 +252,7 @@ final class Carts
             $mine = $target?->items()->get()->keyBy('product_variant_id') ?? collect();
             foreach ($lines as $line) {
                 $variant = $line->variant;
-                if (! self::facts($variant->product->isOnSale(), (bool) $variant->is_active, (string) $variant->stock_status, (int) $variant->quantity, 1)['buyable']) {
+                if (! self::facts($variant->product->isOnSale(), (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->quantity, 1)['buyable']) {
                     continue;
                 }
                 $quantity = min((int) $line->quantity, self::left((string) $variant->stock_status, (int) $variant->quantity) ?? CartItem::MOST);
@@ -287,8 +287,9 @@ final class Carts
     /**
      * The whole cart as it stands now, for this visitor: what the page and the panel read, and what every change answers
      * with. A line is built as a card is (`ProductCardPayload`: the title and its translations, today's price for this
-     * visitor, the photo `OfferPhotos` gives the offer), and says what is true of it now: fewer left than asked, no
-     * longer sold, no price. Sums are by currency and counted here. The queries do not grow with the lines.
+     * visitor, the photo `OfferPhotos` gives the offer), and says what is true of it now: fewer left than asked, or no
+     * longer sold - an offer that lost its price is one no longer sold (decision of 2026-12-19). Sums are by currency
+     * and counted here. The queries do not grow with the lines.
      *
      * @return array<string, mixed>
      */
@@ -296,7 +297,7 @@ final class Carts
     {
         $read = self::clock();
         $this->seen($cart);
-        $items = $cart->items()->orderBy('created_at')->orderBy('id')->with(['variant.product' => fn ($product) => $product->with([
+        $items = $cart->items()->orderBy('created_at')->orderBy('id')->with(['variant.product' => fn ($product) => $product->withPricedOffer()->with([
             'brand:id,name', 'category:id,name,slug', 'category.translations:id,category_id,locale,name', 'variants',
             'media' => fn ($media) => OfferPhotos::shown($media)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
         ])])->get();
@@ -308,10 +309,10 @@ final class Carts
             // A line shows no characteristics: the card's are not read for it.
             $variant->setRelation('attributes', new EloquentCollection);
             $card = $this->cards->for($product, $variant);
-            $onSale = $product->isOnSale();
-            $facts = self::facts($onSale, (bool) $variant->is_active, (string) $variant->stock_status, (int) $variant->quantity, (int) $item->quantity);
+            $shown = $product->isShownOnSite();
+            $facts = self::facts($product->isOnSale(), (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->quantity, (int) $item->quantity);
             $buyable = $facts['buyable'];
-            $elsewhere = ! $buyable && $onSale && ProductVariant::offeredAmong($product->variants)
+            $elsewhere = ! $buyable && $shown && ProductVariant::offeredAmong($product->variants)
                 ->contains(fn (ProductVariant $offer): bool => $offer->id !== $variant->id && $offer->stock_status !== ProductVariant::OUT_OF_STOCK);
             $lines[] = [
                 'variant_id' => $variant->id,
@@ -321,8 +322,8 @@ final class Carts
                 'most' => $buyable ? min(CartItem::MOST, $facts['left'] ?? CartItem::MOST) : 0,
                 'state' => self::state($facts, (int) $item->quantity),
                 'left' => $facts['left'],
-                // A product off sale has no page to lead to; one no longer sold in this offer leads to its others.
-                'url' => $buyable ? $card['url'] : ($onSale ? '/products/'.$product->slug : null),
+                // A product the storefront does not show has no page to lead to; one no longer sold in this offer leads to its others.
+                'url' => $buyable ? $card['url'] : ($shown ? '/products/'.$product->slug : null),
                 'others_url' => $elsewhere ? '/products/'.$product->slug : null,
                 'title' => $card['title'],
                 'translations' => $card['translations'],
@@ -477,7 +478,7 @@ final class Carts
 
     /**
      * The offers of a product a cart can take, in the order its card shows them: the cheapest first (`offeredAmong()`).
-     * None while the product is off sale, or when every offer is switched off or sold out.
+     * None while the product is off sale, or when every offer is switched off, without a price or sold out.
      *
      * @return Collection<int, ProductVariant>
      */
@@ -486,7 +487,7 @@ final class Carts
         $onSale = $product->isOnSale();
 
         return ProductVariant::offeredAmong($product->variants)->filter(fn (ProductVariant $variant): bool => self::facts($onSale,
-            (bool) $variant->is_active, (string) $variant->stock_status, (int) $variant->quantity, 1)['buyable'])->values();
+            (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->quantity, 1)['buyable'])->values();
     }
 
     /**
@@ -496,7 +497,7 @@ final class Carts
      * is not opening: the moment the cart was last opened stays as the site left it.
      *
      * @param  iterable<Cart>  $carts  with `customer.group` loaded, or it is read for each
-     * @return array<int, array{lines: list<array<string, mixed>>, pieces: int, unpriced: int, totals: list<array{currency: string, sum: float}>}> by the cart's id
+     * @return array<int, array{lines: list<array<string, mixed>>, pieces: int, totals: list<array{currency: string, sum: float}>}> by the cart's id
      */
     public function overview(iterable $carts): array
     {
@@ -521,10 +522,12 @@ final class Carts
     /**
      * A cart as a sale takes it (rule 2 of the shop's side): each line's offer and how many of it, no more than the items
      * in stock - a sale takes items. A line that cannot be taken whole says why: `off_sale` - its product or its
-     * configuration is not sold; `sold_out` - no item in stock; `short` - fewer items than asked, and the line takes
-     * those there are. Prices are the ones the cart's customer sees (`overview()`). The cart does not change.
+     * configuration is not sold; `no_price` - its configuration has no price, so the site does not offer it and the cart
+     * counts nothing for it (decision of 2026-12-19); `sold_out` - no item in stock; `short` - fewer items than asked,
+     * and the line takes those there are. Prices are the ones the cart's customer sees (`overview()`). The cart does not
+     * change.
      *
-     * @return array{lines: list<array<string, mixed>>, refused: list<array<string, mixed>>, pieces: int, unpriced: int, totals: list<array{currency: string, sum: float}>}
+     * @return array{lines: list<array<string, mixed>>, refused: list<array<string, mixed>>, pieces: int, totals: list<array{currency: string, sum: float}>}
      */
     public function forSale(Cart $cart): array
     {
@@ -534,6 +537,7 @@ final class Carts
             $quantity = min($line['asked'], $line['units']);
             $reason = match (true) {
                 ! $line['offered'] => 'off_sale',
+                ! $line['priced'] => 'no_price',
                 $line['stock_status'] === ProductVariant::OUT_OF_STOCK || $quantity < 1 => 'sold_out',
                 $quantity < $line['asked'] => 'short',
                 default => null,
@@ -542,8 +546,7 @@ final class Carts
                 $refused[] = [...$line, 'reason' => $reason];
             }
             if ($reason === null || $reason === 'short') {
-                $taken[] = [...$line, 'quantity' => $quantity, 'counted' => $quantity,
-                    'sum' => $line['price'] === null ? null : round($line['price'] * $quantity, 2)];
+                $taken[] = [...$line, 'quantity' => $quantity, 'counted' => $quantity, 'sum' => round($line['price'] * $quantity, 2)];
             }
         }
 
@@ -557,15 +560,16 @@ final class Carts
     }
 
     /**
-     * What decides a line, the same everywhere: an offer can be bought while its product is on sale and it is active and
-     * not sold out. Its stock is known only when it is in stock with units (`left`); on preorder, «check availability»
-     * or «in stock» said by hand without units there is no known limit. A line counts what is left of what it asks.
+     * What decides a line, the same everywhere: an offer can be bought while its product is on sale and it is active, has
+     * a price (`ProductVariant::isPriced()`, decision of 2026-12-19) and is not sold out. Its stock is known only when it
+     * is in stock with units (`left`); on preorder, «check availability» or «in stock» said by hand without units there
+     * is no known limit. A line counts what is left of what it asks.
      *
      * @return array{buyable: bool, left: ?int, counted: int}
      */
-    private static function facts(bool $onSale, bool $active, string $status, int $units, int $asked): array
+    private static function facts(bool $onSale, bool $active, bool $priced, string $status, int $units, int $asked): array
     {
-        $buyable = $onSale && $active && $status !== ProductVariant::OUT_OF_STOCK;
+        $buyable = $onSale && $active && $priced && $status !== ProductVariant::OUT_OF_STOCK;
         $left = self::left($status, $units);
 
         return ['buyable' => $buyable, 'left' => $left, 'counted' => $buyable ? min($asked, $left ?? $asked) : 0];
@@ -587,30 +591,25 @@ final class Carts
     }
 
     /**
-     * Pieces, the pieces without a price, and the sums by currency in the order the currencies first come.
+     * Pieces and the sums by currency in the order the currencies first come. A line counts only what can be bought, and
+     * that has a price.
      *
-     * @param  array<int, array<string, mixed>>  $lines  with `counted`, `price`, `currency` and `sum`
-     * @return array{pieces: int, unpriced: int, totals: list<array{currency: string, sum: float}>}
+     * @param  array<int, array<string, mixed>>  $lines  with `counted`, `currency` and `sum`
+     * @return array{pieces: int, totals: list<array{currency: string, sum: float}>}
      */
     private static function totals(array $lines): array
     {
         $pieces = 0;
-        $unpriced = 0;
         $sums = [];
         foreach ($lines as $line) {
             if ($line['counted'] === 0) {
                 continue;
             }
             $pieces += $line['counted'];
-            if ($line['price'] === null) {
-                $unpriced += $line['counted'];
-
-                continue;
-            }
             $sums[$line['currency']] = round(($sums[$line['currency']] ?? 0) + $line['sum'], 2);
         }
 
-        return ['pieces' => $pieces, 'unpriced' => $unpriced,
+        return ['pieces' => $pieces,
             'totals' => array_map(fn (string $currency, float $sum): array => ['currency' => $currency, 'sum' => $sum], array_keys($sums), $sums)];
     }
 
@@ -621,7 +620,7 @@ final class Carts
      *
      * @param  list<int>  $cartIds
      * @param  array<int, CustomerPricing>|null  $prices  by the cart's id
-     * @return list<array{cart_id: int, variant_id: int, product_id: int, title: string, configuration: ?string, color: ?string, condition: ?string, sku: ?string, asked: int, counted: int, left: ?int, units: int, stock_status: string, offered: bool, buyable: bool, state: string, price: ?float, currency: string, sum: ?float}>
+     * @return list<array{cart_id: int, variant_id: int, product_id: int, title: string, configuration: ?string, color: ?string, condition: ?string, sku: ?string, asked: int, counted: int, left: ?int, units: int, stock_status: string, offered: bool, priced: bool, buyable: bool, state: string, price: ?float, currency: string, sum: ?float}>
      */
     private function standing(array $cartIds, ?array $prices = null): array
     {
@@ -636,8 +635,9 @@ final class Carts
                 'products.title as product_title', 'products.status as product_status', 'products.is_active as product_active']);
 
         return $rows->map(function (ProductVariant $variant) use ($prices): array {
+            // The product's switch, as `Product::isOnSale()` reads it, from the row joined here.
             $onSale = $variant->product_status === 'published' && (bool) $variant->product_active;
-            $facts = self::facts($onSale, (bool) $variant->is_active, (string) $variant->stock_status, (int) $variant->units, (int) $variant->asked);
+            $facts = self::facts($onSale, (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->units, (int) $variant->asked);
             $price = ($prices[(int) $variant->cart_id] ?? $this->pricing)->for($variant)['price'];
 
             return ['cart_id' => (int) $variant->cart_id, 'variant_id' => (int) $variant->id, 'product_id' => (int) $variant->product_id,
@@ -645,7 +645,7 @@ final class Carts
                 'color' => $variant->color, 'condition' => $variant->condition, 'sku' => $variant->sku,
                 'asked' => (int) $variant->asked, 'counted' => $facts['counted'], 'left' => $facts['left'], 'units' => (int) $variant->units,
                 'stock_status' => (string) $variant->stock_status, 'offered' => $onSale && (bool) $variant->is_active,
-                'buyable' => $facts['buyable'], 'state' => self::state($facts, (int) $variant->asked),
+                'priced' => $variant->isPriced(), 'buyable' => $facts['buyable'], 'state' => self::state($facts, (int) $variant->asked),
                 'price' => $price, 'currency' => $variant->currency ?: 'CZK', 'sum' => $price === null ? null : round($price * $facts['counted'], 2)];
         })->all();
     }
@@ -654,7 +654,7 @@ final class Carts
     private function buyable(int $variantId): ProductVariant
     {
         $variant = ProductVariant::query()->with('product:id,status,is_active')->find($variantId);
-        if ($variant === null || ! self::facts((bool) $variant->product?->isOnSale(), (bool) $variant->is_active, (string) $variant->stock_status, 0, 1)['buyable']) {
+        if ($variant === null || ! self::facts((bool) $variant->product?->isOnSale(), (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, 0, 1)['buyable']) {
             throw CartRefused::gone();
         }
 

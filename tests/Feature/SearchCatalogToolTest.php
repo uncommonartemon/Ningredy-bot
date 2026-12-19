@@ -234,6 +234,9 @@ class SearchCatalogToolTest extends TestCase
         $variant = $product->variants()->create([
             'fingerprint' => fake()->unique()->sha1(),
             'condition' => 'new',
+            // What the site shows has a price (decision of 2026-12-19): active_only asks for it.
+            'price' => 15000,
+            'currency' => 'CZK',
             'stock_status' => 'in_stock',
             'is_default' => true,
             'is_active' => true,

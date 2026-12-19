@@ -155,7 +155,10 @@ final class OfferAction
             ]));
         }
 
-        return __('В новый вариант «:offer» перейдёт :count шт. На сайте его можно выбрать отдельно.', ['count' => $count, 'offer' => $offer]);
+        // The site offers a variant only with a price (decision of 2026-12-19): one made without a price is not a choice there.
+        return ProductVariant::pricedValue($price)
+            ? __('В новый вариант «:offer» перейдёт :count шт. На сайте его можно выбрать отдельно.', ['count' => $count, 'offer' => $offer])
+            : __('В новый вариант «:offer» перейдёт :count шт. Без цены он на сайте не предлагается.', ['count' => $count, 'offer' => $offer]);
     }
 
     /**

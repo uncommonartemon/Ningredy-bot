@@ -85,6 +85,8 @@ class CatalogTranslationsTest extends TestCase
                 ['key' => 'wireless', 'name' => 'Bezdrátové připojení', 'value' => 'Intel Wi-Fi 6E AX211'],
             ]]],
         ));
+        // A page the site shows is one of a product with a price (decision of 2026-12-19).
+        $product->variants()->update(['price' => 18990]);
 
         $this->get(route('products.show', $product))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('product.translations.cs.title', 'Notebook')

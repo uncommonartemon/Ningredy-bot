@@ -4,6 +4,7 @@ namespace App\Services\Telegram;
 
 use App\Models\AppSetting;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Products\CatalogPhotoSelection;
 use App\Services\Products\ProductCondition;
@@ -12,6 +13,72 @@ use Throwable;
 
 class ProductCardPresenter
 {
+    /**
+     * The card's line for a product on sale that the site does not show for want of a price (decision of 2026-12-19):
+     * the real reason, and what makes it appear.
+     */
+    public const string NO_PRICE_LINE = '💰 Без цены: на сайте не показывается. Назовите цену — и товар появится на сайте.';
+
+    /**
+     * The card's line for a product on sale whose configuration with a price is switched off: the price is there, so
+     * the cure is switching that configuration on, not naming a price.
+     */
+    public const string VARIANT_OFF_LINE = '💰 Конфигурация с ценой выключена: на сайте не показывается. Включите её («Активен» в данных конфигурации) — и товар появится на сайте.';
+
+    /** What a card published without a price is, after «Товар #id»: saved, and shown once it has a price. */
+    public const string SAVED_WITHOUT_PRICE = 'сохранён. Цены нет: на сайте он появится, когда будет цена.';
+
+    /** What a card published with its configuration that has a price switched off is, after «Товар #id». */
+    public const string SAVED_VARIANT_OFF = 'сохранён. Конфигурация с ценой выключена: на сайте он появится, когда её включат.';
+
+    /**
+     * What a configuration published without a price into a product the site shows is, after «Товар #id:»: the product's
+     * page is there, this configuration is not offered on it until it has a price.
+     */
+    public const string VARIANT_SAVED_WITHOUT_PRICE = 'конфигурация сохранена. Цены у неё нет: на сайте она появится, когда будет цена.';
+
+    /** The card's line for a configuration without a price in a product the site shows: the site does not offer it. */
+    public const string VARIANT_NO_PRICE_LINE = '💰 У этой конфигурации цены нет: на сайте она не предлагается. Назовите цену — и она появится.';
+
+    /**
+     * What the chat hears when a card is published, with the configuration it published. A card is often confirmed
+     * before its price is known: then it is saved, and the site shows it once it has a price (decision of 2026-12-19).
+     * The site is named only for what it shows.
+     */
+    public static function published(Product $product, ?ProductVariant $variant = null): string
+    {
+        return self::savedNotShown($product, $product->notShownReason(), $variant)
+            ?? "✅ Товар #{$product->id} добавлен в каталог и активен.";
+    }
+
+    /**
+     * The first line for a card published on sale that the site does not show, by the reason: saved, and when it
+     * appears; and for a configuration published without a price into a product the site shows - saved, and offered
+     * once it has a price. Null for a card the site shows with this configuration, and for any other reason - one the
+     * publication itself does not put on sale.
+     */
+    public static function savedNotShown(Product $product, ?string $reason, ?ProductVariant $variant = null): ?string
+    {
+        return match (true) {
+            $reason === Product::NO_PRICE => "✅ Товар #{$product->id} ".self::SAVED_WITHOUT_PRICE,
+            $reason === Product::PRICED_VARIANT_INACTIVE => "✅ Товар #{$product->id} ".self::SAVED_VARIANT_OFF,
+            $reason === null && $variant !== null && ! $variant->isPriced() => "✅ Товар #{$product->id}: ".self::VARIANT_SAVED_WITHOUT_PRICE,
+            default => null,
+        };
+    }
+
+    /** The card's line for a product the site does not show, by the reason `Product::notShownReason()` gave; none for one it shows. */
+    public static function notShownLine(?string $reason): ?string
+    {
+        return match ($reason) {
+            null => null,
+            Product::NO_PRICE => self::NO_PRICE_LINE,
+            Product::PRICED_VARIANT_INACTIVE => self::VARIANT_OFF_LINE,
+            Product::NOT_PUBLISHED => '📝 Не опубликован: на сайте не показывается',
+            default => '💤 Снят с продажи: на сайте не показывается',
+        };
+    }
+
     /**
      * @param  array<int, int>  $productIds
      */
@@ -94,7 +161,7 @@ class ProductCardPresenter
             ->when($variantId !== null, fn ($query) => $query->whereKey($variantId))
             ->orderByDesc('is_default')->orderBy('id')->first();
         $identity = collect([$product->brand?->name, $product->model])->filter()->unique()->implode(' · ');
-        $price = $variant?->price !== null
+        $price = $variant?->isPriced()
             ? trim(number_format((float) $variant->price, 0, '.', ' ').' '.(string) ($variant->currency ?? ''))
             : null;
         $stock = match ($variant?->stock_status) {
@@ -107,8 +174,10 @@ class ProductCardPresenter
             AppSetting::TELEGRAM_PROXY_URL,
             (string) config('services.telegram.proxy_url'),
         ), '/');
-        // A product taken off sale has no public page: the link would open «не найдено».
-        $link = $publicUrl !== '' && $product->isOnSale() ? "{$publicUrl}/products/{$product->slug}" : null;
+        // A product the site does not show - taken off sale, or without a price - has no public page: the link would
+        // open «не найдено».
+        $reason = $product->notShownReason();
+        $link = $publicUrl !== '' && $reason === null ? "{$publicUrl}/products/{$product->slug}" : null;
 
         $header = implode("\n", array_filter([
             $prefixLine,
@@ -116,7 +185,8 @@ class ProductCardPresenter
             $identity !== '' && $identity !== $product->title ? $identity : null,
             $variant ? '📦 '.(ProductCondition::options()[$variant->condition] ?? $variant->condition) : null,
             implode(' · ', array_filter([$price, $stock])) ?: null,
-            $product->isOnSale() ? null : '💤 Снят с продажи: на сайте не показывается',
+            // The site shows the product, and the configuration this card shows has no price: the site does not offer it.
+            $reason === null && $variant !== null && ! $variant->isPriced() ? self::VARIANT_NO_PRICE_LINE : self::notShownLine($reason),
         ]));
 
         $attributes = collect($product->attributes)->whereNull('product_variant_id')

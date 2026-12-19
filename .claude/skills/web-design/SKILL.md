@@ -189,9 +189,8 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   turns with the pointer and leaves with the scroll because it is the drawing's own screen: do
   not animate the plate's transform apart from the drawing, and give it no `will-change` (it
   must be drawn at the size it is seen at, not scaled from a small picture).
-- The price is what the screen is for: what the page picks for it by itself has a price while the
-  catalog can give one (decision of 2026-12-11, `StorefrontHome`); a row without a price is the
-  shop's own choice or a catalog with too few prices. An open row must read full either way.
+- The price is what the screen is for, and every row has one: a product without a price is not
+  on the storefront at all (decision of 2026-12-19, which replaces "priced first" of 2026-12-11).
 - The laptop stands where its screen fills the room the words of the first screen leave
   (`standFor` in `Components/Home/LaptopWire.vue`): the lit screen never touches the words, the
   frame is a line and may pass behind them. It stands again when a line changes its width.

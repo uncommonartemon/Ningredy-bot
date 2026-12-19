@@ -175,9 +175,10 @@ class DatabaseOperatorService
                 'name' => 'required|string|max:255', 'is_active' => $bool, 'registration_open' => $bool,
                 'note' => 'nullable|string|max:2000', 'sort_order' => $order,
             ]],
+            // A group's price is a price (decision of 2026-12-19): zero is none, and no row means the ordinary price.
             'customer_group_prices' => ['model' => CustomerGroupPrice::class, 'writable' => [
                 'customer_group_id' => $fk('customer_groups', false), 'product_variant_id' => $fk('product_variants', false),
-                'price' => 'required|numeric|min:0|max:9999999999.99',
+                'price' => 'required|numeric|min:'.ProductVariant::LEAST_PRICE.'|max:9999999999.99',
             ]],
             'customers' => ['model' => Customer::class, 'create' => false,
                 'read' => ['id', 'customer_group_id', 'name', 'email', 'phone', 'company', 'is_active', 'note', 'last_login_at', 'created_at', 'updated_at'],

@@ -167,8 +167,9 @@ class CatalogDynamicFacetsTest extends TestCase
         $product = $this->product('laptops');
         $this->attribute($product, 'ram', '32 GB');
         $this->attribute($product->defaultVariant, 'ram', '16 GB');
-        $product->variants()->create(['is_active' => true]);
-        $product->variants()->create(['is_active' => true]);
+        // Two more offers of the product, inheriting its 32 GB.
+        $product->variants()->create(['is_active' => true, 'price' => 100]);
+        $product->variants()->create(['is_active' => true, 'price' => 100]);
         $second = $this->product('laptops');
         $this->attribute($second->defaultVariant, 'ram', '32 gb');
 
@@ -192,22 +193,25 @@ class CatalogDynamicFacetsTest extends TestCase
 
     public function test_price_bounds_follow_other_filters_but_do_not_shrink_to_the_selected_range(): void
     {
-        $free = $this->product('laptops', ['brand' => 'Alpha'], ['price' => 0]);
+        $cheap = $this->product('laptops', ['brand' => 'Alpha'], ['price' => 90]);
         $this->product('laptops', ['brand' => 'Alpha'], ['price' => 150]);
+        // Neither nothing nor zero is a price (decision of 2026-12-19): those products are not on the site and set no bound.
         $this->product('laptops', ['brand' => 'Alpha'], ['price' => null]);
+        $this->product('laptops', ['brand' => 'Alpha'], ['price' => 0]);
         $this->product('laptops', ['brand' => 'Beta'], ['price' => 500]);
         $this->product('components', ['brand' => 'Alpha'], ['price' => 5]);
 
         $page = $this->catalog(['category' => 'laptops', 'brands' => ['Alpha'], 'min_price' => 100, 'max_price' => 150]);
         $this->assertSame(1, $page['products']['total']);
         $this->assertNotNull($page['facets']['price']['min']);
-        $this->assertEquals(0, $page['facets']['price']['min']);
+        $this->assertEquals(90, $page['facets']['price']['min']);
         $this->assertEquals(150, $page['facets']['price']['max']);
 
-        $page = $this->catalog(['category' => 'laptops', 'brands' => ['Alpha'], 'max_price' => 0]);
+        $page = $this->catalog(['category' => 'laptops', 'brands' => ['Alpha'], 'max_price' => 90]);
         $this->assertSame(1, $page['products']['total']);
-        $this->assertSame($free->id, $page['products']['data'][0]['id']);
-        $this->assertSame(0.0, $page['products']['data'][0]['price']);
+        $this->assertSame($cheap->id, $page['products']['data'][0]['id']);
+        $this->assertSame(90.0, $page['products']['data'][0]['price']);
+        $this->assertSame(0, $this->catalog(['category' => 'laptops', 'brands' => ['Alpha'], 'max_price' => 0])['products']['total']);
 
         $page = $this->catalog(['category' => 'laptops', 'min_price' => 200, 'max_price' => 100]);
         $this->assertSame(1, $page['products']['total']);
@@ -248,21 +252,26 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->assertSame([$category->slug], array_column($page['facets']['trail'], 'slug'));
         $this->assertSame([], $page['facets']['tiles']);
 
+        // A product without a price is not on the site (decision of 2026-12-19): its category lists nothing and
+        // invents no bounds.
         $page = $this->catalog(['category' => 'components']);
-        $this->assertSame(1, $page['products']['total']);
+        $this->assertSame(0, $page['products']['total']);
         $this->assertNull($page['facets']['price']['min']);
         $this->assertNull($page['facets']['price']['max']);
     }
 
-    public function test_visible_products_without_active_offers_are_counted_until_a_variant_filter_is_used(): void
+    public function test_a_product_without_an_active_offer_is_not_counted_with_a_variant_filter_or_without_one(): void
     {
+        // Its only configuration is switched off: the site has nothing of it to offer, so it is not shown (decision of
+        // 2026-12-19), and its switched-off price sets no bound.
         $this->product('laptops');
         $noOffer = $this->product('laptops', variant: ['is_active' => false, 'price' => 999999]);
         $this->product('laptops', ['brand' => 'Other brand'], ['color' => 'Silver']);
 
         $page = $this->catalog(['category' => 'laptops']);
-        $this->assertSame(3, $page['products']['total']);
-        $this->assertSame(2, $this->option($page, 'columns', 'brands', 'Test brand')['count']);
+        $this->assertSame(2, $page['products']['total']);
+        $this->assertNotContains($noOffer->id, array_column($page['products']['data'], 'id'));
+        $this->assertSame(1, $this->option($page, 'columns', 'brands', 'Test brand')['count']);
         $this->assertSame(1, $this->option($page, 'columns', 'colors', 'Black')['count']);
         $this->assertEquals(100, $page['facets']['price']['max']);
 

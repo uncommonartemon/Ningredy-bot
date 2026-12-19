@@ -9,7 +9,8 @@ import '../../../css/cart.css';
 
 // A cart's lines, the same in the panel and on the page (decision of 2026-12-17): the photo, the name as a link, the
 // condition, the configuration's own name unless it is the base one, the colour; the price, the quantity, the sum and
-// a way to take the line out. A line says what is true of it now: fewer left than asked, no longer sold, no price.
+// a way to take the line out. A line says what is true of it now: fewer left than asked, or no longer sold - an offer
+// that lost its price is one no longer sold, and shows that its price is not stated (decision of 2026-12-19).
 const props = defineProps({ sheet: { type: Object, required: true }, compact: { type: Boolean, default: false } });
 const { t, translatedText, variantText } = useI18n();
 const { formatPrice } = usePrice();

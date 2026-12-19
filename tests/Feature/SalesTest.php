@@ -339,6 +339,8 @@ class SalesTest extends TestCase
         $memory = $this->variant('Kingston Fury 16 GB', quantity: 2, price: 600);
         $wholesale = CustomerGroup::query()->create(['name' => 'Wholesale']);
         CustomerGroupPrice::query()->create(['customer_group_id' => $wholesale->id, 'product_variant_id' => $drives->id, 'price' => 800]);
+        // A group's price of zero is no price (decision of 2026-12-19): the line takes the ordinary one, as the site does.
+        CustomerGroupPrice::query()->create(['customer_group_id' => $wholesale->id, 'product_variant_id' => $memory->id, 'price' => 0]);
         $partner = Customer::query()->create(['customer_group_id' => $wholesale->id, 'name' => 'Ivan Novák', 'email' => 'ivan@example.test',
             'password' => 'secret-password', 'is_active' => true]);
         $walkIn = Customer::query()->create(['name' => 'Petra', 'email' => 'petra@example.test', 'password' => 'secret-password', 'is_active' => true]);
@@ -615,7 +617,8 @@ class SalesTest extends TestCase
         // «продан 35312 за 20 крон Ивану, наличными»: the code names the configuration.
         $answer = $tool(['items' => [['ref' => '35312', 'price' => 20, 'currency' => 'czk']], 'buyer_name' => 'Иван', 'payment_method' => 'cash']);
         $this->assertSame([true, 'S-000001', 20.0, 'CZK', 'Иван'], [$answer['ok'], $answer['sale'], (float) $answer['total'], $answer['currency'], $answer['buyer_name']]);
-        $this->assertSame([['product_id' => $drives->product_id, 'title' => 'Samsung PM9A1 512 GB', 'in_stock' => 2, 'on_sale' => true]], $answer['left']);
+        $this->assertSame([['product_id' => $drives->product_id, 'title' => 'Samsung PM9A1 512 GB', 'in_stock' => 2, 'on_sale' => true,
+            'shown_on_site' => true, 'not_shown_reason' => null]], $answer['left']);
         $this->assertDatabaseHas('ai_operations', ['tool' => 'RecordSale', 'action' => 'record_sale', 'status' => 'completed']);
         // Nobody wrote what the item was bought for: the answer says the profit is not known, so the person is asked.
         $this->assertSame([null, 1], [$answer['profit'], $answer['without_purchase_price']]);

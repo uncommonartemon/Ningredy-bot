@@ -38,10 +38,13 @@ class CartRefused extends RuntimeException
         return new self('twice', __('Эта конфигурация уже есть в корзине: измените количество в её строке.'));
     }
 
-    /** Only an offer that can be bought is added: its product on sale, the configuration active and not sold out. */
+    /**
+     * Only an offer that can be bought is added: its product on sale, the configuration active, with a price (decision of
+     * 2026-12-19) and not sold out.
+     */
     public static function gone(): self
     {
-        return new self('gone', __('Эта конфигурация сейчас не продаётся: товар снят с продажи, конфигурация выключена или распродана.'));
+        return new self('gone', __('Эта конфигурация сейчас не продаётся: товар снят с продажи, конфигурация выключена, без цены или распродана.'));
     }
 
     /** Where the stock is known, no more than there is can be asked for. */

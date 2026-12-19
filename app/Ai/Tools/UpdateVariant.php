@@ -21,7 +21,9 @@ class UpdateVariant implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Update a concrete product variant (a configuration): price, currency, stock status, quantity, color, name, SKU, part number (mpn), EAN (gtin), condition, warranty in months. Requires variant ID.';
+        return 'Update a concrete product variant (a configuration): price, currency, stock status, quantity, color, name, SKU, part number (mpn), EAN (gtin), condition, warranty in months. Requires variant ID. '
+            .'Returns the product\'s state after the change, as SearchCatalog does: on_sale, shown_on_site and not_shown_reason '
+            .'(not_published, off_sale, priced_variant_inactive, no_price). A price above zero is a price; 0 is none.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -65,7 +67,10 @@ class UpdateVariant implements Tool
                 $variant->update($changes);
                 $retranslate = $variant->wasChanged(['name', 'color']) ? (int) $variant->product_id : null;
 
-                return ['variant_id' => $variant->id, 'product_id' => $variant->product_id, 'changed' => array_keys($changes)];
+                // Whether the site shows the product now, read after the change: a price brings a product on sale to the
+                // site, a price of 0 is none (decision of 2026-12-19), and one taken off sale stays off it.
+                return ['variant_id' => $variant->id, 'product_id' => $variant->product_id, 'changed' => array_keys($changes),
+                    ...$variant->product->siteState()];
             },
             ProductVariant::class,
             $variantId,

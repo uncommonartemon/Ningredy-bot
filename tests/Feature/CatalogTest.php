@@ -119,11 +119,15 @@ class CatalogTest extends TestCase
     public function test_zero_maximum_price_is_a_real_filter(): void
     {
         $category = Category::where('slug', 'laptops')->firstOrFail();
+        // Zero is no price (decision of 2026-12-19): the free item is not on the site.
         $free = $this->product($category, ['title' => 'Free item']);
         $free->defaultVariant()->update(['price' => 0]);
-        $this->product($category, ['title' => 'Paid item']);
+        $paid = $this->product($category, ['title' => 'Paid item']);
+        // A maximum of zero still filters: nothing the site shows costs nothing.
         $this->get('/catalog?max_price=0')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('products.total', 1)->where('products.data.0.id', $free->id)->where('products.data.0.price', 0));
+            ->where('products.total', 0));
+        $this->get('/catalog')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('products.total', 1)->where('products.data.0.id', $paid->id));
     }
 
     public function test_inherited_attributes_remain_visible_with_variant_overrides_and_units(): void

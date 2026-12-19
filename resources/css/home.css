@@ -182,7 +182,6 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .gallery__title { font: 700 clamp(17px, 1.4vw, 21px)/1.3 'Manrope Variable', sans-serif; overflow-wrap: anywhere; }
 .gallery__price { font: 800 clamp(26px, 2.4vw, 36px)/1 var(--poster); font-variant-numeric: tabular-nums; }
 /* A missing price is a fact, not a headline. */
-.gallery__price--none { color: var(--muted); font: 500 13px/1.4 'Manrope Variable', sans-serif; }
 .gallery__more { display: grid; align-content: center; justify-items: start; gap: 6px; padding: 0 6vw 0 2vw; }
 .gallery__more span { font-size: clamp(64px, 9vw, 150px); line-height: .86; }
 .gallery__more svg { width: clamp(44px, 5vw, 84px); transition: transform .3s; }

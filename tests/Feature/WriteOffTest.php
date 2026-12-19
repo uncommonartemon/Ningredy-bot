@@ -194,7 +194,8 @@ class WriteOffTest extends TestCase
         $answer = $tool(['items' => [['ref' => 's4ewnx0r']], 'reason' => 'разбит экран', 'written_off_at' => '2026-12-10']);
         $this->assertSame([true, 1, 'разбит экран', 600, 0, [['unit' => $first->code, 'product' => 'Samsung PM9A1 512 GB', 'serial_number' => 'S4EWNX0R', 'purchase_price' => 600]]],
             [$answer['ok'], $answer['written_off'], $answer['reason'], $answer['purchase_total'], $answer['without_purchase_price'], $answer['units']]);
-        $this->assertSame([['product_id' => $variant->product_id, 'title' => 'Samsung PM9A1 512 GB', 'in_stock' => 3, 'on_sale' => true]], $answer['left']);
+        $this->assertSame([['product_id' => $variant->product_id, 'title' => 'Samsung PM9A1 512 GB', 'in_stock' => 3, 'on_sale' => true,
+            'shown_on_site' => true, 'not_shown_reason' => null]], $answer['left']);
         $this->assertSame([StockUnit::WRITTEN_OFF, '2026-12-10'], [$first->fresh()->status, $first->fresh()->written_off_at->toDateString()]);
         $this->assertDatabaseHas('ai_operations', ['tool' => 'WriteOffStock', 'action' => 'write_off', 'status' => 'completed']);
 

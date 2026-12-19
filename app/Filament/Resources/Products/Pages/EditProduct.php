@@ -77,7 +77,8 @@ class EditProduct extends EditRecord
         return [
             Action::make('openCatalog')->label(__('Открыть на сайте'))->icon('heroicon-o-arrow-top-right-on-square')
                 ->url(fn (): string => route('products.show', $this->record), true)
-                ->visible(fn (): bool => $this->record->status === 'published' && $this->record->is_active),
+                // Only a page the site shows: one without a price answers «not found» (decision of 2026-12-19).
+                ->visible(fn (): bool => $this->record->isShownOnSite()),
             ViewAction::make(),
             $this->productAiAssistantAction(),
             $this->getSaveFormAction()->formId('form')->keyBindings([]),

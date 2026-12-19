@@ -13,6 +13,7 @@ use App\Filament\Support\CharacteristicsFilter;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductSearchHint;
+use App\Filament\Support\ProductVisibility;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -41,7 +42,8 @@ class ProductsTable
 {
     public static function configure(Table $table): Table
     {
-        return $table->modifyQueryUsing(fn ($query) => $query->with(['defaultVariant', 'category.translations', 'brand']))
+        // Whether the site shows each row is read with the rows (`withPricedOffer()`): the badge asks nothing per row.
+        return $table->modifyQueryUsing(fn ($query) => $query->with(['defaultVariant', 'category.translations', 'brand'])->withPricedOffer())
             ->extraAttributes(['class' => 'products-table-compact'])
             ->reorderableColumns()
             // One search for every place of the admin that looks for a product (ProductSearch): the words in
@@ -75,28 +77,19 @@ class ProductsTable
                     ->suffix(fn (Product $record): string => filled($record->defaultVariant?->currency) ? ' '.$record->defaultVariant->currency : '')
                     ->tooltip(__('product-table.primary_variant'))->placeholder('—')->alignEnd()
                     // Sorted by the price the row shows, the main configuration's (decision of 2026-12-12); a product
-                    // without a price is last either way - it has no place among the prices.
+                    // without a price is last either way - it has no place among the prices. None and zero are no price
+                    // alike (decision of 2026-12-19): whether the main configuration has one is asked of `scopePriced()`.
                     ->sortable(query: function (Builder $query, string $direction): Builder {
-                        $price = ProductVariant::query()->select('price')->whereColumn('product_variants.product_id', 'products.id')
-                            ->where('is_default', true)->limit(1);
+                        $main = fn (): Builder => ProductVariant::query()->whereColumn('product_variants.product_id', 'products.id')
+                            ->where('is_default', true);
+                        $price = $main()->select('price')->limit(1);
+                        $priced = $main()->selectRaw('1')->priced();
 
-                        return $query->orderByRaw('('.$price->toSql().') is null', $price->getBindings())->orderBy($price, $direction);
+                        return $query->orderByRaw('not exists ('.$priced->toSql().')', $priced->getBindings())->orderBy($price, $direction);
                     })->toggleable(),
-                TextColumn::make('visibility')->label(__('product-table.visibility'))->badge()
-                    ->state(fn (Product $record): string => $record->status === 'published'
-                        ? ($record->is_active ? 'visible' : 'hidden') : $record->status)
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'visible' => __('product-table.visible'), 'hidden' => __('product-table.hidden'),
-                        default => ProductOptions::statuses()[$state] ?? __('Черновик'),
-                    })
-                    ->color(fn (string $state): string => match ($state) {
-                        'visible' => 'success', 'draft' => 'warning', default => 'gray',
-                    })
-                    // Sorted as the badge reads: on the site, hidden from it, then the cards not published, by their state.
-                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
-                        ->orderByRaw("case when products.status = 'published' and products.is_active = 1 then 0 when products.status = 'published' then 1 else 2 end "
-                            .($direction === 'desc' ? 'desc' : 'asc'))
-                        ->orderBy('products.status', $direction))->toggleable(),
+                // On the site, on sale without a price (decision of 2026-12-19), on sale with its configuration that has a
+                // price switched off, taken off sale, or the card's status.
+                ProductVisibility::column()->toggleable(),
                 // Units on hand across all of the product's offers (operator, 2026-11-08).
                 TextColumn::make('variants_sum_quantity')->label(__('На складе, шт.'))->sum('variants', 'quantity')
                     ->numeric()->placeholder('—')->alignEnd()->sortable()->toggleable(),
@@ -152,10 +145,12 @@ class ProductsTable
                         isset(self::priced($data)['from']) ? Indicator::make(__('Цена от').' '.self::priced($data)['from'])->removeField('from') : null,
                         isset(self::priced($data)['until']) ? Indicator::make(__('Цена до').' '.self::priced($data)['until'])->removeField('until') : null,
                     ]))),
+                // No configuration with a price (none or zero, `ProductVariant::scopePriced()`), whatever the product's state;
+                // the tab «Без цены» lists those on sale that the site does not show for it.
                 Filter::make('unpriced')->label(__('Без цены'))->toggle()
                     // Asked only when switched on: a filter whose state is not kept counts as on for Filament.
                     ->query(fn (Builder $query, array $data): Builder => ($data['isActive'] ?? false) !== true ? $query
-                        : $query->whereDoesntHave('variants', fn (Builder $variant): Builder => $variant->whereNotNull('price'))),
+                        : $query->whereDoesntHave('variants', fn (Builder $variant): Builder => $variant->priced())),
                 CharacteristicsFilter::make(),
             ])
             // A block above the list, folded away when not needed: a category brings a dozen characteristic

@@ -76,7 +76,7 @@ class StorefrontShowcasePage extends Page implements HasForms
                         Product::query()->whereIn('id', $values)->get()))
                     ->searchPrompt(__('Название, бренд, модель или код'))
                     ->noSearchResultsMessage(__('Таких товаров нет'))
-                    ->helperText(__('Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
+                    ->helperText(__('Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи, без цены, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
             ]),
             // The catalog comes in portions of this size (decision of 2026-12-05).
             Section::make(__('Каталог'))->schema([
@@ -149,24 +149,32 @@ class StorefrontShowcasePage extends Page implements HasForms
     }
 
     /**
-     * One line per product: what it is, its price and whether the site can show it.
+     * One line per product: what it is, its price and whether the site can show it - on sale, with a price (decision of
+     * 2026-12-19: «без цены» says why one is skipped, and so does a configuration with a price that is switched off)
+     * and with a photo.
      *
      * @param  Collection<int, Product>  $products
      * @return array<string, string>
      */
     private function options(Collection $products): array
     {
-        $products->loadMissing(['brand:id,name', 'variants' => fn ($query) => $query->available()->orderByDesc('is_default')->orderBy('id')])
+        $products->loadMissing(['brand:id,name', 'variants' => fn ($query) => $query->available()->priced()->orderByDesc('is_default')->orderBy('id')])
             ->loadCount(['media as photos_count' => fn (Builder $media) => $media->where('type', 'image')
-                ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])]);
+                ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])])
+            // A price there may be, on a configuration switched off: asked of all the products at once.
+            ->loadExists(['variants as has_priced_variant' => fn (Builder $variant): Builder => $variant->priced()]);
 
         return $products->mapWithKeys(function (Product $product): array {
-            $variant = $product->variants->whereNotNull('price')->first();
+            $variant = $product->variants->first();
 
             return [(string) $product->id => implode(' · ', array_filter([
                 '#'.$product->id.' '.$product->title,
                 $product->brand?->name,
-                $variant ? number_format((float) $variant->price, 0, ',', ' ').' '.($variant->currency ?: 'CZK') : __('без цены'),
+                match (true) {
+                    $variant !== null => number_format((float) $variant->price, 0, ',', ' ').' '.($variant->currency ?: 'CZK'),
+                    $product->hasPricedVariant() => __('конфигурация с ценой выключена'),
+                    default => __('без цены'),
+                },
                 $product->isOnSale() ? __('в продаже') : __('снят с продажи'),
                 $product->photos_count > 0 ? __('с фото') : __('без фото'),
             ]))];

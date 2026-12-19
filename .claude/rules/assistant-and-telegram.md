@@ -23,7 +23,8 @@ The operator runs the shop from the chat. The bot must be able to do anything wi
 ## Tools
 
 - A dedicated tool beats the generic database tool when the action has a meaning of its own (take off sale, prepare deletion): it records an operation for the audit and returns what the bot should say.
-- A tool returns facts the answer needs (`on_sale`, `in_stock`), so the model does not guess.
+- A tool returns facts the answer needs (`on_sale`, `in_stock`, `shown_on_site` with `not_shown_reason`), so the model does not guess. "On sale" is the shop's switch, "shown on the site" is what a buyer finds (decision of 2026-12-19): a text or a link says "on the site" only for the second, and names the real reason otherwise (`Product::notShownReason()`, `ProductCardPresenter::notShownLine()`). The three keys mean the same in every tool, `UpdateVariant` included (read after the change); the start page has a key of its own, `shown_on_start_page`. A configuration without a price is not offered even in a product the site shows, and its card says so.
+- Telegram's limits are the constants of `TelegramClient` (`TEXT_LIMIT`, `CAPTION_LIMIT`, `CALLBACK_ANSWER_LIMIT`). A text that replaces part of a post already sent is fitted before it is sent (`finalizedReviewCaption()` shortens the body and keeps the footer): the client cuts the tail, and the tail is the source link.
 - Reversible actions run at once. Deletion always goes through a confirmation the application builds (`TelegramCatalogDeletion::confirmation()`), and the confirmation offers the reversible alternative.
 
 ## Texts

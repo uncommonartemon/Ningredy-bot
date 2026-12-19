@@ -12,7 +12,7 @@ const { t, categoryName, translatedText, attributeLabel, attributeValue, attribu
 const title = computed(() => translatedText(props.product.translations, 'title') || props.product.title);
 const highlights = computed(() => cardAttributes(props.product.attributes || [], props.product.card_keys || []).slice(0, 4));
 const { formatPrice, priceFrom } = usePrice();
-const discount = computed(() => props.product.price !== null && Number(props.product.compare_at_price) > Number(props.product.price));
+const discount = computed(() => Number(props.product.compare_at_price) > Number(props.product.price));
 // A card standing for one offer that can be bought puts it into the cart (decision of 2026-12-17); a card standing for
 // several says to choose one on the product's page, and a sold-out one stays a way to its page. The rest of the card is
 // one link: its name, stretched over the card, so the button is not inside a link.

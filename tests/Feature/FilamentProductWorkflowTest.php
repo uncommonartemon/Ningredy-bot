@@ -71,7 +71,9 @@ class FilamentProductWorkflowTest extends TestCase
         $page->fillForm(['title' => 'Second workflow product'])->call('create')->assertHasNoFormErrors();
         $this->assertSame(1, Product::where('title', 'First workflow product')->sole()->media()->count());
         $second = Product::where('title', 'Second workflow product')->sole();
-        $this->assertTrue(Product::visibleInCatalog()->whereKey($second->id)->exists());
+        // On sale, and not on the site until it has a price (decision of 2026-12-19).
+        $this->assertTrue(Product::onSale()->whereKey($second->id)->exists());
+        $this->assertSame(Product::NO_PRICE, $second->notShownReason());
         $this->assertSame('draft', Product::where('title', 'First workflow product')->sole()->status);
         $this->assertSame(0, $second->media()->count());
         $this->assertNull($second->variants()->sole()->price);

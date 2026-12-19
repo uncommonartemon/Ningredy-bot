@@ -108,8 +108,8 @@ const facts = computed(() => [
     [copy.value.country, countryName(props.product.brand)],
 ].filter(([, value]) => hasValue(value)));
 const hasDiscount = computed(() => hasValue(variant.value?.price) && Number(variant.value?.compare_at_price) > Number(variant.value.price));
+// Every offer the page lists has a price (decision of 2026-12-19): a product without one has no page.
 const formatPrice = (value, currency) => {
-    if (!hasValue(value)) return t('priceUnavailable');
     try {
         return new Intl.NumberFormat(localeTag.value, { style: 'currency', currency: currency || 'CZK', maximumFractionDigits: 0 }).format(value);
     } catch {

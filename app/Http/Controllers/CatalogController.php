@@ -119,11 +119,12 @@ class CatalogController extends Controller
     private function applySort(Builder $query, array $filters, Request $request): void
     {
         match ($filters['sort'] ?? 'newest') {
-            // Both ways by the price the card shows: the cheapest offer that matches (decision of 2026-12-14).
+            // Both ways by the price the card shows: the cheapest offer that matches (decision of 2026-12-14). Every product
+            // listed has one, and every offer a price (decision of 2026-12-19).
             'price_asc', 'price_desc' => $query->withMin(
                 ['variants as catalog_price' => fn (Builder $variant) => $this->filterQuery->variants($variant, $filters)],
                 'price',
-            )->orderByRaw('catalog_price IS NULL')->orderBy('catalog_price', $filters['sort'] === 'price_desc' ? 'desc' : 'asc'),
+            )->orderBy('catalog_price', $filters['sort'] === 'price_desc' ? 'desc' : 'asc'),
             // By the name the visitor reads (decision of 2026-12-05): the stored name is the one the
             // bot wrote, and a list ordered by it looked shuffled under the names on the cards.
             'title' => $this->orderByName($query, CatalogLocales::visitorLocale($request)),

@@ -48,7 +48,6 @@ const message = computed(() => (sheet.value?.pieces ? cartMessage(sheet.value, {
     condition: (line) => (line.condition ? t(`condition.${line.condition}`, line.condition) : null),
     price: (value, currency) => formatPrice(value, currency),
     andMore: (count) => t('cart.andMore').replace('{n}', count),
-    unpriced: (count) => t('cart.unpriced').replace('{n}', count),
 }) : ''));
 const writeTo = (channel) => contactHref(channel, message.value, `${t('cart.title')} ${sheet.value.code}`);
 

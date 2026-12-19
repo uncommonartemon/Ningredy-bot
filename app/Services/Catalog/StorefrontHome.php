@@ -31,13 +31,13 @@ class StorefrontHome
     {
         $visible = Product::query()->visibleInCatalog()
             ->get(['id', 'category_id', 'brand_id', 'product_type', 'published_at']);
-        // What the catalog offers (decision of 2026-12-14): a sold-out offer beside others on sale is neither counted nor priced.
+        // What the catalog offers (decision of 2026-12-14): a sold-out offer beside others on sale is neither counted nor
+        // priced. Every offer has a price (decision of 2026-12-19).
         $configurations = ProductVariant::query()->offered()->whereIn('product_id', $visible->pluck('id'))
             ->get(['product_id', 'condition', 'price', 'currency'])
             ->map(fn (ProductVariant $variant): array => ['product_id' => (int) $variant->product_id,
-                'condition' => (string) $variant->condition, 'price' => $variant->price === null ? null : (float) $variant->price,
+                'condition' => (string) $variant->condition, 'price' => (float) $variant->price,
                 'currency' => $variant->currency ?: 'CZK']);
-        $priced = $configurations->whereNotNull('price')->values();
         $ways = new CategoryWays(CategoryWays::activeCategories(), $visible->countBy('category_id'));
         $chosen = $this->chosen();
         $withPhotos = fn (Builder $query): Builder => $query->whereHas('media', fn (Builder $media) => $this->catalogImages($media));
@@ -45,25 +45,20 @@ class StorefrontHome
         return [
             // On the laptop's screen at the top of the page: the shop's choice first, then laptops
             // with photos, newest first - the shop is mostly laptops and this screen is its face.
-            // The price is what the screen is for, so what the page picks by itself has one while
-            // the catalog can give it (decision of 2026-12-11): a product without a price takes a
-            // row only when priced ones are too few. The shop's own choice stays as it was made.
             'screen' => $this->cardsOf($chosen->concat($withPhotos($this->cardQuery())->whereNotIn('id', $chosen->pluck('id'))
-                ->withExists(['variants as has_price' => fn (Builder $variant) => $variant->available()->whereNotNull('price')])
-                ->orderByDesc('has_price')
                 ->orderByRaw("CASE WHEN product_type = 'laptop' THEN 0 ELSE 1 END")
-                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get())->take(self::ON_SCREEN), priced: true),
+                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get())->take(self::ON_SCREEN)),
             'arrivals' => $this->cardsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
             'ways' => $this->ways($visible, $configurations),
-            'categories' => $this->categories($ways, $visible, $priced),
+            'categories' => $this->categories($ways, $visible, $configurations),
             'brands' => $this->brands($visible),
-            'budgets' => $this->budgets($priced->groupBy('product_id')),
+            'budgets' => $this->budgets($configurations->groupBy('product_id')),
             'stats' => [
                 'products' => $visible->count(),
                 'in_stock' => ProductVariant::query()->offered()->where('stock_status', 'in_stock')
                     ->whereIn('product_id', $visible->pluck('id'))->distinct()->count('product_id'),
-                'lowest' => $this->lowest($priced),
+                'lowest' => $this->lowest($configurations),
                 'updated_at' => $visible->max('published_at')?->toIso8601String(),
             ],
         ];
@@ -108,15 +103,13 @@ class StorefrontHome
     }
 
     /**
-     * The cards of the products, each with its first configuration; with $priced, with the first
-     * one that has a price, so a product is not shown without a price it has.
+     * The cards of the products, each with its first offer: the cheapest.
      *
      * @return list<array<string, mixed>>
      */
-    private function cardsOf(Collection $products, bool $priced = false): array
+    private function cardsOf(Collection $products): array
     {
-        return $products->map(fn (Product $product): array => $this->cards->for($product,
-            ($priced ? $product->variants->firstWhere('price', '!==', null) : null) ?? $product->variants->first()))->values()->all();
+        return $products->map(fn (Product $product): array => $this->cards->for($product, $product->variants->first()))->values()->all();
     }
 
     /**
@@ -125,7 +118,7 @@ class StorefrontHome
      * counted - the same condition and type filters the catalog applies - and the lowest price of
      * that slice. A way that holds nothing is left out.
      *
-     * @param  Collection<int, array{product_id: int, condition: string, price: ?float, currency: string}>  $configurations
+     * @param  Collection<int, array{product_id: int, condition: string, price: float, currency: string}>  $configurations
      * @return list<array{key: string, count: int, lowest: ?array{price: float, currency: string}, href: string}>
      */
     private function ways(Collection $visible, Collection $configurations): array
@@ -137,7 +130,7 @@ class StorefrontHome
             // A condition filter lists products with an available configuration in that condition.
             'restored' => [['condition' => $restored], $configurations->whereIn('condition', $restored)],
             'new' => [['condition' => ['new']], $configurations->where('condition', 'new')],
-            // A type filter lists the products of that type, priced or not.
+            // A type filter lists the products of that type.
             'parts' => [['types' => ['component']], $configurations->filter(fn (array $row): bool => $parts->has($row['product_id']))],
         ];
 
@@ -157,16 +150,16 @@ class StorefrontHome
      *
      * @return list<array<string, mixed>>
      */
-    private function categories(CategoryWays $ways, Collection $visible, Collection $priced): array
+    private function categories(CategoryWays $ways, Collection $visible, Collection $configurations): array
     {
-        return $ways->choice(null)->map(function (array $entry) use ($ways, $visible, $priced): array {
+        return $ways->choice(null)->map(function (array $entry) use ($ways, $visible, $configurations): array {
             $products = $visible->whereIn('category_id', $ways->treeIds($entry['category']))->pluck('id')->all();
 
             return [
                 ...CategoryWays::name($entry['category']),
                 'count' => $entry['count'],
                 'icons' => $ways->icons($entry['category']),
-                'lowest' => $this->lowest($priced->whereIn('product_id', $products)),
+                'lowest' => $this->lowest($configurations->whereIn('product_id', $products)),
             ];
         })->values()->all();
     }
@@ -175,17 +168,16 @@ class StorefrontHome
      * The lowest ordinary price among the configurations: the price the catalog filters and sorts
      * by. Prices in more than one currency cannot be compared, so they give none.
      *
-     * @param  Collection<int, array{price: ?float, currency: string}>  $configurations
+     * @param  Collection<int, array{price: float, currency: string}>  $configurations
      * @return array{price: float, currency: string}|null
      */
     private function lowest(Collection $configurations): ?array
     {
-        $priced = $configurations->whereNotNull('price');
-        if ($priced->isEmpty() || $priced->pluck('currency')->unique()->count() !== 1) {
+        if ($configurations->isEmpty() || $configurations->pluck('currency')->unique()->count() !== 1) {
             return null;
         }
 
-        return ['price' => (float) $priced->min('price'), 'currency' => $priced->first()['currency']];
+        return ['price' => (float) $configurations->min('price'), 'currency' => $configurations->first()['currency']];
     }
 
     /** @return list<array{name: string, count: int}> */

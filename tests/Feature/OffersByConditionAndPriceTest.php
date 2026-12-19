@@ -413,6 +413,28 @@ class OffersByConditionAndPriceTest extends TestCase
         $this->assertSame(3, $source->stockUnits()->inStock()->count());
     }
 
+    /**
+     * Decision of 2026-12-19: the site offers a variant only with a price. The window promises a choice on the site only
+     * to a variant that will have one; a variant made without a price, or at zero, is told it is not offered.
+     */
+    public function test_the_window_promises_the_site_only_to_a_variant_made_with_a_price(): void
+    {
+        $this->admin();
+        $unpriced = $this->variant(quantity: 3, price: null);
+        $page = Livewire::test(EditProduct::class, ['record' => $unpriced->product_id]);
+        $page->mountAction(TestAction::make('offerUnits')->schemaComponent('variants.'.$this->keyOf($page, $unpriced).'.stockUnitsSection'))
+            ->setActionData(['quantity' => 1, 'condition' => 'used', 'price' => '']);
+        $this->assertSame('В новый вариант «Б/у» перейдёт 1 шт. Без цены он на сайте не предлагается.', $this->outcome($page));
+        $page->setActionData(['price' => '700']);
+        $this->assertSame('В новый вариант «Б/у · 700 CZK» перейдёт 1 шт. На сайте его можно выбрать отдельно.', $this->outcome($page));
+
+        $priced = $this->variant($this->product('Lenovo ThinkPad T16'), quantity: 3, price: 900);
+        $page = Livewire::test(EditProduct::class, ['record' => $priced->product_id]);
+        $page->mountAction(TestAction::make('offerUnits')->schemaComponent('variants.'.$this->keyOf($page, $priced).'.stockUnitsSection'))
+            ->setActionData(['quantity' => 1, 'condition' => 'used', 'price' => '0']);
+        $this->assertStringEndsWith('перейдёт 1 шт. Без цены он на сайте не предлагается.', (string) $this->outcome($page));
+    }
+
     public function test_prices_for_groups_typed_in_the_window_land_on_the_variant_made_and_the_form_shows_them(): void
     {
         $this->admin();

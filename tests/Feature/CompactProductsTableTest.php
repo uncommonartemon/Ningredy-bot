@@ -70,18 +70,25 @@ class CompactProductsTableTest extends TestCase
     public function test_actual_visibility_requires_both_publication_and_visibility_flag(): void
     {
         $cases = [
-            ['published', true, 'visible'],
-            ['published', false, 'hidden'],
-            ['draft', true, 'draft'],
-            ['draft', false, 'draft'],
-            ['archived', true, 'archived'],
-            ['archived', false, 'archived'],
+            ['published', true, 1000, true, 'visible'],
+            // On sale without a price: not on the site until a configuration has one (decision of 2026-12-19).
+            ['published', true, null, true, 'unpriced'],
+            // On sale with its price on a configuration switched off: the price is there, the configuration is not.
+            ['published', true, 1000, false, 'variant_off'],
+            ['published', false, 1000, true, 'hidden'],
+            ['published', false, null, true, 'hidden'],
+            ['published', false, 1000, false, 'hidden'],
+            ['draft', true, 1000, true, 'draft'],
+            ['draft', false, 1000, true, 'draft'],
+            ['archived', true, 1000, true, 'archived'],
+            ['archived', false, 1000, true, 'archived'],
         ];
         $products = [];
-        foreach ($cases as [$status, $active, $visibility]) {
-            $products[] = [$this->product($status.' '.($active ? 'enabled' : 'disabled'), [
-                'status' => $status, 'is_active' => $active,
-            ]), $visibility];
+        foreach ($cases as [$status, $active, $price, $offered, $visibility]) {
+            $product = $this->product($status.' '.($active ? 'enabled' : 'disabled').($price === null ? ' without a price' : '')
+                .($offered ? '' : ' switched off'), ['status' => $status, 'is_active' => $active]);
+            $product->variants()->create($this->offer(['price' => $price, 'is_active' => $offered]));
+            $products[] = [$product, $visibility];
         }
 
         $page = Livewire::test(ListProducts::class);
@@ -123,7 +130,7 @@ class CompactProductsTableTest extends TestCase
 
     /**
      * Decision of 2026-12-12: the list is put in order by the price a row shows and by its visibility, as it is by the
-     * units in stock. A product without a price is last either way.
+     * units in stock. A product without a price is last either way, and zero is no price (decision of 2026-12-19).
      */
     public function test_the_list_is_sorted_by_the_shown_price_and_by_visibility(): void
     {
@@ -137,13 +144,15 @@ class CompactProductsTableTest extends TestCase
         $middle->variants()->create($this->offer(['price' => 7000]));
         $unpriced = $this->product('Unpriced laptop', ['status' => 'archived']);
         $unpriced->variants()->create($this->offer(['price' => null]));
+        $zero = $this->product('Zero-priced laptop', ['status' => 'published']);
+        $zero->variants()->create($this->offer(['price' => 0]));
 
         $list = Livewire::test(ListProducts::class);
-        $list->sortTable('defaultVariant.price')->assertCanSeeTableRecords([$cheap, $middle, $dear, $unpriced], inOrder: true);
-        $list->sortTable('defaultVariant.price', 'desc')->assertCanSeeTableRecords([$dear, $middle, $cheap, $unpriced], inOrder: true);
-        // On the site, hidden from it, then the cards not published.
-        $list->sortTable('visibility')->assertCanSeeTableRecords([$dear, $cheap, $unpriced, $middle], inOrder: true);
-        $list->sortTable('visibility', 'desc')->assertCanSeeTableRecords([$middle, $unpriced, $cheap, $dear], inOrder: true);
+        $list->sortTable('defaultVariant.price')->assertCanSeeTableRecords([$cheap, $middle, $dear, $unpriced, $zero], inOrder: true);
+        $list->sortTable('defaultVariant.price', 'desc')->assertCanSeeTableRecords([$dear, $middle, $cheap, $zero, $unpriced], inOrder: true);
+        // On the site, on sale without a price, taken off sale, then the cards not published.
+        $list->sortTable('visibility')->assertCanSeeTableRecords([$dear, $zero, $cheap, $unpriced, $middle], inOrder: true);
+        $list->sortTable('visibility', 'desc')->assertCanSeeTableRecords([$middle, $unpriced, $cheap, $zero, $dear], inOrder: true);
     }
 
     /**

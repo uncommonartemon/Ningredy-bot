@@ -59,6 +59,13 @@ class DraftTelegramMessageLifecycle
         $draft->forceFill(['telegram_control_message_ids' => []])->save();
     }
 
+    /**
+     * The review post with its first line replaced by what became of the card. The post was cut to Telegram's limit
+     * with the draft's first line, and a longer one - a card saved without a price says why (decision of 2026-12-19) -
+     * would push its end past the limit, where the client cuts the source link and the notes. The room is made here, at
+     * the moment of finishing: the card's text between the head and the footer gives up what is needed, at a word, and
+     * ends in «…»; the first line and the whole footer stay.
+     */
     public function finalizedReviewCaption(ProductDraft $draft, string $firstLine): ?string
     {
         $caption = $draft->telegram_review_caption;
@@ -67,7 +74,21 @@ class DraftTelegramMessageLifecycle
             return null;
         }
 
-        return preg_replace('/\A[^\r\n]*/u', $firstLine, $caption, 1);
+        $caption = (string) preg_replace('/\A[^\r\n]*/u', $firstLine, $caption, 1);
+        $excess = mb_strlen($caption) - ($draft->telegram_review_has_media ? TelegramClient::CAPTION_LIMIT : TelegramClient::TEXT_LIMIT);
+        // The head ends at the first blank line; the footer starts with the photo count (DraftTelegramPresenter::caption()).
+        $headEnd = mb_strpos($caption, "\n\n");
+        $footerStart = mb_strrpos($caption, "\n\n".DraftTelegramPresenter::FOOTER_START);
+
+        if ($excess <= 0 || $headEnd === false || $footerStart === false || $footerStart <= $headEnd) {
+            return $caption;
+        }
+
+        $body = mb_substr($caption, $headEnd + 2, $footerStart - $headEnd - 2);
+
+        return mb_substr($caption, 0, $headEnd + 2)
+            .DraftTelegramPresenter::clip($body, max(1, mb_strlen($body) - $excess))
+            .mb_substr($caption, $footerStart);
     }
 
     /**

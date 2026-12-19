@@ -33,6 +33,13 @@ class ProductVariant extends Model
     public const string UNKNOWN = 'unknown';
 
     /**
+     * The least stored number that is a price (decision of 2026-12-19). A price is kept and shown to the cent, so a
+     * number is one when it rounds to at least 0.01: from half a cent up. A query compares the stored number with this;
+     * `pricedValue()` rounds as the cent does, and the two agree.
+     */
+    public const float LEAST_PRICE = 0.005;
+
+    /**
      * The configuration of another product that holds this SKU or EAN in this condition, the oldest one; null when the
      * code is empty or nobody else holds it. One code in one condition belongs to one product, while the product may
      * offer it in several configurations - another price, items of another batch (decision of 2026-12-13).
@@ -142,7 +149,10 @@ class ProductVariant extends Model
         $this->pendingGroupPrices = is_array($prices) ? $prices : [];
     }
 
-    /** An empty price removes the group's own one, so the group sees the ordinary price again. */
+    /**
+     * An empty price removes the group's own one, so the group sees the ordinary price again. So does one that is no
+     * price (`pricedValue()`, decision of 2026-12-19): zero is not a price for a group either, and no row of it is kept.
+     */
     private function writePendingGroupPrices(): void
     {
         if ($this->pendingGroupPrices === null) {
@@ -152,7 +162,7 @@ class ProductVariant extends Model
         $this->pendingGroupPrices = null;
         foreach (CustomerGroup::query()->whereIn('id', array_keys($prices))->pluck('id') as $groupId) {
             $price = $prices[$groupId];
-            if (is_numeric($price) && (float) $price >= 0) {
+            if (self::pricedValue($price)) {
                 $this->groupPrices()->updateOrCreate(['customer_group_id' => $groupId], ['price' => $price]);
             } else {
                 $this->groupPrices()->where('customer_group_id', $groupId)->delete();
@@ -186,37 +196,65 @@ class ProductVariant extends Model
     }
 
     /**
-     * The configurations the storefront offers (decision of 2026-12-14). An active configuration is offered unless it is
-     * sold out. A sold-out one is offered only while its product has nothing else to offer, and then one stands for the
-     * product - the main one, else the oldest: one-off items leave sold-out configurations behind, and a product sold
-     * out keeps its page and its card instead of listing every offer it ever had. A configuration on preorder or with
-     * its stock unknown is offered. `offeredAmong()` applies the same rule to configurations already loaded.
+     * Whether a price, as stored or as typed, is one (decision of 2026-12-19): a number that is at least a cent once
+     * rounded to the cent (`LEAST_PRICE`). None and zero are no price, nor is 0.004, which is kept as «0.00». The
+     * ordinary price decides for everyone: a group's own price on a configuration without an ordinary one neither
+     * prices it nor offers it. A group's own price that is no price is none either: the group sees the ordinary one.
+     * `scopePriced()` and `isPriced()` ask the same.
+     */
+    public static function pricedValue(mixed $price): bool
+    {
+        return is_numeric($price) && round((float) $price, 2) > 0;
+    }
+
+    public function isPriced(): bool
+    {
+        return self::pricedValue($this->price);
+    }
+
+    /**
+     * The configurations that have a price (`pricedValue()`): the stored number is at least `LEAST_PRICE`. A query
+     * that reads a configuration under another name compares it the same way.
+     */
+    public function scopePriced(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('price'), '>=', self::LEAST_PRICE);
+    }
+
+    /**
+     * The configurations the storefront offers (decisions of 2026-12-14 and 2026-12-19). An active configuration with a
+     * price (`scopePriced()`) is offered unless it is sold out; one without a price is never offered, nor does it stand
+     * for its product. A sold-out one is offered only while its product has nothing else to offer, and then one stands
+     * for the product - the main one, else the oldest: one-off items leave sold-out configurations behind, and a product
+     * sold out keeps its page and its card instead of listing every offer it ever had. A configuration on preorder or
+     * with its stock unknown is offered. `offeredAmong()` applies the same rule to configurations already loaded.
      */
     public function scopeOffered(Builder $query): Builder
     {
         $own = fn (string $column): string => $query->qualifyColumn($column);
 
-        return $query->where($own('is_active'), true)->where(fn (Builder $offered): Builder => $offered
+        // The two configurations asked about below are tables of their own here: «priced» is written as `scopePriced()` writes it.
+        return $query->where($own('is_active'), true)->priced()->where(fn (Builder $offered): Builder => $offered
             ->where($own('stock_status'), '!=', self::OUT_OF_STOCK)
             ->orWhere(fn (Builder $standIn): Builder => $standIn
                 ->whereNotExists(fn (QueryBuilder $selling) => $selling->selectRaw('1')->from('product_variants as selling')
                     ->whereColumn('selling.product_id', $own('product_id'))->where('selling.is_active', true)
+                    ->where('selling.price', '>=', self::LEAST_PRICE)
                     ->where('selling.stock_status', '!=', self::OUT_OF_STOCK))
                 ->where($own('id'), fn (QueryBuilder $first) => $first->select('first_active.id')->from('product_variants as first_active')
                     ->whereColumn('first_active.product_id', $own('product_id'))->where('first_active.is_active', true)
+                    ->where('first_active.price', '>=', self::LEAST_PRICE)
                     ->orderByDesc('first_active.is_default')->orderBy('first_active.id')->limit(1))));
     }
 
     /**
-     * The order the storefront shows offers in (decision of 2026-12-14): the cheapest first and one without a price
-     * last, then the main one, then the oldest. A card shows the first, and the price is what the buyer chooses by.
-     * `offeredAmong()` sorts configurations already loaded the same way.
+     * The order the storefront shows offers in (decision of 2026-12-14): the cheapest first, then the main one, then the
+     * oldest. A card shows the first, and the price is what the buyer chooses by. Every offer has a price
+     * (`scopeOffered()`). `offeredAmong()` sorts configurations already loaded the same way.
      */
     public function scopeCheapestFirst(Builder $query): Builder
     {
-        $grammar = $query->getQuery()->getGrammar();
-
-        return $query->orderByRaw($grammar->wrap($query->qualifyColumn('price')).' IS NULL')->orderBy($query->qualifyColumn('price'))
+        return $query->orderBy($query->qualifyColumn('price'))
             ->orderByDesc($query->qualifyColumn('is_default'))->orderBy($query->qualifyColumn('id'));
     }
 
@@ -230,12 +268,11 @@ class ProductVariant extends Model
      */
     public static function offeredAmong(Collection $variants): Collection
     {
-        $active = $variants->filter(fn (self $variant): bool => (bool) $variant->is_active);
+        $active = $variants->filter(fn (self $variant): bool => (bool) $variant->is_active && $variant->isPriced());
         $selling = $active->reject(fn (self $variant): bool => $variant->stock_status === self::OUT_OF_STOCK);
         $offered = $selling->isNotEmpty() ? $selling : $active->sortBy([['is_default', 'desc'], ['id', 'asc']])->take(1);
 
         return $offered->sortBy([
-            fn (self $a, self $b): int => ($a->price === null) <=> ($b->price === null),
             fn (self $a, self $b): int => (float) $a->price <=> (float) $b->price,
             ['is_default', 'desc'],
             ['id', 'asc'],

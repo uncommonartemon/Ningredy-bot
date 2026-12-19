@@ -85,7 +85,7 @@ class RecordSale implements Tool
                             'purchase_price' => $unit->purchase_price === null ? null : (float) $unit->purchase_price])->all(),
                         'left' => $units->pluck('variant.product')->filter()->unique('id')->values()
                             ->map(fn (Product $product): array => ['product_id' => $product->id, 'title' => $product->title,
-                                'in_stock' => (int) $product->variants()->sum('quantity'), 'on_sale' => $product->isOnSale()])->all(),
+                                'in_stock' => (int) $product->variants()->sum('quantity'), ...$product->siteState()])->all(),
                     ];
                 }, Sale::class);
         } catch (ValidationException $exception) {
@@ -145,9 +145,10 @@ class RecordSale implements Tool
     /**
      * The sale's lines for a cart: each line as the cart gives it to a sale (`Carts::forSale()`), at the prices its
      * customer sees. A sum named for a cart of one line is what that line was sold for, as a sum named for several items
-     * of one kind is divided. A line the stock cannot give as asked - off sale, sold out, fewer in stock - and, for a
-     * cart of several lines, a sum named other than the cart's come back as problems, and nothing is sold: which line
-     * the difference belongs to is the person's to say.
+     * of one kind is divided. A line the stock cannot give as asked - off sale, sold out, fewer in stock - or that has no
+     * price, and, for a cart of several lines, a sum named other than the cart's come back as problems, and nothing is
+     * sold: which line the difference belongs to is the person's to say. A line without a price comes with the cart's
+     * other lines, so the sale can be made by items instead.
      *
      * @param  list<array<string, mixed>>  $items
      * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: ?Cart}
@@ -162,10 +163,18 @@ class RecordSale implements Tool
             return [[], [['reason' => 'cart_not_found', 'cart' => $address, 'hint' => 'No cart has this address or code. Ask for the address as it was sent.']], null];
         }
         $sale = app(Carts::class)->forSale($cart);
+        // The cart's lines that can be sold, as items: what a sale by items instead of the cart is made of.
+        $lines = array_map(fn (array $line): array => ['ref' => 'variant:'.$line['variant_id'],
+            'product' => Carts::title($line), 'quantity' => $line['quantity'], 'price' => $line['price'], 'currency' => $line['currency']], $sale['lines']);
         $hints = ['off_sale' => 'Taken off sale, or its configuration switched off: it cannot be sold from the cart.',
+            'no_price' => 'Its configuration has no price: the site does not offer it and the cart counts nothing for it, so the cart cannot be sold '
+                .'with it. Either record the sale by items instead of the cart: the lines in `lines` with their refs and prices, and this one '
+                .'(its ref, the quantity asked) with the price it was sold for - ask it; or, when it was not sold, take it out of the cart '
+                .'(ManageCart action=remove) and sell the cart; or give the configuration a price (UpdateVariant) and sell the cart.',
             'sold_out' => 'Nothing of it is in stock.', 'short' => 'Fewer are in stock than the cart asks for.'];
         $problems = array_map(fn (array $line): array => ['ref' => 'variant:'.$line['variant_id'], 'product' => Carts::title($line),
-            'reason' => $line['reason'], 'asked' => $line['asked'], 'in_stock' => $line['units'], 'hint' => $hints[$line['reason']]], $sale['refused']);
+            'reason' => $line['reason'], 'asked' => $line['asked'], 'in_stock' => $line['units'],
+            ...($line['reason'] === 'no_price' ? ['lines' => $lines] : []), 'hint' => $hints[$line['reason']]], $sale['refused']);
         if ($problems === [] && $sale['lines'] === []) {
             $problems[] = ['reason' => 'empty_cart', 'cart' => $cart->code, 'hint' => 'The cart has nothing in it.'];
         }
@@ -173,10 +182,9 @@ class RecordSale implements Tool
         if ($each !== null && abs($each * $sale['lines'][0]['quantity'] - (float) $total) < 0.005) {
             $sale['lines'][0]['price'] = $each;
         } elseif ($problems === [] && is_numeric($total) && ($sale['totals'] === [] || count($sale['totals']) > 1
-            || abs((float) $total - $sale['totals'][0]['sum']) >= 0.01 || $sale['unpriced'] > 0)) {
+            || abs((float) $total - $sale['totals'][0]['sum']) >= 0.01)) {
             $problems[] = ['reason' => 'other_total', 'cart' => $cart->code, 'named_total' => (float) $total, 'cart_totals' => $sale['totals'],
-                'unpriced' => $sale['unpriced'], 'lines' => array_map(fn (array $line): array => ['ref' => 'variant:'.$line['variant_id'],
-                    'product' => Carts::title($line), 'quantity' => $line['quantity'], 'price' => $line['price'], 'currency' => $line['currency']], $sale['lines']),
+                'lines' => $lines,
                 'hint' => 'The cart does not come to the sum named. Say both sums and ask what each line was sold for; then pass items with the variant refs and prices from `lines`.'];
         }
 

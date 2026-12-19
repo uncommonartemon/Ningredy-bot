@@ -21,7 +21,10 @@ class SetProductActive implements Tool
     {
         return 'Take a catalog product off sale (active=false) or put it back on sale (active=true). Off sale the product sleeps: '
             .'the public catalog no longer shows it, while its card, photos, characteristics and the books stay, because the same '
-            .'product comes in again. This is not a deletion and needs no confirmation.';
+            .'product comes in again. This is not a deletion and needs no confirmation. Back on sale, a product without a price '
+            .'is still not shown on the site (shown_on_site=false, not_shown_reason=no_price) until it gets one; one whose configuration '
+            .'with a price is switched off (not_shown_reason=priced_variant_inactive) has its price and is shown once that configuration '
+            .'is switched on (product_variants.is_active).';
     }
 
     public function handle(Request $request): Stringable|string
@@ -39,8 +42,10 @@ class SetProductActive implements Tool
                 throw_if(! $product, ModelNotFoundException::class, 'Product not found.');
                 $active ? $product->putBackOnSale() : $product->takeOffSale();
 
+                // Back on sale is not yet on the site for a product without a price, or with its configuration that has
+                // a price switched off: shown_on_site and its reason say so (decision of 2026-12-19).
                 return ['product_id' => $product->id, 'title' => $product->title, 'active' => $product->is_active,
-                    'on_sale' => $product->isOnSale(), 'in_stock' => (int) $product->variants()->sum('quantity')];
+                    ...$product->siteState(), 'in_stock' => (int) $product->variants()->sum('quantity')];
             },
             Product::class,
             $productId,

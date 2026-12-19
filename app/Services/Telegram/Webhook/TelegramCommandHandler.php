@@ -224,7 +224,8 @@ class TelegramCommandHandler
             $status = json_decode(app(GetSystemStatus::class)->handle(new Request([])), true);
             $this->telegram->sendMessage($chatId, implode("\n", [
                 '🖥 Состояние проекта',
-                'Товаров: '.$status['catalog']['total'].' · опубликовано: '.$status['catalog']['active'],
+                'Товаров: '.$status['catalog']['total'].' · на сайте: '.$status['catalog']['shown_on_site']
+                    .($status['catalog']['waiting_for_price'] > 0 ? ' · ждут цены: '.$status['catalog']['waiting_for_price'] : ''),
                 'Черновиков: '.$status['pending_drafts'],
                 'В очереди: '.$status['queue']['pending'].' · упавших заданий: '.$status['queue']['failed'],
                 'Ошибок AI за сутки: '.$status['ai_failures_last_24h'],
@@ -257,7 +258,9 @@ class TelegramCommandHandler
         if (preg_match('/^\/catalog(?:@\w+)?(?:\s+(.*))?$/isu', $text, $catalogQuery) === 1 || $text === '📦 Каталог') {
             $navigation = app(CatalogTelegramNavigation::class)->catalog() ?? $this->mainKeyboard();
             $query = trim((string) ($catalogQuery[1] ?? ''));
-            $ids = Product::query()->visibleInCatalog()->when($query !== '', fn ($products) => $products
+            // The shop's catalog: what is on sale, a product waiting for its price included - its card says why the site
+            // does not show it (decision of 2026-12-19).
+            $ids = Product::query()->onSale()->when($query !== '', fn ($products) => $products
                 ->where(fn ($search) => $search->where('title', 'like', '%'.$query.'%')->orWhere('model', 'like', '%'.$query.'%')))
                 ->latest('id')->limit(10)->pluck('id')->all();
             if ($ids === []) {

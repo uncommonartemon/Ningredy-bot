@@ -68,7 +68,7 @@ class WriteOffStock implements Tool
                             'purchase_price' => $unit->purchase_price === null ? null : (float) $unit->purchase_price])->values()->all(),
                         'left' => $units->pluck('variant.product')->filter()->unique('id')->values()
                             ->map(fn (Product $product): array => ['product_id' => $product->id, 'title' => $product->title,
-                                'in_stock' => (int) $product->variants()->sum('quantity'), 'on_sale' => $product->isOnSale()])->all(),
+                                'in_stock' => (int) $product->variants()->sum('quantity'), ...$product->siteState()])->all(),
                     ];
                 }), StockUnit::class);
         } catch (ValidationException $exception) {
