@@ -439,6 +439,11 @@ class FilamentProductAssistantSafetyTest extends TestCase
         // A second product without the characteristic: a value every product shares would be no filter.
         Product::query()->create(['title' => 'Another laptop', 'category_id' => $product->category_id,
             'product_type' => 'laptop', 'status' => 'published', 'is_active' => true]);
+        // A characteristic the assistant proposed is on the card, and no filter until the shop puts it into the
+        // form of the kind (decision of 2026-12-17).
+        $catalog = $this->get('/catalog')->assertOk()->viewData('page')['props'];
+        $this->assertNotContains('assistant_storage_interface', array_column($catalog['facets']['attributes'], 'key'));
+        $product->category->standardSource('form')->attributeDefinitions()->syncWithoutDetaching([$attribute->definition->id => ['is_default' => true]]);
         $catalog = $this->get('/catalog')->assertOk()->viewData('page')['props'];
         $this->assertContains('assistant_storage_interface', array_column($catalog['facets']['attributes'], 'key'));
 

@@ -8,6 +8,7 @@ use App\Models\AiRun;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
 use App\Models\Brand;
+use App\Models\Cart;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductDraft;
@@ -234,6 +235,8 @@ class AdminEveryButtonTest extends TestCase
             'product_type' => 'laptop', 'status' => 'published', 'is_active' => true]);
         $product->variants()->create(['condition' => 'new', 'currency' => 'CZK', 'price' => 100, 'stock_status' => 'unknown',
             'quantity' => 0, 'is_default' => true, 'is_active' => true]);
+        // A cart with an address of its own, for the list of carts and its buttons.
+        Cart::create(['note' => 'Audit cart'])->items()->create(['product_variant_id' => $product->variants()->value('id')]);
         Storage::disk('public')->put('audit.jpg', 'jpeg');
         $product->media()->create(['disk' => 'public', 'path' => 'audit.jpg', 'width' => 1600, 'height' => 1200,
             'mime_type' => 'image/jpeg', 'checksum' => hash('sha256', 'audit-product')]);

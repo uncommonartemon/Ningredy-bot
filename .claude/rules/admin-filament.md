@@ -34,9 +34,13 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - `fillForm()` replaces the fields' own defaults: a field left out of the array opens empty, required or not. Put every default into that array (`SaleAction::state()`).
 - An action gets a repeater's rows as a plain list, while the form knows each row by its key. An error for one row must be keyed by that row's key from the raw state, or it is shown nowhere (`SaleAction`).
 - A model object stays "recently created" for its whole life. Hooks that should react to the first save only need their own mark (`ProductVariant::$justInserted`).
+- A plain text in a cell of a table repeater is an infolist entry (`TextEntry` with `state()`): the table gives an entry the cell's margins, while `Text` gets none and sticks to the border. Name it in Russian and hide the label: a narrow screen stacks the cells, and a screen reader reads the label (`CartAction`, `ProductAttributeFields`).
+- A handler that writes a repeater back whole (`$set('lines', ...)`) reads the numbers the fields already held as numbers, and the rows it adds carry the strings they were given. Write every number of a column one way, or the column shows «14787» beside «14990,00» (`SaleAction::takeCart()`).
+- A window that must stay after its action ran is an action of its own, defined on the page and put in place of the first (`replaceMountedAction()`; `CartAction::made()`, `ListProducts::cartMadeAction()`).
 
 ## Tests
 
 - Test a page with `Livewire::test()` on the page class: visibility of each action for each state, then the action itself and what it wrote.
 - `AdminEveryButtonTest` presses every button of every resource. A new resource or page is covered by it automatically; run it after adding actions, because an action that moves a record to another tab changes what later presses see.
 - Read an action's modal text from the action (`getModalDescription()`), not from rendered HTML.
+- Removing a filter's chip resets only the fields that are visible. A field of a filter form that can stop being offered while it holds a value stays visible and keeps that value among its options, or the value goes on filtering with no way to take it off (`CharacteristicsFilter`).

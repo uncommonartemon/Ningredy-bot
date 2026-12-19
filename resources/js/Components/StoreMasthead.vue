@@ -1,9 +1,11 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { gsap } from 'gsap';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import LocaleSwitcher from './LocaleSwitcher.vue';
+import CartPanel from './Cart/CartPanel.vue';
 import { BRAND } from '../brand';
+import { openCartPanel, useCart } from '../cart';
 import { nextHeaderState } from '../headerScroll';
 import { useI18n } from '../i18n';
 import '../../css/header.css';
@@ -12,8 +14,13 @@ import '../../css/header.css';
 // logo of 2026-10-11): the wordmark, the way around the site, how to reach the shop, the language.
 // It comes in once, on the first page opened in a tab, like a device switching on: a line is drawn,
 // the letters rise, READY fills and its light goes on. After that it follows the scroll: compact
-// once the page has moved, gone on the way down, back on any way up.
+// once the page has moved, gone on the way down, back on any way up. At its end the cart (decision of 2026-12-17):
+// a real link to the cart's page - a middle click opens it in a tab - which a plain click turns into the panel.
 const { t } = useI18n();
+const cart = useCart();
+const cartHref = computed(() => (cart.current.value?.code ? `/cart/${cart.current.value.code}` : '/cart'));
+const cartLabel = computed(() => (cart.pieces.value > 0 ? `${t('cart.title')}: ${cart.pieces.value} ${t('cart.pieces')}` : t('cart.title')));
+const bump = ref(false);
 const page = usePage();
 const path = computed(() => page.url.split('?')[0]);
 // The one way to reach the shop the header has room for: the phone when there is one.
@@ -56,6 +63,21 @@ const onFocus = () => {
     state = { ...state, hidden: false, travel: 0 };
     move(false);
 };
+const openCart = (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    // On the page of the current cart the panel would only repeat the page.
+    if (path.value !== cartHref.value || !cart.current.value?.code) openCartPanel();
+};
+// Something went into the cart: the header comes back into view and its number takes the light for a moment.
+watch(() => cart.state.added, () => {
+    if (root.value && state.hidden) onFocus();
+});
+watch(cart.pieces, (now, before) => {
+    if (now === before || still) return;
+    bump.value = false;
+    requestAnimationFrame(() => { bump.value = true; });
+});
 // READY fills again under the pointer: the mark of the shop is that things here are made ready.
 const charge = () => {
     if (still) return;
@@ -113,9 +135,15 @@ onBeforeUnmount(() => {
             <div class="store-header__side">
                 <a v-if="contact" :href="contact.href" class="store-header__contact" :target="contact.kind === 'telegram' || contact.kind === 'whatsapp' ? '_blank' : undefined" rel="noopener">{{ contact.text }}</a>
                 <LocaleSwitcher />
+                <a :href="cartHref" class="store-header__cart" :aria-label="cartLabel" aria-haspopup="dialog" @click="openCart">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5h2.2l2.2 10.3h10.8" /><path d="M6 7.6h14.4l-1.7 5.2H7" /><path d="M9.2 17.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM16.4 17.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z" /></svg>
+                    <span v-if="cart.pieces.value > 0" :class="['store-header__cart-count', { 'store-header__cart-count--bump': bump }]" aria-hidden="true" @animationend="bump = false">{{ cart.pieces.value }}</span>
+                </a>
             </div>
             <i class="store-header__line" aria-hidden="true"></i>
             <i class="store-header__progress" aria-hidden="true"></i>
         </div>
+        <CartPanel />
+        <span class="sr-only" role="status">{{ cart.state.said }}</span>
     </header>
 </template>

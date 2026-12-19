@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\CatalogPortion;
+use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
 use App\Services\Catalog\StorefrontHead;
 use App\Services\Products\CatalogLocales;
@@ -66,16 +67,12 @@ class CatalogController extends Controller
             'category.translations:id,category_id,locale,name',
             'brand:id,name,country',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
-            'variants' => function ($query) use ($filters, $found): void {
+            // A card shows the cheapest offer that matches the filters (decision of 2026-12-14), whichever way the list is sorted.
+            'variants' => function ($query) use ($found): void {
                 $this->filterQuery->variants($query->getQuery(), $found);
-                if (in_array($filters['sort'] ?? '', ['price_asc', 'price_desc'], true)) {
-                    $query->orderByRaw('price IS NULL')->orderBy('price', $filters['sort'] === 'price_desc' ? 'desc' : 'asc');
-                }
-                $query->with('attributes.definition.group')->orderByDesc('is_default')->orderBy('id');
+                $query->with('attributes.definition.group')->cheapestFirst();
             },
-            'media' => fn ($query) => $query->where('type', 'image')
-                ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])
-                ->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
+            'media' => fn ($query) => OfferPhotos::shown($query)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
         ]);
         $this->filterQuery->products($query, $found);
         $this->applySort($query, $found, $request);
@@ -122,14 +119,11 @@ class CatalogController extends Controller
     private function applySort(Builder $query, array $filters, Request $request): void
     {
         match ($filters['sort'] ?? 'newest') {
-            'price_asc' => $query->withMin(
+            // Both ways by the price the card shows: the cheapest offer that matches (decision of 2026-12-14).
+            'price_asc', 'price_desc' => $query->withMin(
                 ['variants as catalog_price' => fn (Builder $variant) => $this->filterQuery->variants($variant, $filters)],
                 'price',
-            )->orderByRaw('catalog_price IS NULL')->orderBy('catalog_price'),
-            'price_desc' => $query->withMax(
-                ['variants as catalog_price' => fn (Builder $variant) => $this->filterQuery->variants($variant, $filters)],
-                'price',
-            )->orderByRaw('catalog_price IS NULL')->orderByDesc('catalog_price'),
+            )->orderByRaw('catalog_price IS NULL')->orderBy('catalog_price', $filters['sort'] === 'price_desc' ? 'desc' : 'asc'),
             // By the name the visitor reads (decision of 2026-12-05): the stored name is the one the
             // bot wrote, and a list ordered by it looked shuffled under the names on the cards.
             'title' => $this->orderByName($query, CatalogLocales::visitorLocale($request)),

@@ -83,6 +83,19 @@ final class CategoryWays
     }
 
     /**
+     * The categories holding products straight under them: the category's own and its kinds', or
+     * every one for the whole catalog (null), wherever its category stands.
+     *
+     * @return list<int>
+     */
+    public function holding(?Category $category): array
+    {
+        $ids = $category === null ? $this->filed->keys()->all() : $this->treeIds($category);
+
+        return array_values(array_map('intval', array_filter($ids, fn (int|string $id): bool => (int) ($this->filed[$id] ?? 0) > 0)));
+    }
+
+    /**
      * The first level under a category (the top one for null) that offers a choice. A level of one
      * category is replaced by the kinds under it; when some products are filed straight under that
      * category it stays and its kinds follow it, so no product is lost from the list.

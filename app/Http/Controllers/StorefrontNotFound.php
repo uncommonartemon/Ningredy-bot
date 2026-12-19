@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Services\Catalog\Carts;
 use App\Services\Catalog\StorefrontHead;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -31,11 +32,13 @@ class StorefrontNotFound
         // A 404 raised before the page's own middleware ran - an address no route knows, an
         // unknown product - has not shared the shop's languages and contacts yet, nor the version
         // of the built page: without it the next visit from this page was refused and loaded
-        // again whole. An address no route knows has no session either: nobody is signed in.
+        // again whole. An address no route knows has no session either: nobody is signed in. Its
+        // cookies are still sealed, so the cart is not known: the page asks for it itself rather
+        // than tell somebody with a cart that it is empty.
         if (Inertia::getShared('catalogLocales') === null) {
             $middleware = app(HandleInertiaRequests::class);
             Inertia::version(fn (): ?string => $middleware->version($request));
-            Inertia::share([...$middleware->share($request), ...($request->hasSession() ? [] : ['customer' => null])]);
+            Inertia::share([...$middleware->share($request), ...($request->hasSession() ? [] : ['customer' => null, 'cart' => Carts::unread()])]);
         }
 
         return Inertia::render('Errors/NotFound')

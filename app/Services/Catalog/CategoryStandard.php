@@ -348,7 +348,9 @@ class CategoryStandard
         $value = trim($value);
         $variants = self::variants($example);
         if ($variants !== [] && ($variant = self::variant($value, $variants)) !== null) {
-            return $variant;
+            // An answer keeps its note (decision of 2026-12-14): «Yes, XMP 3.0» against «Yes / No» is «Yes» and a
+            // fact the card shows. The value itself writes a bare answer as the catalog does (AttributeValue::saving).
+            return YesNo::bare($variant) && YesNo::read($value) !== null ? $value : $variant;
         }
         $unit = trim((string) ($definition->default_unit ?: self::unitOf($example)));
         if ($unit !== '' && preg_match('/^(\d+(?:[.,]\d+)?)\s*(\p{L}+)$/u', $value, $match) === 1
@@ -387,12 +389,19 @@ class CategoryStandard
         return count($parts) > 1 && str_contains((string) $example, ' / ') ? $parts : [];
     }
 
-    /** The one variant a value names, compared without case, spaces or dashes; the longest when one contains another. */
+    /**
+     * The one variant a value names, compared without case, spaces or dashes; the longest when one
+     * contains another. A yes/no word is named only by a value that gives that answer, never as a
+     * part of another word: «Kingston Technology» names no «No».
+     */
     public static function variant(string $value, array $variants): ?string
     {
         $plain = fn (string $text): string => (string) preg_replace('/[\s\-_.]+/u', '', mb_strtolower($text));
+        $answer = YesNo::read($value);
         $value = $plain($value);
-        $named = array_values(array_filter($variants, fn (string $variant): bool => $plain($variant) !== '' && str_contains($value, $plain($variant))));
+        $named = array_values(array_filter($variants, fn (string $variant): bool => YesNo::bare($variant)
+            ? $answer !== null && YesNo::read($variant) === $answer
+            : $plain($variant) !== '' && str_contains($value, $plain($variant))));
         usort($named, fn (string $a, string $b): int => mb_strlen($plain($b)) <=> mb_strlen($plain($a)));
         if ($named === []) {
             return null;

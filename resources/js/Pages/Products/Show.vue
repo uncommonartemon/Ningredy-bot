@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
 import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
+import CartAdd from '../../Components/Cart/CartAdd.vue';
 import ProductGallery from '../../Components/ProductGallery.vue';
 import { useI18n } from '../../i18n';
 import { groupAttributeBlocks, orderedAttributes } from '../../attributeGroups';
@@ -21,21 +22,21 @@ const productCopy = {
         model: 'Модель', category: 'Категорія', type: 'Тип', country: 'Країна бренду', color: 'Колір',
         condition: 'Стан', warranty: 'Гарантія', months: 'міс.', quantity: 'Кількість',
         configuration: 'Комплектація', baseConfiguration: 'Базова комплектація', highlights: 'Коротко про головне', allSpecs: 'Усі характеристики',
-        onPage: 'На цій сторінці', skip: 'До інформації про товар',
+        onPage: 'На цій сторінці', skip: 'До інформації про товар', choose: 'Оберіть', pieces: 'шт.',
     },
     cs: {
         back: 'Zpět do katalogu', details: 'Údaje o produktu', specifications: 'Specifikace', description: 'O produktu',
         model: 'Model', category: 'Kategorie', type: 'Typ', country: 'Země značky', color: 'Barva',
         condition: 'Stav', warranty: 'Záruka', months: 'měs.', quantity: 'Množství',
         configuration: 'Konfigurace', baseConfiguration: 'Základní konfigurace', highlights: 'To nejdůležitější', allSpecs: 'Všechny specifikace',
-        onPage: 'Na této stránce', skip: 'Přejít k informacím o produktu',
+        onPage: 'Na této stránce', skip: 'Přejít k informacím o produktu', choose: 'Vyberte si', pieces: 'ks',
     },
     en: {
         back: 'Back to catalog', details: 'Product details', specifications: 'Specifications', description: 'About this product',
         model: 'Model', category: 'Category', type: 'Type', country: 'Brand country', color: 'Color',
         condition: 'Condition', warranty: 'Warranty', months: 'months', quantity: 'Quantity',
         configuration: 'Configuration', baseConfiguration: 'Base configuration', highlights: 'At a glance', allSpecs: 'All specifications',
-        onPage: 'On this page', skip: 'Skip to product information',
+        onPage: 'On this page', skip: 'Skip to product information', choose: 'Choose one', pieces: 'pcs',
     },
 };
 const copy = computed(() => productCopy[locale.value] || productCopy.en);
@@ -46,20 +47,48 @@ const title = computed(() => translatedText([variant.value?.translations, props.
 // The ways to reach the shop about this product (decision of 2026-11-29); none while the shop has set no contacts.
 const page = usePage();
 const channels = computed(() => page.props.shop?.channels || []);
+// Of a product with several offers, the message names the one chosen: its condition and its price (decision of 2026-12-14).
+const chosenOffer = () => (props.product.variants.length > 1 && variant.value
+    ? ` — ${[conditionWord(variant.value), formatPrice(variant.value.price ?? null, variant.value.currency)].filter(Boolean).join(', ')}` : '');
 const writeTo = (channel) => contactHref(channel,
-    `${t('contact.interest')} ${title.value}${variant.value?.sku ? ` (${variant.value.sku})` : ''} — ${window.location.href}`, title.value);
+    `${t('contact.interest')} ${title.value}${variant.value?.sku ? ` (${variant.value.sku})` : ''}${chosenOffer()} — ${window.location.href}`, title.value);
 const description = computed(() => translatedText([variant.value?.translations, props.product.translations], 'description') || props.product.description);
 // The default configuration has no name of its own: it is named in the visitor's language;
 // any other name and the colour are a card's own words, translated like its title.
 const variantName = (item) => (item?.is_base_configuration ? copy.value.baseConfiguration : variantText(item, 'name'));
 const color = computed(() => variantText(variant.value, 'color'));
 const paragraphs = computed(() => (description.value || '').split(/\n\s*\n/).filter((part) => part.trim()));
-const conditionLabel = computed(() => variant.value?.condition ? t(`condition.${variant.value.condition}`, variant.value.condition) : null);
-const gallery = computed(() => {
-    const selected = props.product.media.filter((media) => media.variant_id === variant.value?.id);
-    return selected.length ? selected : props.product.media.filter((media) => media.variant_id == null);
-});
+const conditionWord = (item) => (item?.condition ? t(`condition.${item.condition}`, item.condition) : null);
+const conditionLabel = computed(() => conditionWord(variant.value));
+// Whose photos an offer shows is the server's answer (`media_variant_id`: its own, the shared ones, or those of the
+// configuration standing for the model), so an offer split off for another condition never shows an empty gallery.
+const photoSource = computed(() => variant.value?.media_variant_id ?? null);
+const gallery = computed(() => props.product.media.filter((media) => (media.variant_id ?? null) === photoSource.value));
 const hasValue = (value) => value !== null && value !== undefined && value !== '';
+// What tells the offers apart (decision of 2026-12-14): the condition always; the name and the colour, and up to two
+// of their own characteristics in the page's order, only where the offers shown differ in them.
+const ownName = (item) => (item.is_base_configuration ? null : variantText(item, 'name'));
+const characteristic = (item, key) => {
+    const attribute = item.attributes.find((one) => one.key === key);
+    const value = attribute ? attributeValue(attribute) : null;
+    // A value never leaves its unit at the start of the next line.
+    return hasValue(value) ? { key, label: attributeLabel(attribute), value: [value, attributeUnit(attribute)].filter(Boolean).join('\u00a0') } : null;
+};
+const offerWords = computed(() => {
+    const offers = props.product.variants;
+    if (offers.length < 2) return {};
+    const differ = (read) => new Set(offers.map((item) => read(item) ?? '')).size > 1;
+    const showName = differ(ownName);
+    const showColor = differ((item) => variantText(item, 'color'));
+    const own = [...new Map(offers.flatMap((item) => item.attributes).map((attribute) => [attribute.key, attribute])).values()];
+    const keys = orderedAttributes(own).map((attribute) => attribute.key)
+        .filter((key) => differ((item) => characteristic(item, key)?.value)).slice(0, 2);
+    return Object.fromEntries(offers.map((item) => [item.id, {
+        condition: conditionWord(item),
+        names: [showName ? ownName(item) : null, showColor ? variantText(item, 'color') : null].filter(Boolean),
+        characteristics: keys.map((key) => characteristic(item, key)).filter(Boolean),
+    }]));
+});
 const allAttributes = computed(() => {
     const values = [...props.product.attributes, ...(variant.value?.attributes || [])];
     return [...new Map(values.map((item) => [item.key, item])).values()].filter((item) => hasValue(attributeValue(item)));
@@ -133,19 +162,28 @@ const jumpTo = (id) => {
                     <span v-if="color" class="product-show__color">{{ color }}</span>
                 </div>
             </header>
-            <ProductGallery :key="`${product.id}-${variant?.id || 'shared'}`" class="product-show__gallery" :media="gallery" :title="title" />
+            <ProductGallery :key="`${product.id}-${photoSource ?? 'shared'}`" class="product-show__gallery" :media="gallery" :title="title" />
             <div id="product-information" class="product-show__information" tabindex="-1">
                 <section class="product-show__offer" :aria-label="copy.configuration">
                     <div class="product-show__price"><span>{{ t('price') }}</span><div><strong>{{ formatPrice(variant?.price ?? null, variant?.currency) }}</strong><del v-if="hasDiscount">{{ formatPrice(variant.compare_at_price, variant.currency) }}</del><span v-if="variant?.own_price" class="own-price">{{ t('account.yourPrice') }}</span></div></div>
                     <fieldset v-if="product.variants.length > 1" class="product-show__variant-picker">
-                        <legend>{{ copy.configuration }}</legend>
+                        <legend>{{ copy.choose }}</legend>
                         <label v-for="(item, index) in product.variants" :key="item.id" :class="{ active: selectedVariant === index }">
                             <input v-model="selectedVariant" type="radio" name="product-variant" :value="index" @change="selectVariant" />
-                            <span>{{ variantName(item) || item.sku || variantText(item, 'color') || `#${item.id}` }}</span><span class="product-show__variant-check" aria-hidden="true">✓</span>
+                            <span class="product-show__variant-words"><span>
+                                <b v-if="offerWords[item.id].condition">{{ offerWords[item.id].condition }}</b>
+                                <span v-for="(name, place) in offerWords[item.id].names" :key="place">{{ name }}</span>
+                                <span v-for="detail in offerWords[item.id].characteristics" :key="detail.key"><i>{{ detail.label }}</i> {{ detail.value }}</span>
+                            </span></span>
+                            <span v-if="item.quantity > 0" class="product-show__variant-stock">{{ item.quantity }} {{ copy.pieces }}</span>
+                            <strong class="product-show__variant-price">{{ formatPrice(item.price ?? null, item.currency) }}</strong>
+                            <span class="product-show__variant-check" aria-hidden="true">✓</span>
                         </label>
                     </fieldset>
                     <div v-else-if="variantName(variant)" class="product-show__configuration"><span>{{ copy.configuration }}</span><strong>{{ variantName(variant) }}</strong></div>
                     <div v-if="variant?.sku || variant?.warranty_months" class="product-show__offer-meta"><span v-if="variant?.sku">SKU <b>{{ variant.sku }}</b></span><span v-if="variant?.warranty_months">{{ copy.warranty }} <b>{{ variant.warranty_months }} {{ copy.months }}</b></span></div>
+                    <!-- The chosen offer into the cart (decision of 2026-12-17); a sold-out one has no button. -->
+                    <CartAdd v-if="variant && variant.stock_status !== 'out_of_stock'" :key="variant.id" :variant-id="variant.id" look="page" />
                 </section>
                 <section v-if="highlights.length" class="product-show__highlights" :aria-label="copy.highlights">
                     <div class="product-show__section-heading"><h2>{{ copy.highlights }}</h2><button type="button" @click="jumpTo('product-specifications')">{{ copy.allSpecs }} <span aria-hidden="true">↗</span></button></div>

@@ -21,12 +21,16 @@ final class ProductAttributeFilters
     /** @var array<string, array<string, array{label: string, options: array<string, string>}>> */
     private array $byCategory = [];
 
+    /** @var array<int, bool> category id => its products are of several kinds */
+    private array $severalKinds = [];
+
     /** @var array<string, string>|null */
     private ?array $labels = null;
 
     /**
      * The characteristics worth filtering by in a category and the kinds under it, in the
-     * order the card shows them, each with the values its products carry.
+     * order the card shows them, each with the values its products carry. Only those of the
+     * products' kind of goods (decision of 2026-12-17), as on the storefront.
      *
      * @return array<string, array{label: string, options: array<string, string>}>
      */
@@ -44,6 +48,10 @@ final class ProductAttributeFilters
         if ($categories === []) {
             return $this->byCategory[$categoryId] = [];
         }
+        $filed = Product::query()->whereIn('category_id', $categories)->groupBy('category_id')
+            ->selectRaw('category_id, COUNT(*) as products')->toBase()->pluck('products', 'category_id');
+        $kind = FilterableAttributes::ofKinds($filed->keys());
+        $this->severalKinds[$categoryId] = $kind === [];
 
         $rows = $this->values($categories)
             ->select(['attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.translations',
@@ -51,27 +59,47 @@ final class ProductAttributeFilters
             ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.unit) as unit')
             ->groupBy('attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.translations',
                 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value')
-            ->get();
+            ->get()
+            // «Да» and «Нет» are named by the word in the admin's language, never by the first card's spelling (decision of 2026-12-14).
+            ->each(function (object $row): void {
+                if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
+                    [$row->option_label, $row->unit] = [YesNo::word($answer, app()->getLocale()), null];
+                }
+            });
         $productsWith = $this->values($categories)->groupBy('attribute_definitions.key')
             ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT products.id) as products')
             ->pluck('products', 'attribute_key')->map(fn ($count): int => (int) $count)->all();
-        $products = Product::query()->whereIn('category_id', $categories)->count();
+        $products = (int) $filed->sum();
         $groups = AttributeGroup::query()->whereIn('id', $rows->pluck('attribute_group_id')->filter()->unique())->get()->keyBy('id');
 
         $attributes = $rows->groupBy('key')
-            ->filter(fn (Collection $values, string $key): bool => FilterableAttributes::useful($values, $productsWith[$key] ?? 0, $products))
+            ->filter(fn (Collection $values, string $key): bool => ($kind === null || in_array($key, $kind, true))
+                && FilterableAttributes::useful($values, $productsWith[$key] ?? 0, $products))
             ->map(fn (Collection $values, string $key): array => [
                 'key' => $key,
                 'label' => $this->label($values->first()),
                 'sort_order' => (int) $values->first()->sort_order,
                 'group' => AttributePresentation::group($groups->get($values->first()->attribute_group_id)),
-                'options' => $values->sortBy(fn (object $value): string => mb_strtolower((string) $value->option_label))
-                    ->mapWithKeys(fn (object $value): array => [(string) $value->normalized_value => $this->optionLabel($value)])->all(),
+                'options' => $values->sortBy([
+                    fn (object $left, object $right): int => YesNo::place($left->normalized_value) <=> YesNo::place($right->normalized_value),
+                    fn (object $left, object $right): int => mb_strtolower((string) $left->option_label) <=> mb_strtolower((string) $right->option_label),
+                ])->mapWithKeys(fn (object $value): array => [(string) $value->normalized_value => $this->optionLabel($value)])->all(),
             ]);
 
         return $this->byCategory[$categoryId] = AttributePresentation::sort($attributes)
             ->mapWithKeys(fn (array $attribute): array => [$attribute['key'] => ['label' => $attribute['label'], 'options' => $attribute['options']]])
             ->all();
+    }
+
+    /**
+     * Whether the products of the category and the kinds under it are of several kinds of goods:
+     * such a list offers no characteristics, a kind chosen in its place does.
+     */
+    public function severalKinds(int|string|null $categoryId): bool
+    {
+        $this->forCategory($categoryId);
+
+        return $this->severalKinds[(int) $categoryId] ?? false;
     }
 
     /**
@@ -91,9 +119,12 @@ final class ProductAttributeFilters
             ->all();
     }
 
-    /** A chosen value as the list shows it: «16 GB», not its normalized «16 gb». */
+    /** A chosen value as the list shows it: «16 GB», not its normalized «16 gb»; «Да», not the first card's «Yes, XMP 3.0». */
     public function optionName(string $key, string $value): string
     {
+        if (($answer = YesNo::ofKey(YesNo::cell($value))) !== null) {
+            return YesNo::word($answer, app()->getLocale());
+        }
         $label = DB::table('attribute_values')
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
             ->where('attribute_definitions.key', $key)->where('attribute_values.normalized_value', $value)

@@ -17,11 +17,18 @@ class ProductCardPayload
     /** As many characteristics as a card shows. */
     public const int SHOWN = 4;
 
-    /** @return array<string, mixed> */
+    /**
+     * The card of a product, showing the configuration given or, without one, the first the storefront offers. The
+     * configurations loaded with the product are the ones the card speaks for - in the catalog those matching its
+     * filters: the card says «from» when they have more than one price (decision of 2026-12-14), decided on ordinary
+     * prices as filters and sorting are.
+     *
+     * @return array<string, mixed>
+     */
     public function for(Product $product, ?ProductVariant $selectedVariant = null): array
     {
-        $variants = $product->variants->where('is_active', true)->sortBy('id');
-        $variant = $selectedVariant ?? ($variants->firstWhere('is_default', true) ?: $variants->first());
+        $offers = ProductVariant::offeredAmong($product->variants);
+        $variant = $selectedVariant ?? $offers->first();
         $attributes = $product->relationLoaded('attributes')
             ? $product->attributes->whereNull('product_variant_id') : collect();
         $attributes = $attributes->concat($variant?->attributes ?? [])->keyBy('attribute_definition_id');
@@ -50,6 +57,11 @@ class ProductCardPayload
             'compare_at_price' => $pricing['regular_price'] !== null && $pricing['regular_price'] > $pricing['price']
                 ? $pricing['regular_price'] : ($variant?->compare_at_price !== null ? (float) $variant->compare_at_price : null),
             'own_price' => $pricing['regular_price'] !== null,
+            'price_from' => $offers->pluck('price')->reject(fn (mixed $price): bool => $price === null)
+                ->map(fn (mixed $price): string => (string) $price)->unique()->count() > 1,
+            // How many offers the card stands for (decision of 2026-12-17): one is put into the cart from the card, more
+            // are chosen on the product's page.
+            'offers' => $offers->count(),
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stock_status ?: 'unknown',
             'image' => $this->imageUrl($product, $variant),
@@ -102,12 +114,29 @@ class ProductCardPayload
         return array_slice([...$chosen, ...$others], 0, self::SHOWN);
     }
 
+    /**
+     * The words a cart's line and the cart's search name an offer by, beside the product's title: its own name unless it
+     * is the default one (stored in Russian, named in the visitor's language by the page), its colour, and their
+     * translations.
+     *
+     * @return array{name: ?string, is_base_configuration: bool, color: ?string, translations: array<string, array<string, string>>}
+     */
+    public static function offerWords(ProductVariant $variant): array
+    {
+        return [
+            'name' => $variant->name,
+            'is_base_configuration' => $variant->name === ProductVariant::DEFAULT_NAME,
+            'color' => $variant->color,
+            'translations' => array_filter(array_map(fn (mixed $text): array => array_filter(array_intersect_key((array) $text, ['name' => true, 'color' => true]),
+                fn (mixed $value): bool => is_string($value) && trim($value) !== ''), (array) ($variant->translations ?? []))),
+        ];
+    }
+
+    /** The first photo the offer shows (OfferPhotos); the caller loads `media` through `OfferPhotos::shown()`. */
     private function imageUrl(Product $product, ?ProductVariant $variant): ?string
     {
-        $media = $product->relationLoaded('media')
-            ? ($product->media->firstWhere('product_variant_id', $variant?->id)
-                ?? $product->media->firstWhere('product_variant_id', null))
-            : $product->catalogMedia;
+        $photos = $product->relationLoaded('media') ? $product->media : OfferPhotos::shown($product->media())->get();
+        $media = OfferPhotos::of($photos, OfferPhotos::source($photos, $variant))->first();
 
         if (! $media?->path || ! $media?->disk) {
             return $media?->url;

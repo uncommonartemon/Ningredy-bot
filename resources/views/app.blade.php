@@ -40,6 +40,10 @@
     <meta property="product:price:currency" content="{{ $head['currency'] }}">
     @endif
     @endisset
+    {{-- The page's facts for a search engine (decision of 2026-12-11, schema.org): what the page is, never more than it shows. --}}
+    @foreach (($head['schema'] ?? []) as $schema)
+    <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+    @endforeach
     @vite('resources/js/app.js')
     @inertiaHead
 </head>

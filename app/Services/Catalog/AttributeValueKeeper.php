@@ -9,6 +9,7 @@ use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Ai\AiSettings;
+use App\Services\Products\CatalogLocales;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -24,6 +25,10 @@ use Throwable;
  * joined here, without a model; the rest is put to a model, which may only choose a cell that
  * exists. A value the shelf has not met stays as written and becomes a cell. What the model
  * could not answer is left as it was: nothing is lost, the filter has one row more.
+ *
+ * The cells «Yes» and «No» hold every answer of a characteristic, each with its card's own note
+ * (YesNo, decision of 2026-12-14). A row joined to an answer keeps its words as the note; out of
+ * an answer goes only a row that repeats the cell it goes to; «Yes» and «No» are never one cell.
  */
 class AttributeValueKeeper
 {
@@ -119,9 +124,11 @@ class AttributeValueKeeper
 
     /**
      * The shelf: for every filterable characteristic, its cells - a value as most cards spell it,
-     * the products that carry it and the rows that hold it.
+     * the products that carry it, the rows that hold it and how each row is written. A yes/no
+     * cell is the answer itself, «Yes» or «No» (decision of 2026-12-14): the spelling most of its
+     * cards carry would name it after one card's note («Yes, XMP 3.0»).
      *
-     * @return Collection<int, Collection<int, array{normalized: string, value: string, products: list<int>, rows: list<int>, definition: object}>>
+     * @return Collection<int, Collection<int, array{normalized: string, value: string, products: list<int>, rows: list<int>, written: array<int, string>, definition: object}>>
      */
     private function shelf(Category $category): Collection
     {
@@ -141,9 +148,11 @@ class AttributeValueKeeper
             ->map(fn (Collection $rows): Collection => $rows->groupBy(fn (object $row): string => (string) $row->normalized_value)
                 ->map(fn (Collection $same, string $normalized): array => [
                     'normalized' => $normalized,
-                    'value' => (string) $same->countBy(fn (object $row): string => trim((string) $row->value))->sortDesc()->keys()->first(),
+                    'value' => ($answer = YesNo::ofKey($normalized)) !== null ? YesNo::word($answer, CatalogLocales::CONTENT_SOURCE)
+                        : (string) $same->countBy(fn (object $row): string => trim((string) $row->value))->sortDesc()->keys()->first(),
                     'products' => $same->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->unique()->values()->all(),
                     'rows' => $same->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
+                    'written' => $same->mapWithKeys(fn (object $row): array => [(int) $row->id => trim((string) $row->value)])->all(),
                     'definition' => $same->first(),
                 ])->values());
     }
@@ -214,7 +223,7 @@ class AttributeValueKeeper
                 }
                 $from = $questions[$definitionId]['candidates']->firstWhere('value', (string) ($verdict['value'] ?? ''));
                 $to = $questions[$definitionId]['cells']->firstWhere('value', (string) ($verdict['write_as'] ?? ''));
-                if ($from !== null && $to !== null && $from['normalized'] !== $to['normalized']) {
+                if ($from !== null && $to !== null && $from['normalized'] !== $to['normalized'] && ! self::bothAnswers($from['normalized'], $to['normalized'])) {
                     $answers[$definitionId][$from['normalized']] ??= $to['normalized'];
                 }
             }
@@ -246,11 +255,19 @@ class AttributeValueKeeper
         }
         $final = [];
         foreach (array_keys($answers) as $from) {
-            for ($to = $answers[$from]; isset($answers[$to]); $to = $answers[$to]);
+            // A yes/no cell ends a way: what joins it keeps its own words as the note there, and only what repeats
+            // the next cell would go on (write()), so a way through it would carry a note out of its answer.
+            for ($to = $answers[$from]; isset($answers[$to]) && YesNo::ofKey($to) === null; $to = $answers[$to]);
             $final[$from] = $to;
         }
 
         return $final;
+    }
+
+    /** «Yes» and «No» are two answers: never one cell, whatever the model says. */
+    private static function bothAnswers(string $from, string $to): bool
+    {
+        return YesNo::ofKey($from) !== null && YesNo::ofKey($to) !== null;
     }
 
     /**
@@ -264,14 +281,38 @@ class AttributeValueKeeper
         foreach ($joins as $definitionId => $moves) {
             $cells = $shelf[$definitionId]->keyBy('normalized');
             foreach ($moves as $from => $move) {
-                // A spelling joined to a cell the model then joined further ends where that cell ends.
-                for ($to = $move['to'], $steps = 0; isset($moves[$to]) && $steps < 10; $to = $moves[$to]['to'], $steps++);
-                if (! $cells->has($from) || ! $cells->has($to) || $from === $to) {
+                // A spelling joined to a cell the model then joined further ends where that cell ends; a yes/no cell ends a way.
+                for ($to = $move['to'], $steps = 0; isset($moves[$to]) && YesNo::ofKey($to) === null && $steps < 10; $to = $moves[$to]['to'], $steps++);
+                if (! $cells->has($from) || ! $cells->has($to) || $from === $to || self::bothAnswers($from, $to)) {
                     continue;
                 }
-                $changes[] = ['category' => (string) $category->slug, 'key' => (string) $cells[$to]['definition']->key,
-                    'name' => (string) $cells[$to]['definition']->label, 'from' => $cells[$from]['value'], 'to' => $cells[$to]['value'],
-                    'rows' => count($cells[$from]['rows']), 'by' => $move['by']];
+                $change = fn (string $was, string $becomes, int $rows): array => ['category' => (string) $category->slug,
+                    'key' => (string) $cells[$to]['definition']->key, 'name' => (string) $cells[$to]['definition']->label,
+                    'from' => $was, 'to' => $becomes, 'rows' => $rows, 'by' => $move['by']];
+                if (($answer = YesNo::ofKey($to)) !== null) {
+                    // Into an answer nothing is lost: the row's own words stay as its note.
+                    $changes[] = $change($cells[$from]['value'], YesNo::noted($answer, $cells[$from]['value']), count($cells[$from]['rows']));
+                    if ($apply) {
+                        $this->answer($cells[$from]['rows'], $answer);
+                    }
+
+                    continue;
+                }
+                if (YesNo::ofKey($from) !== null) {
+                    // Out of an answer only what repeats the cell it goes to: a bare «No» and «No (unbuffered)» are
+                    // «Unbuffered», «Yes, requires motherboard support» stays where it is. A fact never leaves a card.
+                    $leaving = array_filter($cells[$from]['written'], fn (string $written): bool => YesNo::bare($written)
+                        || (($note = YesNo::note($written)) !== null && self::tight($note) === self::tight($cells[$to]['value'])));
+                    foreach (array_count_values($leaving) as $written => $rows) {
+                        $changes[] = $change((string) $written, $cells[$to]['value'], $rows);
+                    }
+                    if ($apply && $leaving !== []) {
+                        $this->move(array_keys($leaving), $cells[$to]);
+                    }
+
+                    continue;
+                }
+                $changes[] = $change($cells[$from]['value'], $cells[$to]['value'], count($cells[$from]['rows']));
                 if ($apply) {
                     $this->move($cells[$from]['rows'], $cells[$to]);
                 }
@@ -279,6 +320,30 @@ class AttributeValueKeeper
         }
 
         return $changes;
+    }
+
+    /**
+     * Rows the model joined to «Yes» or «No», each written as the answer with its own words as the
+     * note: «XMP 3.0» is «Yes (XMP 3.0)», «Non-ECC» is «No (Non-ECC)» (decision of 2026-12-14). A
+     * translation is made the same way from the row's own; a row without one gets none and waits
+     * for the translator, as any changed value does. The cell's spelling and translations are never
+     * copied here: they would put another card's note on this one.
+     *
+     * @param  list<int>  $rows
+     */
+    private function answer(array $rows, bool $answer): void
+    {
+        AttributeValue::query()->whereIn('id', $rows)->get()->each(function (AttributeValue $value) use ($answer): void {
+            $translations = [];
+            foreach ((array) ($value->translations ?? []) as $locale => $text) {
+                if (isset(CatalogLocales::TRANSLATION_OPTIONS[$locale]) && is_string($text) && trim($text) !== '') {
+                    $translations[$locale] = YesNo::noted($answer, $text, (string) $locale);
+                }
+            }
+            // A number keeps its unit inside the note: «16 GB», not «16» beside a unit nothing reads.
+            $value->update(['value' => YesNo::noted($answer, CategoryStandard::written((string) $value->value, $value->unit)),
+                'unit' => null, 'numeric_value' => null, 'translations' => $translations === [] ? null : $translations]);
+        });
     }
 
     /**

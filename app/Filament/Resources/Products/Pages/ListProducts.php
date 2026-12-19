@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Products\Pages;
 
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Schemas\CartAction;
 use App\Filament\Schemas\ProductCategoryActions;
 use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
@@ -11,6 +12,7 @@ use App\Filament\Support\ProductTablePreferences;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Products\CardTranslationState;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\ListRecords;
@@ -136,6 +138,12 @@ class ListProducts extends ListRecords
         $panel = Filament::getCurrentPanel();
 
         return $user instanceof User && $panel && $user->canAccessPanel($panel) ? $user : null;
+    }
+
+    /** The window that follows a cart put together from the ticked products: its address (`CartAction::bulk()`). */
+    public function cartMadeAction(): Action
+    {
+        return CartAction::made();
     }
 
     protected function getHeaderActions(): array

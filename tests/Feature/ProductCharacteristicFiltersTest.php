@@ -89,6 +89,8 @@ class ProductCharacteristicFiltersTest extends TestCase
     {
         $ram = AttributeDefinition::query()->updateOrCreate(['key' => 'ram'], ['label' => 'Оперативная память', 'data_type' => 'text', 'is_filterable' => true]);
         $interface = AttributeDefinition::query()->updateOrCreate(['key' => 'interface'], ['label' => 'Интерфейс', 'data_type' => 'text', 'is_filterable' => true]);
+        // A kind is filtered by its form's characteristics (decision of 2026-12-17); the drives' form asks the interface already.
+        Category::query()->where('slug', 'laptops')->firstOrFail()->attributeDefinitions()->syncWithoutDetaching([$ram->id => ['is_default' => true]]);
         $product = function (string $title, string $category, ?AttributeDefinition $definition, ?string $value, bool $onSale = true): Product {
             $product = Product::query()->create(['title' => $title, 'category_id' => $this->category($category), 'product_type' => 'laptop',
                 'status' => 'published', 'is_active' => $onSale, 'published_at' => now()]);

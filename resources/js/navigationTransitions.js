@@ -6,7 +6,8 @@ const canAnimate = () => typeof document.startViewTransition === 'function'
 const isCatalog = (url) => url.pathname === '/catalog';
 const isHome = (url) => url.pathname === '/';
 const isStorefront = (url) => url.origin === window.location.origin
-    && (isHome(url) || isCatalog(url) || url.pathname.startsWith('/products/') || url.pathname.startsWith('/account'));
+    && (isHome(url) || isCatalog(url) || url.pathname.startsWith('/products/') || url.pathname.startsWith('/account')
+        || url.pathname === '/cart' || url.pathname.startsWith('/cart/'));
 // The request Inertia's infinite scroll sends for one more portion names how it joins the list.
 const addsPortion = (options) => Boolean(options.headers?.['X-Inertia-Infinite-Scroll-Merge-Intent']);
 let activeTransition;
@@ -15,7 +16,9 @@ let activeTransition;
 let clickedPhoto;
 if (typeof document !== 'undefined') {
     document.addEventListener('click', (event) => {
-        const element = event.target.closest?.('[data-transition-scope]')?.querySelector('[data-transition-photo]');
+        // A button inside a card (the cart's) leads nowhere: its photo stays where it is.
+        const element = event.target.closest?.('button') ? undefined
+            : event.target.closest?.('[data-transition-scope]')?.querySelector('[data-transition-photo]');
         clickedPhoto = element ? { element, at: performance.now() } : undefined;
     }, true);
 }

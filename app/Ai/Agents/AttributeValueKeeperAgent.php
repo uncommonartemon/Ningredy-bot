@@ -46,6 +46,11 @@ class AttributeValueKeeperAgent implements Agent, HasStructuredOutput
             sub-type, a voltage, a profile; two values where one could be true of a product and the other not.
             When unsure, return the candidate itself: two spellings can be joined later, a wrong join takes a
             fact off a card.
+            A cell written as the bare "Yes" or "No" is the shop's answer to "does the product have this
+            property". A candidate that only says the property is there - by naming it, its kind or its version
+            ("XMP 3.0", "RGB lighting") - is "Yes", though it tells more than the answer; one that says the property
+            is not there ("Non-ECC") is "No". The shop keeps the candidate's own words next to the answer, so
+            nothing is lost by such a join.
             Among spellings of one fact choose the one written the way the example shows; without an example,
             the one more products carry; of equals, the shorter and plainer. Candidates that state the same
             fact must all get the same write_as, and that value's own write_as is itself.

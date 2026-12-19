@@ -247,8 +247,8 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .product-card__price del { color: var(--muted); font-size: 13px; }
 .product-card__cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 9px 13px; border: 1px solid #466e61; border-radius: 8px; color: var(--accent); background: linear-gradient(105deg, var(--accent) 0 48%, #263c35 52% 100%); background-size: 215% 100%; background-position: 100% 0; font-size: 13px; font-weight: 700; transition: background-position .3s ease, color .25s ease; }
 .product-card__cta svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform .3s ease; }
-.product-card-link:is(:hover, :focus-visible) .product-card__cta { background-position: 0 0; color: #16251f; }
-.product-card-link:is(:hover, :focus-visible) .product-card__cta svg { transform: translateX(3px); }
+.product-card-link:is(:hover, :has(.product-card__link:focus-visible)) .product-card__cta { background-position: 0 0; color: #16251f; }
+.product-card-link:is(:hover, :has(.product-card__link:focus-visible)) .product-card__cta svg { transform: translateX(3px); }
 .product-card--list { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
 .product-card--list .product-card__media { align-self: start; margin: 12px 0 12px 12px; }
 .product-card--list .product-card__body { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 16px 24px; padding: 20px; }
@@ -307,6 +307,9 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .account-link { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); transition: color 200ms ease; }
 .account-link:hover { color: var(--text); }
 .account-link__group { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); }
+/* «from» before the price of a card standing for offers that cost differently: body type, so it reads in every
+   language next to machined figures; a plain space follows it, so it is read as a word of its own. */
+.price-from { color: var(--muted); font: 600 13px/1.2 'Manrope Variable', sans-serif; letter-spacing: 0; text-transform: none; }
 /* A price that is the signed-in customer's own, not the shop's ordinary one. */
 .own-price { align-self: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 500 13px/1.5 var(--display); white-space: nowrap; }
 @media (max-width: 1200px) {

@@ -51,10 +51,12 @@ final class ProductSearch
     {
         foreach (self::words($text) as $word) {
             $has = self::has($word);
-            // «16gb» is written «16 GB» in a value: a value is also compared without its spaces.
+            // «16gb» is written «16 GB» in a value: a value is also compared without its spaces. The written
+            // value too: an answer's cell is «yes» (decision of 2026-12-14), and «xmp3.0» is read in «Yes, XMP 3.0».
             $tight = self::has(str_replace(' ', '', $word));
             $value = fn (Builder $values): Builder => $values->where(fn (Builder $either): Builder => $has($either, 'value')
-                ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight(null)]));
+                ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight(null)])
+                ->orWhereRaw("replace(value, ' ', '') like ? escape '!'", [$tight(null)]));
 
             // The cheap looks first: most words are in the name, and the rest is then not asked.
             $products->where(fn (Builder $named): Builder => $has($has($named, 'products.title'), 'products.model', 'or')
@@ -150,7 +152,8 @@ final class ProductSearch
         $tight = str_replace(' ', '', $word);
         foreach ($values as $value) {
             if (str_contains(SqliteUnicode::fold((string) $value->value), $word)
-                || str_contains(str_replace(' ', '', SqliteUnicode::fold((string) $value->normalized_value)), $tight)) {
+                || str_contains(str_replace(' ', '', SqliteUnicode::fold((string) $value->normalized_value)), $tight)
+                || str_contains(str_replace(' ', '', SqliteUnicode::fold((string) $value->value)), $tight)) {
                 return (LocalizedName::of($value->definition) ?? $value->definition?->label).': '.$value->value;
             }
         }
@@ -160,11 +163,12 @@ final class ProductSearch
 
     /**
      * «The column holds the word», whatever signs the word is made of: «%» and «_» typed by a
-     * person are signs, not wildcards. Called without a query it gives the pattern alone.
+     * person are signs, not wildcards. Called without a query it gives the pattern alone. Any
+     * search by a typed word uses it, also one that looks for something other than a product.
      *
      * @return Closure(?Builder, string=, string=): (Builder|string)
      */
-    private static function has(string $word): Closure
+    public static function has(string $word): Closure
     {
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word).'%';
 

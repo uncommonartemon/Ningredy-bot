@@ -7,6 +7,7 @@ use App\Models\AttributeGroup;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Products\CatalogLocales;
 use App\Services\Products\ProductCondition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -52,7 +53,7 @@ class CatalogFacetBuilder
 
     private ?Collection $attributeRows = null;
 
-    public function __construct(private readonly CatalogFilterQuery $query, private readonly CategoryStandard $standard) {}
+    public function __construct(private readonly CatalogFilterQuery $query) {}
 
     public function reset(): void
     {
@@ -67,9 +68,11 @@ class CatalogFacetBuilder
             [$filters['min_price'], $filters['max_price']] = [$filters['max_price'], $filters['min_price']];
         }
         $allowed = $this->scopedAttributes($filters['category'] ?? '')->pluck('key')->flip();
+        // An address made before «Да» and «Нет» were one row each still names «no (unbuffered)»: it ticks «Нет».
         $filters['attributes'] = collect($filters['attributes'] ?? [])
             ->filter(fn ($values, $key) => $allowed->has($key) && is_array($values) && $values !== [])
-            ->map(fn (array $values) => array_values(array_unique($values)))->all();
+            ->map(fn (array $values) => array_values(array_unique(array_map(fn (mixed $value): mixed => is_string($value) ? YesNo::cell($value) : $value, $values))))
+            ->all();
 
         return $filters;
     }
@@ -89,8 +92,12 @@ class CatalogFacetBuilder
             ->map(fn (mixed $count): int => (int) $count))->choice($chosen);
         $categoryProducts = $this->products($this->normalize(['category' => $category]))->count();
         // A ticked filter stays where it can be unticked, whatever the rule says of it.
-        $offered = fn (array $ticked, Collection $rows, int $carriers): bool => $ticked !== []
-            || FilterableAttributes::useful($rows, $carriers, $categoryProducts);
+        $offered = fn (array $ticked, Collection $rows, int $carriers, bool $ofTheKind = true): bool => $ticked !== []
+            || ($ofTheKind && FilterableAttributes::useful($rows, $carriers, $categoryProducts));
+        // The characteristics of the page's kind of goods (decision of 2026-12-17): asked of every visible
+        // product under the category, so a section does not come and go with the words or the other filters.
+        $kind = FilterableAttributes::ofKinds($this->ways()->holding($chosen));
+        $form = collect($kind ?? [])->flip();
 
         $columns = collect(self::COLUMNS)->map(function (array $column, string $key) use ($filters, $total, $category, $offered, $categoryProducts): ?array {
             // What the category holds, whatever else is ticked: a section does not come and go with the other filters.
@@ -124,15 +131,18 @@ class CatalogFacetBuilder
         $labelTranslations = AttributeDefinition::query()->whereIn('key', $keys)->pluck('translations', 'key');
         $valueTranslations = $this->valueTranslations($keys);
         $productsWith = $this->productsPerAttribute($category);
-        $form = $this->formOrder($chosen);
         // A filter carried by one laptop in forty narrows almost nothing; the
         // catalog page then lists dozens of such sections.
         $attributes = $this->inFormOrder(AttributePresentation::sort($attributeRows->groupBy('key')
-            ->filter(fn (Collection $rows, string $key): bool => $offered($filters['attributes'][$key] ?? [], $rows, $productsWith[$key] ?? 0))
+            ->filter(fn (Collection $rows, string $key): bool => $offered($filters['attributes'][$key] ?? [], $rows, $productsWith[$key] ?? 0,
+                $kind === null || $form->has($key)))
             ->map(function (Collection $rows, string $key) use ($filters, $total, $groups, $labelTranslations, $valueTranslations, $form): array {
+                // «Да» and «Нет» are named by their words in every language, never by the first row's
+                // translation: that one may carry its card's note.
                 $options = $this->optionOrder($rows)
                     ->map(fn (object $row): array => ['label' => $row->option_label, 'value' => (string) $row->normalized_value,
-                        'translations' => $valueTranslations[$key][(string) $row->normalized_value] ?? []])->values();
+                        'translations' => ($answer = YesNo::ofKey($row->normalized_value)) !== null ? YesNo::translations($answer)
+                            : $valueTranslations[$key][(string) $row->normalized_value] ?? []])->values();
 
                 return [
                     'key' => $key, 'label' => $rows->first()->label,
@@ -237,25 +247,9 @@ class CatalogFacetBuilder
     }
 
     /**
-     * The characteristics the category's form names (its own form or the nearest parent's),
-     * the required ones first, each in the form's order. Empty when no category is chosen.
-     *
-     * @return Collection<string, int> key => place
-     */
-    private function formOrder(?Category $category): Collection
-    {
-        if ($category === null) {
-            return collect();
-        }
-
-        return $this->standard->form($category)
-            ->sortBy(fn (AttributeDefinition $definition): int => $definition->pivot->is_required ? 0 : 1)
-            ->pluck('key')->values()->flip();
-    }
-
-    /**
-     * The category's own parameters lead in the order its form gives them; whatever else is
-     * worth filtering by follows in the shop's usual order.
+     * The kind's own parameters lead in the order its form gives them; what else stands in the panel
+     * - a characteristic ticked outside the form, or any of a kind without a form - follows in the
+     * shop's usual order.
      *
      * @param  Collection<int, array<string, mixed>>  $attributes  in the usual order
      * @param  Collection<string, int>  $form
@@ -268,8 +262,9 @@ class CatalogFacetBuilder
     }
 
     /**
-     * Options in the order a person reads them: by size when the characteristic is a number
-     * (8 GB before 16 GB), otherwise by name with its numbers read as numbers (Gen 9 before Gen 10).
+     * Options in the order a person reads them: «Да» and «Нет» first, in that order; then by size when
+     * the characteristic is a number (8 GB before 16 GB), otherwise by name with its numbers read as
+     * numbers (Gen 9 before Gen 10).
      *
      * @param  Collection<int, object>  $rows  rows of one characteristic
      * @return Collection<int, object> one row per value
@@ -285,7 +280,7 @@ class CatalogFacetBuilder
                 return (object) ['normalized_value' => $same->first()->normalized_value, 'option_label' => (string) $same->first()->option_label,
                     'number' => $numbers->isEmpty() ? null : (float) $numbers->min()];
             })
-            ->sort(fn (object $left, object $right): int => match (true) {
+            ->sort(fn (object $left, object $right): int => YesNo::place($left->normalized_value) <=> YesNo::place($right->normalized_value) ?: match (true) {
                 $left->number !== null && $right->number !== null && $left->number !== $right->number => $left->number <=> $right->number,
                 ($left->number === null) !== ($right->number === null) => $left->number === null ? 1 : -1,
                 default => self::natural($left->option_label, $right->option_label)
@@ -322,7 +317,14 @@ class CatalogFacetBuilder
             ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.numeric_value) as numeric_value')
             ->groupBy('products.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
                 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value')
-            ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get();
+            ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get()
+            // An answer's row is named by its word, never by the first spelling found: «Yes; five RGB zones»
+            // would name «Да» after one card's note and read as a sentence to the rule of what is worth a filter.
+            ->each(function (object $row): void {
+                if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
+                    $row->option_label = YesNo::word($answer, CatalogLocales::CONTENT_SOURCE);
+                }
+            });
         if ($category === '') {
             return $rows;
         }
@@ -351,7 +353,9 @@ class CatalogFacetBuilder
                     ->on('product_variants.product_id', '=', 'attribute_values.product_id')
                     ->whereNull('attribute_values.product_variant_id')))
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
-            ->where('product_variants.is_active', true)->where('attribute_definitions.is_filterable', true)
+            // Characteristics of the offers the storefront shows: a hidden sold-out offer brings no option of its own.
+            ->whereIn('product_variants.id', ProductVariant::query()->offered()->select('id'))
+            ->where('attribute_definitions.is_filterable', true)
             ->whereNotIn('attribute_definitions.key', self::REPEATING_A_COLUMN)
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
             ->whereIn('product_variants.product_id', Product::query()->visibleInCatalog()->select('id'))

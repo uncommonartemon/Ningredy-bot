@@ -78,7 +78,8 @@ class AttributeValueKeeperTest extends TestCase
                 // A value that was not asked about, and a characteristic that was not either.
                 ['key' => 'memory_type', 'value' => 'DDR3', 'write_as' => 'DDR4', 'reason' => 'Not a candidate.'],
                 ['key' => 'voltage', 'value' => '1.2 V', 'write_as' => 'DDR4', 'reason' => 'Not asked.'],
-                ['key' => 'buffered', 'value' => 'No (unbuffered)', 'write_as' => 'Unbuffered', 'reason' => 'The same answer.'],
+                // Every «No …» of the characteristic is the one cell «No» (decision of 2026-12-14).
+                ['key' => 'buffered', 'value' => 'No', 'write_as' => 'Unbuffered', 'reason' => 'The same answer.'],
                 ['key' => 'buffered', 'value' => 'Unbuffered', 'write_as' => 'Unbuffered', 'reason' => 'Itself.'],
             ]];
         })->preventStrayPrompts();
@@ -205,6 +206,105 @@ class AttributeValueKeeperTest extends TestCase
         app(ProductDraftWorkflow::class)->addSpecifications($module, [['key' => 'memory_type', 'name' => 'Memory type', 'value' => 'DDR4 SDRAM']]);
 
         Queue::assertPushed(FileCharacteristicValues::class, fn (FileCharacteristicValues $job): bool => $job->productId === $module->id);
+    }
+
+    /**
+     * Decision of 2026-12-14: «Да» and «Нет» are not text. Every answer of a characteristic is one
+     * cell, whatever note its card carries, and the model sees the cell as the answer itself: the
+     * spelling most cards happen to carry would name it after one card's note.
+     */
+    public function test_a_yes_no_cell_is_shown_to_the_model_as_the_bare_answer_and_what_joins_it_keeps_its_words(): void
+    {
+        $prompts = [];
+        AttributeValueKeeperAgent::fake(function (string $prompt) use (&$prompts): array {
+            $prompts[] = $prompt;
+
+            return ['verdicts' => [
+                ['key' => 'xmp_support', 'value' => 'XMP 3.0', 'write_as' => 'Yes', 'reason' => 'Names the profile it supports.'],
+                ['key' => 'xmp_support', 'value' => 'Yes', 'write_as' => 'Yes', 'reason' => 'Itself.'],
+                ['key' => 'ecc_memory', 'value' => 'Non-ECC', 'write_as' => 'No', 'reason' => 'Says ECC is not there.'],
+            ]];
+        })->preventStrayPrompts();
+        $noted = [$this->module(['xmp_support' => 'Yes, XMP 3.0', 'ecc_memory' => 'No']), $this->module(['xmp_support' => 'Yes, XMP 3.0', 'ecc_memory' => 'No (non-ECC)'])];
+        $bare = $this->module(['xmp_support' => 'Yes', 'ecc_memory' => 'Yes, ECC']);
+        $named = $this->module(['xmp_support' => 'XMP 3.0', 'ecc_memory' => 'Non-ECC']);
+        $this->value($named, 'xmp_support')->update(['translations' => ['cs' => 'XMP 3.0', 'uk' => 'XMP 3.0 (uk)']]);
+        $none = $this->module(['xmp_support' => 'No']);
+
+        $changes = app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true);
+
+        $request = json_decode($prompts[0], true);
+        $xmp = collect($request['characteristics'])->firstWhere('key', 'xmp_support');
+        $this->assertSame([['value' => 'Yes', 'products' => 3], ['value' => 'XMP 3.0', 'products' => 1], ['value' => 'No', 'products' => 1]], $xmp['cells']);
+        $this->assertEqualsCanonicalizing(['Yes', 'XMP 3.0', 'No'], $xmp['candidates']);
+
+        // Into an answer nothing is lost: the row keeps its own words as the note, in every language it had.
+        $joined = $this->value($named, 'xmp_support');
+        $this->assertSame(['Yes (XMP 3.0)', 'yes', true], [$joined->value, $joined->normalized_value, $joined->boolean_value]);
+        $this->assertSame(['cs' => 'Ano (XMP 3.0)', 'uk' => 'Так (XMP 3.0 (uk))'], $joined->translations);
+        // A row that had no translation gets none: the translator writes it, never another card's note.
+        $non = $this->value($named, 'ecc_memory');
+        $this->assertSame(['No (Non-ECC)', 'no', null], [$non->value, $non->normalized_value, $non->translations]);
+        // The answers already there are as their cards wrote them.
+        $this->assertSame('Yes, XMP 3.0', $this->value($noted[0], 'xmp_support')->value);
+        $this->assertSame('Yes', $this->value($bare, 'xmp_support')->value);
+        $this->assertSame('No', $this->value($none, 'xmp_support')->value);
+        $this->assertEqualsCanonicalizing([['xmp_support', 'XMP 3.0', 'Yes (XMP 3.0)'], ['ecc_memory', 'Non-ECC', 'No (Non-ECC)']],
+            array_map(fn (array $change): array => [$change['key'], $change['from'], $change['to']], $changes));
+    }
+
+    /**
+     * Decision of 2026-12-14: a yes/no cell is all the answers of a characteristic, each with its
+     * card's note. When the model says the answer is a word of the form, only the rows that say no
+     * more than that word go; a note that says something else is a fact of its card and stays.
+     */
+    public function test_out_of_a_yes_no_cell_goes_only_what_repeats_the_cell_it_goes_to(): void
+    {
+        AttributeValueKeeperAgent::fake(fn (): array => ['verdicts' => [
+            ['key' => 'buffered', 'value' => 'No', 'write_as' => 'Unbuffered', 'reason' => 'Not buffered is unbuffered.'],
+            ['key' => 'ecc_memory', 'value' => 'Yes', 'write_as' => 'ECC', 'reason' => 'The example writes ECC.'],
+        ]])->preventStrayPrompts();
+        $plain = [$this->module(['buffered' => 'Unbuffered']), $this->module(['buffered' => 'Unbuffered'])];
+        $repeating = collect(['No', 'No (unbuffered)', 'No — unbuffered', 'No (Unbuffered)'])
+            ->map(fn (string $value): Product => $this->module(['buffered' => $value]));
+        $registered = $this->module(['buffered' => 'Registered (buffered)']);
+        $word = [$this->module(['ecc_memory' => 'ECC']), $this->module(['ecc_memory' => 'ECC'])];
+        $yes = $this->module(['ecc_memory' => 'Yes, ECC']);
+        $support = $this->module(['ecc_memory' => 'Yes, requires motherboard support']);
+        $registeredEcc = $this->module(['ecc_memory' => 'Yes, registered ECC']);
+        $this->value($word[0], 'ecc_memory')->update(['translations' => ['cs' => 'ECC (cs)']]);
+
+        $changes = app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true);
+
+        foreach ($repeating as $module) {
+            $this->assertSame(['Unbuffered', 'unbuffered', null], [$this->value($module, 'buffered')->value,
+                $this->value($module, 'buffered')->normalized_value, $this->value($module, 'buffered')->boolean_value]);
+        }
+        $this->assertSame('Registered (buffered)', $this->value($registered, 'buffered')->value);
+        // The cell's own spelling and translation come along, as with any spelling of a cell.
+        $this->assertSame(['ECC', ['cs' => 'ECC (cs)']], [$this->value($yes, 'ecc_memory')->value, $this->value($yes, 'ecc_memory')->translations]);
+        // A note that says more than the word is a fact of its card: it stays where it is.
+        $this->assertSame(['Yes, requires motherboard support', 'yes'], [$this->value($support, 'ecc_memory')->value, $this->value($support, 'ecc_memory')->normalized_value]);
+        $this->assertSame('Yes, registered ECC', $this->value($registeredEcc, 'ecc_memory')->value);
+        // Each spelling that moved is named as it was written.
+        $this->assertEqualsCanonicalizing([['No', 'Unbuffered', 1], ['No (unbuffered)', 'Unbuffered', 1], ['No — unbuffered', 'Unbuffered', 1],
+            ['No (Unbuffered)', 'Unbuffered', 1], ['Yes, ECC', 'ECC', 1]],
+            array_map(fn (array $change): array => [$change['from'], $change['to'], $change['rows']], $changes));
+    }
+
+    public function test_yes_and_no_are_never_joined_whatever_the_model_answers(): void
+    {
+        AttributeValueKeeperAgent::fake(fn (): array => ['verdicts' => [
+            ['key' => 'rgb_lighting', 'value' => 'No', 'write_as' => 'Yes', 'reason' => 'Wrong.'],
+            ['key' => 'rgb_lighting', 'value' => 'Yes', 'write_as' => 'No', 'reason' => 'Wrong again.'],
+        ]])->preventStrayPrompts();
+        $lit = [$this->module(['rgb_lighting' => 'Yes — ARGB light bar']), $this->module(['rgb_lighting' => 'Yes'])];
+        $dark = $this->module(['rgb_lighting' => 'No']);
+
+        $this->assertSame([], app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true));
+
+        $this->assertSame(['Yes — ARGB light bar', 'Yes', 'No'], [$this->value($lit[0], 'rgb_lighting')->value,
+            $this->value($lit[1], 'rgb_lighting')->value, $this->value($dark, 'rgb_lighting')->value]);
     }
 
     public function test_what_two_spellings_have_in_common(): void

@@ -1,51 +1,18 @@
 <script setup>
 import { router } from '@inertiajs/vue3';
-import axios from 'axios';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
+import { useSearchLauncher } from '../../searchLauncher';
 
 // The start page's search works like a launcher: answers while typing, arrows to move,
 // Enter opens the highlighted product or the whole catalog list for the same words.
 const { t, translatedText } = useI18n();
-const { formatPrice } = usePrice();
-const query = ref('');
-const items = ref([]);
-const total = ref(0);
-const open = ref(false);
-const busy = ref(false);
-const active = ref(-1);
+const { formatPrice, priceFrom } = usePrice();
+const { query, items, total, open, busy, active, term, showList, move, close } = useSearchLauncher();
 const input = ref(null);
-let timer;
-let controller;
 
-const term = computed(() => query.value.trim());
 const titleOf = (item) => translatedText(item.translations, 'title') || item.title;
-const showList = computed(() => open.value && term.value.length >= 2);
-
-const fetchSuggestions = async () => {
-    controller?.abort();
-    if (term.value.length < 2) { items.value = []; total.value = 0; busy.value = false; return; }
-    controller = new AbortController();
-    busy.value = true;
-    try {
-        const { data } = await axios.get('/search/suggest', { params: { q: term.value }, signal: controller.signal });
-        items.value = data.items;
-        total.value = data.total;
-        active.value = -1;
-    } catch (error) {
-        if (axios.isCancel(error)) return;
-        items.value = [];
-        total.value = 0;
-    }
-    busy.value = false;
-};
-
-watch(query, () => {
-    open.value = true;
-    clearTimeout(timer);
-    timer = setTimeout(fetchSuggestions, 180);
-});
 
 const openCatalog = () => router.get('/catalog', term.value ? { search: term.value } : {});
 const submit = () => {
@@ -53,15 +20,6 @@ const submit = () => {
     if (item) router.visit(item.url);
     else openCatalog();
 };
-// The highlight runs through the products and back to the field itself (-1).
-const move = (step) => {
-    const count = items.value.length;
-    if (!count) return;
-    open.value = true;
-    const next = active.value + step;
-    active.value = next < -1 ? count - 1 : next >= count ? -1 : next;
-};
-const close = () => { open.value = false; active.value = -1; };
 
 // "/" anywhere on the page puts the cursor here, unless the visitor is already typing.
 const focusOnSlash = (event) => {
@@ -71,7 +29,7 @@ const focusOnSlash = (event) => {
     input.value?.focus();
 };
 onMounted(() => window.addEventListener('keydown', focusOnSlash));
-onBeforeUnmount(() => { window.removeEventListener('keydown', focusOnSlash); clearTimeout(timer); controller?.abort(); });
+onBeforeUnmount(() => window.removeEventListener('keydown', focusOnSlash));
 </script>
 
 <template>
@@ -92,7 +50,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', focusOnSlash); cle
                 class="home-search__item" :class="{ active: index === active }" @mouseenter="active = index" @click.prevent="router.visit(item.url)">
                 <span class="home-search__thumb"><img v-if="item.image" :src="item.image" alt="" loading="lazy" decoding="async" /></span>
                 <span class="home-search__name"><small>{{ item.brand }}</small>{{ titleOf(item) }}</span>
-                <strong>{{ formatPrice(item.price, item.currency) }}</strong>
+                <strong><small v-if="priceFrom(item)" class="price-from">{{ priceFrom(item) }}</small> {{ formatPrice(item.price, item.currency) }}</strong>
             </a>
             <button v-if="total > items.length" type="submit" class="home-search__all" @mousedown.prevent @click="active = -1">{{ t('home.searchAll') }} ({{ total }})</button>
         </div>

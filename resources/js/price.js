@@ -11,6 +11,10 @@ export const usePrice = () => {
             return `${new Intl.NumberFormat(localeTag.value).format(value)} ${currency || ''}`.trim();
         }
     };
+    // A card shows the cheapest of the offers it stands for; when they cost differently, its price is said «from»
+    // (decision of 2026-12-14). The server decides it (`price_from`), on the ordinary prices.
+    const priceFrom = (product) => (product?.price_from && product.price !== null && product.price !== undefined ? t('from') : null);
+    const cardPrice = (product) => [priceFrom(product), formatPrice(product?.price, product?.currency)].filter(Boolean).join(' ');
 
-    return { formatPrice };
+    return { formatPrice, priceFrom, cardPrice };
 };

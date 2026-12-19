@@ -66,9 +66,13 @@ class CatalogFilterQuery
         }
     }
 
+    /**
+     * The configurations the storefront offers (`ProductVariant::scopeOffered()`) that match the filters. The cards, the
+     * sorting by price and the counts of the filters read them; the admin does not, and keeps seeing every configuration.
+     */
     public function variants(Builder $query, array $filters): void
     {
-        $query->available()
+        $query->offered()
             ->when($filters['colors'] ?? null, fn (Builder $query, array $values) => $query->whereIn('color', $values))
             ->when($filters['stock'] ?? null, fn (Builder $query, array $values) => $query->whereIn('stock_status', $values))
             ->when($filters['condition'] ?? null, fn (Builder $query, array $values) => $query->whereIn('condition', $values))
@@ -156,9 +160,11 @@ class CatalogFilterQuery
                         $tight = str_replace(' ', '', $term);
                         $has = fn (Builder $in, string $column, string $boolean = 'and'): Builder => $in
                             ->whereRaw($in->getQuery()->getGrammar()->wrap($in->qualifyColumn($column))." like ? escape '!'", [$term], $boolean);
-                        // «16gb» is written «16 GB» in a value: a value is also compared without its spaces.
+                        // «16gb» is written «16 GB» in a value: a value is also compared without its spaces. The
+                        // written value too: an answer's cell is «yes», and «xmp3.0» is read in «Yes, XMP 3.0».
                         $value = fn (Builder $attribute): Builder => $this->shownOnCard($attribute)->where(fn (Builder $either): Builder => $has($either, 'value')
-                            ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight]));
+                            ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight])
+                            ->orWhereRaw("replace(value, ' ', '') like ? escape '!'", [$tight]));
                         // The name as translated, on the product and on the configuration (which may name itself).
                         $translated = function (Builder $in) use ($has, $titles): Builder {
                             foreach ($titles as $title) {

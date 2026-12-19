@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Auth;
  * The price the visitor sees (operator, 2026-11-11): a signed-in customer of a group sees
  * the group's price where the product has one; everyone else, and every product without a
  * price for the group, shows the ordinary price. One query per request loads the group's
- * whole price list.
+ * whole price list. The shop - its admin and the chat - has no signed-in customer of its own
+ * and asks for the prices a given customer or group sees (`seenBy()`, `ofGroup()`).
  */
 class CustomerPricing
 {
@@ -22,6 +23,30 @@ class CustomerPricing
     private ?CustomerGroup $group = null;
 
     private bool $resolved = false;
+
+    /** The prices a customer of the shop sees on the site, asked for by the shop: the same rule as for the visitor. */
+    public static function seenBy(?Customer $customer): self
+    {
+        return self::ofGroup(self::groupOf($customer));
+    }
+
+    /** The prices the customers of a group see; no group, or one not in use, sees the ordinary prices. */
+    public static function ofGroup(?CustomerGroup $group): self
+    {
+        $pricing = new self;
+        $pricing->resolved = true;
+        $pricing->group = $group?->is_active ? $group : null;
+
+        return $pricing;
+    }
+
+    /** The group whose prices a customer sees: theirs, while both the customer and the group are in use. */
+    public static function groupOf(?Customer $customer): ?CustomerGroup
+    {
+        $group = $customer?->is_active ? $customer->group : null;
+
+        return $group?->is_active ? $group : null;
+    }
 
     public function customer(): ?Customer
     {
@@ -35,8 +60,7 @@ class CustomerPricing
     {
         if (! $this->resolved) {
             $this->resolved = true;
-            $group = $this->customer()?->group;
-            $this->group = $group?->is_active ? $group : null;
+            $this->group = self::groupOf($this->customer());
         }
 
         return $this->group;

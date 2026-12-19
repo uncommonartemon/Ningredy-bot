@@ -7,6 +7,7 @@ use App\Models\ProductMedia;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CustomerPricing;
+use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
 use App\Services\Catalog\StorefrontHead;
 use App\Services\Products\PhotoSourceNotice;
@@ -28,21 +29,23 @@ class ProductController extends Controller
             'attributes' => fn ($query) => $query->whereNull('product_variant_id'),
             'attributes.definition:id,key,label,default_unit,sort_order,translations,attribute_group_id',
             'attributes.definition.group',
-            'media' => fn ($query) => $query->where(fn ($media) => $media
-                ->whereNull('product_variant_id')
-                ->orWhereIn('product_variant_id', $product->variants()->available()->select('id'))),
+            'media' => fn ($query) => OfferPhotos::shown($query),
             'sources:id,product_id,title,url,domain,source_type,retrieved_at',
-            'variants' => fn ($query) => $query->available()->with([
+            // The offers, the cheapest first (decision of 2026-12-14); the page selects the requested one, else the main one.
+            'variants' => fn ($query) => $query->offered()->with([
                 'attributes.definition:id,key,label,default_unit,sort_order,translations,attribute_group_id',
                 'attributes.definition.group',
-            ])->orderByDesc('is_default')->orderBy('id'),
+            ])->cheapestFirst(),
         ]);
+        // Whose photos each offer shows is decided here once (OfferPhotos); the page filters `media` by it.
+        $photosOf = fn (?ProductVariant $variant): ?int => OfferPhotos::source($product->media, $variant);
+        $requested = $product->variants->firstWhere('id', $request->integer('variant'));
 
         $page = [
             'product' => [
                 'id' => $product->id,
                 'slug' => $product->slug,
-                'selected_variant_id' => $product->variants->firstWhere('id', $request->integer('variant'))?->id,
+                'selected_variant_id' => $requested?->id,
                 'title' => $product->title,
                 'model' => $product->model,
                 'description' => $product->description,
@@ -57,19 +60,18 @@ class ProductController extends Controller
                 ] : null,
                 'featured' => $product->is_featured,
                 'published_at' => $product->published_at?->toIso8601String(),
-                'media' => $product->media->where('type', 'image')
-                    ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])->map(fn (ProductMedia $media) => [
-                        'id' => $media->id,
-                        'variant_id' => $media->product_variant_id,
-                        'url' => $this->mediaUrl($media),
-                        // A photo is described by the product's title in the visitor's language. The
-                        // stored description is the English title the bot wrote, read aloud and shown
-                        // in its place to a buyer whose photo does not load.
-                        'alt' => null,
-                        'role' => $media->role,
-                        'primary' => $media->is_primary,
-                        'photo_notice' => PhotoSourceNotice::fromContext($media->photo_source_context),
-                    ])->values(),
+                'media' => $product->media->map(fn (ProductMedia $media) => [
+                    'id' => $media->id,
+                    'variant_id' => $media->product_variant_id,
+                    'url' => $this->mediaUrl($media),
+                    // A photo is described by the product's title in the visitor's language. The
+                    // stored description is the English title the bot wrote, read aloud and shown
+                    // in its place to a buyer whose photo does not load.
+                    'alt' => null,
+                    'role' => $media->role,
+                    'primary' => $media->is_primary,
+                    'photo_notice' => PhotoSourceNotice::fromContext($media->photo_source_context),
+                ])->values(),
                 'attributes' => $this->attributes($product->attributes),
                 'variants' => $product->variants->map(fn ($variant) => [
                     ...$this->prices($variant),
@@ -89,21 +91,27 @@ class ProductController extends Controller
                     'warranty_months' => $variant->warranty_months,
                     'is_default' => $variant->is_default,
                     'attributes' => $this->attributes($variant->attributes),
+                    // The configuration whose photos this offer shows; null for the product's shared photos.
+                    'media_variant_id' => $photosOf($variant),
                 ])->values(),
                 'sources' => $product->sources->map->only([
                     'id', 'title', 'url', 'domain', 'source_type', 'retrieved_at',
                 ])->values(),
             ],
         ];
-        // The configuration shown first, at its ordinary price, with the characteristics its card
-        // shows: what a link preview says about the product.
-        $first = $product->variants->first();
+        // The offer the page opens with - the requested one, else the main one, else the cheapest, as Show.vue selects
+        // it - at its ordinary price, with its first photo and the characteristics its card shows: a link preview and a
+        // search result name the price the visitor then sees.
+        $opened = $requested ?? $product->variants->firstWhere('is_default', true) ?? $product->variants->first();
         $facts = collect($page['product']['attributes'])->keyBy('key')
-            ->merge(collect($page['product']['variants'][0]['attributes'] ?? [])->keyBy('key'))->values()->all();
+            ->merge(collect($opened ? $this->attributes($opened->attributes) : [])->keyBy('key'))->values()->all();
+        $cover = OfferPhotos::of($product->media, $photosOf($opened))->first();
 
         return Inertia::render('Products/Show', $page)->withViewData('head', $head->product(
-            $request, $product, $page['product']['media']->first()['url'] ?? null,
-            $first?->price === null ? null : (float) $first->price, $first?->currency ?: 'CZK',
+            $request, $product,
+            // The photo of the offer the page opens with leads; the other photos follow, for the product's facts.
+            array_values(array_unique(array_filter([$cover ? $this->mediaUrl($cover) : null, ...$page['product']['media']->pluck('url')->all()]))),
+            $opened?->price === null ? null : (float) $opened->price, $opened?->currency ?: 'CZK',
             ProductCardPayload::shown($facts, array_values((array) ($product->card_attribute_keys ?? []))),
         ));
     }

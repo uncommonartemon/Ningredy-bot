@@ -46,6 +46,7 @@ class CatalogCleanupService
         'products' => 'Товары', 'product_variants' => 'Комплектации', 'product_media' => 'Фото каталога',
         'product_sources' => 'Источники товаров', 'attribute_values' => 'Значения характеристик',
         'stock_units' => 'Единицы склада и их история продаж', 'sales' => 'Продажи',
+        'cart_items' => 'Строки корзин', 'carts' => 'Корзины по ссылке',
         'product_drafts' => 'Черновики', 'product_draft_media' => 'Фото черновиков',
         'product_source_page_evidence' => 'Сохранённые страницы черновиков',
         'attribute_definition_category' => 'Привязки характеристик к категориям',
@@ -68,6 +69,12 @@ class CatalogCleanupService
         'product_gallery_recipes' => ProductGalleryRecipe::class, 'product_gallery_recipe_versions' => ProductGalleryRecipeVersion::class,
         'product_source_stats' => ProductSourceStat::class, 'product_source_page_rules' => ProductSourcePageRule::class,
     ];
+
+    /**
+     * Written by visitors at any moment (decision of 2026-12-17): the preview counts them, and the cleanup takes them as
+     * they stand when it runs. A cart opened or changed in between is no reason to refuse.
+     */
+    private const VISITORS = ['cart_items', 'carts'];
 
     private const PRESERVED = [
         'Администраторы и пользователи', 'Настройки и API-ключи', 'Telegram updates, AI runs и AI operations',
@@ -149,15 +156,17 @@ class CatalogCleanupService
                     $this->authorize($actor);
                     $blockers = $this->blockers($operation->id);
                     $this->assert($blockers === [], 'cleanup', implode(' ', $blockers));
+                    $ids = [];
                     foreach ($plan['tables'] as $table => $expected) {
                         $actual = $this->snapshot($table, $expected['delete'], lock: true);
-                        $this->assert($actual['ids'] === $expected['ids'] && hash_equals($expected['fingerprint'], $actual['fingerprint']),
+                        $ids[$table] = $actual['ids'];
+                        $this->assert(in_array($table, self::VISITORS, true)
+                            || $actual['ids'] === $expected['ids'] && hash_equals($expected['fingerprint'], $actual['fingerprint']),
                             'plan', __('Данные изменились после предпросмотра (:table). Ничего не удалено; откройте подтверждение заново.', ['table' => $table]));
                     }
                     $deleted = [];
                     foreach ($this->deleteTables($plan['preset'], $plan['options']) as $table) {
-                        $ids = $plan['tables'][$table]['ids'] ?? [];
-                        $deleted[$table] = $this->deleteRows($table, $ids);
+                        $deleted[$table] = $this->deleteRows($table, $ids[$table] ?? []);
                     }
                     // A clean catalog still sorts products into categories: without one the
                     // product search cannot answer at all (live 2026-11-01). The starter
@@ -207,7 +216,8 @@ class CatalogCleanupService
         $tables = [];
         if (in_array($preset, ['catalog', 'test_data'], true)) {
             // The books go first and whole: otherwise what was sold would stay behind as history of a cleared catalog.
-            $tables = ['stock_units', 'sales', 'product_media', 'attribute_values', 'product_sources', 'product_variants', 'products'];
+            // Carts go with the goods in them (decision of 2026-12-17): their lines first, then the carts, emptied.
+            $tables = ['cart_items', 'carts', 'stock_units', 'sales', 'product_media', 'attribute_values', 'product_sources', 'product_variants', 'products'];
         }
         if (in_array($preset, ['drafts', 'test_data'], true)) {
             $tables = [...$tables, 'product_draft_media', 'product_source_page_evidence', 'product_drafts'];

@@ -413,7 +413,11 @@ class AttributeGroupsTest extends TestCase
             'attribute_group_id' => $group?->id, 'is_filterable' => $filterable]);
     }
 
-    private function product(string $category = 'laptops', array $attributes = [], array $variant = []): Product
+    /**
+     * In a kind without a form by default: groups order the sections of such a kind, while a kind with a form
+     * offers its form's characteristics in the form's order (decision of 2026-12-17).
+     */
+    private function product(string $category = 'computers', array $attributes = [], array $variant = []): Product
     {
         $number = ++$this->sequence;
         $product = Product::create([
