@@ -258,6 +258,10 @@ class ProductDraftWorkflow
         return DB::transaction(function () use ($draft, $reviewer, $telegramReviewerId, $acceptUnreconciled, $verdicts): Product {
             $draft = ProductDraft::query()->lockForUpdate()->with(['telegramUpdate', 'media'])->findOrFail($draft->id);
             $this->assertReadyForApproval($draft, $acceptUnreconciled);
+            // The search's text is cleaned once more, which changes nothing in a text cleaned before;
+            // a text a person wrote or edited is approved as written (decision of 2026-12-17). Taking
+            // sentences out does not undo the check of the card's facts.
+            $byPerson = $draft->describedByPerson();
             $normalizedDescription = $this->publicDescription->normalize([
                 'title' => $draft->title,
                 'model' => $draft->model,
@@ -265,8 +269,10 @@ class ProductDraftWorkflow
                 'description' => $draft->description,
                 'research_notes' => $draft->research_notes,
                 'specifications' => $draft->specifications,
-            ]);
-            $draft->update($normalizedDescription);
+                'translations' => $draft->translations,
+            ], $byPerson);
+            $byPerson ? $draft->update($normalizedDescription)
+                : ProductDraft::withReconciliationWrite(fn () => ProductDraft::withSearchText(fn () => $draft->update($normalizedDescription)));
             $productType = in_array($draft->product_type, ['laptop', 'desktop', 'component', 'other'], true)
                 ? $draft->product_type
                 : $this->guessProductType($draft);

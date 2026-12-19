@@ -7,6 +7,7 @@ use App\Ai\Tools\LookupProductCode;
 use App\Ai\Tools\SearchProductTextEvidence;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\CatalogLocales;
+use App\Services\Products\ProductPublicDescription;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Attributes\MaxTokens;
@@ -54,7 +55,7 @@ class ProductSpecificationReconciliationAgent implements Agent, HasStructuredOut
                 array_keys($languages), $languages)).'. Each is a translation of the title, the description and every retained specification '
                 .'(same key, translated name and value), based ONLY on the assembled facts.';
 
-        return str_replace('{{TRANSLATIONS}}', $translations, <<<'PROMPT'
+        return str_replace(['{{TRANSLATIONS}}', '{{DESCRIPTION_RULE}}'], [$translations, ProductPublicDescription::RULE], <<<'PROMPT'
             Finish the selected product card before operator approval. Photos belong to ONE selected gallery,
             but text facts may come from several verified sources about this same exact configuration.
             original_operator_request contains the user's binding requirements; current_* is the researcher's
@@ -182,8 +183,8 @@ class ProductSpecificationReconciliationAgent implements Agent, HasStructuredOut
             A photo-source omission alone is NEVER a reason to drop a fact supported elsewhere.
 
             Write title/model/color and a presentable sales description for this same product. Describe
-            documented benefits and use cases with restrained emojis, no invented superlatives, stock,
-            warranty or features. Remove unsupported specific claims from prose too.
+            the benefits and use cases its facts support, with restrained emojis, no invented superlatives, stock,
+            warranty or features. Remove unsupported specific claims from prose too. {{DESCRIPTION_RULE}}
             The card is written in English: title, model, color, description and every specification name
             and value. {{TRANSLATIONS}}
             Translate wording only: keep model codes, part numbers, numbers, units and qualifications exactly,

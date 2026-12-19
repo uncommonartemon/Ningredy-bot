@@ -6,6 +6,7 @@ use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
+use App\Services\Products\ProductPublicDescription;
 use App\Services\Products\ProductSourceTypes;
 use App\Services\Products\ProductTextEvidenceContract;
 use App\Services\ProductSearch\Catalogs\ReferenceSites;
@@ -80,7 +81,7 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
 
     private function researchInstructions(): string
     {
-        return <<<'PROMPT'
+        return str_replace('{{DESCRIPTION_RULE}}', ProductPublicDescription::RULE, <<<'PROMPT'
             You research products requested by an administrator and return one complete, factual catalog draft.
 
             Use web search to identify the exact product and find several exact professional HTML product pages
@@ -284,9 +285,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             whatever language the operator or the source pages use. Keep model codes, part numbers, numbers and
             units as published. Translations are made later from this English card.
 
-            The description is public storefront copy, not a research report. Write two to four concise, neutral
-            sentences about the product and its technical features. Never mention the search process, sources,
-            confidence, approval, or AI. Put factual caveats only in research_notes.
+            The description is public storefront copy, not a research report: two to four concise, neutral
+            sentences about the product and its technical features. {{DESCRIPTION_RULE}} Never mention
+            confidence, approval or AI. Factual caveats go only to research_notes.
 
             For each specification, return a stable lowercase key. Use cpu, gpu, ram, storage, display,
             screen_size and refresh_rate when applicable; use a short snake_case key for other facts. When a
@@ -306,7 +307,7 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
 
             Always classify product_type as laptop, desktop, component, or other. Laptops and notebooks are laptop;
             complete stationary PCs are desktop; separate parts, monitors, and peripherals are component.
-            PROMPT;
+            PROMPT);
     }
 
     /**

@@ -2038,7 +2038,7 @@ class ProductImageStorage
                 if ($stored > 0) {
                     $this->commitStagedGallery($draft, $keyboardStaging, $previousMedia, $reusedMediaIds);
                 }
-                ProductDraft::withReconciliationWrite(fn () => $draft->update($finalFields));
+                ProductDraft::withReconciliationWrite(fn () => ProductDraft::withSearchText(fn () => $draft->update($finalFields)));
             });
         } catch (Throwable $exception) {
             if (! $checkpointed) {
@@ -2271,14 +2271,26 @@ class ProductImageStorage
         }
 
         if ($outcome->isReconciled()) {
+            $text = ['description' => $outcome->description ?? $draft->description, 'research_notes' => $draft->research_notes,
+                'translations' => $outcome->translations];
+            if ($outcome->status === SpecificationReconciliationStatus::Reconciled) {
+                // The assembled card's text speaks of the product, not of the search, in every
+                // language (decision of 2026-12-17). An already reconciled card keeps its text.
+                $text = app(ProductPublicDescription::class)->normalize([...$text, 'title' => $outcome->title,
+                    'model' => $outcome->model, 'color' => $outcome->color, 'specifications' => $outcome->specifications]);
+            }
+            // An answer without translations keeps the draft's: they translate an older text, so they are not followed.
+            $text['translations'] ??= $draft->translations;
+
             return [
                 'fields' => [
                     'title' => $outcome->title ?? $draft->title,
                     'model' => $outcome->model ?? $draft->model,
                     'color' => $outcome->status === SpecificationReconciliationStatus::Reconciled ? $outcome->color : $draft->color,
-                    'description' => $outcome->description ?? $draft->description,
+                    'description' => $text['description'],
+                    'research_notes' => $text['research_notes'],
                     'specifications' => $outcome->specifications ?? $draft->specifications,
-                    'translations' => $outcome->translations ?? $draft->translations,
+                    'translations' => $text['translations'],
                     'specifications_reconciled_source_url' => $outcome->reconciledSourceUrl,
                     'specifications_reconciliation_attempts' => 0,
                 ],
@@ -2399,7 +2411,7 @@ class ProductImageStorage
                 'photo_source_context' => $source,
             ], ...$result['fields']];
             $fields = [...$fields, ...$this->reconciledKeyboardFields($draft, $fields, $source)];
-            ProductDraft::withReconciliationWrite(fn () => $draft->update($fields));
+            ProductDraft::withReconciliationWrite(fn () => ProductDraft::withSearchText(fn () => $draft->update($fields)));
         });
         $draft->unsetRelation('media');
         $progress?->__invoke(match (true) {
@@ -2873,7 +2885,7 @@ class ProductImageStorage
                 'images_staged_at' => now(),
             ], ...$reconciliationResult['fields']];
             $fields = [...$fields, ...$this->reconciledKeyboardFields($draft, $fields, $draft->photo_source_context ?? [])];
-            ProductDraft::withReconciliationWrite(fn () => $draft->update($fields));
+            ProductDraft::withReconciliationWrite(fn () => ProductDraft::withSearchText(fn () => $draft->update($fields)));
         });
         $progress?->__invoke('Проверка завершена без повторного поиска: '.$stored.' фото подтверждено.');
 

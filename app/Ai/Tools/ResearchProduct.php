@@ -592,7 +592,8 @@ class ResearchProduct implements Tool
                     if ($this->isCancelled()) {
                         return ['ok' => true, 'status' => 'cancelled'];
                     }
-                    $draft = ProductDraft::query()->create([
+                    // The search's own text, cleaned above: the guard may clean it again at approval.
+                    $draft = ProductDraft::withSearchText(fn (): ProductDraft => ProductDraft::query()->create([
                         'telegram_update_id' => $this->update->id,
                         'ai_run_id' => $run->id,
                         'requested_by_telegram_user_id' => $this->update->telegram_user_id,
@@ -613,7 +614,7 @@ class ResearchProduct implements Tool
                         'official_source_url' => $data['official_source_url'],
                         'image_urls' => $data['image_urls'],
                         'confidence' => $data['confidence'],
-                    ]);
+                    ]));
                     foreach ($catalogSources as $catalogSource) {
                         if ($catalogSource['specification_text'] !== '') {
                             ProductSourcePageEvidence::query()->updateOrCreate(
