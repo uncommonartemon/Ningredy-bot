@@ -1479,5 +1479,12 @@
     "Уже продавались так и остались как есть: :offers.": "Already sold this way and stayed as they were: :offers.",
     "Цена и состояние изменены у :count шт.": "Price and condition changed for :count pcs",
     "Продаётся как": "Sold as",
-    "«:text»": "“:text”"
+    "«:text»": "“:text”",
+    "Бренд «:value» спорит с брендом товара «:column»: бренд хранит сам товар.": "Brand «:value» contradicts the product's brand «:column»: the product itself keeps the brand.",
+    "Добавьте написание": "Add a spelling",
+    "Состояние — поле предложения («Новый», «Б/у»…), а не характеристика: у товара их может быть несколько.": "Condition is a field of the offer («New», «Used»…), not a characteristic: a product may have several.",
+    "Так этот бренд могут написать в карточке: бот поставит товару этот бренд и не создаст второй.": "This is how the brand may be written on a card: the bot gives the product this brand and does not create a second one.",
+    "Цвет «:value» спорит с цветом конфигурации «:column»: цвет хранит сама конфигурация.": "Colour «:value» contradicts the variant's colour «:column»: the variant itself keeps the colour.",
+    "«:name» — это бренд «:other»: один производитель — один бренд.": "«:name» is the brand «:other»: one maker is one brand.",
+    "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Save the variant's new colour first, then enter «:value» in the product specifications: they are written before the variants."
 }

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Exceptions\CharacteristicRepeatsAColumnException;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Catalog\YesNo;
 use App\Services\Products\CatalogLocales;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +20,14 @@ class AttributeValue extends Model
     protected static function booted(): void
     {
         static::saving(function (AttributeValue $value): void {
+            // A characteristic that repeats a column the shop keeps itself never says otherwise than the column, and the
+            // condition is never a characteristic (decision of 2026-12-19): whoever writes, the value is refused here.
+            if ($value->isDirty(['attribute_definition_id', 'value', 'product_id', 'product_variant_id'])
+                && ($refusal = RepeatedColumns::refusal($value->definitionKey(), (string) $value->value,
+                    $value->product_id === null ? null : (int) $value->product_id,
+                    $value->product_variant_id === null ? null : (int) $value->product_variant_id)) !== null) {
+                throw new CharacteristicRepeatsAColumnException($refusal);
+            }
             // «Да» and «Нет» are not text (decision of 2026-12-14): a value that begins with a yes/no
             // word is that answer, and its filter cell is the answer whatever the note after it says.
             // Every writer passes here - the card's approval, the admin's form, the chat, the keeper.
@@ -47,6 +57,17 @@ class AttributeValue extends Model
                 $value->translations = YesNo::translations($answer);
             }
         });
+    }
+
+    /** The key of the value's characteristic, read for every value whose characteristic, text or owner changes. */
+    private function definitionKey(): ?string
+    {
+        if ($this->relationLoaded('definition') && (int) $this->definition?->id === (int) $this->attribute_definition_id) {
+            return $this->definition->key;
+        }
+        $key = AttributeDefinition::query()->whereKey($this->attribute_definition_id)->value('key');
+
+        return is_string($key) ? $key : null;
     }
 
     /** A «1» or a «0» is an answer only of a characteristic of the yes/no type: «Number of slots: 1» is a number. */

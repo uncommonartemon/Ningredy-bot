@@ -111,15 +111,19 @@ final class RelatedCatalogForms
     /**
      * Native optgroups, also used by the nested attribute dialog in category forms. With a scope,
      * only the characteristics of that scope (`is_variant`), and those in $keep whatever theirs:
-     * a row keeps the name of what it holds.
+     * a row keeps the name of what it holds. Characteristics named in $except are not offered, unless kept.
      *
      * @param  array<int, mixed>  $keep
+     * @param  list<string>  $except  keys
      */
-    public static function attributeOptions(?bool $variant = null, array $keep = []): array
+    public static function attributeOptions(?bool $variant = null, array $keep = [], array $except = []): array
     {
+        $kept = array_filter($keep, fn (mixed $id): bool => is_numeric($id));
+
         return AttributeDefinition::query()->with('group')
             ->when($variant !== null, fn ($query) => $query->where(fn ($query) => $query->where('is_variant', $variant)
-                ->orWhereIn('id', array_filter($keep, fn (mixed $id): bool => is_numeric($id)))))
+                ->orWhereIn('id', $kept)))
+            ->when($except !== [], fn ($query) => $query->where(fn ($query) => $query->whereNotIn('key', $except)->orWhereIn('id', $kept)))
             ->get()
             ->sortBy(fn (AttributeDefinition $definition): array => [
                 $definition->group === null ? 1 : 0, $definition->group?->sort_order ?? 0,

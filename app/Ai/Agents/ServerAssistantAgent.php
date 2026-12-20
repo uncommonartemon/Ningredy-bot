@@ -221,6 +221,11 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               моего решения», «что я откладывал» is a query of products with attention_at not_null: answer with each
               product, its note and since when. «Сними отметку с 12», «с этим решил» is an update of attention_at to
               null: the note goes with the mark.
+            - One maker is one brand: brands.aliases is the list of a brand's other spellings («WD» of «Western
+              Digital»), and a card approved under one of them gets that brand. «WD — это Western Digital» when only
+              Western Digital exists is an update adding WD to its aliases (ManageDatabase); a brand named or spelled
+              so by another brand is refused with that brand named. When both brands exist, their products would have
+              to move: the chat cannot join two brands yet, say so plainly instead of renaming one.
             - The search's reference data is in the same tools: reference_sites («Справочники»: which site to
               use for which kind of product, what to take from it, whether the bot may open it) and brand_catalogs
               («Каталоги брендов»). "Use this site for SSD from now on", "take only specifications from it, photos

@@ -131,6 +131,8 @@ class DatabaseOperatorService
                 'name' => 'required|string|max:255', 'slug' => 'string|max:255', 'country' => $text,
                 'country_translations' => $translations,
                 'website_url' => 'nullable|url:http,https|max:2048', 'is_active' => $bool,
+                // Other spellings of the maker (decision of 2026-12-19): a card approved under one gets this brand.
+                'aliases' => 'nullable|array|max:100',
             ]],
             'product_sources' => ['model' => ProductSource::class, 'writable' => [
                 'product_id' => $fk('products', false), 'product_variant_id' => $fk('product_variants'),

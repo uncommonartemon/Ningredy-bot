@@ -1479,5 +1479,12 @@
     "Уже продавались так и остались как есть: :offers.": "Už se prodávaly takto a zůstaly, jak byly: :offers.",
     "Цена и состояние изменены у :count шт.": "Cena a stav změněny u :count ks",
     "Продаётся как": "Prodává se jako",
-    "«:text»": "„:text“"
+    "«:text»": "„:text“",
+    "Бренд «:value» спорит с брендом товара «:column»: бренд хранит сам товар.": "Značka «:value» odporuje značce produktu «:column»: značku uchovává sám produkt.",
+    "Добавьте написание": "Přidejte zápis",
+    "Состояние — поле предложения («Новый», «Б/у»…), а не характеристика: у товара их может быть несколько.": "Stav je pole nabídky («Nový», «Použitý»…), ne parametr: produkt jich může mít několik.",
+    "Так этот бренд могут написать в карточке: бот поставит товару этот бренд и не создаст второй.": "Takto může být značka napsána na kartě: bot produktu přiřadí tuto značku a nevytvoří druhou.",
+    "Цвет «:value» спорит с цветом конфигурации «:column»: цвет хранит сама конфигурация.": "Barva «:value» odporuje barvě konfigurace «:column»: barvu uchovává sama konfigurace.",
+    "«:name» — это бренд «:other»: один производитель — один бренд.": "«:name» je značka «:other»: jeden výrobce je jedna značka.",
+    "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Nejprve uložte novou barvu konfigurace, potom zapište «:value» do parametrů produktu: ukládají se dříve než konfigurace."
 }

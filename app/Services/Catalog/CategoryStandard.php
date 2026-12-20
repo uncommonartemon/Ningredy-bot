@@ -492,12 +492,17 @@ class CategoryStandard
         $values = DB::table('attribute_values')->leftJoin('product_variants', 'product_variants.id', '=', 'attribute_values.product_variant_id')
             ->whereIn('attribute_values.attribute_definition_id', $form->keys())
             ->whereIn(DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id)'), $productIds)
-            ->select(['attribute_values.id', 'attribute_values.attribute_definition_id', 'attribute_values.value',
-                DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id) as product')])->get();
+            ->select(['attribute_values.id', 'attribute_values.attribute_definition_id', 'attribute_values.value', 'attribute_values.product_id',
+                'attribute_values.product_variant_id', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id) as product')])->get();
         foreach ($values as $row) {
             $definition = $form[$row->attribute_definition_id];
             $standard = $this->standardValue($definition, (string) $row->value, $definition->pivot->example);
             if ($standard === (string) $row->value) {
+                continue;
+            }
+            // A brand or a colour that would then say otherwise than its column is left as it stands (decision of 2026-12-19).
+            if (RepeatedColumns::refusal($definition->key, $standard, $row->product_id === null ? null : (int) $row->product_id,
+                $row->product_variant_id === null ? null : (int) $row->product_variant_id) !== null) {
                 continue;
             }
             $changes[] = ['product' => (int) $row->product, 'name' => self::name($definition, CatalogLocales::telegramCardLocale()),

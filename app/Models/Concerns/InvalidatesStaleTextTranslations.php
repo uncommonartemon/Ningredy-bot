@@ -8,10 +8,16 @@ use Illuminate\Database\Eloquent\Model;
 
 trait InvalidatesStaleTextTranslations
 {
+    /**
+     * Set for one save that corrects a text in every language itself (a reviewed list of corrections, decision of
+     * 2026-12-19): the other languages are not dropped, the list brings their own corrections.
+     */
+    public bool $translationsKept = false;
+
     protected static function bootInvalidatesStaleTextTranslations(): void
     {
         static::saving(function (Model $record): void {
-            if (! $record->exists) {
+            if (! $record->exists || $record->translationsKept) {
                 return;
             }
             $before = $record->getOriginal('translations') ?? [];
@@ -40,7 +46,7 @@ trait InvalidatesStaleTextTranslations
         // The storefront shows a variant's translated text over the product's, and that
         // text is a copy of the product's: a stale copy would outlive the product's own.
         static::saved(function (Model $record): void {
-            if (! $record instanceof Product || ! $record->wasChanged(['title', 'description'])) {
+            if (! $record instanceof Product || ! $record->wasChanged(['title', 'description']) || $record->translationsKept) {
                 return;
             }
             $before = (array) ($record->getOriginal('translations') ?? []);

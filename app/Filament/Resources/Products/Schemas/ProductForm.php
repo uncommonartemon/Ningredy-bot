@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Products\Schemas;
 
 use App\Exceptions\CodeHeldByAnotherProductException;
+use App\Filament\Resources\Brands\Schemas\BrandForm;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\OfferAction;
@@ -33,6 +34,7 @@ use App\Services\Products\CatalogEditRevision;
 use App\Services\Products\ManualProductAttributes;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductSourceTypes;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -104,7 +106,8 @@ class ProductForm
                             ->options(fn ($livewire): array => Brand::query()->orderBy('name')->pluck('name', 'id')->all() + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('brand') : []))
                             ->getOptionLabelUsing(fn ($value, $livewire): ?string => (method_exists($livewire, 'getProductAiOptions') ? ($livewire->getProductAiOptions('brand')[$value] ?? null) : null) ?? Brand::find($value)?->name)
                             ->createOptionForm([
-                                TextInput::make('name')->label(__('Название'))->required()->maxLength(255)->unique(table: Brand::class, column: 'name'),
+                                TextInput::make('name')->label(__('Название'))->required()->maxLength(255)->unique(table: Brand::class, column: 'name')
+                                    ->rules([fn (): Closure => BrandForm::notAnotherBrand()]),
                                 TextInput::make('country')->label(__('Страна'))->maxLength(255),
                             ]),
                         TextInput::make('model')->label(__('Модель'))->maxLength(255),
@@ -461,9 +464,9 @@ class ProductForm
      * may share it - the same model at another price - and a code another product holds in this condition is named
      * under the field, with that product, before anything is saved.
      */
-    private static function codeOfThisProduct(Get $get, string $field): \Closure
+    private static function codeOfThisProduct(Get $get, string $field): Closure
     {
-        return function (string $attribute, mixed $value, \Closure $fail) use ($get, $field): void {
+        return function (string $attribute, mixed $value, Closure $fail) use ($get, $field): void {
             $holder = ProductVariant::holderOf($field, $value, $get('condition'), $get('../../id'), $get('id'));
             if ($holder !== null) {
                 $fail(CodeHeldByAnotherProductException::describe($field, $holder));

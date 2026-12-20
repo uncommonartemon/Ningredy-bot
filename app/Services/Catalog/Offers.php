@@ -197,7 +197,8 @@ class Offers
     /**
      * A configuration of their own for the items: the model of the one they leave - its name, colour, codes, currency,
      * warranty, translations and characteristics - in the new condition, at the new price and with the prices for
-     * groups typed for it. Photos and sources stay with the original; it starts with no items and gets them by the move.
+     * groups typed for it. Photos and sources stay with the original, and so does a characteristic that repeats a
+     * column and says otherwise (RepeatedColumns); it starts with no items and gets them by the move.
      *
      * @param  array<int, string>  $groupPrices
      */
@@ -208,9 +209,13 @@ class Offers
             'condition' => $condition, 'price' => $price, 'compare_at_price' => null, 'is_default' => false,
             'stock_status' => ProductVariant::OUT_OF_STOCK, 'quantity' => 0, 'group_prices' => $groupPrices,
         ]));
-        // Through the model, which keeps the normalized value of each.
-        foreach ($source->attributes()->get() as $value) {
-            $value->replicate()->forceFill(['product_variant_id' => $copy->getKey()])->save();
+        // Through the model, which keeps the normalized value of each. A row the model would refuse on the copy - an
+        // older card's condition, a colour that says otherwise than the configuration - stays behind with the original
+        // (decision of 2026-12-19): the items are not kept from moving by what an older card still carries.
+        foreach ($source->attributes()->with('definition')->get() as $value) {
+            if (RepeatedColumns::refusal($value->definition?->key, (string) $value->value, null, (int) $copy->getKey()) === null) {
+                $value->replicate()->forceFill(['product_variant_id' => $copy->getKey()])->save();
+            }
         }
 
         return $copy;

@@ -23,6 +23,7 @@ use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\AttributeKeeper;
 use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Telegram\TelegramCatalogDraftMedia;
 use App\Services\Telegram\TelegramCatalogEditor;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,6 +36,9 @@ class ProductDraftWorkflow
 {
     /** @var list<array{definition_id: int, value: string, unit: ?string, variant_id: ?int}> what the strict mode held back from the product being written */
     private array $heldBack = [];
+
+    /** @var array<string, string> characteristics the last write left out because they repeat a column and say otherwise: key => why */
+    private array $refused = [];
 
     private const FILTERABLE_ATTRIBUTE_KEYS = [
         'cpu', 'gpu', 'ram', 'storage', 'display', 'screen_size', 'refresh_rate',
@@ -102,8 +106,12 @@ class ProductDraftWorkflow
             }
             $label = (string) ($specification['name'] ?? $specification['label'] ?? (is_string($index) ? $index : ''));
             $supplied = $specification['key'] ?? null;
-            $rows[] = ['index' => $index, 'name' => $label, 'value' => (string) $value,
-                'key' => is_string($supplied) && preg_match('/^[a-z0-9_-]+$/', $supplied) === 1 ? $supplied : $this->canonicalAttributeKey($label)];
+            $key = is_string($supplied) && preg_match('/^[a-z0-9_-]+$/', $supplied) === 1 ? $supplied : $this->canonicalAttributeKey($label);
+            // The condition is never a characteristic (decision of 2026-12-19): no model is asked what to call it.
+            if ($key === RepeatedColumns::CONDITION) {
+                continue;
+            }
+            $rows[] = ['index' => $index, 'name' => $label, 'value' => (string) $value, 'key' => $key];
         }
 
         return $rows;
@@ -177,10 +185,19 @@ class ProductDraftWorkflow
             ->map(fn ($value): ?string => $value->definition?->key)->filter()->flip();
         $specifications = array_filter($specifications, fn (mixed $specification): bool => ! is_array($specification)
             || ! in_array($specification['key'] ?? null, $renamed, true) || ! $present->has($specification['key']));
+        $this->refused = [];
         $this->syncAttributes($product, $variant, $category, $specifications, variantScoped: $configuration !== null);
         FileCharacteristicValues::dispatch($product->id)->afterCommit();
 
-        return array_values(array_filter(array_map(fn (mixed $specification): ?string => is_array($specification) ? ($specification['key'] ?? null) : null, $specifications)));
+        // Only what was written: a characteristic that repeats a column and says otherwise was left out (refused()).
+        return array_values(array_filter(array_map(fn (mixed $specification): ?string => is_array($specification) ? ($specification['key'] ?? null) : null, $specifications),
+            fn (?string $key): bool => $key !== null && ! isset($this->refused[$key])));
+    }
+
+    /** @return array<string, string> what the last write left out because it repeats a column and says otherwise: key => why */
+    public function refused(): array
+    {
+        return $this->refused;
     }
 
     private function assertReadyForApproval(ProductDraft $draft, bool $acceptUnreconciled = false): void
@@ -254,6 +271,7 @@ class ProductDraftWorkflow
         array $verdicts = [],
     ): Product {
         $this->heldBack = [];
+        $this->refused = [];
 
         return DB::transaction(function () use ($draft, $reviewer, $telegramReviewerId, $acceptUnreconciled, $verdicts): Product {
             $draft = ProductDraft::query()->lockForUpdate()->with(['telegramUpdate', 'media'])->findOrFail($draft->id);
@@ -423,18 +441,10 @@ class ProductDraftWorkflow
         });
     }
 
+    /** The brand the card names: one the catalog spells so, its other spellings included (decision of 2026-12-19). */
     private function resolveBrand(?string $name): ?Brand
     {
-        if (blank($name)) {
-            return null;
-        }
-
-        $slug = Str::slug($name);
-
-        return Brand::query()->firstOrCreate(
-            ['slug' => $slug ?: 'brand-'.sha1(Str::lower($name))],
-            ['name' => trim($name), 'is_active' => true],
-        );
+        return Brand::named($name);
     }
 
     private function uniqueSlug(ProductDraft $draft): string
@@ -572,6 +582,10 @@ class ProductDraftWorkflow
                 continue;
             }
             foreach ($product->variants()->whereKeyNot($variant->id)->get() as $sibling) {
+                // A colour that would say otherwise than the sibling's own column stays off it (decision of 2026-12-19).
+                if (RepeatedColumns::refusal($key, (string) $global->value, null, (int) $sibling->id) !== null) {
+                    continue;
+                }
                 $sibling->attributes()->firstOrCreate(['attribute_definition_id' => $global->attribute_definition_id], [
                     ...$global->only(['value', 'normalized_value', 'numeric_value', 'boolean_value', 'unit', 'translations']),
                     'product_id' => null,
@@ -607,6 +621,12 @@ class ProductDraftWorkflow
                 ? $suppliedKey
                 : $this->canonicalAttributeKey((string) $label);
             if (in_array($attributeKey, $unchangedGlobalKeys, true)) {
+                continue;
+            }
+            // The condition is a column of each offer, never a characteristic (decision of 2026-12-19): not even its name is made.
+            if ($attributeKey === RepeatedColumns::CONDITION) {
+                $this->refused[$attributeKey] = (string) RepeatedColumns::refusal($attributeKey, (string) $rawValue, $product->id, null);
+
                 continue;
             }
             [$dataType, $numericValue, $unit] = $this->typedValue($attributeKey, (string) $rawValue);
@@ -662,6 +682,14 @@ class ProductDraftWorkflow
             }
             $valueTranslations = array_filter(array_map(fn (array $items): ?string => $items[$attributeKey]['value'] ?? null, $translations));
             $belongsToVariant = $variantScoped || $isVariantAttribute;
+            // A colour or a brand that says otherwise than the card's own column is left out; the column stays the card's word.
+            $refusal = RepeatedColumns::refusal($definition->key, trim((string) $rawValue), $belongsToVariant ? null : $product->id,
+                $belongsToVariant ? $variant->id : null);
+            if ($refusal !== null) {
+                $this->refused[$definition->key] = $refusal;
+
+                continue;
+            }
             $current = ($belongsToVariant ? $variant->attributes() : $product->attributes())
                 ->where('attribute_definition_id', $definition->id)->first();
             if ($current !== null && trim((string) $current->value) === trim((string) $rawValue)) {

@@ -5,6 +5,7 @@ namespace App\Filament\Support;
 use App\Models\AttributeDefinition;
 use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\AttributeKeeper;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Products\AiAttributeGroups;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,6 +28,7 @@ final class PastedProductAttributes
         $resolved = [];
         $seen = [];
         $missing = [];
+        $conditions = 0;
         foreach ($rows as $row) {
             $name = $this->normalize($row['label']);
             $matches = $definitions->filter(fn (AttributeDefinition $definition): bool => $this->normalize($definition->key) === $name);
@@ -39,6 +41,12 @@ final class PastedProductAttributes
                 $this->fail(__('catalog-form.ambiguous_attribute', ['name' => $row['label']]));
             }
             $definition = $matches->first();
+            // The condition is a column of each offer, never a characteristic (decision of 2026-12-19): its row is left out.
+            if (($definition?->key ?? $this->pastedKey($row['label'])) === RepeatedColumns::CONDITION) {
+                $conditions++;
+
+                continue;
+            }
             $identity = $definition ? 'id:'.$definition->id : 'name:'.$name;
             if (isset($seen[$identity])) {
                 $this->fail(__('catalog-form.duplicate_attribute', ['name' => $row['label']]));
@@ -60,12 +68,18 @@ final class PastedProductAttributes
                 'name' => $pair[0]['label'], 'value' => $pair[0]['value']])->values()->all());
 
         // Validate the entire clipboard before creating any dictionary records.
-        return DB::transaction(function () use ($resolved, $existing, $replaceFilled, $verdicts, $dictionary, $ofProduct): array {
-            $result = ['rows' => $existing, 'added' => 0, 'updated' => 0, 'skipped' => 0, 'created' => 0];
+        return DB::transaction(function () use ($resolved, $existing, $replaceFilled, $verdicts, $dictionary, $ofProduct, $conditions): array {
+            $result = ['rows' => $existing, 'added' => 0, 'updated' => 0, 'skipped' => $conditions, 'created' => 0];
             $scope = $ofProduct ? ['is_variant' => false] : [];
             foreach ($resolved as [$row, $definition]) {
                 if (! $definition) {
                     $verdict = $verdicts[$this->pastedKey($row['label'])] ?? null;
+                    // The keeper may know the name as the condition: that row is left out too.
+                    if (in_array($verdict['decision'] ?? null, ['same', 'new'], true) && ($verdict['key'] ?? null) === RepeatedColumns::CONDITION) {
+                        $result['skipped']++;
+
+                        continue;
+                    }
                     $definition = ($verdict['decision'] ?? null) === 'same'
                         ? AttributeDefinition::query()->where('key', $verdict['key'])->first() : null;
                     if ($definition === null) {

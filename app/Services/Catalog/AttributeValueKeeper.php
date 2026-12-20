@@ -8,8 +8,10 @@ use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Ai\AiSettings;
 use App\Services\Products\CatalogLocales;
+use App\Services\Products\ManualProductAttributes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -65,6 +67,104 @@ class AttributeValueKeeper
     public function fileCategory(Category $category, bool $ask, bool $apply): array
     {
         return $this->file($category, null, $ask, $apply, true);
+    }
+
+    /**
+     * A join somebody decided (decision of 2026-12-19, `catalog:corrections`): the rows of one category whose value is
+     * written exactly `$from` take the spelling of the rows written exactly `$to`, as a join by the model does - the
+     * target's spelling, typed fields and translations - and by the keeper's rules: into «Yes» or «No» a row keeps its
+     * own words as the note (without `$note` the words go: they only repeated the answer); out of an answer goes only
+     * a row that repeats the value it goes to; «Yes» and «No» are never one. Any characteristic, filterable or not. With
+     * `$rename` the spelling `$to` need not exist yet: the rows are rewritten to it, with the translations given by hand;
+     * when it exists the join is an ordinary one, and the translations given fill only languages the joined rows lack.
+     *
+     * @param  array<string, string>  $translations  locale => the text of `$to` in that language, written by hand
+     * @return array{rows: int, to: string, products: list<int>, refused: ?string} how many rows changed, what they say now and
+     *                                                                             whose they are, or why none did
+     */
+    public function join(Category $category, AttributeDefinition $definition, string $from, string $to, bool $note = true,
+        bool $rename = false, array $translations = []): array
+    {
+        [$from, $to] = [trim($from), trim($to)];
+        $refused = fn (string $why): array => ['rows' => 0, 'to' => $to, 'products' => [], 'refused' => $why];
+        if ($from === $to) {
+            return $refused('обе стороны одинаковы');
+        }
+        $shelf = $this->rowsOf($category, $definition);
+        $source = $shelf->filter(fn (AttributeValue $value): bool => trim((string) $value->value) === $from)->values();
+        $target = $shelf->filter(fn (AttributeValue $value): bool => trim((string) $value->value) === $to)->values();
+        if ($source->isEmpty()) {
+            return $refused('в категории нет значения «'.$from.'»');
+        }
+        $products = $source->map(fn (AttributeValue $value): int => (int) ($value->product_id ?? $value->variant?->product_id))
+            ->unique()->values()->all();
+        $digits = $definition->data_type === 'boolean';
+        [$fromAnswer, $toAnswer] = [YesNo::read($from, $digits), YesNo::read($to, $digits)];
+        if ($fromAnswer !== null && $toAnswer !== null) {
+            return $refused('обе стороны — ответы «Да»/«Нет»: это уже одна строка фильтра или два разных ответа, перепишите само значение');
+        }
+        if ($target->isEmpty() && ! $rename) {
+            return $refused('в категории нет значения «'.$to.'»');
+        }
+        // A characteristic that repeats a column never says otherwise than the column, and the condition is never one
+        // (RepeatedColumns): a row the value's own guard would refuse refuses the line before anything is written.
+        foreach (in_array($definition->key, RepeatedColumns::KEYS, true) ? $source : [] as $value) {
+            $refusal = RepeatedColumns::refusal($definition->key, $to, $value->product_id === null ? null : (int) $value->product_id,
+                $value->product_variant_id === null ? null : (int) $value->product_variant_id);
+            if ($refusal !== null) {
+                return $refused($refusal);
+            }
+        }
+        if ($toAnswer !== null) {
+            if (! YesNo::bare($to, $digits)) {
+                return $refused('«'.$to.'» — ответ с пометкой: в ответ соединяют с «'.YesNo::word($toAnswer, CatalogLocales::CONTENT_SOURCE).'», пометкой остаются слова самой строки');
+            }
+            $this->answer($source->modelKeys(), $toAnswer, $note);
+
+            return ['rows' => $source->count(), 'to' => (string) AttributeValue::query()->find($source->first()->id)?->value,
+                'products' => $products, 'refused' => null];
+        }
+        // Out of an answer only what repeats the value it goes to: «No (unbuffered)» is «Unbuffered», «Yes, requires
+        // motherboard support» stays an answer with its note. A fact never leaves a card.
+        if ($fromAnswer !== null && ! YesNo::bare($from, $digits) && self::tight((string) YesNo::note($from)) !== self::tight($to)) {
+            return $refused('пометка «'.YesNo::note($from).'» потерялась бы: из ответа уходит только значение, которое повторяет то, куда идёт');
+        }
+        if ($target->isEmpty()) {
+            // A spelling nobody wrote yet: the rows are rewritten to it as a person types a value.
+            foreach ($source as $value) {
+                $typed = app(ManualProductAttributes::class)->normalize(['attribute_definition_id' => $definition->id, 'value' => $to, 'unit' => $value->unit]) ?? [];
+                $value->update([...array_intersect_key($typed, array_flip(['value', 'normalized_value', 'numeric_value', 'boolean_value', 'unit'])),
+                    'translations' => $translations === [] ? null : $translations]);
+            }
+
+            return ['rows' => $source->count(), 'to' => $to, 'products' => $products, 'refused' => null];
+        }
+        $this->move($source->modelKeys(), ['value' => $to, 'rows' => $target->modelKeys()]);
+        if ($translations !== []) {
+            AttributeValue::query()->whereIn('id', $source->modelKeys())->get()->each(function (AttributeValue $value) use ($translations): void {
+                $lacking = array_diff_key($translations, array_filter((array) ($value->translations ?? []), fn (mixed $text): bool => is_string($text) && trim($text) !== ''));
+                if ($lacking !== []) {
+                    $value->update(['translations' => [...((array) ($value->translations ?? [])), ...$lacking]]);
+                }
+            });
+        }
+
+        return ['rows' => $source->count(), 'to' => $to, 'products' => $products, 'refused' => null];
+    }
+
+    /**
+     * Every value of one characteristic on the products of one category, the product's own and its configurations'.
+     *
+     * @return Collection<int, AttributeValue>
+     */
+    private function rowsOf(Category $category, AttributeDefinition $definition): Collection
+    {
+        $products = Product::query()->where('category_id', $category->id)->select('id');
+
+        return AttributeValue::query()->with('variant:id,product_id')->where('attribute_definition_id', $definition->id)
+            ->where(fn ($query) => $query->whereIn('product_id', $products)
+                ->orWhereIn('product_variant_id', ProductVariant::query()->whereIn('product_id', $products)->select('id')))
+            ->orderBy('id')->get();
     }
 
     /** What two spellings of one value have in common: no case, no spaces, one dash, one multiplication sign. */
@@ -138,6 +238,8 @@ class AttributeValueKeeper
             ->join('products', 'products.id', '=', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id)'))
             ->where('attribute_definitions.is_filterable', true)
             ->whereNotIn('attribute_definitions.key', AttributeDefinition::IDENTIFIER_KEYS)
+            // The brand, the condition and the colour are filtered by their columns, never by these values (RepeatedColumns).
+            ->whereNotIn('attribute_definitions.key', RepeatedColumns::KEYS)
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
             ->where('products.category_id', $category->id)
             ->orderBy('attribute_values.id')
@@ -329,10 +431,19 @@ class AttributeValueKeeper
      * for the translator, as any changed value does. The cell's spelling and translations are never
      * copied here: they would put another card's note on this one.
      *
+     * A row whose words only repeat the answer is written as the answer alone when somebody says so ($noted false):
+     * «Non-ECC» under «ECC memory support» is «No», with the answer's own word in every language.
+     *
      * @param  list<int>  $rows
      */
-    private function answer(array $rows, bool $answer): void
+    private function answer(array $rows, bool $answer, bool $noted = true): void
     {
+        if (! $noted) {
+            AttributeValue::query()->whereIn('id', $rows)->get()->each(fn (AttributeValue $value) => $value->update([
+                'value' => YesNo::word($answer, CatalogLocales::CONTENT_SOURCE), 'unit' => null, 'numeric_value' => null, 'translations' => null]));
+
+            return;
+        }
         AttributeValue::query()->whereIn('id', $rows)->get()->each(function (AttributeValue $value) use ($answer): void {
             $translations = [];
             foreach ((array) ($value->translations ?? []) as $locale => $text) {

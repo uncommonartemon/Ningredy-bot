@@ -2,6 +2,7 @@
 
 namespace App\Services\Products;
 
+use App\Models\Brand;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Database\Eloquent\Collection;
@@ -16,13 +17,16 @@ final class ProductCatalogIdentity
         $exactKey = $this->keyForNewProduct($card);
         $identifiers = self::identifiers($card['specifications'] ?? []);
         $brandSlug = Str::slug((string) ($card['brand'] ?? ''));
+        // A brand answers to its other spellings too (decision of 2026-12-19): «WD» finds the items of Western Digital.
+        $brandId = $identifiers !== [] && $brandSlug !== '' ? Brand::spelledAs((string) $card['brand'])?->id : null;
         $candidates = Product::query()->with('variants')
-            ->where(function ($query) use ($base, $exactKey, $identifiers, $brandSlug): void {
+            ->where(function ($query) use ($base, $exactKey, $identifiers, $brandSlug, $brandId): void {
                 $query->whereIn('canonical_key', [$base, $exactKey]);
                 // Older products retain their keys. Identifiers also find the
                 // same item if its model was written differently on a later run.
                 if ($identifiers !== [] && $brandSlug !== '') {
-                    $query->orWhereHas('brand', fn ($brand) => $brand->where('slug', $brandSlug));
+                    $query->orWhereHas('brand', fn ($brand) => $brand->where('slug', $brandSlug))
+                        ->when($brandId !== null, fn ($query) => $query->orWhere('brand_id', $brandId));
                 }
             })->orderBy('id')->get();
 

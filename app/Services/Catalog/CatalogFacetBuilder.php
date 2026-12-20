@@ -40,8 +40,9 @@ class CatalogFacetBuilder
      * and the colour are kept in columns of their own and filtered there. A card may also carry
      * the same fact as a characteristic, and the panel then had «Brand», «State» and «Colour»
      * twice, the second time with other spellings and other counts. The column's filter is the one.
+     * Which characteristics these are is `RepeatedColumns`' list, which also keeps them off cards.
      */
-    private const array REPEATING_A_COLUMN = ['brand', 'condition', 'color'];
+    private const array REPEATING_A_COLUMN = RepeatedColumns::KEYS;
 
     /** Column filters a configuration carries itself, by the column that holds them. */
     private const array VARIANT_COLUMNS = ['colors' => 'color', 'stock' => 'stock_status', 'condition' => 'condition'];
