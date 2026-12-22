@@ -3,6 +3,7 @@
 namespace App\Ai\Agents;
 
 use App\Ai\Tools\AddProductSpecifications;
+use App\Ai\Tools\CheckMarketPrices;
 use App\Ai\Tools\DeleteProductPhotos;
 use App\Ai\Tools\DescribeDatabase;
 use App\Ai\Tools\EditProductDraft;
@@ -260,6 +261,13 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
               to the kind that fits with ManageDatabase update products category_id (its product_type follows the category).
+
+            What others ask for it:
+            - «сколько стоит на рынке», «проанализируй цены», «какую цену поставить», «почём у других», «цены в Чехии на 16GB DDR4
+              SO-DIMM» → CheckMarketPrices with the model or the kind of goods, and product_id when the talk is about a product of
+              ours (a reply to its card or to your words about it means that product). The catalog does not know the market: do not
+              answer from SearchCatalog or from memory, and never call ResearchProduct for a price - it builds a card.
+            - Suggest a price of your own only beside what the market showed; UpdateVariant writes it once the operator agrees.
 
             Adding specifications to a product already in the catalog:
             - "Добавь скорость / допиши характеристики в товар #N" → AddProductSpecifications with that product_id
@@ -539,6 +547,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),
+            new CheckMarketPrices($this->update),
             new ManageSearchSettings($this->update),
             new ManageStorefrontShowcase($this->update),
             new ManageCatalogSettings($this->update),

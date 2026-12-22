@@ -885,6 +885,43 @@ class ProductImageResolver
     }
 
     /**
+     * The HTML of several pages at once, read by plain requests under the same guards - no browser and no journal, for
+     * a question where one page more or less changes little. A page that did not open, is no HTML or asks for a person
+     * is left out.
+     *
+     * @param  array<int, string>  $urls
+     * @return array<string, string> by the address asked for
+     */
+    public function pages(array $urls, int $timeout = 12, int $maxBytes = 5_000_000): array
+    {
+        $requests = [];
+        foreach (array_unique($urls) as $url) {
+            if ($this->isPublicUrl($url)) {
+                $requests[$url] = ['url' => $url, 'headers' => $this->requestHeaders($url, null, asDocument: true)];
+            }
+        }
+        $responses = $requests === [] ? [] : $this->http->getMany($requests, $maxBytes, $timeout);
+
+        $pages = [];
+        foreach (array_keys($requests) as $url) {
+            $response = $responses[$url] ?? null;
+            if ($response instanceof Response && $response->redirect()) {
+                try {
+                    // Each hop of a redirect is checked on its own, so chains go one by one.
+                    [$response] = $this->fetch($url, maxBytes: $maxBytes, timeout: $timeout);
+                } catch (Throwable) {
+                    continue;
+                }
+            }
+            if ($response instanceof Response && $this->isHtmlResponse($response) && ! $this->looksLikeAccessGate($response->body())) {
+                $pages[$url] = $response->body();
+            }
+        }
+
+        return $pages;
+    }
+
+    /**
      * How many photos one downloadMany() call may take. Bandwidth is not what
      * limits it - ten Icecat originals side by side took about as long as four
      * - memory is: each photo is held whole until it is checked, so this is
