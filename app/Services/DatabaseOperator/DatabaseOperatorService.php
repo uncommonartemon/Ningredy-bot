@@ -69,7 +69,12 @@ class DatabaseOperatorService
     /** Whether a batch named a characteristic, a group, a category or a brand's country anew. */
     private bool $renamed = false;
 
-    /** @return array<string, array{model: class-string<Model>, writable: array, create?: bool, delete?: bool, read?: array, reason?: string}> */
+    /**
+     * The tables of the chat. `refused` names a column that is read and never written, with why and what writes it instead:
+     * its refusal and the description of the table say the same words.
+     *
+     * @return array<string, array{model: class-string<Model>, writable: array, refused?: array<string, string>, create?: bool, delete?: bool, read?: array, reason?: string}>
+     */
     private function registry(): array
     {
         $text = 'nullable|string|max:255';
@@ -87,14 +92,18 @@ class DatabaseOperatorService
                 // The mark «ждёт решения» (decision of 2026-12-12): a note sets it, a null day takes it off with its note.
                 'attention_at' => 'nullable|date', 'attention_note' => 'nullable|string|max:1000',
             ]],
-            'product_variants' => ['model' => ProductVariant::class, 'writable' => [
-                'product_id' => $fk('products', false), 'name' => $text, 'sku' => $text, 'mpn' => $text, 'gtin' => $text,
-                'color' => $text, 'condition' => 'in:new,used,refurbished,open_box',
-                'price' => 'nullable|numeric|min:0|max:9999999999.99', 'compare_at_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                'currency' => 'string|regex:/^[A-Z]{3}$/', 'stock_status' => 'in:unknown,in_stock,out_of_stock,preorder',
-                'quantity' => $order, 'warranty_months' => 'nullable|integer|min:0|max:65535',
-                'is_default' => $bool, 'is_active' => $bool, 'translations' => $translations,
-            ]],
+            'product_variants' => ['model' => ProductVariant::class,
+                // The quantity is the number of units in stock (decision of 2026-12-12): one lowered here recorded a sale at the
+                // full price that nobody made, one raised here made items nothing was known of.
+                'refused' => ['quantity' => 'Количество не записывается: это число штук в наличии, оно следует за ними само. Пришедшие штуки, и первые у новой конфигурации, записывает ReceiveStock, проданные — RecordSale, ушедшие без продажи — WriteOffStock.'],
+                'writable' => [
+                    'product_id' => $fk('products', false), 'name' => $text, 'sku' => $text, 'mpn' => $text, 'gtin' => $text,
+                    'color' => $text, 'condition' => 'in:new,used,refurbished,open_box',
+                    'price' => 'nullable|numeric|min:0|max:9999999999.99', 'compare_at_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                    'currency' => 'string|regex:/^[A-Z]{3}$/', 'stock_status' => 'in:unknown,in_stock,out_of_stock,preorder',
+                    'warranty_months' => 'nullable|integer|min:0|max:65535',
+                    'is_default' => $bool, 'is_active' => $bool, 'translations' => $translations,
+                ]],
             'attribute_groups' => ['model' => AttributeGroup::class, 'writable' => [
                 'name' => 'required|string|max:255', 'translations' => $translations, 'sort_order' => $order, 'highlight_in_filters' => $bool,
             ]],
@@ -176,7 +185,7 @@ class DatabaseOperatorService
             'customer_groups' => ['model' => CustomerGroup::class, 'writable' => [
                 'name' => 'required|string|max:255', 'is_active' => $bool, 'registration_open' => $bool,
                 'note' => 'nullable|string|max:2000', 'sort_order' => $order,
-            ]],
+            ], 'refused' => ['invite_code' => 'Код ссылки не записывается: его делает магазин. Новую ссылку вместо прежней даёт RenewGroupInvitation.']],
             // A group's price is a price (decision of 2026-12-19): zero is none, and no row means the ordinary price.
             'customer_group_prices' => ['model' => CustomerGroupPrice::class, 'writable' => [
                 'customer_group_id' => $fk('customer_groups', false), 'product_variant_id' => $fk('product_variants', false),
@@ -258,6 +267,7 @@ class DatabaseOperatorService
                     'query', ($entry['create'] ?? true) ? 'create' : null, 'update', ($entry['delete'] ?? true) ? 'delete' : null,
                 ])),
                 'columns' => $this->columns($name, $entry), 'writable_columns' => array_keys($entry['writable']),
+                ...(isset($entry['refused']) ? ['refused_columns' => $entry['refused']] : []),
                 'column_details' => $this->columnDetails($name, $entry),
                 'validation' => array_map(fn ($rules): array => array_map(fn ($rule): string => (string) $rule, is_array($rules) ? $rules : explode('|', $rules)), $entry['writable']),
                 'reason' => $entry['reason'] ?? 'Проверки связей, переводов и подтверждений применяются сервером. ID, даты и доказательства не редактируются.',
@@ -582,6 +592,9 @@ class DatabaseOperatorService
     private function validateValues(string $table, array $values, string $action, array $refs): void
     {
         $entry = $this->entry($table);
+        // A column that something else writes is refused with that said, not as an unknown one.
+        $refused = array_intersect_key($entry['refused'] ?? [], $values);
+        $this->assert($refused === [], (string) array_key_first($refused), implode(' ', $refused));
         $this->assert(array_diff(array_keys($values), array_keys($entry['writable'])) === [], 'values', 'Колонка защищена или не существует. Сначала вызовите описание таблиц; подтверждения, ID, даты и служебные поля не меняются произвольно.');
         $validated = $values;
         foreach ($values as $column => $value) {

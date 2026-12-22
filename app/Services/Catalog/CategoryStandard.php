@@ -430,21 +430,23 @@ class CategoryStandard
 
     /**
      * The category's products against its form: how many fields each has, which it lacks and
-     * which are written off the standard. At most 200 products, the newest first.
+     * which are written off the standard, the newest first. At most `$most` products, all of them
+     * with null. The names are the admin's, in its interface language, unless a language is given.
      *
      * @return list<array{id: int, title: string, filled: int, total: int, missing: list<string>, inexact: list<string>}>
      */
-    public function productReport(Category $category): array
+    public function productReport(Category $category, ?int $most = 200, ?string $locale = null): array
     {
         $form = $this->form($category);
         if ($form->isEmpty()) {
             return [];
         }
-        // Read in the admin's category page: names in its interface language.
+        $names = $form->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->key => $locale === null
+            ? (string) LocalizedName::of($definition) : self::name($definition, $locale)]);
         $report = [];
-        $products = Product::query()->whereIn('category_id', $this->treeIds($category))->with(['attributes.definition', 'variants.attributes.definition'])
-            ->latest('id')->limit(200)->get();
-        foreach ($products as $product) {
+        $products = Product::query()->whereIn('category_id', $this->treeIds($category))
+            ->with(['attributes.definition', 'variants.attributes.definition'])->lazyByIdDesc(200);
+        foreach ($most === null ? $products : $products->take($most) as $product) {
             $values = [];
             foreach ($product->attributes->concat($product->variants->flatMap->attributes) as $value) {
                 if ($value->definition !== null) {
@@ -457,9 +459,9 @@ class CategoryStandard
                 $value = $values[$definition->key] ?? null;
                 $variants = self::variants($definition->pivot->example);
                 if ($value === null) {
-                    $missing[] = (string) LocalizedName::of($definition);
+                    $missing[] = $names[$definition->key];
                 } elseif ($variants !== [] && self::variant($value, $variants) === null) {
-                    $inexact[] = LocalizedName::of($definition).' «'.mb_substr($value, 0, 30).'»';
+                    $inexact[] = $names[$definition->key].' «'.mb_substr($value, 0, 30).'»';
                 }
             }
             $report[] = ['id' => (int) $product->id, 'title' => (string) $product->title, 'filled' => $form->count() - count($missing),
@@ -471,11 +473,13 @@ class CategoryStandard
 
     /**
      * The values of the category's products brought to the form's standard, as a card being
-     * written would be: what changes, and with $apply the change itself.
+     * written would be: what changes, and with $apply the change itself. With `$only` - the
+     * values a person chose, by their ids - nothing else is written or told.
      *
-     * @return list<array{product: int, name: string, from: string, to: string}>
+     * @param  list<int>|null  $only
+     * @return list<array{value: int, product: int, name: string, from: string, to: string}>
      */
-    public function standardizeValues(Category $category, bool $apply): array
+    public function standardizeValues(Category $category, bool $apply, ?array $only = null): array
     {
         $form = $this->form($category)->keyBy('id');
         if ($form->isEmpty()) {
@@ -486,8 +490,10 @@ class CategoryStandard
         $values = DB::table('attribute_values')->leftJoin('product_variants', 'product_variants.id', '=', 'attribute_values.product_variant_id')
             ->whereIn('attribute_values.attribute_definition_id', $form->keys())
             ->whereIn(DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id)'), $productIds)
+            ->when($only !== null, fn ($query) => $query->whereIn('attribute_values.id', $only))
             ->select(['attribute_values.id', 'attribute_values.attribute_definition_id', 'attribute_values.value', 'attribute_values.product_id',
-                'attribute_values.product_variant_id', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id) as product')])->get();
+                'attribute_values.product_variant_id', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id) as product')])
+            ->orderBy('product')->orderBy('attribute_values.id')->get();
         foreach ($values as $row) {
             $definition = $form[$row->attribute_definition_id];
             $standard = $this->standardValue($definition, (string) $row->value, $definition->pivot->example);
@@ -499,7 +505,7 @@ class CategoryStandard
                 $row->product_variant_id === null ? null : (int) $row->product_variant_id) !== null) {
                 continue;
             }
-            $changes[] = ['product' => (int) $row->product, 'name' => self::name($definition, CatalogLocales::telegramCardLocale()),
+            $changes[] = ['value' => (int) $row->id, 'product' => (int) $row->product, 'name' => self::name($definition, CatalogLocales::telegramCardLocale()),
                 'from' => (string) $row->value, 'to' => $standard];
             if ($apply && ($value = AttributeValue::query()->find($row->id)) !== null) {
                 // Written as an operator's value is: typed by its characteristic; its translations are made again.
@@ -509,7 +515,7 @@ class CategoryStandard
         }
         if ($apply) {
             foreach (array_unique(array_column($changes, 'product')) as $productId) {
-                TranslateProductText::dispatch($productId);
+                TranslateProductText::dispatch($productId)->afterCommit();
             }
         }
 

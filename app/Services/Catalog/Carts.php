@@ -401,7 +401,7 @@ final class Carts
      */
     public function address(Cart $cart): string
     {
-        $this->publicBase ??= [self::publicBase()];
+        $this->publicBase ??= [AppSetting::publicAddress()];
 
         return $this->publicBase[0] === null ? $cart->url() : $this->publicBase[0].'/cart/'.$cart->code;
     }
@@ -678,15 +678,6 @@ final class Carts
         if ($customerId === null && blank($note)) {
             throw CartRefused::forWhom();
         }
-    }
-
-    /** The shop's public address, when one is set and is a web address. */
-    private static function publicBase(): ?string
-    {
-        $base = rtrim((string) AppSetting::valueFor(AppSetting::TELEGRAM_PROXY_URL, (string) config('services.telegram.proxy_url')), '/');
-
-        return filter_var($base, FILTER_VALIDATE_URL) !== false
-            && in_array(strtolower((string) parse_url($base, PHP_URL_SCHEME)), ['http', 'https'], true) ? $base : null;
     }
 
     /** No more than the known stock, and no more than a line holds. */

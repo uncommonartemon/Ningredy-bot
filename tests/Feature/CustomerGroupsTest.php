@@ -2,24 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Ai\Agents\ServerAssistantAgent;
+use App\Ai\Tools\RenewGroupInvitation;
 use App\Filament\Resources\CustomerGroups\Pages\CreateCustomerGroup;
 use App\Filament\Resources\CustomerGroups\Pages\EditCustomerGroup;
 use App\Filament\Resources\CustomerGroups\Pages\ListCustomerGroups;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Resources\Products\Pages\EditProduct;
+use App\Models\AppSetting;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\CustomerGroupPrice;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\DatabaseOperator\DatabaseOperatorService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Ai\Tools\Request;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -153,6 +159,73 @@ class CustomerGroupsTest extends TestCase
         $this->assertSame('1000.00', $variant->fresh()->price);
     }
 
+    /** Decision of 2026-12-22: a link that went to the wrong person is replaced from the chat as by the admin's button. */
+    public function test_the_chat_replaces_a_groups_link_and_the_old_one_leads_nowhere(): void
+    {
+        config(['services.telegram.allowed_user_ids' => ['12345']]);
+        [$group, $customer] = $this->groupWithCustomer();
+        $other = CustomerGroup::query()->create(['name' => 'Repair shops']);
+        $old = '/account/join/'.$group->invite_code;
+        $this->get($old)->assertOk();
+
+        $message = $this->message();
+        $answer = $this->renew(['group' => ' wholesale '], $message);
+
+        $new = '/account/join/'.$group->fresh()->invite_code;
+        $this->assertNotSame($old, $new);
+        $this->assertSame([true, 'Wholesale', url($new), false, 1], [$answer['ok'], $answer['group']['name'], $answer['url'], $answer['old_link_works'], $answer['customers']]);
+        $this->assertArrayNotHasKey('closed_by', $answer);
+        $this->get($old)->assertNotFound();
+        $this->get($new)->assertOk()->assertInertia(fn (Assert $page) => $page->where('invitation.group', 'Wholesale'));
+        $this->assertSame($group->id, $customer->fresh()->customer_group_id);
+        // The message handled once more keeps the link it has given; the other group's was never touched.
+        $this->assertSame($answer, $this->renew(['group' => 'Wholesale'], $message));
+        $this->get($new)->assertOk();
+        $this->assertSame($other->invite_code, $other->fresh()->invite_code);
+
+        // The link is sent to somebody, so it begins with the address the shop is reached by from outside, in the admin too.
+        AppSetting::put(AppSetting::TELEGRAM_PROXY_URL, 'https://shop.example.cz/');
+        $group->update(['registration_open' => false]);
+        $closed = $this->renew(['group' => (string) $group->id]);
+        $this->assertSame('https://shop.example.cz/account/join/'.$group->fresh()->invite_code, $closed['url']);
+        $this->assertSame($closed['url'], $group->fresh()->inviteUrl());
+        $this->assertSame(['registration_open'], $closed['closed_by']);
+        $this->get('/account/join/'.$group->fresh()->invite_code)->assertNotFound();
+    }
+
+    public function test_the_chat_asks_which_group_is_meant_and_only_the_shop_makes_a_links_code(): void
+    {
+        config(['services.telegram.allowed_user_ids' => ['12345']]);
+        [$group] = $this->groupWithCustomer();
+        $codes = fn (): array => CustomerGroup::query()->orderBy('id')->pluck('invite_code')->all();
+        $twin = CustomerGroup::query()->create(['name' => 'Wholesale', 'note' => 'Slovakia']);
+        CustomerGroup::query()->create(['name' => 'Repair shops']);
+        $before = $codes();
+
+        $unknown = $this->renew(['group' => 'Dealers'])['problems'][0];
+        $this->assertSame(['group_not_found', ['Wholesale', 'Wholesale', 'Repair shops']], [$unknown['reason'], array_column($unknown['groups'], 'name')]);
+        // Two groups of one name are told apart by who is in them and by the shop's note.
+        $several = $this->renew(['group' => 'Wholesale'])['problems'][0];
+        $this->assertSame(['several_groups', [[$group->id, 1, null], [$twin->id, 0, 'Slovakia']]],
+            [$several['reason'], array_map(fn (array $row): array => [$row['id'], $row['customers'], $row['note']], $several['groups'])]);
+        $stranger = $this->renew(['group' => 'Repair shops'], $this->message('999'));
+        $this->assertSame([false, false], [$stranger['ok'], $stranger['written']]);
+
+        // Written by hand, a code would be somebody's guess: the database tool says who makes it.
+        $context = $this->message();
+        try {
+            app(DatabaseOperatorService::class)->prepare([['action' => 'update', 'table' => 'customer_groups',
+                'selection' => ['ids' => [$group->id]], 'values' => ['invite_code' => 'mine']]], $context);
+            $this->fail('A code of a link was written.');
+        } catch (ValidationException $refused) {
+            $this->assertStringContainsString('RenewGroupInvitation', $refused->getMessage());
+        }
+        $this->assertSame($before, $codes());
+        $agent = new ServerAssistantAgent($context);
+        $this->assertContains(RenewGroupInvitation::class, collect($agent->tools())->map(fn (object $tool): string => $tool::class)->all());
+        $this->assertStringContainsString('is replaced by RenewGroupInvitation', preg_replace('/\s+/', ' ', (string) $agent->instructions()));
+    }
+
     public function test_the_admin_makes_a_group_replaces_its_link_and_sets_a_customers_password(): void
     {
         $this->admin();
@@ -212,6 +285,18 @@ class CustomerGroupsTest extends TestCase
 
         return $product->variants()->create(['condition' => 'new', 'price' => $price, 'currency' => 'CZK', 'quantity' => 1,
             'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true]);
+    }
+
+    private function message(string $user = '12345'): TelegramUpdate
+    {
+        return TelegramUpdate::query()->create(['update_id' => 99300 + TelegramUpdate::query()->count(), 'telegram_user_id' => $user,
+            'chat_id' => $user, 'text' => 'a new link', 'payload' => [], 'status' => 'processing']);
+    }
+
+    /** @return array<string, mixed> */
+    private function renew(array $arguments, ?TelegramUpdate $message = null): array
+    {
+        return json_decode((string) (new RenewGroupInvitation($message ?? $this->message()))->handle(new Request($arguments)), true);
     }
 
     private function admin(): void

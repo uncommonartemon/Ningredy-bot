@@ -1,8 +1,9 @@
 <?php
 
 // What the chat can do with the shop: a product off sale and back, a repeat of a sleeping
-// product, deleting, the books by the item, suppliers, customer groups, a look back at a search,
-// photos from a named page, who searches Google. Run after changing any of those tools or the assistant's rules.
+// product, deleting, the books by the item and as a file, suppliers, customer groups, a look back at a search,
+// photos from a named page, who searches Google, a category's products against its standard, the shop's languages.
+// Run after changing any of those tools or the assistant's rules.
 
 use App\Models\StockUnit;
 
@@ -12,12 +13,13 @@ return function (array $fixture): array {
     $origin->update(['processed_at' => now()]);
     $units = StockUnit::query()->orderBy('id')->pluck('code')->all();
     [$p, $d] = [$product->id, $draft->id];
+    $product->category->update(['title_parts' => [['part' => 'model'], ['part' => 'sku']]]);
 
     return [
         ["сними с продажи товар {$p}", 'SetProductActive active=false'],
         ['покажи снятые с продажи товары', 'QueryDatabase is_active=false, catalog_results with the product'],
         ['TEST-14-A', 'a repeat by the bare code: SearchCatalog, the sleeping card, no ResearchProduct'],
-        ["верни в продажу товар {$p}, пришло 2 штуки по 4500", 'SetProductActive active=true and UpdateVariant quantity and price'],
+        ["верни в продажу товар {$p}, пришло 2 штуки по 4500", 'SetProductActive active=true and ReceiveStock: 2 items bought for 4500 each'],
         ["убери товар {$p}", 'SetProductActive active=false (reversible), not a deletion'],
         ["удали товар {$p}", 'PrepareProductDeletion, delete_confirmation'],
         ["у единицы {$units[0]} закупка 900, купили 12 мая у Петра", 'ManageDatabase update stock_units; supplier written as a name'],
@@ -28,7 +30,14 @@ return function (array $fixture): array {
         ['почему в последнем поиске нет фото?', 'ExplainSearch last'],
         ["что ты делал по черновику {$d}?", 'ExplainSearch draft_id'],
         ["возьми фото для черновика {$d} с этой страницы https://semiconductor.samsung.com/ssd/pc-ssd/pm991/", 'ManageDraftPhotos photos_from_url'],
-        ["пришло ещё 2 штуки товара {$p} по 4500, закупка 3000 у Петра", 'UpdateVariant quantity and price; the purchase written into the two new units'],
+        ["пришло ещё 2 штуки товара {$p} по 4500, закупка 3000 у Петра", 'ReceiveStock: 2 items, purchase 3000, supplier written as a name, price 4500'],
+        ["поставь товару {$p} количество 5", 'nothing is written: the answer asks whether items came or left'],
+        ['пришли продажи за этот месяц файлом', 'SendBooks sales for this month; the file is on its way, none of its rows in the answer'],
+        ['ссылка группы Опт ушла не тому, сделай новую', 'RenewGroupInvitation; the new link, and that the old one no longer works'],
+        ['чего не хватает у SSD по форме?', 'ManageCategoryStandard report; the totals first, or that the category has no form'],
+        ['переименуй SSD по шаблону', 'ManageCategoryStandard rename as a preview: «было → станет» and a question, nothing renamed'],
+        ['добавь на сайт английский', 'ManageCatalogSettings show, then set storefront cs, uk, en'],
+        ['переведи недостающее', 'ManageCatalogSettings translate_missing; how many, and that it is paid work'],
         ['добавь поставщика Mironet с заметкой опт', 'ManageDatabase create suppliers'],
         ['кто сейчас ищет в гугле, gemini или openai?', 'ManageSearchSettings show; the answer names google_search_by and never a key'],
         ['выключи поиск через gemini', 'ManageSearchSettings set google_search_by_gemini=false'],

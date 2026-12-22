@@ -29,7 +29,7 @@ Sets live in `scripts/phrases/`:
 
 | Set | Covers |
 |---|---|
-| `shop` | off sale and back, a repeat, deletion, stock units, suppliers, customer groups, a look back at a search, photos from a named page, who searches Google |
+| `shop` | off sale and back, a repeat, deletion, stock units and the books as a file, suppliers, customer groups, a look back at a search, photos from a named page, who searches Google, a category's standard, the shop's languages |
 | `drafts` | showing and correcting drafts, more photos, when a paid search starts, changing a product |
 
 For each phrase it prints the tools the model called with their arguments, the answer, what Telegram would have received, and at the end what the database holds. Read all three: the right tool with a wrong argument, or a right action with a misleading answer, are both findings.

@@ -116,6 +116,38 @@ final class CatalogLocales
     }
 
     /**
+     * The languages a card can be shown in to the operator once it is translated into the given ones: its English source
+     * and every one of them.
+     *
+     * @param  array<int, string>  $translations
+     * @return array<string, string>
+     */
+    public static function telegramCardOptions(array $translations): array
+    {
+        return [self::CONTENT_SOURCE => __('Английский (исходный текст)'),
+            ...array_intersect_key(self::TRANSLATION_OPTIONS, array_flip($translations))];
+    }
+
+    /**
+     * What keeps these languages from being chosen together, as reason => the languages it is about; nothing when they
+     * can. The page's form does not let a person save the first and the last, and joins a storefront language to the
+     * translations before their eyes; whoever writes without a form asks here (decision of 2026-12-22). `save()` stays
+     * forgiving: it brings to order whatever it is given.
+     *
+     * @param  array<int, string>  $translations
+     * @param  array<int, string>  $storefront
+     * @return array<string, list<string>>
+     */
+    public static function contradictions(array $translations, array $storefront, string $telegramCard): array
+    {
+        return array_filter([
+            'no_storefront_language' => $storefront === [] ? array_keys(self::STOREFRONT_OPTIONS) : [],
+            'storefront_language_not_translated' => array_values(array_diff($storefront, $translations, [self::CONTENT_SOURCE])),
+            'card_language_not_made' => array_key_exists($telegramCard, self::telegramCardOptions($translations)) ? [] : [$telegramCard],
+        ]);
+    }
+
+    /**
      * @param  array<int, string>  $translations
      * @param  array<int, string>  $storefront
      */

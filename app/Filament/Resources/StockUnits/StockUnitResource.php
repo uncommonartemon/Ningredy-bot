@@ -15,6 +15,7 @@ use App\Filament\Support\ProductFilter;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
+use App\Services\Catalog\BooksFile;
 use App\Services\Catalog\StockUnits;
 use App\Services\Products\ProductCondition;
 use Filament\Actions\Action;
@@ -270,26 +271,11 @@ class StockUnitResource extends Resource
         return [PurchaseAction::bulk(), WriteOffAction::bulk()];
     }
 
-    /** The whole list for a spreadsheet: semicolons and a byte order mark, as Excel opens it. */
+    /** The whole list for a spreadsheet, as the chat sends it too (`BooksFile`). */
     public static function downloadAction(): Action
     {
         return Action::make('download')->label(__('Скачать CSV'))->icon(Heroicon::OutlinedArrowDownTray)->color('gray')
-            ->action(fn (): StreamedResponse => response()->streamDownload(function (): void {
-                $out = fopen('php://output', 'w');
-                fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, ['code', 'product', 'sku', 'serial_number', 'status', 'purchase_price', 'purchased_at', 'supplier',
-                    'purchase_document', 'sold_price', 'sold_at', 'currency', 'note', 'entered_at', 'written_off_at', 'write_off_reason'], ';');
-                StockUnit::query()->with('variant')->orderBy('id')->chunk(500, function ($units) use ($out): void {
-                    foreach ($units as $unit) {
-                        fputcsv($out, [$unit->code, $unit->product_title, $unit->variant?->sku, $unit->serial_number,
-                            $unit->status, $unit->purchase_price, $unit->purchased_at?->toDateString(), $unit->supplier,
-                            $unit->purchase_document, $unit->sold_price, $unit->sold_at?->format('Y-m-d H:i'),
-                            $unit->variant?->currency ?? $unit->currency, $unit->note, $unit->created_at?->toDateString(),
-                            $unit->written_off_at?->format('Y-m-d H:i'), $unit->write_off_reason], ';');
-                    }
-                });
-                fclose($out);
-            }, 'stock-units-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']));
+            ->action(fn (): StreamedResponse => (new BooksFile(BooksFile::STOCK_UNITS))->download());
     }
 
     public static function getPages(): array
