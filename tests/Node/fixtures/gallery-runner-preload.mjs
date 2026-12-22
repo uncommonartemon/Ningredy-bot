@@ -58,6 +58,25 @@ const digestMedia = `<div id="media" data-image-count="${count}">${Array.from({ 
     const srcset = [256, 384, 640, 750, 828, 1080, 1200].map(x => `${url}?version=0&x=${x}&quality=75 ${x}w`).join(', ');
     return `<img src="${url}?version=0&x=750&quality=75" srcset="${srcset}">`;
 }).join('')}</div>`;
+// The frames are asked for once the page has loaded and arrive one slow answer after another: script, then data.
+const lateMedia = `<div id="media"></div><script>addEventListener('load', () => setTimeout(async () => {
+    const list = await (await fetch('https://8.8.8.8/late-1.json')).json();
+    const frames = await (await fetch('https://8.8.8.8/late-2.json?of=' + list.id)).json();
+    media.innerHTML = frames.map((src) => '<img src="' + src + '">').join('');
+}, 300));</script>`;
+// One photograph, and beside it what a shop's page goes on with for ever: beacons and a poll that never answers.
+const noisyMedia = `<div id="media"><img src="https://8.8.8.8/1600x1200/0.jpg"></div><script>
+    setInterval(() => navigator.sendBeacon('https://8.8.8.8/beacon', 'x'), 200); fetch('https://8.8.8.8/poll').catch(() => {});</script>`;
+// A consent wall that comes after the page has loaded; agreeing loads the page again, and only then does it ask for its gallery.
+const lateConsentMedia = `<div id="stage"></div><script>if (sessionStorage.agreed) fetch('https://8.8.8.8/soon.json').then(() => {
+        stage.innerHTML = ${JSON.stringify('<button id="zoom">Zoom</button>' + staticMedia).replaceAll('</', '<\\/')}; });
+    else addEventListener('load', () => setTimeout(() => {
+        const wall = document.createElement('div'); wall.setAttribute('role', 'dialog');
+        wall.style = 'position:fixed;inset:0;background:white;z-index:99999';
+        wall.innerHTML = '<h2>Privacy settings</h2><button>Accept all</button>';
+        wall.querySelector('button').onclick = () => { sessionStorage.agreed = '1'; location.reload(); };
+        document.body.append(wall);
+    }, 2200));</script>`;
 const openedFrame = `<button id="launch"><img src="https://8.8.8.8/180x120/0.jpg"></button>
     <script>launch.onclick=()=>{const f=document.createElement('iframe');f.id='viewer';f.src='https://8.8.8.8/viewer';
     f.style='width:1300px;height:950px';document.body.append(f);launch.remove();};</script>`;
@@ -73,7 +92,7 @@ const canvasMedia = `<div id="media"><canvas width="800" height="600"></canvas>
     mixedmedia_fullScreenButton.onclick=reveal;addToCart.onclick=reveal;</script>`;
 const product = `<html><head>${consent}<title>Fixture laptop</title><link rel="canonical" href="https://8.8.8.8/product">
     <script type="application/ld+json">{"@type":"Product","name":"Fixture laptop","sku":"TEST123"}</script></head>
-    <body>${['frame', 'nested', 'relative-frame'].includes(mode) ? `<iframe id="viewer" src="https://8.8.8.8/${mode === 'nested' ? 'outer' : 'viewer'}" style="width:1300px;height:950px"></iframe>` : mode === 'canvas-fullscreen' ? canvasMedia : mode === 'opened-frame' ? openedFrame : mode === 'lazy-scroll-native' ? nativeLazyMedia : mode === 'lazy-scroll-zoom' ? zoomLazyMedia : mode === 'lazy-scroll-growing' ? growingLazyMedia : mode.startsWith('lazy-scroll') ? lazyMedia : mode === 'static-digest' ? digestMedia : mode === 'static-sized-rendition' ? sizedRenditionMedia : mode === 'hidden-targets' ? hiddenMedia : mode.startsWith('static') ? staticMedia : media}</body></html>`;
+    <body>${['frame', 'nested', 'relative-frame'].includes(mode) ? `<iframe id="viewer" src="https://8.8.8.8/${mode === 'nested' ? 'outer' : 'viewer'}" style="width:1300px;height:950px"></iframe>` : mode === 'canvas-fullscreen' ? canvasMedia : mode === 'opened-frame' ? openedFrame : mode === 'lazy-scroll-native' ? nativeLazyMedia : mode === 'lazy-scroll-zoom' ? zoomLazyMedia : mode === 'lazy-scroll-growing' ? growingLazyMedia : mode.startsWith('lazy-scroll') ? lazyMedia : mode === 'static-digest' ? digestMedia : mode === 'static-sized-rendition' ? sizedRenditionMedia : mode === 'hidden-targets' ? hiddenMedia : mode === 'late-gallery' ? lateMedia : mode === 'late-consent' ? lateConsentMedia : mode === 'noisy-page' ? noisyMedia : mode.startsWith('static') ? staticMedia : media}</body></html>`;
 const launch = chromium.launch.bind(chromium);
 const tabPage = (gallery) => `<html><head><title>Fixture laptop${gallery ? ' - slim sharp stylish' : ''}</title>
     <script type="application/ld+json">${JSON.stringify({ '@type': 'Product',
@@ -113,6 +132,17 @@ chromium.launch = async (options) => {
                             return realRoute.fulfill({ contentType: 'image/svg+xml', body:
                                 `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%" fill="red"/></svg>` });
                         }
+                        if (url.pathname === '/soon.json') {
+                            await new Promise((resolve) => setTimeout(resolve, 900));
+                            return realRoute.fulfill({ contentType: 'application/json', body: '{}' });
+                        }
+                        if (url.pathname.startsWith('/late-')) {
+                            await new Promise((resolve) => setTimeout(resolve, 3200));
+                            return realRoute.fulfill({ contentType: 'application/json', body: JSON.stringify(url.pathname === '/late-1.json' ? { id: 7 }
+                                : Array.from({ length: count }, (_, i) => `https://8.8.8.8/1600x1200/${i}.jpg`)) });
+                        }
+                        if (url.pathname === '/beacon') return realRoute.fulfill({ status: 204, body: '' });
+                        if (url.pathname === '/poll') return new Promise(() => {});
                         if (mode.startsWith('tab-')) return realRoute.fulfill({ contentType: 'text/html', body: tabPage(url.pathname.endsWith('/gallery')) });
                         return realRoute.fulfill({ contentType: 'text/html', body: url.pathname === '/viewer' ? '<link rel="canonical" href="https://8.8.8.8/viewer"><meta property="og:title" content="Photo viewer">' + (mode === 'relative-frame' ? relativeMedia : media)
                             : url.pathname === '/outer' ? '<iframe id="inner" src="https://8.8.8.8/viewer" style="width:1200px;height:850px"></iframe>' : product });
