@@ -278,12 +278,14 @@ class StockUnits
     /**
      * Items that came in, written in one step (decision of 2026-12-12): as many units as came, each with what it was
      * bought for, when, from whom and by which paper. A purchase used to be a quantity raised and then every new
-     * row filled in by hand - thirteen items, thirteen prices typed.
+     * row filled in by hand - thirteen items, thirteen prices typed. Serial numbers, when known, go to the items in
+     * the order given, one each.
      *
      * @param  array<string, mixed>  $purchase  purchase_price, purchased_at, supplier, purchase_document
+     * @param  list<string>  $serialNumbers
      * @return Collection<int, StockUnit>
      */
-    public function receive(ProductVariant $variant, int $count, array $purchase = []): Collection
+    public function receive(ProductVariant $variant, int $count, array $purchase = [], array $serialNumbers = []): Collection
     {
         if ($count < 1) {
             throw ValidationException::withMessages(['quantity' => __('Пришла хотя бы одна штука.')]);
@@ -294,9 +296,10 @@ class StockUnits
         }
         $details = [...self::purchase($purchase), ...self::nameOf($variant)];
         $units = new Collection;
-        $this->quietly(function () use ($variant, $count, $details, $units, $before): void {
+        $serialNumbers = array_values($serialNumbers);
+        $this->quietly(function () use ($variant, $count, $details, $units, $before, $serialNumbers): void {
             for ($unit = 0; $unit < $count; $unit++) {
-                $units->push($variant->stockUnits()->create($details));
+                $units->push($variant->stockUnits()->create([...$details, 'serial_number' => self::text($serialNumbers[$unit] ?? null)]));
             }
             $this->recount($variant, $before);
         });

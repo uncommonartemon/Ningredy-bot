@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Concerns\TellsOffers;
 use App\Models\Product;
 use App\Models\ProductDraft;
 use App\Models\ProductVariant;
@@ -17,11 +18,13 @@ use Stringable;
 
 class SearchCatalog implements Tool
 {
+    use TellsOffers;
+
     public function __construct(private readonly ?TelegramUpdate $update = null) {}
 
     public function description(): Stringable|string
     {
-        return 'Search the complete local electronics catalog, including product attributes and variants. Use this before web research. Pass structured brand, type, CPU, GPU, RAM, color or price filters when the request contains them. Results explicitly show whether a product is published and active, whether it is on sale (on_sale), and whether the public site shows it (shown_on_site, with not_shown_reason: not_published, off_sale, priced_variant_inactive - on sale, its configuration with a price is switched off - or no_price - on sale, no configuration has a price). active_only lists what the site shows. A product whose model, SKU, MPN or EAN exactly equals a code in the query is listed first with exact_code_match=true; one whose code stands whole inside a longer code of the query (a sticker line with a lot or serial) follows with code_part_match=true and the rest in extra_in_query.';
+        return 'Search the complete local electronics catalog, including product attributes and variants. Use this before web research. Pass structured brand, type, CPU, GPU, RAM, color or price filters when the request contains them. Results explicitly show whether a product is published and active, whether it is on sale (on_sale), and whether the public site shows it (shown_on_site, with not_shown_reason: not_published, off_sale, priced_variant_inactive - on sale, its configuration with a price is switched off - or no_price - on sale, no configuration has a price). active_only lists what the site shows. A product whose model, SKU, MPN or EAN exactly equals a code in the query is listed first with exact_code_match=true; one whose code stands whole inside a longer code of the query (a sticker line with a lot or serial) follows with code_part_match=true and the rest in extra_in_query. A product with several offers (configurations switched on, each of its own condition and price) lists each in `offers` with its condition, price (null: none, and the site does not offer it) and how many are in stock; with active_only, only those the site offers.';
     }
 
     /**
@@ -275,6 +278,12 @@ class SearchCatalog implements Tool
                     'attributes' => $variant?->attributes->mapWithKeys(
                         fn ($value) => [$value->definition?->key ?? 'attribute' => $value->value]
                     )->all() ?? [],
+                    // A product of several offers (decision of 2026-12-13): a price or a condition said of «it» is asked about.
+                    // Under active_only its configurations were read as the site offers them, each with a price (decision of
+                    // 2026-12-19); otherwise one switched on without a price is named too, with none: it is the one a price
+                    // is given to next.
+                    ...($product->variants->where('is_active', true)->count() > 1
+                        ? ['offers' => $product->variants->where('is_active', true)->map(fn (ProductVariant $offer): array => self::offer($offer))->values()->all()] : []),
                 ];
             })->all();
 

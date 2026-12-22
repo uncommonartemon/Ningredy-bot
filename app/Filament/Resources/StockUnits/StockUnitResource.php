@@ -7,6 +7,7 @@ use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
+use App\Filament\Schemas\OfferAction;
 use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Schemas\WriteOffAction;
@@ -15,6 +16,7 @@ use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Services\Catalog\StockUnits;
+use App\Services\Products\ProductCondition;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
@@ -141,6 +143,17 @@ class StockUnitResource extends Resource
             ->columns([
                 TextColumn::make('code')->label(__('Номер'))->searchable()->sortable()->copyable()->fontFamily(FontFamily::Mono),
                 self::productColumn(),
+                // What an item in stock is sold as: the offer of its configuration (decision of 2026-12-13). An item that
+                // left is sold as nothing; what it went for is its own price of sale. A price of zero is none (decision of
+                // 2026-12-19). The table runs wider than a screen of 1440 pixels already, so the price waits behind the
+                // columns' button.
+                TextColumn::make('offer_condition')->label(__('Продаётся как'))->placeholder('—')
+                    ->state(fn (StockUnit $record): ?string => $record->status === StockUnit::IN_STOCK
+                        ? (ProductCondition::options()[(string) $record->variant?->condition] ?? null) : null),
+                TextColumn::make('offer_price')->label(__('Цена'))->numeric(decimalPlaces: 2)->placeholder('—')->alignEnd()
+                    ->state(fn (StockUnit $record): ?float => $record->status === StockUnit::IN_STOCK && $record->variant?->isPriced()
+                        ? (float) $record->variant->price : null)
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('serial_number')->label(__('Серийный номер'))->searchable()->placeholder('—')->toggleable(),
                 self::statusColumn(),
                 TextColumn::make('purchase_price')->label(__('Цена закупки'))->numeric(decimalPlaces: 2)->placeholder('—')->alignEnd()->sortable(),
@@ -173,7 +186,8 @@ class StockUnitResource extends Resource
                     ->options(fn (): array => Supplier::options()),
             ])
             ->recordActions(self::unitActions())
-            ->toolbarActions(self::unitsActions());
+            // Ticked by a number or a supplier, items are offered otherwise here too, not only on their product's page.
+            ->toolbarActions([...self::unitsActions(), OfferAction::bulk()]);
     }
 
     /** The unit's own copy of its product's name: it is still there when the product is deleted. */

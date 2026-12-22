@@ -195,16 +195,18 @@ class DatabaseOperatorService
                 'cart_id' => $fk('carts', false), 'product_variant_id' => $fk('product_variants', false),
                 'quantity' => 'integer|min:1|max:'.CartItem::MOST,
             ]],
-            // The shop's own books (operator, 2026-11-11): one row per physical item. Rows appear
-            // and leave with the configuration's quantity, so they are changed here, not created.
-            'stock_units' => ['model' => StockUnit::class, 'create' => false, 'writable' => [
-                'serial_number' => $text, 'purchase_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                'purchased_at' => 'nullable|date', 'supplier' => $text, 'purchase_document' => 'nullable|string|max:120', 'note' => 'nullable|string|max:2000',
-                'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
-                'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                // A write-off says when and why (decision of 2026-12-12); written by WriteOffStock, corrected here.
-                'written_off_at' => 'nullable|date', 'write_off_reason' => $text,
-            ]],
+            // The shop's own books (operator, 2026-11-11): one row per physical item. Rows appear with a
+            // purchase and leave with a sale or a write-off, each a tool of its own, so they are changed here, not created.
+            'stock_units' => ['model' => StockUnit::class, 'create' => false,
+                'action_reason' => 'Штука не создаётся строкой: пришедшие штуки записывает ReceiveStock (сколько, закупка, серийные номера), ушедшие — RecordSale или WriteOffStock.',
+                'writable' => [
+                    'serial_number' => $text, 'purchase_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                    'purchased_at' => 'nullable|date', 'supplier' => $text, 'purchase_document' => 'nullable|string|max:120', 'note' => 'nullable|string|max:2000',
+                    'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
+                    'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                    // A write-off says when and why (decision of 2026-12-12); written by WriteOffStock, corrected here.
+                    'written_off_at' => 'nullable|date', 'write_off_reason' => $text,
+                ]],
             // Deals (decision of 2026-12-06): a sale is written by the sale tool and goes away when its units
             // go back to the stock, so here it is read and completed - the buyer, the payment, the paper.
             'sales' => ['model' => Sale::class, 'create' => false, 'delete' => false,

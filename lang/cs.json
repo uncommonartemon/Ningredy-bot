@@ -1470,5 +1470,14 @@
     "Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи, без цены, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.": "První tři stojí na obrazovce notebooku na začátku úvodní stránky; všechny vybrané produkty jdou v tomto pořadí jako první v řadě nových produktů. Produkt stažený z prodeje, bez ceny, s vypnutou konfigurací s cenou nebo bez fotografie web přeskočí. Když není vybráno nic, úvodní stránka sama vezme nejnovější produkty s fotografiemi.",
     "В новый вариант «:offer» перейдёт :count шт. Без цены он на сайте не предлагается.": "Do nové varianty „:offer“ přejde :count ks. Bez ceny ji web nenabízí.",
     "Товары на сайте": "Produkty na webu",
-    "За :days дней: :count": "Za :days dní: :count"
+    "За :days дней: :count": "Za :days dní: :count",
+    "Цена и состояние отмеченных штук": "Cena a stav označených kusů",
+    "Отмеченные штуки будут продаваться в другом состоянии или по другой цене: на сайте это отдельный вариант товара. Штуки разных конфигураций переходят каждая внутри своего товара.": "Označené kusy se budou prodávat v jiném stavu nebo za jinou cenu: na webu je to samostatná varianta produktu. Kusy různých konfigurací se přesouvají každý v rámci svého produktu.",
+    "Менять нечего: отмеченных штук нет в наличии.": "Není co měnit: žádný z označených kusů není skladem.",
+    "Не в наличии и останутся как есть: :units.": "Nejsou skladem a zůstanou, jak jsou: :units.",
+    "Не в наличии и остались как есть: :units.": "Nejsou skladem a zůstaly, jak byly: :units.",
+    "Уже продавались так и остались как есть: :offers.": "Už se prodávaly takto a zůstaly, jak byly: :offers.",
+    "Цена и состояние изменены у :count шт.": "Cena a stav změněny u :count ks",
+    "Продаётся как": "Prodává se jako",
+    "«:text»": "„:text“"
 }

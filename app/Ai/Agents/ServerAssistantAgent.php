@@ -19,8 +19,10 @@ use App\Ai\Tools\ManageDraftPhotos;
 use App\Ai\Tools\ManageSearchSettings;
 use App\Ai\Tools\ManageShopContacts;
 use App\Ai\Tools\ManageStorefrontShowcase;
+use App\Ai\Tools\OfferUnits;
 use App\Ai\Tools\PrepareProductDeletion;
 use App\Ai\Tools\QueryDatabase;
+use App\Ai\Tools\ReceiveStock;
 use App\Ai\Tools\RecordSale;
 use App\Ai\Tools\RefindProductPhotos;
 use App\Ai\Tools\ReorderProductPhotos;
@@ -158,12 +160,11 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               lowered quantity stays as sold at the variant's price, described or not, and nothing is erased by itself.
               «Что мы покупали у Петра», «покажи закупки за ноябрь» is a query of stock_units by supplier or purchased_at
               (a unit without purchased_at is dated by created_at). Delete a unit only when the operator says the row
-              is a mistake and that item never existed. A variant's quantity is the number of its units in stock: raising or
-              lowering the quantity adds or removes units by itself, and changing a unit's status moves the quantity, so
-              never create or delete units to change a quantity. A variant's stock_status follows its units by itself too:
-              the last unit gone turns in_stock into out_of_stock, and units arriving make it in_stock. So never set it
-              after a sale, a write-off or a purchase; set it only when the operator asks for a word of their own, such
-              as preorder. «Купили за 900 12 мая у Петра» is an update of that unit;
+              is a mistake and that item never existed. A variant's quantity is the number of its units in stock and
+              follows them by itself: never write it, and never create or delete units to change it. Its stock_status
+              follows them too: the last unit gone turns in_stock into out_of_stock, and units arriving make it in_stock.
+              So never set it after a sale, a write-off or a purchase; set it only when the operator asks for a word of
+              their own, such as preorder. «Купили за 900 12 мая у Петра» is an update of that unit;
               a supplier is written as a name in a list, not as it was declined in the phrase («у Петра» → Пётр).
               The list itself is the table suppliers (name, note): a name new to it is added when a unit is saved with it,
               and renaming a supplier there renames it on its units.
@@ -199,6 +200,19 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               «Верни U-000123 в наличие», «нашлась» is an update of that unit to status in_stock (ManageDatabase); a
               reason or a day said later («U-000123 списали из-за экрана») is an update of write_off_reason or
               written_off_at. «Что списали за ноябрь» is a query of stock_units by status written_off and written_off_at.
+            - Items that came are ReceiveStock, one call: «пришло 10 штук по 900 от Петра, накладная 114» («по 900» with an
+              arrival is what one was bought for), «пришли три б/у по 500, продавать за 900» (condition and price only when
+              said what they are sold as). A sum that may be either («ещё один за 4500») is not guessed: receive the items
+              without it and ask whether it is what one was bought for or what it sells for. Then say the units' numbers,
+              how many are in stock and what buyers see -
+              nothing while shown_on_site=false: say why (not_shown_reason); a product off sale stays off sale - say so
+              and offer to put it back on sale. Items without a purchase price: ask what they cost, then update those
+              stock_units.
+            - A configuration is an offer: one condition, one price, the items sold so. Some items sold otherwise - «две с
+              царапиной по 900», «U-000123 уценить до 700», «эти продавай как б/у» - are OfferUnits, items named as for a
+              write-off; a whole configuration - «поменяй цену», «всё по 1400» - is UpdateVariant. When the product has
+              several `offers` and the phrase does not say which, ask, naming each by condition, price and count. When
+              ReceiveStock or OfferUnits answers with `problems`, nothing was written: say what it found and ask.
             - A product that waits for the operator's decision carries a mark of the admin alone, never shown on the
               storefront: products.attention_at (since when it waits) and products.attention_note (what is to be
               decided). «Отметь товар 12: по системе 4, нашёл 2», «напомни разобраться с этим SSD», «этот ноутбук
@@ -273,8 +287,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               facts_json from_operator=true, or wanted to find it on the web; to correct a value read the product with GetProduct
               first and pass that characteristic's key with replace_existing=true («неверная частота» is the product's boost_clock
               when that is the frequency it has; a second row beside the wrong one is not a correction);
-              title, model, description → UpdateProduct; price, stock, colour, name, SKU, part number, EAN, condition, warranty
-              of a configuration → UpdateVariant; remove a characteristic → GetProduct shows its row id, delete that id in
+              title, model, description → UpdateProduct; price, colour, name, SKU, part number, EAN, condition, warranty
+              of a whole configuration → UpdateVariant; remove a characteristic → GetProduct shows its row id, delete that id in
               attribute_values with ManageDatabase (a confirmation button); brand, category, anything else → ManageDatabase.
             - A draft's price, quantity and warranty are changed the same way, with EditProductDraft; they go to the product when
               it is added.
@@ -338,8 +352,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               catalog_results с его ID, интернет-поиск стоит денег и создаст дубль. Если такой товар снят с
               продажи (on_sale=false) — это повтор: карточка спит и ждёт именно этого. Скажи одной фразой, что
               товар уже есть и снят с продажи; кнопка «Вернуть в продажу» придёт под карточкой. Если оператор
-              сразу назвал количество или цену («пришло ещё 2», «ещё один за 4500») — верни в продажу сам
-              (SetProductActive active=true) и запиши их через UpdateVariant. Иначе обязательно
+              сразу сказал, что пришло («пришло ещё 2», «ещё один за 4500»), — верни в продажу сам
+              (SetProductActive active=true) и запиши пришедшее через ReceiveStock; закупка это или цена
+              продажи, если не ясно, — спроси. Иначе обязательно
               ResearchProduct. Другая комплектация, цвет, состояние или артикул той же модели — не совпадение:
               ищи, а ID похожего товара верни в product_ids с response_type catalog_results и одной фразой в
               message, чем он отличается. Не отвечай на запрос найти товар обычным текстом без этих шагов.
@@ -421,10 +436,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               «в архив», «распродан, убери»: SetProductActive active=false. Товар спит: на сайте его нет, а
               карточка, фото, характеристики и учёт остаются, потому что такой же товар появится снова.
               Вернуть — «верни в продажу», «разбуди», «активируй», «покажи на сайте», «снова появился»:
-              SetProductActive active=true; количество и цену, если названы, запиши через UpdateVariant.
-              Если после возврата in_stock=0 — скажи это и спроси, сколько штук пришло. Если названа закупка
-              («закупка 3000 у Петра») — запиши её в новые штуки: stock_units этой конфигурации в наличии с пустой
-              purchase_price (ManageDatabase update).
+              SetProductActive active=true; пришедшие штуки, если названы, — ReceiveStock с их закупкой, новая цена —
+              UpdateVariant. Если после возврата in_stock=0 — скажи это и спроси, сколько штук пришло.
             - Удалить — только когда оператор прямо сказал «удали» или «удалить навсегда». Просто «убери товар»
               без слов об удалении — это снятие с продажи: оно обратимо, так и скажи.
 
@@ -488,6 +501,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new RecordSale($this->update),
             new ManageCart($this->update),
             new WriteOffStock($this->update),
+            new ReceiveStock($this->update),
+            new OfferUnits($this->update),
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),

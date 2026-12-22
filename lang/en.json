@@ -1470,5 +1470,14 @@
     "Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи, без цены, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.": "The first three stand on the laptop's screen at the top of the start page; all chosen products lead the row of new products, in this order. A product taken off sale, without a price, with its priced variant switched off or without a photo is skipped on the site. With nothing chosen, the start page takes the newest products with photos by itself.",
     "В новый вариант «:offer» перейдёт :count шт. Без цены он на сайте не предлагается.": ":count pcs will move to a new variant «:offer». Without a price it is not offered on the site.",
     "Товары на сайте": "Products on the site",
-    "За :days дней: :count": "In :days days: :count"
+    "За :days дней: :count": "In :days days: :count",
+    "Цена и состояние отмеченных штук": "Price and condition of the ticked items",
+    "Отмеченные штуки будут продаваться в другом состоянии или по другой цене: на сайте это отдельный вариант товара. Штуки разных конфигураций переходят каждая внутри своего товара.": "The ticked items will be sold in another condition or at another price: on the site this is a separate variant of the product. Items of different configurations each move within their own product.",
+    "Менять нечего: отмеченных штук нет в наличии.": "Nothing to change: none of the ticked items is in stock.",
+    "Не в наличии и останутся как есть: :units.": "Not in stock and will stay as they are: :units.",
+    "Не в наличии и остались как есть: :units.": "Not in stock and stayed as they were: :units.",
+    "Уже продавались так и остались как есть: :offers.": "Already sold this way and stayed as they were: :offers.",
+    "Цена и состояние изменены у :count шт.": "Price and condition changed for :count pcs",
+    "Продаётся как": "Sold as",
+    "«:text»": "“:text”"
 }
