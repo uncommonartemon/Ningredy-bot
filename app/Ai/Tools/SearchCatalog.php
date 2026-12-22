@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductDraft;
 use App\Models\ProductVariant;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\PlainColour;
 use App\Services\Products\ProductCondition;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
@@ -146,6 +147,8 @@ class SearchCatalog implements Tool
         $cpu = trim((string) ($input['cpu'] ?? ''));
         $gpu = trim((string) ($input['gpu'] ?? ''));
         $color = trim((string) ($input['color'] ?? ''));
+        // «gray» or «серый» finds «Luna Grey» too, as the storefront's filter does; «Luna Grey» asked by name finds it alone.
+        $plain = $color !== '' && PlainColour::isPlain($color) ? PlainColour::under(PlainColour::rows($color)) : [];
         $condition = in_array($input['condition'] ?? null, ProductCondition::VALUES, true) ? $input['condition'] : null;
         $ramMin = $this->number($input['ram_min'] ?? null);
         $ramMax = $this->number($input['ram_max'] ?? null);
@@ -169,11 +172,12 @@ class SearchCatalog implements Tool
                 ->values()
                 ->all();
         }
-        $variantFilter = function (Builder $variant) use ($condition, $color, $cpu, $gpu, $ramMin, $ramMax, $priceMin, $priceMax, $activeOnly): void {
+        $variantFilter = function (Builder $variant) use ($condition, $color, $plain, $cpu, $gpu, $ramMin, $ramMax, $priceMin, $priceMax, $activeOnly): void {
             $variant->when($condition !== null, fn ($q) => $q->where('condition', $condition))
                 // What the site offers: an active configuration with a price (decision of 2026-12-19).
                 ->when($activeOnly, fn ($q) => $q->available()->priced())
-                ->when($color !== '', fn ($q) => $q->where('color', 'like', $this->like($color)))
+                ->when($color !== '', fn ($q) => $q->where(fn ($named) => $named->where('color', 'like', $this->like($color))
+                    ->when($plain !== [], fn ($either) => $either->orWhereIn('color', $plain))))
                 ->when($priceMin !== null, fn ($q) => $q->where('price', '>=', $priceMin))
                 ->when($priceMax !== null, fn ($q) => $q->where('price', '<=', $priceMax));
             foreach (['cpu' => $cpu, 'gpu' => $gpu] as $key => $value) {
@@ -332,7 +336,7 @@ class SearchCatalog implements Tool
             'gpu' => $schema->string(),
             'ram_min' => $schema->number(),
             'ram_max' => $schema->number(),
-            'color' => $schema->string(),
+            'color' => $schema->string()->description('A plain colour in any language finds every shade of it («gray» finds «Luna Grey»); the maker\'s own name finds that one.'),
             'condition' => $schema->string()->enum(ProductCondition::VALUES),
             'price_min' => $schema->number(),
             'price_max' => $schema->number(),

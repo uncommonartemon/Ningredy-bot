@@ -26,7 +26,7 @@ const folded = computed(() => props.facet.options.length - closed.value.length);
     <FilterSection :title="heading" :open-by-default="openByDefault" :selected-count="values?.length || 0" :selection-key="JSON.stringify(values || [])" :heading-level="headingLevel">
         <label v-for="option in shown" :key="option.value" class="check-row" :class="{ 'filter-option--unavailable': unavailable(option) }">
             <input v-model="values" type="checkbox" :value="option.value" :disabled="busy || unavailable(option)" @change="$emit('apply')" />
-            <span>{{ optionName(option) }}</span>
+            <span><i v-if="option.dot" class="colour-dot" :style="{ backgroundColor: option.dot }" aria-hidden="true" />{{ optionName(option) }}</span>
             <small v-if="!selected(option.value)" :aria-label="countHint(option.count)" :title="countHint(option.count)">({{ busy ? '…' : (option.count ?? 0) }})</small>
         </label>
         <button v-if="folded > 0" type="button" class="filter-more" :aria-expanded="expanded" @click="expanded = !expanded">

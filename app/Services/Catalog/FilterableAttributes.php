@@ -91,9 +91,9 @@ final class FilterableAttributes
 
     /**
      * The part of the rule that holds for a list the shop keeps itself (its brands, the states
-     * of availability): enough products carry a value and ticking one changes the list. Such a
-     * list is short by its nature, so a shop with a dozen brands of one product each still
-     * offers the brand; free text (a characteristic, a colour) answers to the whole rule.
+     * of availability, the plain colours): enough products carry a value and ticking one changes
+     * the list. Such a list is short by its nature, so a shop with a dozen brands of one product
+     * each still offers the brand; free text (a characteristic) answers to the whole rule.
      *
      * @param  Collection<int, object>  $rows
      */
@@ -116,7 +116,7 @@ final class FilterableAttributes
      * A filter whose every product has its own value (weight "1.86 kg", dimensions, a part
      * number) only lists the catalog again as checkboxes. Small lists stay, however unique.
      */
-    private static function namesSingleProducts(Collection $rows, int $carriers): bool
+    public static function namesSingleProducts(Collection $rows, int $carriers): bool
     {
         $values = $rows->unique('normalized_value')->count();
 

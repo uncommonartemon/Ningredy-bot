@@ -249,9 +249,10 @@ class CardTranslationTest extends TestCase
         $first = $this->translatedProduct(['title' => 'ASUS Zenbook 14', 'slug' => 'asus-zenbook-14', 'brand_id' => $taiwan->id]);
         $second = $this->translatedProduct(['title' => 'Lenovo Yoga 7', 'slug' => 'lenovo-yoga-7', 'brand_id' => $china->id]);
         $third = $this->translatedProduct(['title' => 'Lenovo Yoga 9', 'slug' => 'lenovo-yoga-9', 'brand_id' => $china->id]);
-        $first->variants()->sole()->update(['color' => 'Black', 'translations' => ['cs' => ['color' => 'Černá'], 'uk' => ['color' => 'Чорна']]]);
-        $second->variants()->sole()->update(['color' => 'Silver', 'translations' => ['cs' => ['color' => 'Stříbrná'], 'uk' => ['color' => 'Срібна']]]);
-        $third->variants()->sole()->update(['color' => 'Silver']);
+        // A colour that names no plain one: those are named by the shop itself (PlainColourFilterTest).
+        $first->variants()->sole()->update(['color' => 'Aurora', 'translations' => ['cs' => ['color' => 'Polární záře'], 'uk' => ['color' => 'Полярне сяйво']]]);
+        $second->variants()->sole()->update(['color' => 'Nebula', 'translations' => ['cs' => ['color' => 'Mlhovina'], 'uk' => ['color' => 'Туманність']]]);
+        $third->variants()->sole()->update(['color' => 'Nebula']);
         $first->attributes()->sole()->update(['translations' => ['cs' => 'Až 16 GB']]);
         $third->attributes()->sole()->update(['value' => 'Up to 32 GB', 'normalized_value' => 'up to 32 gb', 'translations' => ['cs' => 'Až 32 GB', 'uk' => 'До 32 ГБ']]);
 
@@ -259,8 +260,8 @@ class CardTranslationTest extends TestCase
             $facets = $page->toArray()['props']['facets'];
             $columns = collect($facets['columns'])->keyBy('key');
             $colors = collect($columns['colors']['options'])->keyBy('value');
-            $this->assertSame(['cs' => 'Černá', 'uk' => 'Чорна'], $colors['Black']['translations']);
-            $this->assertSame(['cs' => 'Stříbrná', 'uk' => 'Срібна'], $colors['Silver']['translations']);
+            $this->assertSame(['cs' => 'Polární záře', 'uk' => 'Полярне сяйво'], $colors['Aurora']['translations']);
+            $this->assertSame(['cs' => 'Mlhovina', 'uk' => 'Туманність'], $colors['Nebula']['translations']);
             $countries = collect($columns['countries']['options'])->keyBy('value');
             $this->assertSame(['cs' => 'Tchaj-wan', 'uk' => 'Тайвань'], $countries['Тайвань']['translations']);
             $memory = collect(collect($facets['attributes'])->firstWhere('key', 'test_memory')['options'])->keyBy('value');

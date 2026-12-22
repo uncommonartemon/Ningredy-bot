@@ -17,6 +17,9 @@ class CatalogFilterQuery
     /** The filters' key for the configurations carrying each ticked characteristic, once looked up. */
     public const FOUND_BY_ATTRIBUTE = '_found_by_attribute';
 
+    /** The filters' key for the colours, as written, that stand under the ticked ones, once looked up. */
+    public const COLOURS = '_colours_as_written';
+
     /**
      * The same filters with their slow parts already looked up (decision of 2026-12-05): the
      * configurations the typed words name and those carrying each ticked characteristic, as
@@ -35,6 +38,9 @@ class CatalogFilterQuery
             $found = ProductVariant::query();
             $this->variantSearch($found, $filters['search']);
             $filters[self::FOUND] = $ids($found);
+        }
+        if (! empty($filters['colors']) && ! isset($filters[self::COLOURS])) {
+            $filters[self::COLOURS] = PlainColour::under($filters['colors']);
         }
         foreach ($filters['attributes'] ?? [] as $key => $values) {
             if (is_array($values) && $values !== [] && ! isset($filters[self::FOUND_BY_ATTRIBUTE][$key])) {
@@ -73,7 +79,9 @@ class CatalogFilterQuery
     public function variants(Builder $query, array $filters): void
     {
         $query->offered()
-            ->when($filters['colors'] ?? null, fn (Builder $query, array $values) => $query->whereIn('color', $values))
+            // A ticked colour is a plain one: every colour written in the maker's words that stands under it (PlainColour).
+            ->when($filters['colors'] ?? null, fn (Builder $query, array $values) => $query
+                ->whereIn('color', $filters[self::COLOURS] ?? PlainColour::under($values)))
             ->when($filters['stock'] ?? null, fn (Builder $query, array $values) => $query->whereIn('stock_status', $values))
             ->when($filters['condition'] ?? null, fn (Builder $query, array $values) => $query->whereIn('condition', $values))
             ->when(isset($filters['min_price']), fn (Builder $query) => $query->where('price', '>=', $filters['min_price']))
