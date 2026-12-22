@@ -734,7 +734,7 @@ class CatalogCorrectionsTest extends TestCase
     }
 
     /**
-     * The command with the list in a file, as an operator runs it.
+     * The command with the list in a file, as an operator runs it. Windows ends the lines of the console its own way.
      *
      * @return array{0: int, 1: string}
      */
@@ -745,7 +745,7 @@ class CatalogCorrectionsTest extends TestCase
         try {
             $code = Artisan::call('catalog:corrections', ['file' => $file, '--apply' => $apply]);
 
-            return [$code, Artisan::output()];
+            return [$code, str_replace("\r\n", "\n", Artisan::output())];
         } finally {
             unlink($file);
         }
