@@ -29,6 +29,11 @@ class SearchWordTest extends TestCase
             'English, many' => ['monitors', 'Gaming monitor'],
             'a Latin name in Cyrillic' => ['самсунг', 'Samsung 990 PRO'],
             'its short name' => ['ссд', '1 TB NVMe SSD'],
+            'a Latin name with a long i' => ['айфон 15', 'Apple iPhone 15 Pro'],
+            'a maker with the name of a unit' => ['rtx 5070 gigabyte', 'GIGABYTE GeForce RTX 5070 Ti'],
+            'the same maker in Cyrillic' => ['5070 гигабайт', 'GIGABYTE GeForce RTX 5070'],
+            'the unit in full' => ['512 гигабайт', 'SSD 512 GB'],
+            'a model with the name of a unit' => ['rtx 5070 amp', 'ZOTAC GeForce RTX 5070 AMP'],
             'letters with digits in Cyrillic' => ['ддр5', 'DDR5-5600'],
             'letters and digits together' => ['rtx5070', 'GeForce RTX 5070'],
             'letters and digits apart' => ['rtx 5070', 'RTX5070'],
@@ -53,6 +58,7 @@ class SearchWordTest extends TestCase
             'a pack' => ['2x16gb', 'Kit 2 × 16 GB'],
             'two sizes side by side' => ['8/256', '8GB RAM, 256GB'],
             'a word of nothing' => ['для ноутбука', 'Ноутбуки'],
+            'a word of one letter that is no name' => ['ноутбук с 16 гб', 'Ноутбуки 16 GB'],
         ];
     }
 

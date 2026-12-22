@@ -142,6 +142,17 @@ final class Measure
      */
     private const array IN_THOUSANDS = ['mb/s', 'mt/s', 'mhz', 'tbw', 'rpm', 'mah'];
 
+    /**
+     * Units whose full name is a name too, and the numbers it is a unit after. Gigabytes: the ones memory and drives are
+     * made in, so «512 gigabyte» is a size, and «rtx 5070 gigabyte» or «750 gigabyte» is the maker GIGABYTE. «rtx 5070 amp»
+     * is a card of ZOTAC, and nobody types amperes.
+     */
+    private const array NAMES = [
+        'gb' => ['/^[\s-]*(?:giga|гига|гіга)/iu', [1, 2, 3, 4, 6, 8, 10, 11, 12, 16, 18, 20, 24, 32, 36, 40, 48, 64, 80, 96, 120, 128, 160, 192, 240,
+            250, 256, 320, 384, 480, 500, 512, 768, 960, 1000, 1024, 1920, 2000, 2048, 3840, 4000, 4096, 7680, 8000, 8192]],
+        'a' => ['/^[\s-]*amp/iu', []],
+    ];
+
     /** Units said for one another: the transfers of a memory module are called megahertz everywhere. */
     private const array SAID_FOR = ['mhz' => 'mt/s', 'mt/s' => 'mhz'];
 
@@ -250,8 +261,12 @@ final class Measure
         [$digits, $rest] = self::number($text) ?? [null, ''];
         $unit = $digits === null ? null : self::unitAt($rest, '');
         $key = is_array($unit) ? $unit['unit']['key'] : null;
+        if ($key === null || in_array($key, self::NOT_TYPED, true)) {
+            return null;
+        }
         $spaced = preg_match('/\s/u', substr($text, 0, strlen($text) - strlen($rest))) === 1;
-        if ($key === null || in_array($key, self::NOT_TYPED, true) || ($spaced && ! in_array($key, self::IN_THOUSANDS, true))) {
+        [$name, $numbers] = self::NAMES[$key] ?? ['', []];
+        if (($spaced && ! in_array($key, self::IN_THOUSANDS, true)) || ($name !== '' && preg_match($name, $rest) === 1 && ! in_array((int) $digits, $numbers, true))) {
             return null;
         }
         $size = fn (string $number, string $key): string => self::anySpelling($number).'[\s-]?'.self::anyNotation($key);

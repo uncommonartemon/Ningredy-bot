@@ -253,6 +253,7 @@ class MeasureTest extends TestCase
             'a resource of a drive' => ['1200 tb', '1,200 TBW', true, ''],
             'a decimal comma and a zero' => ['3,4 GHz', 'up to 3.40 GHz', true, ''],
             'a word of the unit' => ['27 дюймів ips', '27-inch', true, ' ips'],
+            'the unit in full' => ['16 гигабайт ddr5', '16 GB', true, ' ddr5'],
             'a sign of the unit' => ['15,6″', '15.6 inches', true, ''],
             'thousands with a space' => ['14 700 MB/s', '14700 MB/s', true, ''],
             'megahertz for transfers' => ['6000 mhz', '6000 MT/s', true, ''],
@@ -278,7 +279,7 @@ class MeasureTest extends TestCase
     /** What only looks like a size is looked for as words: a name with a number, a pack, two numbers side by side. */
     public function test_what_only_looks_like_a_size_is_not_read_as_one(): void
     {
-        foreach (['16', '16g', 'ddr5', '14 s', '2x16gb', '2 ks', '5070 ti', '7 144 hz', '3200 мг', 'm2', ''] as $text) {
+        foreach (['16', '16g', 'ddr5', '14 s', '2x16gb', '2 ks', '5070 ti', '7 144 hz', '3200 мг', 'm2', '5070 gigabyte', '750 гигабайт', '5070 amp', ''] as $text) {
             $this->assertNull(Measure::typed($text), $text);
         }
     }
