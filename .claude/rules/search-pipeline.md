@@ -32,6 +32,7 @@ This is the oldest and most tuned part of the code. Read `docs/failure-modes.md`
 ## Time
 
 - The floor of a search is research plus card assembly, about two minutes. A slow search is many shops in a row.
+- A model asks for several tool calls in one step, and a loop runs them one after another. A tool of ours that waits for the network implements `AnswersTogether`, so they leave at once. Laravel's async requests are lazy (`LazyPromise`): a list of them that is only settled goes out one by one, and a fake that answers at once does not show it. Hold the answers in the test.
 - Do not add a model call per page without measuring what it costs across a search; `read-a-search` has the script that sums time per stage.
 
 ## Identity of parts
