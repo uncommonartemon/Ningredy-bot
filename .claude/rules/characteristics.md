@@ -9,14 +9,19 @@ paths:
   - "app/Services/Catalog/RepeatedColumns.php"
   - "app/Models/Brand.php"
   - "app/Services/Catalog/YesNo.php"
+  - "app/Services/Catalog/Measure.php"
+  - "app/Services/Catalog/LocalNumbers.php"
   - "app/Ai/Agents/Attribute*.php"
 ---
 
 # Characteristics and their values
 
 - One characteristic is one property. Every path that brings a name asks `AttributeDictionary` first; a name it does not know goes to `AttributeKeeper` before the card is added. Do not create a definition past them.
-- One value of a characteristic is written one way within a category (`AttributeValueKeeper`, decision of 2026-12-02). A filter row is a distinct `normalized_value`, so a spelling of its own is a row of its own. When in doubt two spellings are not joined: a wrong join takes a fact off a card.
+- One value of a characteristic is written one way within a category (`AttributeValueKeeper`, decision of 2026-12-02). A filter row is a distinct `normalized_value`, so a spelling of its own is a row of its own, except for answers and numbers (below). When in doubt two spellings are not joined: a wrong join takes a fact off a card.
 - «Да» and «Нет» are answers, not text (decision of 2026-12-14), and `YesNo` is the only place that reads them. `AttributeValue::saving` writes the cell and the answer whoever saves; a plain query that writes `value` past the model has to write `normalized_value` and `boolean_value` too. The word of an answer comes from `YesNo::word()`, never from `__('Нет')`: in the admin's dictionary that means «not in stock».
+- A number is a number, not text (decision of 2026-12-17), and `Measure` is the only place that reads numbers and units. `AttributeValue::read()` applies it on every save, after `YesNo`; `AttributeDefinition::readValuesAgain()` does when the type or the unit changes. A plain query past the models has to write `normalized_value` and `numeric_value` too. A new notation goes into `Measure::UNITS`; the migration of 2026-12-20 keeps its own frozen copy and is not changed with it.
+- What is in doubt is not read as a number: a wrong number puts a product under a filter row it does not belong to, a text row only stands apart. A row's `unit` is no evidence, it is copied from the characteristic. A year, a ratio or a version stays text.
+- A ticked filter value is read by `FilterableAttributes::chosen()`, so old addresses and saved filters keep working. A unit is put after a bare number by `CategoryStandard::written()` only (`attributeUnit()` on the page).
 - What a join may not do: lose a card's note, or carry one card's note to another. A value joined into an answer keeps its words as the note.
 - A characteristic that repeats a column the shop keeps itself (`RepeatedColumns::KEYS`: brand, condition, colour) never says otherwise than the column, and the condition is never a characteristic (decision of 2026-12-19). `AttributeValue::saving` throws `CharacteristicRepeatsAColumnException`; a writer of many rows asks `RepeatedColumns::refusal()` first and leaves that row out, so one old row does not take a whole save down.
 - Whoever names a brand asks `Brand::named()`; do not look one up by name or address, or the shop gets the same maker twice (decision of 2026-12-19).
