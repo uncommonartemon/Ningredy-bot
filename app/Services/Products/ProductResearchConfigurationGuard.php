@@ -18,6 +18,8 @@ class ProductResearchConfigurationGuard
         'refresh_rate', 'color', 'pack_count', 'module_count',
     ];
 
+    private const string SIZE = '/(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(gb|tb|гб|тб)(?![\p{L}\d]|\/s)/iu';
+
     /**
      * @param  string  $request  what the operator wrote (message, label, query); used only when a code of theirs was observed nowhere
      * @return array<int, string>
@@ -37,8 +39,10 @@ class ProductResearchConfigurationGuard
         $issues = [];
 
         if (! $identity && ! $this->hasObservedFullModel($data) && ! $this->hasObservedConfiguredProduct($data)
-            && ! $this->hasLabelCodeWithObservedSibling($data, $specifications)) {
-            $issues[] = 'The selected identity is unresolved: provide an observed reusable SKU/MPN/GTIN or selected_identity with the full model, single_product scope, observed source URL and verbatim excerpt. A family title, source publisher type, or letters and digits alone cannot identify one configuration. Keep useful sources and facts; missing identity evidence is not not_found. A product its maker sells only through a configurator, with no code for the whole machine, is selected as one concrete configuration: basis=configured_product, observed_model the line as the page names it, model the line plus the chosen processor, memory and storage, and those options in specifications as installed values.';
+            && ! $this->hasLabelCodeWithObservedSibling($data, $specifications)
+            && ! $this->hasObservedLineInTheAskedSize($data, $specifications, $request)) {
+            $issues[] = 'The selected identity is unresolved: provide an observed reusable SKU/MPN/GTIN or selected_identity with the full model, single_product scope, observed source URL and verbatim excerpt. A family title, source publisher type, or letters and digits alone cannot identify one configuration. Keep useful sources and facts; missing identity evidence is not not_found. A product its maker sells only through a configurator, with no code for the whole machine, is selected as one concrete configuration: basis=configured_product, observed_model the line as the page names it, model the line plus the chosen processor, memory and storage, and those options in specifications as installed values.'
+                .' A part that a page sells in several sizes without a code of its own is the line in the one size the operator asked for: basis=full_model, model the line plus that size, both in the excerpt, the size in specifications.';
         }
         // With a code already identifying the product, an honestly family-scoped
         // observation is provenance, not a second blocker (live #430: operator
@@ -258,6 +262,45 @@ class ProductResearchConfigurationGuard
             && self::containsTokens($excerpt, $line)
             && self::extendsLine(self::comparable($model), $line)
             && $options->count() >= 2;
+    }
+
+    /**
+     * A part sold in several sizes on one page, without a code of its own: the page names the
+     * line once and the sizes beside it («CH SN530 / 560 SSD 1TB 512GB»). Live #872 found two such
+     * pages and refused its own honest answer twice, because the model and its size do not stand
+     * side by side there - no card. The line and the size a person asked for are one product: the
+     * choice among the sizes is theirs, the page offers it, the card holds it as a fact. A whole
+     * machine of one size still comes with other processors and memory (see above).
+     *
+     * @param  Collection<string, array<string, mixed>>  $specifications
+     */
+    private function hasObservedLineInTheAskedSize(array $data, Collection $specifications, string $request): bool
+    {
+        $model = self::comparable((string) ($data['model'] ?? ''));
+        $identity = $data['selected_identity'] ?? null;
+        $sizes = self::sizes($model);
+        if (($data['product_type'] ?? null) !== 'component' || count($sizes) !== 1 || $this->ambiguous($model) || ! is_array($identity)
+            || ($identity['model_scope'] ?? null) !== 'single_product' || trim((string) ($identity['reason'] ?? '')) === '') {
+            return false;
+        }
+        $line = Str::squish((string) preg_replace(self::SIZE, ' ', $model));
+        $excerpt = self::comparable((string) ($identity['source_excerpt'] ?? ''));
+
+        // A line is told from a maker's name by its number: «SN530», «970 EVO».
+        return preg_match('/\d/', $line) === 1
+            && is_array(self::identitySource($data, $identity))
+            && self::containsTokens($excerpt, $line) && self::containsTokens(self::comparable((string) ($identity['observed_model'] ?? '')), $line)
+            && in_array($sizes[0], self::sizes($excerpt), true) && in_array($sizes[0], self::sizes($request), true)
+            && $specifications->contains(fn (array $row): bool => self::sizes((string) data_get($row, 'value', '')) === $sizes);
+    }
+
+    /** @return list<string> the capacities a text names, written one way: «512 ГБ» and «512GB» are «512gb» */
+    private static function sizes(string $text): array
+    {
+        preg_match_all(self::SIZE, $text, $found, PREG_SET_ORDER);
+
+        return array_values(array_unique(array_map(fn (array $size): string => str_replace(',', '.', $size[1])
+            .(in_array(mb_strtolower($size[2]), ['tb', 'тб'], true) ? 'tb' : 'gb'), $found)));
     }
 
     /** The source the identity cites, when it may identify the selected product. */

@@ -986,6 +986,10 @@ class ResearchProduct implements Tool
                 .' observed_model the line as the page names it, model the line plus the chosen processor, memory and storage,'
                 .' those options in specifications as installed values), and put what the page says about condition or what is not'
                 .' included (refurbished only, memory not included) into request_differences and research_notes.'
+                // Live #872: «CH SN530 / 560 SSD 1TB 512GB» on two pages, and a 512GB drive nobody could name.
+                .' A part the observed pages sell in several sizes, without a code of its own, is not unresolved: return found for the line'
+                .' in the size the operator asked for (basis=full_model, model the line plus that size, source_excerpt naming both,'
+                .' the size in specifications).'
                 .' Keep unresolved only when no concrete product of the requested model was observed at all.']);
         }
 

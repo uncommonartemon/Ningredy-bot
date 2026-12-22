@@ -207,6 +207,10 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             specifications carrying those options as the installed values rather than alternatives, and the
             reason saying the product is configure-to-order. That is the honest single product for such a line,
             not a family verdict.
+            A part that a page sells in several sizes without a code of its own (the shop names the line once and the
+            sizes beside it) is the line in the one size the operator asked for: basis=full_model,
+            model_scope=single_product, model the line plus that size, source_excerpt a quotation that names the line
+            and that size, the size itself in specifications. The other sizes on the page do not make it a family.
             An explicit EAN/UPC, SKU or part number from the operator that no observed page shows does not stop the
             search: list it in unconfirmed_operator_codes (the operator is warned at once), select the closest
             observed product whose complete model, configuration and colour match the request, with selected_identity
