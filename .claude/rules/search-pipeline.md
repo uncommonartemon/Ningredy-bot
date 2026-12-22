@@ -36,6 +36,12 @@ This is the oldest and most tuned part of the code. Read `docs/failure-modes.md`
 - A long code read with two neighbouring characters swapped is the same code (`ReadingSlip`); a code with or without a short tail is the same part at page level (`PartNumberSuffix`). Both hold only for long codes, so `i5-13400F` never becomes `i5-12400F`.
 - A box is an ordinary photo. A series name on a box is not a marking.
 
+## Descriptions
+
+- A description is read by a buyer (decision of 2026-12-17). Whoever writes one reads `ProductPublicDescription::RULE` as it is; do not paraphrase it in an agent or a tool.
+- A draft's description is the search's or a person's (`description_by_person`, set by the draft itself). Text the search made is written only inside `ProductDraft::withSearchText()`; any other write counts as a person's and is published as written. The default errs on that side: it never cuts a person's words.
+- The guard holds phrases in which the writer speaks of its sources or of the item's condition, never words that products use. A new phrase goes into the table of `ProductPublicDescriptionTest` together with an example of what must stay, and is tried on the whole catalog, reading only, before it ships.
+
 ## Live runs
 
 - No real-model searches without the operator's word: bots may share one API key.

@@ -33,6 +33,7 @@ The operator runs the shop from the chat. The bot must be able to do anything wi
 ## Texts
 
 - A message names the real cause. A shared reason code gets a neutral, true text.
+- A product's description composed by any agent follows `ProductPublicDescription::RULE`; words the operator dictates are written as said (decision of 2026-12-17).
 - Nothing is reported done before the tool returned `ok`.
 - No questions or notes to the operator while a search runs; only "a restart is needed" may interrupt.
 - A card of a product that is off sale says so and carries no link to a page that would not open.
