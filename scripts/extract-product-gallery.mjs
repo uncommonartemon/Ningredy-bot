@@ -3,6 +3,7 @@ import { captureGalleryScoutInPage } from './gallery-focus.mjs';
 import { GalleryTraversalProgress, readTraversalMediaInDocument, traversalMediaState, waitForTraversalMedia, resolveGalleryDocument, embeddedProductConflicts } from './gallery-traversal.mjs';
 import { evaluateWithRecipeSelectors } from './recipe-dom-selectors.mjs';
 import { PageActivity, pageHasSaidItsWord } from './page-activity.mjs';
+import { clearBlockingOverlays } from './page-walls.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -15,7 +16,6 @@ import {
     captureObservedControlsInPage,
     revealedCandidatesVisibilityInPage,
     revealedContainerTextInPage,
-    clearBlockingOverlays,
     controlLooksDisabled,
     renditionGuessRounds,
     controlNamesGallery,

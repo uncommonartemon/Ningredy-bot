@@ -2,7 +2,8 @@ import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { captureGalleryScoutInPage } from '../../scripts/gallery-focus.mjs';
-import { EXCLUDED_GALLERY_CONTEXT_PATTERN_SOURCE, clearBlockingOverlays } from '../../scripts/product-gallery-utils.mjs';
+import { clearBlockingOverlays } from '../../scripts/page-walls.mjs';
+import { EXCLUDED_GALLERY_CONTEXT_PATTERN_SOURCE } from '../../scripts/product-gallery-utils.mjs';
 
 let browser;
 before(async () => { browser = await chromium.launch({ headless: true }); });
