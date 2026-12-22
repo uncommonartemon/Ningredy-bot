@@ -14,6 +14,7 @@ use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\LocalNumbers;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\PhotoSourceNotice;
 use App\Services\Products\ProductCatalogIdentity;
@@ -21,6 +22,7 @@ use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductRequestContext;
 use App\Services\Products\ProductSourcePriority;
 use App\Services\Products\RequiredSpecifications;
+use App\Services\ProductSearch\Supervision\SearchProgressSupervisor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -34,22 +36,26 @@ class DraftTelegramPresenter
         private readonly DraftTelegramMessageLifecycle $messageLifecycle,
     ) {}
 
+    /**
+     * The card of a draft with its buttons.
+     *
+     * @param  bool  $searchMayGoOn  the reply to the request that made the draft: while its search for photos goes on by
+     *                               itself, the card is the search's to bring and nothing is sent here. Everybody else who
+     *                               shows a card shows it (decision of 2026-12-22): the end of a continuation, a button,
+     *                               a correction, words in the chat.
+     */
     public function sendReview(
         TelegramClient $telegram,
         string $chatId,
         ProductDraft $draft,
         string $usageFootnote = '',
+        bool $searchMayGoOn = false,
     ): void {
         $draft->load('media');
         if ($usageFootnote === '' && $draft->telegram_update_id) {
             $usageFootnote = app(RequestUsageFootnote::class)->for((int) $draft->telegram_update_id, includeSearchDuration: true);
         }
-        if ($draft->status === 'pending_review'
-            && $draft->gallery_status !== 'complete'
-            && ! $draft->hasReadyVerifiedPartial()
-            && in_array($draft->gallery_search_stop_reason, ['time_budget', 'exhausted'], true)
-            && ! app(ProductSearchCancellation::class)->isCancelled($draft->telegram_update_id)
-            && app(ProductSearchCostBudget::class)->hasRemaining($draft->telegram_update_id)) {
+        if ($searchMayGoOn && $this->searchGoesOn($draft)) {
             // No paused card or approval controls while the original money remains.
             // A delivery checkpoint may temporarily claim "delivering" even
             // when another cycle is already queued. Keep that state honest
@@ -134,6 +140,22 @@ class DraftTelegramPresenter
         $this->messageLifecycle->rememberReviewResponse($telegram, $draft, $chatId, $response, $paths !== [], $caption);
 
         $this->sendControls($telegram, $chatId, $draft);
+    }
+
+    /**
+     * Whether the search for photos goes on without anybody asking: nothing fit to show yet, money left, and nobody ended
+     * it. The watcher's «finish» ends it as it does in the search itself; a search that nobody goes on with has nobody to
+     * bring the card, and the person was left without an answer.
+     */
+    private function searchGoesOn(ProductDraft $draft): bool
+    {
+        return $draft->status === 'pending_review'
+            && $draft->gallery_status !== 'complete'
+            && ! $draft->hasReadyVerifiedPartial()
+            && in_array($draft->gallery_search_stop_reason, ['time_budget', 'exhausted'], true)
+            && ! app(ProductSearchCancellation::class)->isCancelled($draft->telegram_update_id)
+            && app(SearchProgressSupervisor::class)->deliverNowReason($draft->telegram_update_id) === null
+            && app(ProductSearchCostBudget::class)->hasRemaining($draft->telegram_update_id);
     }
 
     /** @return array<int, string> */
@@ -411,7 +433,7 @@ class DraftTelegramPresenter
             if ($mediaCount > 0 && ! $draft->media()->where('verification_status', 'pending')->exists()) {
                 $rows[] = [['text' => '✅ Принять как есть', 'callback_data' => "draft:asis:{$draft->id}"]];
             }
-            if (in_array($draft->gallery_search_stop_reason, ['cost_budget', 'time_budget', 'stalled'], true)) {
+            if (in_array($draft->gallery_search_stop_reason, ['cost_budget', 'time_budget', 'exhausted', 'stalled'], true)) {
                 $rows[] = [[
                     'text' => '▶️ Продолжить поиск (+$'.number_format(app(AiSettings::class)->maxSearchCostUsd(), 2).')',
                     'callback_data' => "draft:continue-search:{$draft->id}",
@@ -647,7 +669,7 @@ class DraftTelegramPresenter
                 ."\n🏷 {$title}"
                 ."\n📦 ".(ProductCondition::options()[$draft->condition ?? ''] ?? 'Состояние не указано');
             if (($commercial['price_amount'] ?? null) !== null) {
-                $header .= "\n💰 ".$commercial['price_amount'].' '.($commercial['currency'] ?? '');
+                $header .= "\n💰 ".$commercial['price_amount'].' '.($commercial['currency'] ?? ShopCurrency::CODE);
             }
             $footer .= "\n📎 Материалы пользователя; интернет-проверка отдельно.";
             if (! empty($intake['missing_fields'])) {
@@ -685,7 +707,7 @@ class DraftTelegramPresenter
                 .implode(' / ', array_filter([$draft->brand, $draft->model, $draft->color]));
             $usageFootnote = "\n".match (true) {
                 $searchInterrupted => 'Поиск фотографий прервался технической ошибкой и не успел завершиться штатно. Будет повторён автоматически.',
-                $draft->gallery_search_stop_reason === 'exhausted' => 'Все известные и найденные AI-поиском источники проверены без результата. Продолжаю автоматически.',
+                $draft->gallery_search_stop_reason === 'exhausted' => 'Все известные и найденные AI-поиском источники проверены без результата. Поиск фото можно продолжить кнопкой ниже.',
                 default => 'Лимит текущего запуска достигнут. Нажмите «Продолжить поиск фото», чтобы начать новый цикл.',
             }.$usageFootnote;
         }
@@ -785,7 +807,7 @@ class DraftTelegramPresenter
             ->pluck('name')->filter()->take(12)->implode(', ');
         $terms = $draft->manualIntake()['commercial'] ?? [];
         $offer = implode(' · ', array_filter([
-            ($terms['price_amount'] ?? null) !== null ? 'цена '.$terms['price_amount'].' '.($terms['currency'] ?? '') : null,
+            ($terms['price_amount'] ?? null) !== null ? 'цена '.$terms['price_amount'].' '.($terms['currency'] ?? ShopCurrency::CODE) : null,
             ($terms['quantity'] ?? null) !== null ? 'количество '.$terms['quantity'] : null,
             ($terms['warranty_months'] ?? null) !== null ? 'гарантия '.$terms['warranty_months'].' мес.' : null,
         ]));

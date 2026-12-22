@@ -1519,5 +1519,6 @@
     "модель не ответила": "model neodpověděl",
     "ошибка базы данных": "chyba databáze",
     "не хватило времени": "nestačil čas",
-    "работа прервалась": "práce byla přerušena"
+    "работа прервалась": "práce byla přerušena",
+    " · с :date $:input вход / $:output выход": " · od :date $:input vstup / $:output výstup"
 }

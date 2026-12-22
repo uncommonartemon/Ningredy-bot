@@ -34,6 +34,29 @@ class ProductTextEvidenceToolTest extends TestCase
         $this->assertDatabaseHas('ai_runs', ['status' => 'completed']);
     }
 
+    public function test_a_stopped_request_starts_no_model_and_a_later_one_on_its_draft_still_finds_facts(): void
+    {
+        $draft = $this->draft();
+        $draft->telegramUpdate->update(['cancel_requested_at' => now()->subHour()]);
+        $later = TelegramUpdate::create(['update_id' => 882, 'payload' => [], 'text' => 'draft:continue-search']);
+        $prompts = 0;
+        ProductTextEvidenceAgent::fake(function () use (&$prompts): array {
+            $prompts++;
+
+            return ['facts' => [['key' => 'usb_ports', 'name' => 'USB', 'value' => '3', 'source_url' => 'https://maker.example/specs',
+                'source_excerpt' => 'Three ports', 'applicability' => 'Exact model']], 'summary' => 'Found data'];
+        })->preventStrayPrompts();
+        $ask = fn (?int $request): array => json_decode((string) (new SearchProductTextEvidence($draft->id, $request))
+            ->handle(new Request(['question' => 'ports'])), true);
+
+        $this->assertFalse($ask($draft->telegram_update_id)['found']);
+        $this->assertFalse($ask(null)['found']);
+        $this->assertSame(0, $prompts);
+
+        $this->assertTrue($ask($later->id)['found']);
+        $this->assertSame('usb_ports', $draft->fresh()->specification_evidence[0]['key']);
+    }
+
     private function draft(): ProductDraft
     {
         $update = TelegramUpdate::create(['update_id' => 881, 'payload' => [], 'text' => 'Laptop X open box']);

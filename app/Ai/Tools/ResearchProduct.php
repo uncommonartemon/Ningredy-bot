@@ -89,6 +89,12 @@ class ResearchProduct implements Tool
     /** @var array{text: string, message_ids: list<int>, follow_up: ?string, unmatched: list<string>}|null */
     private ?array $searchRequest = null;
 
+    /** @var list<array<string, mixed>> what the code databases answered for the barcodes of the request */
+    private array $codeEntries = [];
+
+    /** The agent was asked about the product of a typed barcode once in this search. */
+    private bool $barcodeAsked = false;
+
     public function description(): Stringable|string
     {
         return 'Search the internet for a real product, verify its data and create a pending catalog draft. Use for explicit web searches or after local catalog search returns no suitable match.';
@@ -211,6 +217,8 @@ class ResearchProduct implements Tool
         // how a code is found there. Icecat, when it answered, keeps its priority.
         $brandCatalogs = app(BrandCatalogs::class);
         $catalogHints = $brandCatalogs->hints($brandCatalogs->forText($query), BrandCatalogs::codesIn($query));
+        $this->codeEntries = $codeHints;
+        $this->barcodeAsked = false;
         // The operator's reference sites per kind of product: the agent decides which fit.
         $referenceSites = app(ReferenceSites::class);
         $referenceHints = $referenceSites->hints(BrandCatalogs::codesIn($query));
@@ -227,7 +235,8 @@ class ResearchProduct implements Tool
             .($codeHints === [] ? '' : PHP_EOL.'Structured product database results for codes in the request (hints, not verification; '
                 .'track record: '.json_encode($codeLookup->trackRecord()).'): '
                 .json_encode($codeHints, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-                .'. Use them only if they match what the operator asked for; otherwise ignore them and search as usual.'
+                .'. A complete barcode names one product: when the words of the request name another one, the barcode decides and those words go to'
+                .' request_differences. Ignore an entry only when pages show its code on a different product; then search as usual.'
                 .' Report your decision in code_lookup_verdict.')
             .($catalogHints === [] ? '' : PHP_EOL.'The brand\'s own catalog (the manufacturer\'s reference for codes, specifications and photos): '
                 .json_encode($catalogHints, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
@@ -986,6 +995,10 @@ class ResearchProduct implements Tool
                 .' observed_model the line as the page names it, model the line plus the chosen processor, memory and storage,'
                 .' those options in specifications as installed values), and put what the page says about condition or what is not'
                 .' included (refurbished only, memory not included) into request_differences and research_notes.'
+                // Live #872: «CH SN530 / 560 SSD 1TB 512GB» on two pages, and a 512GB drive nobody could name.
+                .' A part the observed pages sell in several sizes, without a code of its own, is not unresolved: return found for the line'
+                .' in the size the operator asked for (basis=full_model, model the line plus that size, source_excerpt naming both,'
+                .' the size in specifications).'
                 .' Keep unresolved only when no concrete product of the requested model was observed at all.']);
         }
 
@@ -1011,8 +1024,20 @@ class ResearchProduct implements Tool
             // One placement rule for the search and the approval (decision of 2026-11-25): what the
             // server settled instead of the agent is kept with the draft and shown on its card.
             $placement = app(CatalogPlacement::class)->place($data['product_type'] ?? null, $data['category'] ?? null);
-            $issues = app(ProductResearchConfigurationGuard::class)->issues($data,
-                trim($this->query.' '.(string) ($this->searchRequest['text'] ?? '').' '.(string) $this->update->text), $this->typedByOperator());
+            $guard = app(ProductResearchConfigurationGuard::class);
+            $issues = $guard->issues($data, trim($this->query.' '.(string) ($this->searchRequest['text'] ?? '').' '.(string) $this->update->text), $this->typedByOperator());
+            $barcode = $guard->barcodeConflict($data, $this->codeEntries, $this->typedByOperator());
+            if ($barcode !== null && ! $this->barcodeAsked && ! app(ProductSearchCostBudget::class)->exceeded($this->update->id)
+                && app(ProductSearchTimeBudget::class)->canStart($this->update->id, 30)) {
+                $this->barcodeAsked = true;
+                $issues[] = ProductResearchConfigurationGuard::barcodeQuestion($barcode);
+            } elseif ($barcode !== null) {
+                // Asked once and answered the same, or nothing is left to ask with: a card that says whose barcode it is
+                // serves the operator better than a search that ends in nothing.
+                $data['request_differences'] = [...array_slice((array) ($data['request_differences'] ?? []), 0, 9), ['requirement' => 'model',
+                    'requested' => mb_substr($barcode['barcode'].' ('.($barcode['source'] ?? '').': '.($barcode['title'] ?? '').')', 0, 255),
+                    'found' => mb_substr((string) $data['title'], 0, 255), 'evidence' => null]];
+            }
             if ($placement->problem() !== null) {
                 $issues[] = $placement->problem();
             }

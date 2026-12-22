@@ -16,7 +16,6 @@ use App\Services\Ai\ProductSearchTimeBudget;
 use App\Services\ProductSearch\Recovery\RequestGuardian;
 use App\Services\ProductSearch\Recovery\SearchFailureSaver;
 use App\Services\Telegram\DraftAccess;
-use App\Services\Telegram\DraftTelegramPresenter;
 use App\Services\Telegram\ProductCardPresenter;
 use App\Services\Telegram\RequestUsageFootnote;
 use App\Services\Telegram\TelegramAssistantReplyDelivery;
@@ -489,14 +488,5 @@ class ProcessTelegramMessage implements ShouldQueue
     private function usageFootnote(int $telegramUpdateId, bool $includeSearchDuration = false): string
     {
         return app(RequestUsageFootnote::class)->for($telegramUpdateId, $includeSearchDuration);
-    }
-
-    private function sendDraftApproval(
-        TelegramClient $telegram,
-        string $chatId,
-        ProductDraft $draft,
-        string $usageFootnote,
-    ): void {
-        app(DraftTelegramPresenter::class)->sendReview($telegram, $chatId, $draft, $usageFootnote);
     }
 }

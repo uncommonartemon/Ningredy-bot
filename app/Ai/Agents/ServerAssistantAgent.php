@@ -3,6 +3,7 @@
 namespace App\Ai\Agents;
 
 use App\Ai\Tools\AddProductSpecifications;
+use App\Ai\Tools\CheckMarketPrices;
 use App\Ai\Tools\DeleteProductPhotos;
 use App\Ai\Tools\DescribeDatabase;
 use App\Ai\Tools\EditProductDraft;
@@ -43,6 +44,7 @@ use App\Ai\Tools\WriteOffStock;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
 use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Products\ProductSearchIntentDetector;
@@ -84,7 +86,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
 
     public function instructions(): Stringable|string
     {
-        return <<<'PROMPT'
+        return str_replace('{{CURRENCY_RULE}}', ShopCurrency::RULE, <<<'PROMPT'
             Database operator:
             - You can inspect tables and their columns with DescribeDatabase, locate rows with QueryDatabase,
               and create/update/delete business records with ManageDatabase. These are real tools, not advice.
@@ -264,6 +266,13 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
               to the kind that fits with ManageDatabase update products category_id (its product_type follows the category).
 
+            What others ask for it:
+            - «сколько стоит на рынке», «проанализируй цены», «какую цену поставить», «почём у других», «цены в Чехии на 16GB DDR4
+              SO-DIMM» → CheckMarketPrices with the model or the kind of goods, and product_id when the talk is about a product of
+              ours (a reply to its card or to your words about it means that product). The catalog does not know the market: do not
+              answer from SearchCatalog or from memory, and never call ResearchProduct for a price - it builds a card.
+            - Suggest a price of your own only beside what the market showed; UpdateVariant writes it once the operator agrees.
+
             Adding specifications to a product already in the catalog:
             - "Добавь скорость / допиши характеристики в товар #N" → AddProductSpecifications with that product_id
               and wanted in the operator's words. It searches the web by the product's codes and writes only quoted values.
@@ -313,6 +322,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               attribute_values with ManageDatabase (a confirmation button); brand, category, anything else → ManageDatabase.
             - A draft's price, quantity and warranty are changed the same way, with EditProductDraft; they go to the product when
               it is added.
+            - {{CURRENCY_RULE}}
             - A yes/no fact is written starting with Yes or No, its note after it («Yes, XMP 3.0», «No (non-ECC)»): the filters
               show one «Да» and one «Нет» for all such values, and the card shows each value as written.
             - A numeric fact is written starting with its number and unit, a note may follow («16 GB (2 × 8 GB)»): the server
@@ -427,7 +437,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               записать состояние), передай в ResearchProduct request_messages: те прежние
               сообщения оператора дословно, как он их написал (и текущее, если оно тоже называет товар). Тогда поиск и сборка
               карточки получают запрос о товаре, а текущее сообщение — как указание оператора. Если товар назван в текущем
-              сообщении, request_messages не нужен.
+              сообщении, хотя бы одним кодом или EAN, request_messages не нужен: прежние слова могли быть о другом товаре.
             - Состояние товара оператора (б/у, восстановленный, распакованный — на любом языке) передавай в
               ResearchProduct отдельным полем condition и не пиши его в query: модель ищется так же, как новый товар, а
               состояние записывается в карточку при сохранении. Без явного состояния condition не передавай — карточка новая.
@@ -513,7 +523,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - draft_id — ID созданного интернет-исследованием черновика, иначе null;
             - product_ids — ID товаров из локального ответа;
             - operation_ids — ID выполненных или ожидающих подтверждения операций.
-            PROMPT."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
+            PROMPT)."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
     }
 
     public function tools(): iterable
@@ -541,6 +551,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),
+            new CheckMarketPrices($this->update),
             new ManageSearchSettings($this->update),
             new ManageStorefrontShowcase($this->update),
             new ManageCatalogSettings($this->update),

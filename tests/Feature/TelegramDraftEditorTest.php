@@ -312,6 +312,21 @@ class TelegramDraftEditorTest extends TestCase
         $this->assertSame('CZK', $saved->manualIntake()['commercial']['currency']);
     }
 
+    /**
+     * The guardian shows what a search has found and stops the rest of it, and the card says it can be corrected. «Used»
+     * said under that card was refused twice as a cancelled search (2026-12-17).
+     */
+    public function test_words_said_after_a_search_was_stopped_still_correct_its_draft(): void
+    {
+        [$draft, $message] = $this->draft();
+        $draft->telegramUpdate->update(['cancel_requested_at' => now()->subMinute()]);
+        $editor = app(TelegramDraftEditor::class);
+
+        $saved = $editor->apply($draft, $message, $editor->propose($draft, $message, 'описание: Новое описание'));
+
+        $this->assertSame('Новое описание', $saved->description);
+    }
+
     public function test_cancelled_generation_cannot_apply_a_prepared_patch(): void
     {
         [$draft, $message] = $this->draft();

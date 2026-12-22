@@ -1519,5 +1519,6 @@
     "модель не ответила": "the model did not answer",
     "ошибка базы данных": "a database error",
     "не хватило времени": "ran out of time",
-    "работа прервалась": "the work was interrupted"
+    "работа прервалась": "the work was interrupted",
+    " · с :date $:input вход / $:output выход": " · from :date $:input input / $:output output"
 }

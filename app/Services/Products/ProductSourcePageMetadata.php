@@ -4,6 +4,7 @@ namespace App\Services\Products;
 
 use App\Services\Photos\ImageUrls;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
@@ -11,10 +12,11 @@ use GuzzleHttp\Psr7\UriResolver;
 /** Observed page identity, separate from search-result labels and recommendations. */
 final class ProductSourcePageMetadata
 {
-    public static function fromHtml(string $html, string $url): array
+    /** The page as a document, or null when it is empty, too large or no HTML. */
+    public static function document(string $html): ?DOMXPath
     {
         if ($html === '' || strlen($html) > 5_000_000) {
-            return [];
+            return null;
         }
 
         $previous = libxml_use_internal_errors(true);
@@ -22,11 +24,17 @@ final class ProductSourcePageMetadata
         $loaded = $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
-        if (! $loaded) {
+
+        return $loaded ? new DOMXPath($document) : null;
+    }
+
+    public static function fromHtml(string $html, string $url): array
+    {
+        $xpath = self::document($html);
+        if ($xpath === null) {
             return [];
         }
 
-        $xpath = new DOMXPath($document);
         $canonical = null;
         $alternates = [];
         foreach ($xpath->query('//link[@href]') ?: [] as $node) {
@@ -40,44 +48,7 @@ final class ProductSourcePageMetadata
             }
         }
 
-        $products = [];
-        foreach ($xpath->query('//script[@type="application/ld+json"]') ?: [] as $node) {
-            self::collectProducts(json_decode($node->nodeValue, true), $products);
-        }
-        if ($products === []) {
-            // Retain native microdata identity, but never collect identifiers
-            // from every recommendation card as if they belonged to this item.
-            foreach ($xpath->query('//*[@itemscope and (@itemtype="https://schema.org/Product" or @itemtype="http://schema.org/Product") and not(ancestor::*[@itemscope])]') ?: [] as $node) {
-                $product = ['@type' => 'Product'];
-                foreach ($xpath->query('.//*[@itemprop]', $node) ?: [] as $property) {
-                    $parent = $property->parentNode;
-                    while ($parent !== null && $parent !== $node && ! ($parent instanceof \DOMElement && $parent->hasAttribute('itemscope'))) {
-                        $parent = $parent->parentNode;
-                    }
-                    if ($parent !== $node || $property->hasAttribute('itemscope')) {
-                        continue;
-                    }
-                    $value = $property->getAttribute('content') ?: $property->getAttribute('href') ?: $property->nodeValue;
-                    $product[$property->getAttribute('itemprop')] = trim($value);
-                }
-                $products[] = $product;
-            }
-        }
-        // Prefer the entity that explicitly owns this page. ItemList and
-        // isRelatedTo objects never enter this collection in the first place.
-        $pageKeys = array_map(self::urlKey(...), array_filter([$url, $canonical]));
-        $bound = array_values(array_filter($products, function (array $product) use ($pageKeys, $url): bool {
-            foreach (['url', '@id', 'mainEntityOfPage'] as $key) {
-                $value = $product[$key] ?? null;
-                $value = is_array($value) ? ($value['@id'] ?? $value['url'] ?? null) : $value;
-                if (is_string($value) && in_array(self::urlKey(self::absoluteUrl($value, $url) ?? ''), $pageKeys, true)) {
-                    return true;
-                }
-            }
-
-            return false;
-        }));
-        $product = count($bound) === 1 ? $bound[0] : (count($products) === 1 ? $products[0] : []);
+        $product = self::ownProduct($xpath, $url, $canonical);
         $identity = [];
         foreach (['name', 'model', 'sku', 'mpn', 'gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14'] as $field) {
             $value = $product[$field] ?? null;
@@ -105,6 +76,75 @@ final class ProductSourcePageMetadata
             'product' => $identity,
             'product_image_urls' => $images,
         ];
+    }
+
+    /**
+     * The product this page is about as the page itself describes it for search engines: the raw schema.org node with
+     * everything in it, or an empty array when the page names none or several and none of them as its own.
+     *
+     * @return array<string, mixed>
+     */
+    public static function ownProduct(DOMXPath $xpath, string $url, ?string $canonical = null): array
+    {
+        $products = [];
+        foreach ($xpath->query('//script[@type="application/ld+json"]') ?: [] as $node) {
+            self::collectProducts(self::structuredData($node->nodeValue), $products);
+        }
+        if ($products === []) {
+            // Retain native microdata identity, but never collect identifiers
+            // from every recommendation card as if they belonged to this item.
+            // A page marked as a page around it («WebPage») is no such card.
+            foreach ($xpath->query('//*[@itemscope and (@itemtype="https://schema.org/Product" or @itemtype="http://schema.org/Product")'
+                .' and not(ancestor::*[@itemscope and not(contains(@itemtype, "schema.org/WebPage") or contains(@itemtype, "schema.org/ItemPage"))])]') ?: [] as $node) {
+                $product = ['@type' => 'Product'];
+                foreach ($xpath->query('.//*[@itemprop]', $node) ?: [] as $property) {
+                    $parent = $property->parentNode;
+                    while ($parent !== null && $parent !== $node && ! ($parent instanceof DOMElement && $parent->hasAttribute('itemscope'))) {
+                        $parent = $parent->parentNode;
+                    }
+                    if ($parent !== $node) {
+                        continue;
+                    }
+                    if ($property->hasAttribute('itemscope')) {
+                        if ($property->getAttribute('itemprop') === 'offers') {
+                            $product['offers'][] = self::microdataFields($xpath, $property);
+                        }
+
+                        continue;
+                    }
+                    $value = $property->getAttribute('content') ?: $property->getAttribute('href') ?: $property->nodeValue;
+                    $product[$property->getAttribute('itemprop')] = trim($value);
+                }
+                $products[] = $product;
+            }
+        }
+        // Prefer the entity that explicitly owns this page. ItemList and
+        // isRelatedTo objects never enter this collection in the first place.
+        $pageKeys = array_map(self::urlKey(...), array_filter([$url, $canonical]));
+        $bound = array_values(array_filter($products, function (array $product) use ($pageKeys, $url): bool {
+            foreach (['url', '@id', 'mainEntityOfPage'] as $key) {
+                $value = $product[$key] ?? null;
+                $value = is_array($value) ? ($value['@id'] ?? $value['url'] ?? null) : $value;
+                if (is_string($value) && in_array(self::urlKey(self::absoluteUrl($value, $url) ?? ''), $pageKeys, true)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
+
+        return count($bound) === 1 ? $bound[0] : (count($products) === 1 ? $products[0] : []);
+    }
+
+    /** @return array<string, string> the plain fields inside one marked block, such as the price and the currency of an offer */
+    private static function microdataFields(DOMXPath $xpath, DOMElement $block): array
+    {
+        $fields = [];
+        foreach ($xpath->query('.//*[@itemprop and not(@itemscope)]', $block) ?: [] as $field) {
+            $fields[$field->getAttribute('itemprop')] ??= trim($field->getAttribute('content') ?: $field->getAttribute('href') ?: $field->nodeValue);
+        }
+
+        return $fields;
     }
 
     /** A declared alternate is a reserve route, not proof that its pixels match. */
@@ -155,6 +195,12 @@ final class ProductSourcePageMetadata
         ];
     }
 
+    /** A shop's text with raw line breaks inside breaks JSON's rules, not its meaning: they are read as spaces. */
+    private static function structuredData(string $json): mixed
+    {
+        return json_decode($json, true) ?? json_decode((string) preg_replace('/[\x00-\x1F]+/', ' ', $json), true);
+    }
+
     private static function collectProducts(mixed $node, array &$products, int $depth = 0): void
     {
         if (! is_array($node) || $depth > 8) {
@@ -167,8 +213,9 @@ final class ProductSourcePageMetadata
 
             return;
         }
-        $types = (array) ($node['@type'] ?? []);
-        if (array_intersect($types, ['Product', 'https://schema.org/Product', 'http://schema.org/Product']) !== []) {
+        // Shops write the type in any case («product»), with the vocabulary's address or without it.
+        $types = array_map(fn (mixed $type): string => is_string($type) ? strtolower((string) preg_replace('#^https?://schema\.org/#i', '', $type)) : '', (array) ($node['@type'] ?? []));
+        if (in_array('product', $types, true)) {
             $products[] = $node;
         }
         foreach (['@graph', 'mainEntity'] as $key) {

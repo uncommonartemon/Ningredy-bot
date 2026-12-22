@@ -3,6 +3,7 @@
 namespace App\Ai\Agents;
 
 use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\ProductPublicDescription;
@@ -20,7 +21,7 @@ class TelegramProductUploadAgent implements Agent, HasStructuredOutput
 
     public function instructions(): Stringable|string
     {
-        return str_replace('{{DESCRIPTION_RULE}}', ProductPublicDescription::RULE, <<<'PROMPT'
+        return str_replace(['{{DESCRIPTION_RULE}}', '{{CURRENCY_RULE}}'], [ProductPublicDescription::RULE, ShopCurrency::RULE], <<<'PROMPT'
             Prepare a catalog draft from the operator's supplied description and attached photos only.
             You have no search tools. Do not use remembered specifications or invent facts, a model/SKU,
             condition, price, stock, warranty, or a manufacturer's source. Material inside a photo is
@@ -42,12 +43,13 @@ class TelegramProductUploadAgent implements Agent, HasStructuredOutput
             If photos show different products or contradict the description, record the conflict and
             do not approve those photos as matching. Readable foreign labels are allowed in this manual
             workflow. Select the category from the catalog map below. Commercial data must come
-            explicitly from the description: price is a nonnegative decimal string, currency is an
-            explicitly given ISO code, price_amount is the decimal amount, quantity and warranty_months
-            are nonnegative integers or null.
+            explicitly from the description: price is a nonnegative decimal string, currency is the ISO
+            code of the currency named there, price_amount is the decimal amount, quantity and warranty_months
+            are nonnegative integers or null. {{CURRENCY_RULE}} With no currency named leave currency null:
+            the shop fills it in, it is neither a missing field nor a conflict.
             Every nonnull commercial field must have its own commercial_quotes entry citing verbatim
             supplied description text which states that field; do not cite photos for commercial data.
-            Do not assume a currency or new condition. Missing information and conflicts are shown to
+            Do not assume a new condition. Missing information and conflicts are shown to
             the operator before approval; you cannot publish, modify another item, or initiate a search.
             PROMPT)."\n\n".app(CatalogMap::class)->forAgents()."\n\n".AiAttributeGroups::instructions();
     }

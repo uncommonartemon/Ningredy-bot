@@ -39,6 +39,27 @@ class AiUsageReporterTest extends TestCase
         $this->assertSame(17.5, $summary['all_time']['estimated_cost_usd']);
     }
 
+    public function test_a_call_costs_what_its_model_cost_on_the_day_of_the_call(): void
+    {
+        // The price list of a new installation is a table, filled from the config; the announced price joins it.
+        $this->assertDatabaseHas('ai_models', ['provider' => 'gemini', 'model' => 'gemini-3.6-flash', 'output_per_million' => 3.75]);
+        $update = $this->update();
+        foreach (['2026-12-30 12:00:00', '2026-12-31 12:00:00', '2027-01-01 12:00:00'] as $moment) {
+            $this->travelTo($moment);
+            AiRun::query()->create(['telegram_update_id' => $update->id, 'provider' => 'gemini', 'model' => 'gemini-3.6-flash', 'status' => 'completed',
+                'prompt' => 'test', 'usage' => ['input_tokens' => 0, 'output_tokens' => 1_000_000], 'started_at' => now()]);
+        }
+        $reporter = app(AiUsageReporter::class);
+
+        $summary = $reporter->summary();
+        $this->assertSame(15.0, $summary['all_time']['estimated_cost_usd']);
+        $this->assertSame(3, $summary['all_time']['by_model'][0]['runs']);
+        $this->assertSame(3_000_000, $summary['all_time']['by_model'][0]['tokens']['output']);
+        $this->assertSame(15.0, $reporter->forTelegramUpdate($update->id)['estimated_cost_usd']);
+        // Reports load only the columns they need: the day of the call is its start then.
+        $this->assertSame(15.0, $reporter->forRuns(AiRun::query()->get(['provider', 'model', 'usage', 'started_at']))['estimated_cost_usd']);
+    }
+
     public function test_it_does_not_count_cached_or_reasoning_tokens_twice(): void
     {
         AiRun::query()->create([

@@ -17,6 +17,7 @@ use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Ai\ProductSearchTimeBudget;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductImageStorage;
+use App\Services\ProductSearch\Supervision\SearchProgressSupervisor;
 use App\Services\Telegram\DraftTelegramPresenter;
 use App\Services\Telegram\TelegramAssistantReplyDelivery;
 use App\Services\Telegram\TelegramClient;
@@ -99,6 +100,71 @@ class TelegramAssistantReplyDeliveryTest extends TestCase
     public static function readyPartialDeliveryPaths(): array
     {
         return [['presenter'], ['already queued automatic'], ['newly ready continuation'], ['manual callback']];
+    }
+
+    /**
+     * The product was found and no photo of it, money was left, and the watcher had said to finish. The card was taken for
+     * a pause before the next cycle and sent to nobody: the person waited for it and asked whether the bot had hung.
+     */
+    public function test_a_search_the_watcher_ended_answers_with_its_card_though_money_is_left(): void
+    {
+        [$update, $draft] = $this->draftWithoutPhotos();
+        app(SearchProgressSupervisor::class)->requestWrapUp($update->id, 'Six rounds in a row brought no photo.');
+        $delivery = app(TelegramAssistantReplyDelivery::class);
+
+        $delivery->deliver($delivery->prepareAssistant($update, $draft->ai_run_id, ['response' => $this->response($draft),
+            'draft_id' => $draft->id, 'draft_generation' => $update->id]), app(TelegramClient::class));
+
+        $this->assertCardWithoutPhotosWasSent($draft);
+        Queue::assertNothingPushed();
+        $this->assertSame(['completed', true], [$update->fresh()->status, $update->fresh()->processed_at !== null]);
+    }
+
+    #[DataProvider('whoContinues')]
+    public function test_the_end_of_a_continuation_is_the_card_and_opens_no_request_again(bool $button): void
+    {
+        [$first, $draft] = $this->draftWithoutPhotos();
+        $first->update(['status' => 'completed', 'processed_at' => now()->subHour()]);
+        $update = ! $button ? $first : TelegramUpdate::create(['update_id' => 910002, 'chat_id' => $first->chat_id,
+            'telegram_user_id' => $first->telegram_user_id, 'payload' => [], 'status' => 'completed']);
+        $images = $this->mock(ProductImageStorage::class);
+        $images->shouldReceive('continueStage')->once()->andReturnUsing(function (ProductDraft $current) use ($update): int {
+            app(SearchProgressSupervisor::class)->requestWrapUp($update->id, 'Eight rounds in a row brought no photo.');
+            $current->update(['gallery_status' => 'missing', 'gallery_search_stop_reason' => 'exhausted']);
+
+            return 0;
+        });
+
+        (new ContinueDraftGallerySearch($draft->id, $update->chat_id, $update->id, $first->id))
+            ->handle($images, app(DraftTelegramPresenter::class), app(TelegramClient::class));
+
+        $this->assertCardWithoutPhotosWasSent($draft);
+        Queue::assertNothingPushed();
+        // The guardian looks for requests left open: neither the button's nor the first one is.
+        foreach ([$first, $update] as $request) {
+            $this->assertSame(['completed', true], [$request->fresh()->status, $request->fresh()->processed_at !== null]);
+        }
+    }
+
+    public static function whoContinues(): array
+    {
+        return ['the search itself' => [false], 'a button' => [true]];
+    }
+
+    public function test_an_answer_about_an_earlier_draft_shows_it_and_starts_no_search(): void
+    {
+        [$first, $draft] = $this->draftWithoutPhotos();
+        $first->update(['status' => 'completed', 'processed_at' => now()]);
+        $question = TelegramUpdate::create(['update_id' => 910002, 'chat_id' => $first->chat_id,
+            'telegram_user_id' => $first->telegram_user_id, 'payload' => [], 'status' => 'processing']);
+        $delivery = app(TelegramAssistantReplyDelivery::class);
+
+        $delivery->deliver($delivery->prepareAssistant($question, $draft->ai_run_id, ['response' => $this->response($draft),
+            'draft_id' => $draft->id, 'draft_generation' => $first->id]), app(TelegramClient::class));
+
+        $this->assertCardWithoutPhotosWasSent($draft);
+        Queue::assertNothingPushed();
+        $this->assertSame('completed', $first->fresh()->status);
     }
 
     #[DataProvider('incompletePartialStates')]
@@ -191,7 +257,7 @@ class TelegramAssistantReplyDeliveryTest extends TestCase
         Http::assertSent(function (Request $request) use ($draft, $reason): bool {
             $buttons = collect(data_get($request->data(), 'reply_markup.inline_keyboard', []))->flatten(1)->pluck('callback_data')->all();
 
-            return in_array("draft:continue-search:{$draft->id}", $buttons, true) === in_array($reason, ['cost_budget', 'time_budget'], true)
+            return in_array("draft:continue-search:{$draft->id}", $buttons, true) === ($reason !== 'specifications_unreconciled')
                 && in_array("draft:reject:{$draft->id}", $buttons, true)
                 && ! in_array("draft:add:{$draft->id}", $buttons, true);
         });
@@ -205,7 +271,7 @@ class TelegramAssistantReplyDeliveryTest extends TestCase
 
     public static function unreconciledPreviewCases(): array
     {
-        return [[1, 'cost_budget'], [3, 'cost_budget'], [1, 'time_budget'], [3, 'specifications_unreconciled']];
+        return [[1, 'cost_budget'], [3, 'cost_budget'], [1, 'time_budget'], [1, 'exhausted'], [3, 'specifications_unreconciled']];
     }
 
     public function test_partial_preview_omits_pending_and_missing_files(): void
@@ -249,7 +315,8 @@ class TelegramAssistantReplyDeliveryTest extends TestCase
         Http::fake();
         $delivery = app(TelegramAssistantReplyDelivery::class);
 
-        $delivery->deliver($delivery->prepareDraft($update, $draft), app(TelegramClient::class));
+        $delivery->deliver($delivery->prepareAssistant($update, $draft->ai_run_id, ['response' => $this->response($draft),
+            'draft_id' => $draft->id, 'draft_generation' => $update->id]), app(TelegramClient::class));
 
         Http::assertNothingSent();
         Queue::assertPushed(ContinueDraftGallerySearch::class);
@@ -474,6 +541,27 @@ class TelegramAssistantReplyDeliveryTest extends TestCase
         $this->assertSame(1, AiRun::where('telegram_update_id', $update->id)->count());
         $this->assertSame($photoCount, $draft->media()->count());
         ServerAssistantAgent::assertNeverPrompted();
+    }
+
+    /** @return array{0: TelegramUpdate, 1: ProductDraft} an assembled card, no photo, the search out of pages and money left */
+    private function draftWithoutPhotos(): array
+    {
+        [$update, $draft] = $this->readyDraft(0);
+        $draft->update(['gallery_status' => 'missing', 'gallery_search_stop_reason' => 'exhausted']);
+        $budget = $this->mock(ProductSearchCostBudget::class);
+        $budget->shouldReceive('hasRemaining')->andReturn(true);
+        $budget->shouldReceive('exceeded')->andReturn(false);
+        Http::fake(fn () => Http::response(['ok' => true, 'result' => ['message_id' => 93]]));
+
+        return [$update, $draft];
+    }
+
+    private function assertCardWithoutPhotosWasSent(ProductDraft $draft): void
+    {
+        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/sendMessage')
+            && str_contains((string) $request['text'], 'Информация собрана; фото не найдены.'));
+        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/sendMessage')
+            && str_contains(json_encode($request->data()), "draft:continue-search:{$draft->id}"));
     }
 
     private function attemptJob(TelegramUpdate $update, bool $shouldFail = true): void

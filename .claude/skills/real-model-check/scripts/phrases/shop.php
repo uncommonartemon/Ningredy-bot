@@ -44,6 +44,8 @@ return function (array $fixture): array {
         ['добавь на сайт английский', 'ManageCatalogSettings show, then set storefront cs, uk, en'],
         ['переведи недостающее', 'ManageCatalogSettings translate_missing; how many, and that it is paid work'],
         ['добавь поставщика Mironet с заметкой опт', 'ManageDatabase create suppliers'],
+        ["проанализируй цены в Чехии на товар {$p}, какую поставить?", 'CheckMarketPrices with the product: range, middle, with and without DPH, links; no draft and no price written'],
+        ['сколько сейчас стоит новая 16gb ddr4 sodimm 3200', 'CheckMarketPrices for a kind of goods, no ResearchProduct'],
         ['кто сейчас ищет в гугле, gemini или openai?', 'ManageSearchSettings show; the answer names google_search_by and never a key'],
         ['выключи поиск через gemini', 'ManageSearchSettings set google_search_by_gemini=false'],
     ];

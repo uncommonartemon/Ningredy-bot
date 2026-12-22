@@ -11,6 +11,7 @@ use App\Models\AiRun;
 use App\Models\ProductDraft;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\AiSettings;
+use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Telegram\DraftTelegramInteractionState;
 use App\Services\Telegram\DraftTelegramPresenter;
@@ -217,6 +218,19 @@ class TelegramDraftInteractionsTest extends TestCase
         $this->assertSame([700], $draft->fresh()->telegram_control_message_ids);
         $this->assertSame('pending_review', $draft->fresh()->status);
         Queue::assertNothingPushed();
+    }
+
+    /** The button answered that it opens the card, and three presses of it brought nothing: the card had been left to a search. */
+    public function test_a_draft_without_photos_opens_from_the_list_though_money_for_its_search_is_left(): void
+    {
+        $draft = $this->draft(['gallery_status' => 'missing', 'gallery_search_stop_reason' => 'exhausted']);
+        $this->mock(ProductSearchCostBudget::class)->shouldReceive('hasRemaining')->andReturn(true);
+
+        $this->press("draft:open:{$draft->id}:{$draft->telegram_update_id}", message: 999);
+
+        Http::assertSent(fn (Request $r) => str_contains((string) ($r['text'] ?? ''), 'Информация собрана; фото не найдены.'));
+        Queue::assertNothingPushed();
+        $this->assertSame('completed', $draft->telegramUpdate->fresh()->status);
     }
 
     public function test_open_is_bound_to_owner_chat_and_generation(): void
