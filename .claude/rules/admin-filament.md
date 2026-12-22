@@ -45,5 +45,5 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - Test a page with `Livewire::test()` on the page class: visibility of each action for each state, then the action itself and what it wrote.
 - `AdminEveryButtonTest` presses every button of every resource. A new resource or page is covered by it automatically; run it after adding actions, because an action that moves a record to another tab changes what later presses see.
 - Read an action's modal text from the action (`getModalDescription()`), not from rendered HTML.
-- The title and the body of a notification are read as HTML. Put data through `e()` and join lines with `<br>`: a value like «< 5 ms» loses its beginning otherwise, and lines joined with a line break run together.
+- The title and the body of a notification are read as HTML. Several lines go through `NoticeLines::body()`, one line of data through `e()`: a value like «< 5 ms» loses its beginning otherwise, and lines joined with a line break run together.
 - Removing a filter's chip resets only the fields that are visible. A field of a filter form that can stop being offered while it holds a value stays visible and keeps that value among its options, or the value goes on filtering with no way to take it off (`CharacteristicsFilter`).
