@@ -104,7 +104,7 @@ class SqliteUnicodeTest extends TestCase
         $this->assertSame(1, $regexp(512, '^51'));
         $this->assertNull($regexp(null, 'a'));
         $this->assertNull($regexp('a', null));
-        $this->assertSame(0, @$regexp('a', '(a'));
+        $this->assertSame(0, $regexp('a', '(a'));
     }
 
     public function test_lower_and_upper_change_the_case_of_any_letter(): void

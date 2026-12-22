@@ -132,7 +132,7 @@ final class SqliteUnicode
     /** `value REGEXP expression`, as SQLite calls it: the expression comes first. One that cannot be read finds nothing. */
     public static function regexp(mixed $expression, mixed $value): ?int
     {
-        return $expression === null || $value === null ? null : (int) (preg_match("\x01".$expression."\x01u", (string) $value) === 1);
+        return $expression === null || $value === null ? null : (int) (@preg_match("\x01".$expression."\x01u", (string) $value) === 1);
     }
 
     /**

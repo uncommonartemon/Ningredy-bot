@@ -28,6 +28,12 @@ final readonly class SearchWord
     /** As many words as a person types; a pasted paragraph is cut. */
     private const int WORDS = 8;
 
+    /**
+     * As many signs as the longest code has, and more. Every letter is an expression of its own, and the library takes no
+     * expression of any length: two hundred letters without a space were too many for one of its builds, not for another.
+     */
+    private const int SIGNS = 40;
+
     /** Words that say nothing of a product, left out when anything else is typed. A name of a model is none: «PRO», «SE». */
     private const array SAY_NOTHING = ['для', 'на', 'от', 'від', 'до', 'из', 'із', 'или', 'або', 'та', 'nebo', 'na', 'od', 'for', 'with', 'and', 'the'];
 
@@ -69,7 +75,7 @@ final readonly class SearchWord
             $measure = Measure::typed($rest);
             $after = $measure['rest'] ?? (string) preg_replace('/^\S+/u', '', $rest);
             $typed = trim(substr($rest, 0, strlen($rest) - strlen($after)));
-            $typed = $measure === null ? (string) preg_replace('/[^\p{L}\p{M}\p{N}]+$/u', '', $typed) : $typed;
+            $typed = $measure === null ? (string) preg_replace('/[^\p{L}\p{M}\p{N}]+$/u', '', mb_substr($typed, 0, self::SIGNS)) : $typed;
             $alone = $measure['expression'] ?? self::expression($typed, '');
             $words[$alone] ??= new self($typed, $measure === null ? '(?i)'.self::expression($typed, $previous) : $alone, $measure !== null || mb_strlen($typed) > 3);
             $previous = $measure === null ? $alone : '';
@@ -77,7 +83,9 @@ final readonly class SearchWord
         }
         if ($words === []) {
             // Only signs: they are looked for as they are.
-            return $text === '' ? [] : [new self($text, preg_quote($text, '/'), true)];
+            $signs = mb_substr($text, 0, self::SIGNS);
+
+            return $text === '' ? [] : [new self($signs, preg_quote($signs, '/'), true)];
         }
         $telling = array_filter($words, fn (self $word): bool => ! in_array(mb_strtolower($word->typed), self::SAY_NOTHING, true));
 

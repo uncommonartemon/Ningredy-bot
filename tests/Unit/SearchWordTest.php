@@ -115,14 +115,24 @@ class SearchWordTest extends TestCase
     /** What is typed never becomes a broken expression or a slow one. */
     public function test_any_text_makes_an_expression_that_can_be_read(): void
     {
-        foreach (['(', '[a', 'a{2}', '\\', 'c++', '.*', '^x$', "a\xffb", '🙂', '16"', '1/2/3', str_repeat('a', 200), str_repeat('ab1', 60), 'процессор'.str_repeat('о', 80)] as $typed) {
+        foreach (['(', '[a', 'a{2}', '\\', 'c++', '.*', '^x$', "a\xffb", '🙂', '16"', '1/2/3', str_repeat('a', 200), str_repeat('ab1', 60), str_repeat('шукає', 40), str_repeat('-', 200), 'процессор'.str_repeat('о', 80)] as $typed) {
             foreach (SearchWord::of($typed) as $word) {
                 $this->assertNotFalse(@preg_match("\x01".$word->expression."\x01u", 'Intel Core i7'), $typed);
+                // How long an expression the library takes depends on its build, so the length itself is held far from any of them.
+                $this->assertLessThan(10000, strlen($word->expression), $typed);
                 $started = microtime(true);
                 $word->matches(str_repeat('Procesor aaaaaaaa ab1ab1ab1ab1 ', 400));
                 $this->assertLessThan(1.0, microtime(true) - $started, $typed);
             }
         }
+    }
+
+    /** A pasted address, or a cat on the keyboard: the beginning says as much, and the words after it are still words. */
+    public function test_a_word_longer_than_any_code_is_looked_for_by_its_beginning(): void
+    {
+        $this->assertTrue($this->finds('MZVL21T0HCLR-00BL7', 'Samsung PM9A1 MZVL21T0HCLR-00BL7'));
+        $this->assertTrue($this->finds('CMH32GX5M2B5600C40K-'.str_repeat('x', 100), 'Corsair CMH32GX5M2B5600C40K-'.str_repeat('x', 20)));
+        $this->assertSame([40, 4], array_map(fn (SearchWord $word): int => mb_strlen($word->typed), SearchWord::of(str_repeat('шукає', 30).' ddr5')));
     }
 
     private function finds(string $typed, string $written): bool
