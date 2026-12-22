@@ -38,6 +38,7 @@ The shop sells one-off items, and the same products come in again. The books are
 ## When adding to this area
 
 - Put a rule that must always hold into the model or `StockUnits`, then call it from the form, the button and the chat. Do not repeat it in each.
+- The books as a file are written by `BooksFile` alone, for the admin's buttons and the chat alike (decision of 2026-12-22). Its cells are data, some of it typed by strangers: a new column goes through `line()`, which keeps a table from running it. The day an item came in, for a period or an order, is `StockUnit::CAME_ON`: the day of its purchase, or of its entry when nobody wrote one.
 - Money is summed in one currency: the one most units are priced in (`StockBooks`). A unit without a purchase price is counted apart, not as free.
 - A migration that creates units writes them with plain queries and gives them their number, name and currency itself.
 - Clearing the whole catalog clears the books too, sales included, and shows the counts before it does.
