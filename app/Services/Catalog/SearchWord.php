@@ -34,8 +34,12 @@ final readonly class SearchWord
      */
     private const int SIGNS = 40;
 
-    /** Words that say nothing of a product, left out when anything else is typed. A name of a model is none: «PRO», «SE». */
-    private const array SAY_NOTHING = ['для', 'на', 'от', 'від', 'до', 'из', 'із', 'или', 'або', 'та', 'nebo', 'na', 'od', 'for', 'with', 'and', 'the'];
+    /**
+     * Words that say nothing of a product, left out when anything else is typed. A name of a model is none: «PRO», «SE»,
+     * the «V» of a notebook, the «A» of a USB plug.
+     */
+    private const array SAY_NOTHING = ['для', 'на', 'от', 'від', 'до', 'из', 'із', 'или', 'або', 'та', 'и', 'і', 'й', 'а', 'с', 'со', 'з', 'зі', 'в', 'у', 'к',
+        'nebo', 'na', 'od', 'for', 'with', 'and', 'the'];
 
     /** Letters Russian and Ukrainian write one word with: «монитор» and «монітор», «чёрный» and «черный». */
     private const array ALIKE = ['иіїы', 'еєёэ', 'гґ'];
@@ -44,10 +48,10 @@ final readonly class SearchWord
     private const string MUTE = '-ьъ\'’ʼ‘`´';
 
     /** A Cyrillic letter as Latin names have it: the sound, however the name spells it. */
-    private const array LATIN = ['кс' => ['x', 'ks', 'cs'], 'а' => ['a'], 'б' => ['b'], 'в' => ['v', 'w'], 'г' => ['g', 'h'], 'д' => ['d'],
-        'е' => ['e'], 'ж' => ['zh', 'z', 'j'], 'з' => ['z', 's'], 'и' => ['i', 'y'], 'й' => ['i', 'y', 'j'], 'к' => ['ck', 'k', 'c'],
-        'л' => ['l'], 'м' => ['m'], 'н' => ['n'], 'о' => ['o'], 'п' => ['p'], 'р' => ['r'], 'с' => ['s', 'c'], 'т' => ['th', 't'],
-        'у' => ['oo', 'ou', 'u', 'w'], 'ф' => ['ph', 'f'], 'х' => ['ch', 'h', 'x'], 'ц' => ['ts', 'c', 'z'], 'ч' => ['ch', 'c'],
+    private const array LATIN = ['кс' => ['x', 'ks', 'cs'], 'ай' => ['i', 'y', 'ai', 'ay', 'aj'], 'а' => ['a'], 'б' => ['b'], 'в' => ['v', 'w'],
+        'г' => ['g', 'h'], 'д' => ['d'], 'е' => ['e'], 'ж' => ['zh', 'z', 'j'], 'з' => ['z', 's'], 'и' => ['i', 'y'], 'й' => ['i', 'y', 'j'],
+        'к' => ['ck', 'k', 'c'], 'л' => ['l'], 'м' => ['m'], 'н' => ['n'], 'о' => ['o'], 'п' => ['p'], 'р' => ['r'], 'с' => ['s', 'c'],
+        'т' => ['th', 't'], 'у' => ['oo', 'ou', 'u', 'w'], 'ф' => ['ph', 'f'], 'х' => ['ch', 'h', 'x'], 'ц' => ['ts', 'c', 'z'], 'ч' => ['ch', 'c'],
         'ш' => ['sh', 's'], 'щ' => ['sch', 's'], 'ю' => ['yu', 'ju', 'u'], 'я' => ['ya', 'ja', 'ia', 'a']];
 
     /** The endings of cases, numbers and genders, the longest first by way of the shortest stem; four letters stay. */
@@ -211,7 +215,7 @@ final readonly class SearchWord
 
             return preg_quote($sign, '/').$more;
         }, $signs));
-        preg_match_all('/кс|./u', strtr($letters, ['і' => 'и', 'ї' => 'и', 'ы' => 'и', 'є' => 'е', 'ё' => 'е', 'э' => 'е', 'ґ' => 'г']), $sounds);
+        preg_match_all('/кс|ай|./u', strtr($letters, ['і' => 'и', 'ї' => 'и', 'ы' => 'и', 'є' => 'е', 'ё' => 'е', 'э' => 'е', 'ґ' => 'г']), $sounds);
         $latin = implode($between, array_map(fn (string $sound): string => '(?:'.implode('|', array_map(SqliteUnicode::anyWriting(...),
             self::LATIN[$sound] ?? [$sound])).')'.$more, $sounds[0]));
 
