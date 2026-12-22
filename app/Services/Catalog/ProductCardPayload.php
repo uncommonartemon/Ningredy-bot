@@ -40,9 +40,10 @@ class ProductCardPayload
             'variant_id' => $variant?->id,
             'url' => '/products/'.$product->slug.($variant ? '?variant='.$variant->id : ''),
             'title' => $product->title,
-            // A card shows its name only; the description stays on the product's own page.
-            'translations' => array_filter(array_map(fn (mixed $text): array => array_intersect_key((array) $text, ['title' => true]),
-                array_replace_recursive($product->translations ?? [], $variant?->translations ?? []))),
+            // A card shows its name only; the description stays on the product's own page. Its numbers are written as each
+            // reader writes them (decision of 2026-12-17).
+            'translations' => LocalNumbers::fields(array_filter(array_map(fn (mixed $text): array => array_intersect_key((array) $text, ['title' => true]),
+                array_replace_recursive($product->translations ?? [], $variant?->translations ?? []))), ['title' => $product->title]),
             'condition' => $variant?->condition ?? 'new',
             'brand' => $product->brand?->name,
             'model' => $product->model,
@@ -118,7 +119,7 @@ class ProductCardPayload
     /**
      * The words a cart's line and the cart's search name an offer by, beside the product's title: its own name unless it
      * is the default one (stored in Russian, named in the visitor's language by the page), its colour, and their
-     * translations.
+     * translations, with the numbers as each reader writes them (decision of 2026-12-17).
      *
      * @return array{name: ?string, is_base_configuration: bool, color: ?string, translations: array<string, array<string, string>>}
      */
@@ -128,8 +129,9 @@ class ProductCardPayload
             'name' => $variant->name,
             'is_base_configuration' => $variant->name === ProductVariant::DEFAULT_NAME,
             'color' => $variant->color,
-            'translations' => array_filter(array_map(fn (mixed $text): array => array_filter(array_intersect_key((array) $text, ['name' => true, 'color' => true]),
+            'translations' => LocalNumbers::fields(array_filter(array_map(fn (mixed $text): array => array_filter(array_intersect_key((array) $text, ['name' => true, 'color' => true]),
                 fn (mixed $value): bool => is_string($value) && trim($value) !== ''), (array) ($variant->translations ?? []))),
+                ['name' => $variant->name, 'color' => $variant->color]),
         ];
     }
 

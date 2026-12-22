@@ -102,18 +102,14 @@ class ManualProductAttributes
 
         $definition = AttributeDefinition::findOrFail($data['attribute_definition_id']);
         $unit = trim((string) (array_key_exists('unit', $data) ? $data['unit'] : $definition->default_unit));
-        $numeric = str_replace(',', '.', $value);
-        if ($unit !== '') {
-            $numeric = trim(preg_replace('/\s*'.preg_quote($unit, '/').'$/iu', '', $numeric));
-        }
 
         $normalized = [
             'attribute_definition_id' => $definition->id,
             'value' => $value,
             'normalized_value' => Str::limit(Str::lower($value), 255, ''),
             'unit' => $unit !== '' ? $unit : null,
-            'numeric_value' => $definition->data_type === 'number' && is_numeric($numeric) ? $numeric : null,
-            // The value's own rule reads it again on saving (AttributeValue::saving); «1» and «0» only for a yes/no type.
+            // The value's own rule reads its number and answer again on saving (AttributeValue::saving, `Measure`);
+            // «1» and «0» are answers only for a yes/no type.
             'boolean_value' => YesNo::read($value, digits: $definition->data_type === 'boolean'),
         ];
         if (array_key_exists('translations', $data)) {

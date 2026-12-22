@@ -156,6 +156,7 @@
     "Число": "Číslo",
     "Да/нет": "Ano/ne",
     "Единица по умолчанию": "Výchozí jednotka",
+    "При смене типа или единицы значения читаются заново: у числа фильтр показывает само число с единицей, а слова после него остаются в карточке.": "Při změně typu nebo jednotky se hodnoty přečtou znovu: u čísla filtr ukazuje samotné číslo s jednotkou a slova za ním zůstávají na kartě.",
     "Порядок": "Pořadí",
     "Показывать в фильтрах": "Zobrazit ve filtrech",
     "Ключ": "Klíč",
@@ -1486,5 +1487,6 @@
     "Так этот бренд могут написать в карточке: бот поставит товару этот бренд и не создаст второй.": "Takto může být značka napsána na kartě: bot produktu přiřadí tuto značku a nevytvoří druhou.",
     "Цвет «:value» спорит с цветом конфигурации «:column»: цвет хранит сама конфигурация.": "Barva «:value» odporuje barvě konfigurace «:column»: barvu uchovává sama konfigurace.",
     "«:name» — это бренд «:other»: один производитель — один бренд.": "«:name» je značka «:other»: jeden výrobce je jedna značka.",
-    "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Nejprve uložte novou barvu konfigurace, potom zapište «:value» do parametrů produktu: ukládají se dříve než konfigurace."
+    "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Nejprve uložte novou barvu konfigurace, potom zapište «:value» do parametrů produktu: ukládají se dříve než konfigurace.",
+    "Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).": "Typ „Ano/ne“ je jen pro vlastnost, jejíž všechny hodnoty začínají na Yes nebo No (nebo jsou 1 či 0)."
 }

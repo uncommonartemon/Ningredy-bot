@@ -520,6 +520,18 @@ class FilamentProductAssistantSafetyTest extends TestCase
         $this->assertSame(1, AttributeDefinition::where('key', 'assistant_storage_interface')->count());
     }
 
+    /** Decision of 2026-12-17: only a bare number gets the unit after it, wherever a value is shown. */
+    public function test_a_proposed_value_is_shown_with_its_unit_once(): void
+    {
+        $page = $this->createPage();
+        $run = $this->send($page);
+        $key = array_key_first($page->get('data.variants'));
+        $this->complete($run, attributes: [[...$this->newAttribute($key), 'value' => '3 TB', 'unit' => 'TB']]);
+
+        $page->call('pollProductAi')->mountAction('productAiAssistant')
+            ->assertMountedActionModalSee('3 TB')->assertMountedActionModalDontSee('3 TB TB');
+    }
+
     public function test_stale_edit_cannot_materialize_ai_dictionary_proposals(): void
     {
         [$product, $variant] = $this->savedProduct();

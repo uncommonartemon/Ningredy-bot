@@ -340,8 +340,11 @@ class CategoryStandard
 
     /**
      * A value written the way the category's standard says: one of the example's variants when
-     * the value names exactly one of them, a number with the characteristic's unit spaced and
-     * spelled as the characteristic spells it. Anything else stays as it was written.
+     * the value names exactly one of them, a bare number of a characteristic of the type `number`
+     * as the catalog writes it (`Measure`, decision of 2026-12-17: «3.40 GHz» is «3.4 GHz», «16гб»
+     * is «16 GB», «15.6 inches» is «15.6 in»). A text is its own row of a filter, and its example
+     * says how it is written: only its unit is spaced and spelled as there, «28 Gbps» and «1000 W»
+     * stay. Anything else - a number with a note included - stays as it was written.
      */
     public function standardValue(AttributeDefinition $definition, string $value, ?string $example): string
     {
@@ -353,12 +356,12 @@ class CategoryStandard
             return YesNo::bare($variant) && YesNo::read($value) !== null ? $value : $variant;
         }
         $unit = trim((string) ($definition->default_unit ?: self::unitOf($example)));
-        if ($unit !== '' && preg_match('/^(\d+(?:[.,]\d+)?)\s*(\p{L}+)$/u', $value, $match) === 1
-            && self::sameUnit($match[2], $unit)) {
-            return $match[1].' '.$unit;
+        if ($unit !== '' && $definition->data_type === 'number') {
+            return Measure::written($value, null, $unit) ?? $value;
         }
 
-        return $value;
+        return $unit !== '' && preg_match('/^(\d+(?:[.,]\d+)?)\s*(\p{L}+)$/u', $value, $match) === 1 && Measure::sameUnit($match[2], $unit)
+            ? $match[1].' '.$unit : $value;
     }
 
     /**
@@ -416,15 +419,6 @@ class CategoryStandard
     private static function unitOf(?string $example): string
     {
         return preg_match('/^\s*\d+(?:[.,]\d+)?\s*(\p{L}+)\s*$/u', (string) $example, $match) === 1 ? $match[1] : '';
-    }
-
-    /** The same unit written in Latin or Cyrillic letters, in any case: «гб» is «GB». */
-    private static function sameUnit(string $written, string $unit): bool
-    {
-        $latin = fn (string $text): string => strtr(mb_strtolower($text), ['гб' => 'gb', 'мб' => 'mb', 'тб' => 'tb', 'кб' => 'kb', 'ггц' => 'ghz',
-            'мгц' => 'mhz', 'гц' => 'hz', 'вт' => 'w', 'в' => 'v', 'мм' => 'mm', 'г' => 'g', 'дюйм' => 'inch', 'шт' => 'pcs']);
-
-        return $latin($written) === $latin($unit);
     }
 
     private static function name(AttributeDefinition $definition, string $locale): string
@@ -528,13 +522,17 @@ class CategoryStandard
         return Category::treeIdsBySlug((string) $category->slug) ?: [(int) $category->id];
     }
 
-    /** A value as a card shows it: the unit after the number unless the value already names it. */
+    /**
+     * A value as a card shows it: a bare number with its unit after it, any other value as it is written («1 TB» of a
+     * characteristic in GB, «16 GB (2 × 8 GB)»), so a unit is never written twice. The one place in PHP that puts a unit
+     * after a value; `attributeUnit()` in resources/js/i18n.js does the same on the page.
+     */
     public static function written(string $value, ?string $unit): string
     {
         $value = trim($value);
         $unit = trim((string) $unit);
 
-        return $unit === '' || Str::contains(mb_strtolower($value), mb_strtolower($unit)) ? $value : trim($value.' '.$unit);
+        return $unit === '' || preg_match('/^[0-9\s.,]+$/u', $value) !== 1 ? $value : $value.' '.$unit;
     }
 
     private static function required(string $importance): bool

@@ -42,6 +42,10 @@ final class AttributePresentation
         })->values();
     }
 
+    /**
+     * A product's values as a page shows them. Their translations come with the numbers as each reader writes them
+     * (`LocalNumbers`, decision of 2026-12-17): the page reads them ready, and the stored ones stay as they are.
+     */
     public static function values(Collection $attributes): array
     {
         $models = new ModelCollection($attributes->values()->all());
@@ -53,7 +57,8 @@ final class AttributePresentation
                 'label' => $value->definition->label,
                 'label_translations' => $value->definition->translations ?? [],
                 'value' => $value->value,
-                'translations' => $value->translations ?? [],
+                'translations' => LocalNumbers::flat($value->translations,
+                    CategoryStandard::written((string) $value->value, $value->unit ?: $value->definition->default_unit)),
                 'unit' => $value->unit ?: $value->definition->default_unit,
                 'sort_order' => (int) $value->definition->sort_order,
                 'group' => self::group($value->definition->group),

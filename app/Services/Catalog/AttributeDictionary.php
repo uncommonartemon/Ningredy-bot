@@ -206,7 +206,7 @@ class AttributeDictionary
                 'group' => $definition->group?->name,
                 'unit' => $definition->default_unit,
                 'values' => $written->sortByDesc('n')->take(8)
-                    ->map(fn (object $row): string => mb_substr(trim($row->value.' '.($row->unit ?? '')), 0, 60).' ×'.$row->n)->values()->all(),
+                    ->map(fn (object $row): string => mb_substr(CategoryStandard::written((string) $row->value, $row->unit), 0, 60).' ×'.$row->n)->values()->all(),
                 'used' => (int) $written->sum('n'),
                 'products' => (int) ($products[$definition->id] ?? 0),
                 'categories' => $categories->get($definition->id)?->pluck('slug')->unique()->values()->all(),
@@ -252,7 +252,7 @@ class AttributeDictionary
             'unit' => $definition->default_unit,
             'values' => $base()->selectRaw('attribute_values.value, attribute_values.unit, COUNT(*) as n')
                 ->groupBy('attribute_values.value', 'attribute_values.unit')->orderByDesc('n')->limit(60)->get()
-                ->map(fn (object $row): string => mb_substr(trim($row->value.' '.($row->unit ?? '')), 0, 120).' ×'.$row->n)->all(),
+                ->map(fn (object $row): string => mb_substr(CategoryStandard::written((string) $row->value, $row->unit), 0, 120).' ×'.$row->n)->all(),
             'products_count' => $productIds->count(),
             'products' => Product::query()->with('category:id,slug')->whereIn('id', $productIds->take(25))->get(['id', 'title', 'category_id'])
                 ->map(fn (Product $product): string => '#'.$product->id.' '.$product->title.' ['.$product->category?->slug.']')->all(),
@@ -279,17 +279,25 @@ class AttributeDictionary
             return ['error' => 'Name at least two existing keys.'];
         }
         $rows = $this->ownedValues()->whereIn('attribute_values.attribute_definition_id', $definitions->pluck('id'))
-            ->selectRaw(self::OWNER.' as product, attribute_definitions.key as k, attribute_values.value as v, attribute_values.unit as u')->get();
+            ->selectRaw(self::OWNER.' as product, attribute_definitions.key as k, attribute_values.value as v, attribute_values.unit as u,'
+                .' attribute_values.normalized_value as c, attribute_values.numeric_value as n')->get();
         $several = $rows->groupBy('product')->filter(fn ($group): bool => $group->pluck('k')->unique()->count() > 1);
-        $plain = fn (object $row): string => (string) preg_replace('/\s+/u', '', mb_strtolower(trim($row->v.' '.($row->u ?? ''))));
+        // Two values with one cell are the same (decision of 2026-12-17): «16 GB (2 × 8 GB)» and «16 GB», «1 TB» and
+        // «1024 GB», «Yes, XMP 3.0» and «Yes». A value is also its words, its unit after a bare number: a text «16 GB» of
+        // the other characteristic says what that cell says.
+        $plain = fn (string $text): string => (string) preg_replace('/\s+/u', '', mb_strtolower($text));
+        $says = fn (object $row): array => array_unique(array_filter([$plain(CategoryStandard::written((string) $row->v, $row->u)),
+            $row->n !== null || YesNo::ofKey($row->c) !== null ? $plain((string) $row->c) : null]));
+        $differ = fn (Collection $group): bool => $group->contains(fn (object $row): bool => $group->contains(
+            fn (object $other): bool => array_intersect($says($row), $says($other)) === []));
         $titles = Product::query()->whereIn('id', $several->keys()->take(25))->pluck('title', 'id');
 
         return [
             'products_per_key' => $rows->groupBy('k')->map(fn ($group): int => $group->pluck('product')->unique()->count())->all(),
             'products_with_several' => $several->count(),
-            'products_where_they_differ' => $several->filter(fn ($group): bool => $group->map($plain)->unique()->count() > 1)->count(),
+            'products_where_they_differ' => $several->filter($differ)->count(),
             'side_by_side' => $several->take(25)->map(fn ($group, $product): array => ['product' => (string) ($titles[$product] ?? '#'.$product)]
-                + $group->mapWithKeys(fn (object $row): array => [$row->k => trim($row->v.' '.($row->u ?? ''))])->all())->values()->all(),
+                + $group->mapWithKeys(fn (object $row): array => [$row->k => CategoryStandard::written((string) $row->v, $row->u)])->all())->values()->all(),
         ];
     }
 

@@ -86,7 +86,9 @@ final class CatalogLocales
     /**
      * The translations a product's text is read from for a visitor, first found wins: the
      * visitor's language when the bot translates into it, then the shop's main language. The
-     * stored text, in English, comes after them. The same chain as `contentChain` in
+     * stored text, in English, comes after them. English stands in the chain for an English
+     * visitor only, for the maps that hold it: numbers set for every reader (`LocalNumbers`,
+     * `Measure::labels()`), never a stored translation. The same chain as `contentChain` in
      * resources/js/i18n.js, so the server orders and describes by what the page shows.
      *
      * @return list<string>
@@ -94,10 +96,10 @@ final class CatalogLocales
     public static function contentChain(string $visitor): array
     {
         $made = array_keys(self::contentTranslations());
-        $main = collect(self::storefrontLocales())->first(fn (string $code): bool => in_array($code, $made, true)) ?? 'en';
-        $first = in_array($visitor, $made, true) ? $visitor : $main;
+        $main = collect(self::storefrontLocales())->first(fn (string $code): bool => in_array($code, $made, true)) ?? self::CONTENT_SOURCE;
+        $first = $visitor === self::CONTENT_SOURCE || in_array($visitor, $made, true) ? $visitor : $main;
 
-        return array_values(array_diff(array_unique([$first, $main]), ['en']));
+        return array_values(array_unique([$first, $main]));
     }
 
     /** The language a card is shown in to the operator in Telegram: a translation the bot makes, or the source. */

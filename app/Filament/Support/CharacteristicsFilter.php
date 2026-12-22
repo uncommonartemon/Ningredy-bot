@@ -4,7 +4,6 @@ namespace App\Filament\Support;
 
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\ProductAttributeFilters;
-use App\Services\Catalog\YesNo;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Text;
@@ -45,7 +44,8 @@ final class CharacteristicsFilter
                     // the fields that are shown.
                     ...collect($filters()->labels())->map(fn (string $label, string $key): Select => Select::make($key)
                         ->label(fn (Get $get): string => $filters()->forCategory($get(self::CATEGORY))[$key]['label'] ?? $label)
-                        ->multiple()->searchable()
+                        // A number is found by its cell too: «1200» and «3.8», not only «1 200» and «3,8» as its label is written.
+                        ->multiple()->searchable()->searchValues()
                         ->options(fn (Get $get): array => self::options($key, $get($key), $filters()->forCategory($get(self::CATEGORY))[$key]['options'] ?? []))
                         ->visible(fn (Get $get): bool => isset($filters()->forCategory($get(self::CATEGORY))[$key]) || self::chosen([$key => $get($key)]) !== []))
                         ->values()->all(),
@@ -68,20 +68,22 @@ final class CharacteristicsFilter
 
     /**
      * A field's options: the values the category offers, and whatever is chosen besides, named as
-     * the list names it. A `Select` shows only a value that is among its options.
+     * the list names it. A `Select` shows only a value that is among its options. Its search compares
+     * letter by letter, so the space inside «1 200 TB» is the one a keyboard types.
      *
      * @param  array<string, string>  $offered
      * @return array<string, string>
      */
     private static function options(string $key, mixed $chosen, array $offered): array
     {
+        $filters = app(ProductAttributeFilters::class);
         foreach (is_array($chosen) ? $chosen : [] as $value) {
-            if (is_string($value) && $value !== '' && ! isset($offered[$value]) && ! isset($offered[YesNo::cell($value)])) {
-                $offered[$value] = app(ProductAttributeFilters::class)->optionName($key, $value);
+            if (is_string($value) && $value !== '' && ! isset($offered[$value]) && ! isset($offered[$filters->cell($key, $value)])) {
+                $offered[$value] = $filters->optionName($key, $value);
             }
         }
 
-        return $offered;
+        return array_map(fn (string $label): string => str_replace("\u{00A0}", ' ', $label), $offered);
     }
 
     /**
@@ -99,8 +101,9 @@ final class CharacteristicsFilter
 
     /**
      * The values chosen in this filter's fields: key => non-empty list of values. A table saved
-     * before «Да» and «Нет» were one row each (decision of 2026-12-14) may still hold an old
-     * spelling such as «no (unbuffered)»: it stands for «Нет» now.
+     * before «Да», «Нет» and numbers were one row each (decisions of 2026-12-14 and 2026-12-17)
+     * may still hold an old spelling such as «no (unbuffered)» or «16 gb ddr5»: it stands for
+     * «Нет» and «16 GB» now.
      *
      * @return array<string, list<string>>
      */
@@ -111,7 +114,7 @@ final class CharacteristicsFilter
             if (! is_string($key) || preg_match('/^[a-z0-9_]{1,100}$/', $key) !== 1 || ! is_array($values)) {
                 continue;
             }
-            $values = array_values(array_unique(array_map(YesNo::cell(...),
+            $values = array_values(array_unique(array_map(fn (string $value): string => app(ProductAttributeFilters::class)->cell($key, $value),
                 array_filter($values, fn (mixed $value): bool => is_string($value) && $value !== '' && mb_strlen($value) <= 255))));
             if ($values !== []) {
                 $chosen[$key] = $values;

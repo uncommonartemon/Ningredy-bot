@@ -485,6 +485,9 @@ final class CatalogCorrections
             if (! in_array($line['type'], ['text', 'number', 'boolean'], true)) {
                 return self::skip('тип «'.self::text($line['type']).'» не из text, number, boolean');
             }
+            if ($line['type'] === 'boolean' && $definition->data_type !== 'boolean' && ! $definition->everyValueAnswers()) {
+                return self::skip('у «'.$key.'» есть значения, которые не «да» и не «нет»');
+            }
             $fill['data_type'] = $line['type'];
             $said[] = 'тип — '.$line['type'];
         }
@@ -509,9 +512,12 @@ final class CatalogCorrections
             return self::skip('«'.$key.'» уже такая');
         }
         $retype = $definition->isDirty(['data_type', 'default_unit']);
+        // Of another type or unit it reads its values again by itself (AttributeDefinition::readValuesAgain).
         $definition->save();
         if ($retype) {
-            $said[] = $this->reread($definition);
+            $values = AttributeValue::query()->where('attribute_definition_id', $definition->id);
+            $said[] = 'значения прочитаны заново: '.(clone $values)->count()
+                .($definition->data_type === 'number' ? ', числом — '.$values->whereNotNull('numeric_value')->count() : '');
         }
 
         return self::done($key.': '.implode('; ', $said));
@@ -536,21 +542,6 @@ final class CatalogCorrections
         $definition->delete();
 
         return self::done($definition->key.' удалена');
-    }
-
-    /** A characteristic of another type or unit reads its values again, as the admin would write them now. */
-    private function reread(AttributeDefinition $definition): string
-    {
-        $values = AttributeValue::query()->where('attribute_definition_id', $definition->id)->get();
-        $numbers = 0;
-        foreach ($values as $value) {
-            $typed = $this->normalizer->normalize(['attribute_definition_id' => $definition->id, 'value' => $value->value,
-                'unit' => $value->unit ?: $definition->default_unit]) ?? [];
-            $value->forceFill(['numeric_value' => $typed['numeric_value'] ?? null, 'boolean_value' => $typed['boolean_value'] ?? null])->save();
-            $numbers += $value->numeric_value !== null ? 1 : 0;
-        }
-
-        return 'значения прочитаны заново: '.$values->count().($definition->data_type === 'number' ? ', числом — '.$numbers : '');
     }
 
     /** @return array{done?: string, skip?: string} */

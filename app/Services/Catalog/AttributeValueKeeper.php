@@ -31,6 +31,10 @@ use Throwable;
  * The cells «Yes» and «No» hold every answer of a characteristic, each with its card's own note
  * (YesNo, decision of 2026-12-14). A row joined to an answer keeps its words as the note; out of
  * an answer goes only a row that repeats the cell it goes to; «Yes» and «No» are never one cell.
+ *
+ * A number is one cell however it is written (Measure, decision of 2026-12-17), named by the number
+ * and its unit: it is never put to the model and never joined. A value of the characteristic that is
+ * no number is filed as any other.
  */
 class AttributeValueKeeper
 {
@@ -188,7 +192,7 @@ class AttributeValueKeeper
                 continue;
             }
             // Spellings of one value: the most carried one stays, the fuller of equals, the one with the proper sign.
-            foreach ($cells->groupBy(fn (array $cell): string => self::tight($cell['value'])) as $same) {
+            foreach ($cells->reject(fn (array $cell): bool => $cell['number'])->groupBy(fn (array $cell): string => self::tight($cell['value'])) as $same) {
                 if ($same->count() < 2 || ($only !== null && ! $same->contains(fn (array $cell): bool => in_array($only->id, $cell['products'], true)))) {
                     continue;
                 }
@@ -205,8 +209,8 @@ class AttributeValueKeeper
                 continue;
             }
             $standing = $this->joined($cells, $joins[$definitionId] ?? []);
-            $candidates = $standing->filter(fn (array $cell): bool => $only === null
-                || ($cell['products'] === [$only->id] && preg_match('/^\d+(?:[.,]\d+)?\s*[\p{L}\/°%"″]{0,8}$/u', $cell['value']) !== 1));
+            $candidates = $standing->filter(fn (array $cell): bool => ! $cell['number'] && ($only === null
+                || ($cell['products'] === [$only->id] && preg_match('/^\d+(?:[.,]\d+)?\s*[\p{L}\/°%"″]{0,8}$/u', $cell['value']) !== 1)));
             if ($standing->count() < 2 || $candidates->isEmpty()) {
                 continue;
             }
@@ -225,10 +229,11 @@ class AttributeValueKeeper
     /**
      * The shelf: for every filterable characteristic, its cells - a value as most cards spell it,
      * the products that carry it, the rows that hold it and how each row is written. A yes/no
-     * cell is the answer itself, «Yes» or «No» (decision of 2026-12-14): the spelling most of its
-     * cards carry would name it after one card's note («Yes, XMP 3.0»).
+     * cell is the answer itself, «Yes» or «No» (decision of 2026-12-14), and a number's cell the
+     * number with its unit, «16 GB» (decision of 2026-12-17): the spelling most of its cards carry
+     * would name it after one card's note («Yes, XMP 3.0», «16 GB DDR5 (2 × 8 GB)»).
      *
-     * @return Collection<int, Collection<int, array{normalized: string, value: string, products: list<int>, rows: list<int>, written: array<int, string>, definition: object}>>
+     * @return Collection<int, Collection<int, array{normalized: string, value: string, number: bool, products: list<int>, rows: list<int>, written: array<int, string>, definition: object}>>
      */
     private function shelf(Category $category): Collection
     {
@@ -243,15 +248,20 @@ class AttributeValueKeeper
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
             ->where('products.category_id', $category->id)
             ->orderBy('attribute_values.id')
-            ->get(['attribute_values.id', 'attribute_values.value', 'attribute_values.normalized_value', 'products.id as product_id',
-                'attribute_definitions.id as definition_id', 'attribute_definitions.key', 'attribute_definitions.label'])
+            ->get(['attribute_values.id', 'attribute_values.value', 'attribute_values.normalized_value', 'attribute_values.numeric_value',
+                'products.id as product_id', 'attribute_definitions.id as definition_id', 'attribute_definitions.key', 'attribute_definitions.label',
+                'attribute_definitions.data_type', 'attribute_definitions.default_unit'])
             ->filter(fn (object $row): bool => mb_strlen((string) $row->value) <= self::LONGEST)
             ->groupBy('definition_id')
             ->map(fn (Collection $rows): Collection => $rows->groupBy(fn (object $row): string => (string) $row->normalized_value)
                 ->map(fn (Collection $same, string $normalized): array => [
                     'normalized' => $normalized,
-                    'value' => ($answer = YesNo::ofKey($normalized)) !== null ? YesNo::word($answer, CatalogLocales::CONTENT_SOURCE)
-                        : (string) $same->countBy(fn (object $row): string => trim((string) $row->value))->sortDesc()->keys()->first(),
+                    'value' => match (true) {
+                        ($answer = YesNo::ofKey($normalized)) !== null => YesNo::word($answer, CatalogLocales::CONTENT_SOURCE),
+                        self::number($same->first()) => Measure::label($normalized, CatalogLocales::CONTENT_SOURCE, $same->first()->default_unit),
+                        default => (string) $same->countBy(fn (object $row): string => trim((string) $row->value))->sortDesc()->keys()->first(),
+                    },
+                    'number' => self::number($same->first()),
                     'products' => $same->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->unique()->values()->all(),
                     'rows' => $same->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
                     'written' => $same->mapWithKeys(fn (object $row): array => [(int) $row->id => trim((string) $row->value)])->all(),
@@ -366,6 +376,12 @@ class AttributeValueKeeper
         return $final;
     }
 
+    /** Whether a row of the shelf holds a number of a characteristic of the type `number`. */
+    private static function number(object $row): bool
+    {
+        return $row->data_type === 'number' && $row->numeric_value !== null;
+    }
+
     /** «Yes» and «No» are two answers: never one cell, whatever the model says. */
     private static function bothAnswers(string $from, string $to): bool
     {
@@ -459,7 +475,9 @@ class AttributeValueKeeper
 
     /**
      * Rows of one spelling rewritten as the cell is written. The cell's own translations come
-     * along; where it has none the value waits for the translator, as any changed value does.
+     * along; where it has none the value waits for the translator, as any changed value does. A
+     * number's cell holds spellings with other cards' notes: only a row written as the cell is
+     * gives its translations.
      *
      * @param  list<int>  $rows
      * @param  array<string, mixed>  $cell
@@ -475,7 +493,8 @@ class AttributeValueKeeper
         AttributeValue::query()->whereIn('id', $rows)->get()->each(fn (AttributeValue $value) => $value->update([
             'value' => $cell['value'], 'normalized_value' => $written->normalized_value,
             'numeric_value' => $written->numeric_value, 'boolean_value' => $written->boolean_value, 'unit' => $written->unit,
-            'translations' => filled($written->translations) ? $written->translations : null,
+            'translations' => filled($written->translations) && mb_strtolower(trim((string) $written->value)) === mb_strtolower($cell['value'])
+                ? $written->translations : null,
         ]));
     }
 

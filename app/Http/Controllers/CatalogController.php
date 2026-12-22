@@ -139,7 +139,8 @@ class CatalogController extends Controller
      */
     private function orderByName(Builder $query, string $visitor): void
     {
-        $chain = CatalogLocales::contentChain($visitor);
+        // Stored translations only: the English name is the product's own column.
+        $chain = array_values(array_diff(CatalogLocales::contentChain($visitor), [CatalogLocales::CONTENT_SOURCE]));
         $grammar = $query->getQuery()->getGrammar();
         $names = array_map(fn (string $code): string => 'NULLIF('.$grammar->wrap("products.translations->{$code}->title").", '')", $chain);
         $name = 'COALESCE('.implode(', ', [...$names, 'products.title']).')';

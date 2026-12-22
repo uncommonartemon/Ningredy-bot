@@ -62,6 +62,22 @@ final class FilterableAttributes
     }
 
     /**
+     * The row a ticked value stands for, on the storefront and in the admin's list alike. An address made, or a table
+     * saved, before «Да», «Нет» and numbers were one row each (decisions of 2026-12-14 and 2026-12-17) still names one
+     * card's spelling, «no (unbuffered)» or «16 gb ddr5»: it ticks the answer's or the number's row. A row's own cell
+     * stands for itself.
+     *
+     * @param  ?string  $type  the characteristic's `data_type`
+     * @param  ?string  $own  its unit (`default_unit`)
+     */
+    public static function chosen(string $value, ?string $type, ?string $own): string
+    {
+        $answer = YesNo::cell($value);
+
+        return $answer === $value && $type === 'number' ? Measure::cell($value, null, $own) ?? $value : $answer;
+    }
+
+    /**
      * @param  Collection<int, object>  $rows  one row per value: normalized_value, option_label
      * @param  int  $carriers  products of the category that have a value
      * @param  int  $products  all products of the category

@@ -58,3 +58,20 @@ test('switching the language reads the same page data again in the new language'
     assert.deepEqual([translatedText(card, 'title'), attributeValue(value), categoryName(category), facetOptionLabel(colour)],
         ['Ноутбук Lenovo', 'До 16 ГБ', 'Ноутбуки', 'Чорна']);
 });
+
+// The server sets a number for every reader (decision of 2026-12-17) and sends the English one among them. An English
+// visitor's cards fall back to the shop's main language, and «1,200 TB» was read there as «1 200 TB».
+test('an English visitor reads a number the English way and a translated text as before', () => {
+    configureCatalogLocales({ storefront: ['cs', 'uk', 'en'], content: ['cs', 'uk'] });
+    const { setLocale, translatedText, attributeValue, attributeUnit, facetOptionLabel } = useI18n();
+    const row = { label: '1,200 TB', value: '1200 tb', translations: { en: '1,200 TB', cs: '1\u00a0200 TB', uk: '1\u00a0200 TB' } };
+    const card = { en: { title: 'Laptop 15.6"' }, cs: { title: 'Laptop 15,6"' }, uk: { title: 'Laptop 15,6"' } };
+    const bare = { value: '3.40', unit: 'GHz', translations: { en: '3.40 GHz', cs: '3,40 GHz', uk: '3,40 GHz' } };
+    const translated = { value: 'Up to 16 GB', translations: { cs: 'Až 16 GB', uk: 'До 16 ГБ' } };
+    const shown = () => [facetOptionLabel(row), translatedText(card, 'title'), attributeValue(bare), attributeUnit(bare), attributeValue(translated)];
+
+    setLocale('en');
+    assert.deepEqual(shown(), ['1,200 TB', 'Laptop 15.6"', '3.40 GHz', null, 'Až 16 GB']);
+    setLocale('uk');
+    assert.deepEqual(shown(), ['1\u00a0200 TB', 'Laptop 15,6"', '3,40 GHz', null, 'До 16 ГБ']);
+});

@@ -85,6 +85,12 @@ class CategoryStandardBotTest extends TestCase
         // Two variants named at once: the value stays as written.
         $this->assertSame('UDIMM or RDIMM', $standard->standardValue($module, 'UDIMM or RDIMM', 'UDIMM / RDIMM / SO-DIMM'));
         $this->assertSame('1.2 V', $standard->standardValue($this->definition('voltage', 'text', 'V'), '1.2v', '1.2 V'));
+        // A text is its own row of a filter: a value written as the example is never written away from it, only its unit is
+        // put right. A number has one row however it is written (decision of 2026-12-17).
+        $speed = $this->definition('memory_speed');
+        $this->assertSame(['28 Gbps', '28 Gbps', '1000 W', '4.00 GHz'], [$standard->standardValue($speed, '28 Gbps', '28 Gbps'),
+            $standard->standardValue($speed, '28gbps', '28 Gbps'), $standard->standardValue($speed, '1000 W', '1000 W'),
+            $standard->standardValue($speed, '4.00 GHz', '5.6 GHz')]);
     }
 
     public function test_the_card_reports_each_field_and_the_product_gets_the_standard_values(): void

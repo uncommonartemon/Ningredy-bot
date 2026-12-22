@@ -26,10 +26,27 @@ final class RelatedCatalogForms
         return [
             TextInput::make('label')->label(__('Название'))->required()->maxLength(255),
             self::attributeGroupSelect(),
-            Select::make('data_type')->label(__('Тип данных'))->options(self::dataTypes())->default('text')->required(),
+            self::dataTypeSelect(),
             TextInput::make('default_unit')->label(__('Единица по умолчанию'))->maxLength(24),
             self::aliasesField(),
         ];
+    }
+
+    /**
+     * The kind of value a characteristic holds. Changing it, or the unit, reads the values again (decision of
+     * 2026-12-17, `AttributeDefinition::readValuesAgain()`): their texts stay, their filter rows follow the new type.
+     */
+    public static function dataTypeSelect(): Select
+    {
+        return Select::make('data_type')->label(__('Тип данных'))->options(self::dataTypes())->default('text')->required()
+            ->helperText(__('При смене типа или единицы значения читаются заново: у числа фильтр показывает само число с единицей, а слова после него остаются в карточке.'))
+            // «1» of a count would become «Yes» for good while «4» stays a text nobody can tick; the chat refuses the same.
+            ->rules([fn (?Model $record, Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($record, $get): void {
+                $definition = $record instanceof AttributeDefinition ? $record : AttributeDefinition::query()->find($get('id'));
+                if ($value === 'boolean' && $definition?->exists && $definition->getOriginal('data_type') !== 'boolean' && ! $definition->everyValueAnswers()) {
+                    $fail(__('Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).'));
+                }
+            }]);
     }
 
     /** @return array<string, string> The kinds of value a characteristic holds, as the admin names them. */

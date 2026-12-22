@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Catalog\CategoryStandard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
@@ -225,8 +226,7 @@ final class CardTranslationState
         $text = trim((string) $value->value);
         $unit = trim((string) ($value->unit ?: $value->definition?->default_unit));
 
-        return $unit !== '' && preg_match('/^[\d\s.,]+$/', $text) === 1 && preg_match('/\p{Cyrillic}/u', $unit) === 1
-            ? $text.' '.$unit : $text;
+        return preg_match('/\p{Cyrillic}/u', $unit) === 1 ? CategoryStandard::written($text, $unit) : $text;
     }
 
     /**

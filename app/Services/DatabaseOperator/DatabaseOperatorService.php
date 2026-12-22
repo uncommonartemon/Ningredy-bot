@@ -37,6 +37,7 @@ use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\Measure;
 use App\Services\Catalog\YesNo;
 use App\Services\Products\CatalogEditRevision;
 use App\Services\Products\CatalogLocales;
@@ -47,7 +48,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -787,24 +787,23 @@ class DatabaseOperatorService
         if ($row instanceof AttributeDefinition && $row->exists && $row->isDirty('is_variant')) {
             $this->assert(! $row->values()->exists(), 'is_variant', 'Область характеристики со значениями меняется только с явным переносом самих значений.');
         }
-        if ($row instanceof AttributeDefinition && $row->exists && $row->isDirty('data_type')) {
-            $this->assert(! $row->values()->exists(), 'data_type', 'Тип характеристики со значениями меняется только с явным преобразованием значений.');
+        if ($row instanceof AttributeDefinition && $row->exists && $row->isDirty('data_type') && $row->data_type === 'boolean') {
+            // A new type or unit reads the values again (AttributeDefinition::readValuesAgain, decision of 2026-12-17), so text
+            // and number change places freely. A yes/no characteristic takes only answers: a value that is none would stay there
+            // as a text nobody can tick.
+            $this->assert($row->everyValueAnswers(), 'data_type', 'Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).');
         }
         if ($row instanceof AttributeValue) {
             $this->assert((bool) $row->product_id !== (bool) $row->product_variant_id, 'owner', 'Значение принадлежит либо товару, либо одной комплектации.');
             $definition = AttributeDefinition::query()->findOrFail($row->attribute_definition_id);
             $this->assert((bool) $definition->is_variant === (bool) $row->product_variant_id, 'owner', 'Область значения должна совпадать с областью характеристики.');
-            if ($row->isDirty('value')) {
-                $row->normalized_value = Str::lower(trim($row->value));
-                if (! array_key_exists('numeric_value', $values)) {
-                    $row->numeric_value = $definition->data_type === 'number' && is_numeric($row->value) ? $row->value : null;
-                }
-            }
-            // The answer is the value's own: the value reads it again on saving, whoever writes (AttributeValue::saving),
-            // so a boolean_value given beside a value that says otherwise would not stay. «1» and «0» only for a yes/no type.
+            // The cell, the answer and the number are the value's own: the value reads them again on saving, whoever writes
+            // (AttributeValue::read), so a normalized_value, numeric_value or boolean_value given beside a value that says
+            // otherwise would not stay. «1» and «0» are answers only of a yes/no type.
             $row->boolean_value = YesNo::read((string) $row->value, digits: $definition->data_type === 'boolean');
             if ($definition->data_type === 'number') {
-                $this->assert(is_numeric($row->numeric_value), 'numeric_value', 'Для числовой характеристики нужно числовое значение.');
+                $this->assert(Measure::read((string) $row->value, $row->unit, $definition->default_unit) !== null, 'value',
+                    'Значение числовой характеристики начинается с одного числа: «16 GB», «3.4 GHz», «16 GB (2 × 8 GB)».');
             }
             if ($definition->data_type === 'boolean') {
                 $this->assert($row->boolean_value !== null, 'boolean_value', 'Значение логической характеристики начинается с Yes или No (или равно 1 или 0).');

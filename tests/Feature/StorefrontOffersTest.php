@@ -225,7 +225,8 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame([1, 1, 0], [$count($column('condition'), 'new'), $count($column('condition'), 'used'), $count($column('condition'), 'refurbished')]);
         $this->assertSame([1, 1, 0], [$count($column('stock'), 'in_stock'), $count($column('stock'), 'preorder'), $count($column('stock'), 'out_of_stock')]);
         $memory = collect($facets['attributes'])->firstWhere('key', 'ram')['options'] ?? [];
-        $this->assertSame([1, 1, 0], [$count($memory, '16'), $count($memory, '8'), $count($memory, '32')]);
+        // A bare number of a characteristic in GB is the row of that many GB (decision of 2026-12-17).
+        $this->assertSame([1, 1, 0], [$count($memory, '16 gb'), $count($memory, '8 gb'), $count($memory, '32 gb')]);
         $this->assertSame([1000, 2000], [(int) $facets['price']['min'], (int) $facets['price']['max']]);
         // Nor does the list find the model by the hidden offer.
         $this->assertSame(0, $this->props('/catalog?condition[]=refurbished')['products']['total']);

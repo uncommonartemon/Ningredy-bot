@@ -454,6 +454,7 @@ class CatalogCorrectionsTest extends TestCase
             ['id' => 'type', 'key' => 'max_turbo_frequency', 'type' => 'number', 'unit' => 'GHz', 'group' => 'Processor', 'en' => 'Maximum turbo frequency',
                 'cs' => 'Maximální turbo frekvence', 'ru' => 'Турбочастота', 'de' => 'ignored'],
             ['id' => 'czech', 'key' => 'max_turbo_frequency', 'uk' => 'Турбочастота процесора', 'cs' => 'Турбо'],
+            ['id' => 'answers', 'key' => 'core_voltage', 'type' => 'boolean'],
             ['id' => 'trace', 'key' => 'turbo_boost_note', 'do' => 'delete'],
             ['id' => 'values', 'key' => 'core_voltage', 'do' => 'delete'],
             ['id' => 'form', 'key' => 'socket_note', 'do' => 'delete'],
@@ -474,6 +475,8 @@ class CatalogCorrectionsTest extends TestCase
         $this->assertSame(['uk'], app(CatalogNames::class)->missing()['definition.'.$turbo->id]['locales'] ?? null);
         $skipped = array_column($result['skipped'], 'text', 'line');
         $this->assertSame('название на cs «Турбо» не годится', $skipped['czech']);
+        // «1.2 V» is no answer: as a yes/no characteristic it would stay a text nobody can tick.
+        $this->assertSame('у «core_voltage» есть значения, которые не «да» и не «нет»', $skipped['answers']);
         // A row of a category with neither mark is a trace, not a use.
         $this->assertNull($unused->fresh());
         $this->assertSame('у «core_voltage» ещё 1 значений', $skipped['values']);

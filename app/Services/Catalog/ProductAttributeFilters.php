@@ -27,6 +27,9 @@ final class ProductAttributeFilters
     /** @var array<string, string>|null */
     private ?array $labels = null;
 
+    /** @var array<string, ?string>|null key => unit of every characteristic of the type `number` */
+    private ?array $numbers = null;
+
     /**
      * The characteristics worth filtering by in a category and the kinds under it, in the
      * order the card shows them, each with the values its products carry. Only those of the
@@ -55,16 +58,15 @@ final class ProductAttributeFilters
 
         $rows = $this->values($categories)
             ->select(['attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.translations',
-                'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value'])
-            ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.unit) as unit')
+                'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_definitions.data_type',
+                'attribute_definitions.default_unit', 'attribute_values.normalized_value'])
+            ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.unit) as unit, MIN(attribute_values.numeric_value) as number')
             ->groupBy('attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.translations',
-                'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value')
+                'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_definitions.data_type',
+                'attribute_definitions.default_unit', 'attribute_values.normalized_value')
             ->get()
-            // «Да» and «Нет» are named by the word in the admin's language, never by the first card's spelling (decision of 2026-12-14).
             ->each(function (object $row): void {
-                if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
-                    [$row->option_label, $row->unit] = [YesNo::word($answer, app()->getLocale()), null];
-                }
+                $row->option_label = $this->optionLabel($row);
             });
         $productsWith = $this->values($categories)->groupBy('attribute_definitions.key')
             ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT products.id) as products')
@@ -82,8 +84,10 @@ final class ProductAttributeFilters
                 'group' => AttributePresentation::group($groups->get($values->first()->attribute_group_id)),
                 'options' => $values->sortBy([
                     fn (object $left, object $right): int => YesNo::place($left->normalized_value) <=> YesNo::place($right->normalized_value),
+                    // A number by its size, before the values that are no number (decision of 2026-12-17): 500, 600, 1,200.
+                    fn (object $left, object $right): int => [self::size($left) === null, self::size($left)] <=> [self::size($right) === null, self::size($right)],
                     fn (object $left, object $right): int => mb_strtolower((string) $left->option_label) <=> mb_strtolower((string) $right->option_label),
-                ])->mapWithKeys(fn (object $value): array => [(string) $value->normalized_value => $this->optionLabel($value)])->all(),
+                ])->mapWithKeys(fn (object $value): array => [(string) $value->normalized_value => (string) $value->option_label])->all(),
             ]);
 
         return $this->byCategory[$categoryId] = AttributePresentation::sort($attributes)
@@ -119,18 +123,32 @@ final class ProductAttributeFilters
             ->all();
     }
 
-    /** A chosen value as the list shows it: «16 GB», not its normalized «16 gb»; «Да», not the first card's «Yes, XMP 3.0». */
+    /** A chosen value as the list shows it: «16 GB», not its cell «16 gb»; «Да», not the first card's «Yes, XMP 3.0». */
     public function optionName(string $key, string $value): string
     {
-        if (($answer = YesNo::ofKey(YesNo::cell($value))) !== null) {
+        $value = $this->cell($key, $value);
+        if (($answer = YesNo::ofKey($value)) !== null) {
             return YesNo::word($answer, app()->getLocale());
         }
-        $label = DB::table('attribute_values')
+        $row = DB::table('attribute_values')
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
             ->where('attribute_definitions.key', $key)->where('attribute_values.normalized_value', $value)
-            ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.unit) as unit')->first();
+            ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.unit) as unit, MIN(attribute_values.numeric_value) as number,'
+                .' MIN(attribute_definitions.data_type) as data_type, MIN(attribute_definitions.default_unit) as default_unit')->first();
+        if ($row?->option_label === null) {
+            return $value;
+        }
+        $row->normalized_value = $value;
 
-        return $label?->option_label === null ? $value : $this->optionLabel($label);
+        return $this->optionLabel($row);
+    }
+
+    /** The row a ticked value stands for: an old spelling of an answer or a number ticks its row (`FilterableAttributes::chosen()`). */
+    public function cell(string $key, string $value): string
+    {
+        $this->numbers ??= DB::table('attribute_definitions')->where('data_type', 'number')->pluck('default_unit', 'key')->all();
+
+        return FilterableAttributes::chosen($value, array_key_exists($key, $this->numbers) ? 'number' : null, $this->numbers[$key] ?? null);
     }
 
     /** Values of filterable characteristics of products in these categories, own or of a configuration. */
@@ -152,11 +170,24 @@ final class ProductAttributeFilters
         return LocalizedName::pick(is_array($translations) ? $translations : [], (string) $definition->label);
     }
 
-    private function optionLabel(object $value): string
+    /**
+     * A row as the list names it, never by the first card's spelling: «Да» and «Нет» by the word, a number by its cell,
+     * both as the admin's language writes them (decisions of 2026-12-14 and 2026-12-17); any other value as written,
+     * a bare number with its unit.
+     */
+    private function optionLabel(object $row): string
     {
-        $label = trim((string) $value->option_label);
-        $unit = trim((string) ($value->unit ?? ''));
+        if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
+            return YesNo::word($answer, app()->getLocale());
+        }
 
-        return $unit !== '' && ! str_contains(mb_strtolower($label), mb_strtolower($unit)) ? "{$label} {$unit}" : $label;
+        return self::size($row) !== null ? Measure::label((string) $row->normalized_value, app()->getLocale(), $row->default_unit)
+            : CategoryStandard::written((string) $row->option_label, $row->unit);
+    }
+
+    /** A number's size, in the characteristic's own unit; null for a value that is no number. */
+    private static function size(object $row): ?float
+    {
+        return ($row->data_type ?? null) === 'number' && ($row->number ?? null) !== null ? (float) $row->number : null;
     }
 }

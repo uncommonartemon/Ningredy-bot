@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\AttributeDefinitions\Schemas;
 
 use App\Filament\Schemas\RelatedCatalogForms;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Fieldset;
@@ -26,7 +25,7 @@ class AttributeDefinitionForm
                         ->schema([
                             TextInput::make('label')->label(__('Название'))->required()->maxLength(255),
                             RelatedCatalogForms::attributeGroupSelect(),
-                            Select::make('data_type')->label(__('Тип данных'))->options(RelatedCatalogForms::dataTypes())->default('text')->required(),
+                            RelatedCatalogForms::dataTypeSelect(),
                             TextInput::make('default_unit')->label(__('Единица по умолчанию'))->maxLength(24),
                             RelatedCatalogForms::aliasesField(),
                             Fieldset::make(__('Названия на витрине'))

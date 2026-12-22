@@ -86,7 +86,7 @@ class CardHighlights
         return array_values(array_map(fn (array $attribute): array => [
             'key' => (string) $attribute['key'],
             'name' => (string) $attribute['label'],
-            'value' => trim($attribute['value'].' '.($attribute['unit'] ?? '')),
+            'value' => CategoryStandard::written((string) $attribute['value'], $attribute['unit'] ?? null),
         ], SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant)));
     }
 }

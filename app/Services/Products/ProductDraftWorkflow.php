@@ -23,6 +23,7 @@ use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\AttributeKeeper;
 use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\Measure;
 use App\Services\Catalog\RepeatedColumns;
 use App\Services\Telegram\TelegramCatalogDraftMedia;
 use App\Services\Telegram\TelegramCatalogEditor;
@@ -629,7 +630,7 @@ class ProductDraftWorkflow
 
                 continue;
             }
-            [$dataType, $numericValue, $unit] = $this->typedValue($attributeKey, (string) $rawValue);
+            [$dataType, $unit] = $this->typeOf($attributeKey, (string) $rawValue);
             $isVariantAttribute = in_array($attributeKey, self::FILTERABLE_ATTRIBUTE_KEYS, true);
             $definition = AttributeDefinition::query()->firstOrCreate(
                 ['key' => $attributeKey],
@@ -648,9 +649,9 @@ class ProductDraftWorkflow
             // The category's standard writes the value (decision of 2026-11-13): the variant its example
             // names, a number with the characteristic's own unit («16гб» is «16 GB»).
             $rawValue = $standard->standardValue($definition, (string) $rawValue, $examples[$definition->id] ?? null);
-            if ($numericValue === null && $definition->data_type === 'number') {
-                [$dataType, $numericValue, $unit] = $this->numberByDefinition($definition, (string) $rawValue);
-            }
+            // A number keeps the characteristic's unit beside it; the value itself reads its cell and number (AttributeValue::read).
+            $unit = $definition->data_type === 'number' && Measure::read((string) $rawValue, null, $definition->default_unit) !== null
+                ? $definition->default_unit : null;
             // A characteristic without a group gets the one proposed for it, new or not (decision
             // of 2026-11-13); a group someone set stays.
             if ($definition->attribute_group_id === null && is_array($specification)) {
@@ -699,7 +700,7 @@ class ProductDraftWorkflow
                     fn (mixed $text): bool => is_string($text) && trim($text) !== ''), ...$valueTranslations];
             }
             $owner = $belongsToVariant ? $variant->attributes() : $product->attributes();
-            $typedFields = ['numeric_value' => $numericValue, 'unit' => $unit];
+            $typedFields = ['unit' => $unit];
             if ($variantScoped) {
                 $existing = $owner->where('attribute_definition_id', $definition->id)->first();
                 $suppliedUnit = is_array($specification) && array_key_exists('unit', $specification)
@@ -720,7 +721,6 @@ class ProductDraftWorkflow
                     'product_id' => $belongsToVariant ? null : $product->id,
                     'product_variant_id' => $belongsToVariant ? $variant->id : null,
                     'value' => trim((string) $rawValue),
-                    'normalized_value' => Str::lower(trim((string) $rawValue)),
                     ...$typedFields,
                     // Replaced, not merged, when the value is new: a translation of an
                     // older value must not survive next to a new English value.
@@ -816,41 +816,21 @@ class ProductDraftWorkflow
         };
     }
 
-    private function typedValue(string $key, string $value): array
+    /**
+     * The type and unit a new characteristic is created with: a number in its unit when its first value
+     * reads as one (`Measure`, decision of 2026-12-17), text otherwise. An existing characteristic keeps its own.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private function typeOf(string $key, string $value): array
     {
-        $numberKeys = ['ram', 'storage', 'screen_size', 'refresh_rate'];
-
-        if (! in_array($key, $numberKeys, true) || preg_match('/(\d+(?:[.,]\d+)?)/', $value, $matches) !== 1) {
-            return ['text', null, null];
-        }
-
-        $number = (float) str_replace(',', '.', $matches[1]);
-        $lower = Str::lower($value);
         $unit = match ($key) {
             'ram', 'storage' => 'GB',
             'screen_size' => 'inch',
             'refresh_rate' => 'Hz',
+            default => null,
         };
 
-        if ($key === 'storage' && Str::contains($lower, ['tb', 'тб'])) {
-            $number *= 1024;
-        }
-
-        return ['number', $number, $unit];
-    }
-
-    /** A value of a numeric definition: its first number in the definition's unit (terabytes become gigabytes). */
-    private function numberByDefinition(AttributeDefinition $definition, string $value): array
-    {
-        if (preg_match('/(\d+(?:[.,]\d+)?)/', $value, $matches) !== 1) {
-            return ['text', null, null];
-        }
-        $number = (float) str_replace(',', '.', $matches[1]);
-        $unit = $definition->default_unit;
-        if ($unit === 'GB' && Str::contains(Str::lower($value), ['tb', 'тб'])) {
-            $number *= 1024;
-        }
-
-        return ['number', $number, $unit];
+        return $unit !== null && Measure::read($value, null, $unit) !== null ? ['number', $unit] : ['text', null];
     }
 }

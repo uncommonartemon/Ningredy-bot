@@ -13,6 +13,7 @@ use App\Services\Ai\ProductSearchCancellation;
 use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\LocalNumbers;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\PhotoSourceNotice;
 use App\Services\Products\ProductCatalogIdentity;
@@ -176,7 +177,7 @@ class DraftTelegramPresenter
         // The card is written in English (CatalogLocales::CONTENT_SOURCE) and shown in the
         // language the admin chose for Telegram when the bot made that translation
         // (operator, 2026-11-01: English is the source, not what the operator reads).
-        $description = trim(CatalogLocales::cardText($draft->translations, 'description', $draft->description, CatalogLocales::telegramCardLocale()));
+        $description = trim(LocalNumbers::cardText($draft->translations, 'description', $draft->description, CatalogLocales::telegramCardLocale()));
         // Truncate raw text before escaping; never cut an HTML entity/tag.
         $description = mb_substr($description, 0, 1800);
         while (strlen(htmlspecialchars($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) > 3500) {
@@ -589,7 +590,7 @@ class DraftTelegramPresenter
         // words around it stay the operator's.
         $locale = CatalogLocales::telegramCardLocale();
         $translated = CatalogLocales::specificationTranslations($draft->translations)[$locale] ?? [];
-        $title = CatalogLocales::cardText($draft->translations, 'title', $draft->title, $locale);
+        $title = LocalNumbers::cardText($draft->translations, 'title', $draft->title, $locale);
         $specifications = implode("\n", AttributePresentation::lines(
             AttributePresentation::specifications($draft->specifications ?? [])->take(6)
                 ->map(fn (array $item): array => [...$item,
@@ -599,7 +600,8 @@ class DraftTelegramPresenter
                 '%s %s: %s',
                 SpecificationEmoji::for((string) ($item['key'] ?? $item['name'] ?? '')),
                 $translated[$item['key'] ?? '']['name'] ?? $item['name'],
-                $translated[$item['key'] ?? '']['value'] ?? $item['value'],
+                // With the numbers as the reader writes them (decision of 2026-12-17).
+                LocalNumbers::in((string) ($translated[$item['key'] ?? '']['value'] ?? $item['value']), (string) $item['value'], $locale),
             )));
         $galleryCount = $draft->media()->count();
         $primarySourceUrl = trim((string) $draft->primary_source_url);
@@ -691,7 +693,7 @@ class DraftTelegramPresenter
         $fixed = $header."\n\n".$footer.$usageFootnote;
         $available = max(0, 1024 - mb_strlen($fixed) - 8);
         $body = implode("\n\n", array_filter([
-            self::clip(CatalogLocales::cardText($draft->translations, 'description', $draft->description, $locale), (int) floor($available * 0.55)),
+            self::clip(LocalNumbers::cardText($draft->translations, 'description', $draft->description, $locale), (int) floor($available * 0.55)),
             $specifications !== '' ? "⚙️ Характеристики:\n".$specifications : null,
         ]));
 
@@ -736,7 +738,7 @@ class DraftTelegramPresenter
     public function sendDetails(TelegramClient $telegram, string $chatId, ProductDraft $draft): void
     {
         $lines = ["📋 Черновик #{$draft->id}: {$draft->title}",
-            CatalogLocales::cardText($draft->translations, 'description', $draft->description, CatalogLocales::telegramCardLocale())];
+            LocalNumbers::cardText($draft->translations, 'description', $draft->description, CatalogLocales::telegramCardLocale())];
         if (($photoNotice = $this->photoNotice($draft, false)) !== '') {
             $lines[] = 'ℹ️ '.$photoNotice;
         }

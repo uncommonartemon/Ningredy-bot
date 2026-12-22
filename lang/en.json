@@ -274,6 +274,7 @@
     "Число": "Number",
     "Да/нет": "Yes/no",
     "Единица по умолчанию": "Default unit",
+    "При смене типа или единицы значения читаются заново: у числа фильтр показывает само число с единицей, а слова после него остаются в карточке.": "When the type or the unit changes, the values are read again: for a number the filter shows the number with its unit, and the words after it stay on the card.",
     "Порядок": "Order",
     "Показывать в фильтрах": "Show in filters",
     "Ключ": "Key",
@@ -1486,5 +1487,6 @@
     "Так этот бренд могут написать в карточке: бот поставит товару этот бренд и не создаст второй.": "This is how the brand may be written on a card: the bot gives the product this brand and does not create a second one.",
     "Цвет «:value» спорит с цветом конфигурации «:column»: цвет хранит сама конфигурация.": "Colour «:value» contradicts the variant's colour «:column»: the variant itself keeps the colour.",
     "«:name» — это бренд «:other»: один производитель — один бренд.": "«:name» is the brand «:other»: one maker is one brand.",
-    "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Save the variant's new colour first, then enter «:value» in the product specifications: they are written before the variants."
+    "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Save the variant's new colour first, then enter «:value» in the product specifications: they are written before the variants.",
+    "Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).": "The type “Yes/no” is only for a characteristic whose every value begins with Yes or No (or is 1 or 0)."
 }

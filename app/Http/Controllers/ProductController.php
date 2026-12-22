@@ -7,6 +7,7 @@ use App\Models\ProductMedia;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CustomerPricing;
+use App\Services\Catalog\LocalNumbers;
 use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
 use App\Services\Catalog\SaidOnce;
@@ -55,7 +56,8 @@ class ProductController extends Controller
                 'title' => $product->title,
                 'model' => $product->model,
                 'description' => $product->description,
-                'translations' => $product->translations ?? [],
+                // With the numbers as each reader writes them (decision of 2026-12-17); English stays as written.
+                'translations' => LocalNumbers::fields($product->translations, ['title' => $product->title, 'description' => $product->description]),
                 'type' => $product->product_type,
                 'brand' => $product->brand ? [...$product->brand->only(['name', 'country', 'website_url']),
                     'country_translations' => $product->brand->country_translations ?? []] : null,
@@ -90,7 +92,9 @@ class ProductController extends Controller
                     'gtin' => $variant->gtin,
                     'color' => $variant->color,
                     'condition' => $variant->condition,
-                    'translations' => $variant->translations ?? [],
+                    // The page reads a configuration's own title and description before the product's (Show.vue).
+                    'translations' => LocalNumbers::fields($variant->translations, ['name' => $variant->name, 'color' => $variant->color],
+                        before: ['title' => $product->title, 'description' => $product->description]),
                     'currency' => $variant->currency ?: 'CZK',
                     'stock_status' => $variant->stock_status,
                     'quantity' => $variant->quantity,

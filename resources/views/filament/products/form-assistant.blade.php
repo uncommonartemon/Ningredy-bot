@@ -218,7 +218,7 @@
                                     <span class="product-form-assistant__proposal-kind">{{ __('product-assistant.kinds.' . ($proposal['kind'] ?? 'attribute')) }}</span>
                                     <span class="product-form-assistant__proposal-label">{{ $proposal['label'] ?? '' }}</span>
                                     @if (isset($proposal['value']) && is_scalar($proposal['value']))
-                                        <span class="product-form-assistant__hint">{{ $proposal['value'] }} {{ is_scalar($proposal['unit'] ?? null) ? $proposal['unit'] : '' }}</span>
+                                        <span class="product-form-assistant__hint">{{ \App\Services\Catalog\CategoryStandard::written((string) $proposal['value'], is_scalar($proposal['unit'] ?? null) ? (string) $proposal['unit'] : null) }}</span>
                                     @endif
                                     @php
                                         $proposedGroup = is_array($proposal['group'] ?? null) ? $proposal['group'] : [];

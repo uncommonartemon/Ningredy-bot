@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
+use App\Services\Catalog\CategoryStandard;
 use App\Services\Products\CatalogPhotoSelection;
 use App\Services\Products\ProductCondition;
 use Illuminate\Support\Facades\Storage;
@@ -196,14 +197,10 @@ class ProductCardPresenter
         $specs = implode("\n", AttributePresentation::lines(collect(AttributePresentation::values($attributes)),
             function (array $attribute): string {
                 $emoji = SpecificationEmoji::for($attribute['key'] ?? $attribute['label']);
-                // The value often already spells out its own unit (e.g. "16 GB
-                // DDR5 (2 x 8 GB)", "180 Hz") - appending the separate $unit
-                // column unconditionally then doubles it ("... GB GB").
-                $unitAlreadyInValue = $attribute['unit']
-                    && str_contains(mb_strtolower((string) $attribute['value']), mb_strtolower((string) $attribute['unit']));
-                $unitSuffix = $attribute['unit'] && ! $unitAlreadyInValue ? ' '.$attribute['unit'] : '';
+                // Only a bare number gets its unit: «16 GB DDR5 (2 x 8 GB)» and «1 TB» of a characteristic in GB say theirs.
+                $value = CategoryStandard::written((string) $attribute['value'], $attribute['unit']);
 
-                return "{$emoji} {$attribute['label']}: {$attribute['value']}{$unitSuffix}";
+                return "{$emoji} {$attribute['label']}: {$value}";
             }));
         $sources = $product->sources->pluck('url')->filter()->take(3)
             ->map(fn (string $url): string => "• {$url}")->implode("\n");

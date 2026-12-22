@@ -299,6 +299,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               it is added.
             - A yes/no fact is written starting with Yes or No, its note after it («Yes, XMP 3.0», «No (non-ECC)»): the filters
               show one «Да» and one «Нет» for all such values, and the card shows each value as written.
+            - A numeric fact is written starting with its number and unit, a note may follow («16 GB (2 × 8 GB)»): the server
+              reads the number itself, and the filters show one row per number.
 
             When a message starts with "[Пользователь ответил (Reply) на сообщение бота: ...]" - the user
             used Telegram's Reply feature on that exact earlier bot message. Treat its quoted text as the

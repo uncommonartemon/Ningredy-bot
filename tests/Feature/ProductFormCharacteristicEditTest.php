@@ -6,6 +6,7 @@ use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
 use App\Models\Category;
+use App\Models\Product;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -65,5 +66,27 @@ class ProductFormCharacteristicEditTest extends TestCase
             data: ['aliases' => [$definition->key === 'ram' ? 'storage' : 'ram']])
             ->assertHasActionErrors(['aliases']);
         $this->assertNull($definition->fresh()->aliases);
+    }
+
+    /** Decision of 2026-12-17: a new type reads the values again, and «16 GB» would stay under «Yes/no» as a text nobody can tick. */
+    public function test_a_characteristic_with_values_that_are_no_answers_does_not_become_yes_or_no(): void
+    {
+        $page = Livewire::test(CreateProduct::class)->set('data.category_id', Category::query()->where('slug', 'laptops')->value('id'));
+        $variantKey = array_key_first($page->get('data.variants'));
+        $rowKey = array_key_first($page->get("data.variants.$variantKey.attributes"));
+        $definition = AttributeDefinition::query()->findOrFail($page->get("data.variants.$variantKey.attributes.$rowKey.attribute_definition_id"));
+        $type = $definition->data_type;
+        $product = Product::query()->create(['title' => 'Fixture', 'category_id' => Category::query()->where('slug', 'laptops')->value('id'),
+            'product_type' => 'laptop', 'status' => 'published', 'is_active' => true]);
+        $value = $product->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => '16 GB']);
+        $pencil = TestAction::make('editOption')->schemaComponent("variants.$variantKey.attributes.$rowKey.attribute_definition_id");
+
+        $page->callAction($pencil, data: ['data_type' => 'boolean'])->assertHasActionErrors(['data_type']);
+        $this->assertSame([$type, '16 GB'], [$definition->fresh()->data_type, $value->fresh()->value]);
+
+        $value->update(['value' => 'Yes, 16 GB']);
+        // The dialog is still open with the type chosen: every value is an answer now, and it is saved.
+        $page->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame('boolean', $definition->fresh()->data_type);
     }
 }
