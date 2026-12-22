@@ -19,12 +19,14 @@ use App\Services\Ai\ActivityAwareOpenAiGateway;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\AiUsageReporter;
 use App\Services\Ai\GoogleSearchByGemini;
+use App\Services\Ai\GoogleSearchUnanswered;
 use App\Services\Ai\GoogleSearchUnavailable;
 use App\Services\Ai\StreamingProductResearch;
 use App\Services\Ai\WebSearchTools;
 use App\Services\BotHealth;
 use App\Services\Products\PublicProductUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Gateway\StepResponse;
@@ -285,14 +287,120 @@ class GoogleSearchByGeminiTest extends TestCase
     {
         $update = $this->update();
         config(['ai.providers.gemini.key' => self::FAKE_KEY]);
-        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => 'I cannot search.']]], 'finishReason' => 'STOP']],
-            'usageMetadata' => ['promptTokenCount' => 50, 'candidatesTokenCount' => 5]])]);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response($this->notSearched())]);
         try {
             app(GoogleSearchByGemini::class)->search('nothing', $update->id);
             $this->fail('An answer without a Google search must not pass as results.');
         } catch (GoogleSearchUnavailable $unavailable) {
+            $this->assertInstanceOf(GoogleSearchUnanswered::class, $unavailable);
             $this->assertSame('Gemini ответил, не выполнив поиск в Google', $unavailable->getMessage());
         }
+        // Asked twice, the second time told what went wrong; both are paid for and both are counted.
+        $asked = Http::recorded()->map(fn (array $pair): string => (string) $pair[0]->data()['contents'][0]['parts'][0]['text'])->all();
+        $this->assertCount(2, $asked);
+        $this->assertStringNotContainsString('without a search', $asked[0]);
+        $this->assertStringContainsString('Query: nothing', $asked[1]);
+        $this->assertStringContainsString('The last answer to this query came without a search', $asked[1]);
+        $this->assertSame(['failed', 'failed'], AiRun::query()->where('provider', 'gemini')->pluck('status')->all());
+        $this->assertSame(100, app(AiUsageReporter::class)->forTelegramUpdate($update->id)['tokens']['input']);
+    }
+
+    /**
+     * 85 of 100 product searches lost Google half-way: the model's thinking filled the limit of an answer, nothing was
+     * searched, and one such query took the whole request off Google (decision of 2026-12-22).
+     */
+    public function test_an_answer_has_room_for_the_pages_after_the_thinking(): void
+    {
+        config(['ai.providers.gemini.key' => self::FAKE_KEY]);
+        $this->fakeGoogle();
+
+        app(GoogleSearchByGemini::class)->search('21M7002LCK', $this->update()->id);
+
+        Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), ':generateContent')
+            && $request->data()['generationConfig']['maxOutputTokens'] >= 6000);
+    }
+
+    public function test_a_query_answered_on_the_second_ask_is_a_search_like_any_other(): void
+    {
+        $update = $this->update();
+        config(['ai.providers.gemini.key' => self::FAKE_KEY]);
+        $this->fakeGoogle(before: [$this->notSearched('MAX_TOKENS')]);
+
+        $found = json_decode((string) (new SearchGoogle($update->id, 'product_research', 3))->handle(new Request(['query' => '21M7002LCK'])), true);
+
+        $this->assertTrue($found['ok']);
+        $this->assertSame('https://shop-one.example/p/e14', $found['results'][0]['url']);
+        $this->assertSame(['Gemini ответил, не выполнив поиск в Google (MAX_TOKENS)', null], AiRun::query()->where('provider', 'gemini')->pluck('error')->all());
+        $this->assertSame(['results'], ProductSourceAttempt::query()->where('actor', WebSearchTools::ACTOR)->pluck('decision')->all());
+    }
+
+    public function test_one_query_without_an_answer_leaves_the_request_on_google_and_several_do_not(): void
+    {
+        $update = $this->update();
+        config(['ai.providers.gemini.key' => self::FAKE_KEY, 'services.telegram.bot_token' => '']);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response($this->notSearched())]);
+        $tool = new SearchGoogle($update->id, 'product_research', 10);
+        $ask = fn (string $query): array => json_decode((string) $tool->handle(new Request(['query' => $query])), true);
+
+        $first = $ask('"21M7002LCK" -site:shop.example');
+
+        // The agent is told what happened and how to go on; the request keeps Google.
+        $this->assertSame([false, 9], [$first['ok'], $first['searches_left']]);
+        $this->assertStringContainsString('search again with other words', $first['error']);
+        $this->assertTrue(app(WebSearchTools::class)->delegated($update->id));
+        $line = ProductSourceAttempt::query()->where('actor', WebSearchTools::ACTOR)->sole();
+        $this->assertSame(['failed', 'unanswered'], [$line->status, $line->decision]);
+        $this->assertStringContainsString('без результата: Gemini ответил, не выполнив поиск в Google', $line->message);
+        // The search is not called broken for it, and the page says how often it happens.
+        $this->assertSame('up', $this->googleCheck()['state']);
+        $this->assertStringContainsString('попыток без результата: 2', $this->googleCheck()['detail']);
+
+        $ask('21M7002LCK');
+        try {
+            $ask('ThinkPad E14');
+            $this->fail('A third query without an answer is a search that does not work.');
+        } catch (GoogleSearchUnavailable) {
+            $this->assertFalse(app(WebSearchTools::class)->delegated($update->id));
+        }
+        $this->assertSame(['unanswered', 'unanswered', WebSearchTools::FALLBACK],
+            ProductSourceAttempt::query()->where('actor', WebSearchTools::ACTOR)->orderBy('id')->pluck('decision')->all());
+        // Now it is, though every single query was only an unanswered one.
+        $this->assertSame('down', $this->googleCheck()['state']);
+        $this->assertStringContainsString('не удался: Gemini ответил, не выполнив поиск в Google', $this->googleCheck()['detail']);
+    }
+
+    public function test_a_second_ask_cut_by_its_shorter_time_is_still_one_query_without_an_answer(): void
+    {
+        $update = $this->update();
+        config(['ai.providers.gemini.key' => self::FAKE_KEY]);
+        $asked = 0;
+        Http::fake(['generativelanguage.googleapis.com/*' => function () use (&$asked) {
+            return ++$asked === 1 ? Http::response($this->notSearched('MAX_TOKENS'))
+                : throw new ConnectionException('cURL error 28: Operation timed out');
+        }]);
+
+        $found = json_decode((string) (new SearchGoogle($update->id, 'product_research', 3))->handle(new Request(['query' => '21M7002LCK'])), true);
+
+        $this->assertFalse($found['ok']);
+        $this->assertTrue(app(WebSearchTools::class)->delegated($update->id));
+    }
+
+    public function test_links_that_do_not_open_are_not_asked_for_again(): void
+    {
+        $update = $this->update();
+        config(['ai.providers.gemini.key' => self::FAKE_KEY]);
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => 'A page.']]], 'finishReason' => 'STOP',
+                'groundingMetadata' => ['webSearchQueries' => ['21M7002LCK'],
+                    'groundingChunks' => [['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/CCC', 'title' => 'gone.example']]]]]]]),
+            'vertexaisearch.cloud.google.com/*' => Http::response('', 404),
+        ]);
+
+        $found = json_decode((string) (new SearchGoogle($update->id, 'product_research', 3))->handle(new Request(['query' => '21M7002LCK'])), true);
+
+        $this->assertFalse($found['ok']);
+        $this->assertTrue(app(WebSearchTools::class)->delegated($update->id));
+        $this->assertSame('ни одна из 1 ссылок, которые вернул Google, не открылась с сервера: HTTP 404', AiRun::query()->where('provider', 'gemini')->sole()->error);
     }
 
     public function test_the_status_page_names_who_searches_google_and_counts_the_week(): void
@@ -363,12 +471,27 @@ class GoogleSearchByGeminiTest extends TestCase
         $this->assertStringNotContainsString('SearchGoogle', (string) $agent->instructions());
     }
 
-    /** A grounded answer shaped like the Gemini API reference documents it, with its redirect links. */
-    private function fakeGoogle(): void
+    /** @return array<string, mixed> an answer of Gemini that ran no search */
+    private function notSearched(string $reason = 'STOP'): array
+    {
+        return ['candidates' => [['content' => ['parts' => [['text' => 'I cannot search.']]], 'finishReason' => $reason]],
+            'usageMetadata' => ['promptTokenCount' => 50, 'candidatesTokenCount' => 5]];
+    }
+
+    /**
+     * A grounded answer shaped like the Gemini API reference documents it, with its redirect links.
+     *
+     * @param  list<array<string, mixed>>  $before  what Gemini answers first
+     */
+    private function fakeGoogle(array $before = []): void
     {
         $redirect = 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/';
+        $answers = Http::sequence();
+        foreach ($before as $answer) {
+            $answers->push($answer);
+        }
         Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::response([
+            'generativelanguage.googleapis.com/*' => $answers->whenEmpty(Http::response([
                 'candidates' => [[
                     'content' => ['role' => 'model', 'parts' => [['text' => "Shop One lists the ThinkPad E14 Gen 6 21M7002LCK with 16 GB RAM.\nShop Two sells the same model 21M7002LCK."]]],
                     'finishReason' => 'STOP',
@@ -391,7 +514,7 @@ class GoogleSearchByGeminiTest extends TestCase
                 'usageMetadata' => ['promptTokenCount' => 120, 'candidatesTokenCount' => 80, 'toolUsePromptTokenCount' => 300,
                     'thoughtsTokenCount' => 40, 'totalTokenCount' => 540],
                 'modelVersion' => 'gemini-3.5-flash-lite',
-            ]),
+            ])),
             'vertexaisearch.cloud.google.com/grounding-api-redirect/AAA' => Http::response('', 302, ['Location' => 'https://shop-one.example/p/e14']),
             'vertexaisearch.cloud.google.com/grounding-api-redirect/BBB' => Http::response('', 302, ['Location' => 'https://shop-two.example/e14']),
             'vertexaisearch.cloud.google.com/grounding-api-redirect/CCC' => Http::response('', 404),

@@ -55,6 +55,8 @@ class BotHealth
      * (decision of 2026-11-27): Gemini while the switch is on and a key exists,
      * otherwise OpenAI's own web search. A request whose Gemini search failed
      * went on with OpenAI's search; those are counted with their last cause.
+     * One query without an answer is no failure of the service: the agent asked
+     * with other words. Several in one answer are, and the request left Google.
      *
      * @return array{key: string, label: string, state: string, detail: string, hint: string}
      */
@@ -81,21 +83,28 @@ class BotHealth
                 'Впишите ключ Gemini: «Настройки → AI».');
         }
         $since = now()->subDays(7);
-        $served = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search')
-            ->where('status', 'completed')->where('created_at', '>=', $since)->count();
+        $searches = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search');
+        $week = (clone $searches)->where('created_at', '>=', $since);
+        $served = (clone $week)->where('status', 'completed')->count();
+        $unanswered = (clone $week)->whereNotNull('activity->unanswered')->count();
         $fallbacks = ProductSourceAttempt::query()->where('actor', WebSearchTools::ACTOR)
             ->where('decision', WebSearchTools::FALLBACK)->where('created_at', '>=', $since);
         $fellBack = (clone $fallbacks)->count();
-        $lastCause = (string) ((clone $fallbacks)->latest('id')->first()?->output['reason'] ?? '');
-        $last = AiRun::query()->where('provider', 'gemini')->where('activity->stage', 'google_search')
-            ->whereIn('status', ['completed', 'failed'])->latest('id')->first();
+        $fallback = (clone $fallbacks)->latest('id')->first();
+        $lastCause = (string) ($fallback?->output['reason'] ?? '');
+        $last = $searches->whereIn('status', ['completed', 'failed'])->whereNull('activity->unanswered')->latest('id')->first();
         $detail = 'Gemini ('.$settings->googleSearchModel().', ключ '.($source === 'admin' ? 'из админки' : 'из .env').') ищет в Google для поиска товара. '
-            .'За 7 дней выполнено поисков: '.$served.'; запросов, перешедших на встроенный поиск OpenAI: '.$fellBack
+            .'За 7 дней выполнено поисков: '.$served.($unanswered > 0 ? ', попыток без результата: '.$unanswered : '').'; запросов, перешедших на встроенный поиск OpenAI: '.$fellBack
             .($lastCause !== '' ? ' (последняя причина: '.$lastCause.')' : '').'.';
 
-        if ($last?->status === 'failed') {
+        $failed = match (true) {
+            $last?->status === 'failed' => (string) $last->error,
+            $fallback !== null && ($last === null || $fallback->created_at->gt($last->created_at)) => $lastCause,
+            default => null,
+        };
+        if ($failed !== null) {
             return $this->result('google_search', 'Поиск в Google', 'down',
-                'Последний поиск через Gemini не удался: '.$last->error.'. Такой запрос продолжает встроенный поиск OpenAI. '.$detail,
+                'Последний поиск через Gemini не удался: '.$failed.'. Такой запрос продолжает встроенный поиск OpenAI. '.$detail,
                 'Проверьте ключ и квоту Gemini: «Настройки → AI».');
         }
 

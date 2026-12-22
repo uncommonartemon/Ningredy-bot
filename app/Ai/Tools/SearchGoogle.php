@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Services\Ai\GoogleSearchByGemini;
+use App\Services\Ai\GoogleSearchUnanswered;
 use App\Services\Ai\GoogleSearchUnavailable;
 use App\Services\Ai\ProductSearchCancellation;
 use App\Services\Ai\ProductSearchTimeBudget;
@@ -19,11 +20,19 @@ use Stringable;
  * one answer are capped like OpenAI's own search was (max_tool_calls counts
  * only built-in tools, so the cap lives here). A failure of Gemini is not
  * answered here: it is written to the journal and thrown, and the transport
- * asks the same question again with OpenAI's own search.
+ * asks the same question again with OpenAI's own search. One query without an
+ * answer is no such failure (decision of 2026-12-22): asking everything again
+ * pays for the whole answer twice and loses Google for the rest of the request,
+ * so the agent is told and asks differently.
  */
 class SearchGoogle implements Tool
 {
+    /** So many queries of one answer brought nothing: there is no search to be had. */
+    private const int UNANSWERED = 3;
+
     private int $calls = 0;
+
+    private int $unanswered = 0;
 
     public function __construct(
         private readonly ?int $telegramUpdateId,
@@ -62,6 +71,9 @@ class SearchGoogle implements Tool
         try {
             $found = app(GoogleSearchByGemini::class)->search($query, $this->telegramUpdateId, $this->stage, $timeout);
         } catch (GoogleSearchUnavailable $unavailable) {
+            if ($unavailable instanceof GoogleSearchUnanswered && ++$this->unanswered < self::UNANSWERED) {
+                return $this->unanswered($query, $unavailable->getMessage());
+            }
             app(WebSearchTools::class)->fallBack($this->telegramUpdateId, $this->stage, $query, $unavailable->getMessage());
 
             throw $unavailable;
@@ -86,6 +98,20 @@ class SearchGoogle implements Tool
             'searches_left' => max(0, $this->maxCalls - $this->calls),
             ...($found['results'] === [] ? ['note' => 'Google found no page for this query. Try another query: the full model, the part number or the EAN alone.'] : []),
         ]);
+    }
+
+    /** The query is in the journal with its cause; the agent goes on with another one. */
+    private function unanswered(string $query, string $cause): string
+    {
+        app(ProductSourceAttemptRecorder::class)->record([
+            'telegram_update_id' => $this->telegramUpdateId, 'actor' => WebSearchTools::ACTOR, 'phase' => $this->stage,
+            'action' => 'google_search', 'status' => 'failed', 'decision' => 'unanswered',
+            'message' => 'Google (Gemini): «'.$query.'» — без результата: '.$cause.'. Поиск товара остаётся на Google.',
+            'input' => ['query' => $query], 'output' => ['reason' => $cause],
+        ]);
+
+        return $this->json(['ok' => false, 'query' => $query, 'searches_left' => max(0, $this->maxCalls - $this->calls),
+            'error' => 'This query brought no pages, and that says nothing about the product: search again with other words, the full model, the part number or the EAN alone.']);
     }
 
     public function schema(JsonSchema $schema): array

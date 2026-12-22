@@ -38,6 +38,16 @@ use Throwable;
  */
 class GoogleSearchByGemini
 {
+    /**
+     * Room for the lines about the pages after the model's own thinking, which counts in this limit (Gemini API, «Thinking»).
+     * With 2,048 half of the searches were cut: about 1,960 tokens of thinking left no room to name the pages, or the search
+     * was not run at all. Only what is used is billed, and the whole of it still fits the time of a call.
+     */
+    private const int MOST_TOKENS = 6144;
+
+    /** A second ask is worth starting while this many seconds of the call are left: a search takes 13 on average. */
+    private const int SECOND_ASK_SECONDS = 15;
+
     public function __construct(
         private readonly AiSettings $settings,
         private readonly AiModelCatalog $models,
@@ -45,6 +55,8 @@ class GoogleSearchByGemini
     ) {}
 
     /**
+     * One query. When Gemini answers without searching, it is asked once more, in the time that is left.
+     *
      * @return array{query: string, google_queries: list<string>, results: list<array{url: string, title: string, snippet: string, reachable: bool, status: ?int}>, dropped: list<array{link: string, reason: string}>, ai_run_id: int}
      *
      * @throws GoogleSearchUnavailable with the real cause as its message
@@ -55,17 +67,38 @@ class GoogleSearchByGemini
         if ($key === null) {
             throw new GoogleSearchUnavailable('ключ Gemini не задан');
         }
-        $model = $this->settings->googleSearchModel();
         $timeout = max(10, min($timeout ?? PHP_INT_MAX, (int) config('services.google_search.timeout', 45)));
+        $started = microtime(true);
+        try {
+            return $this->once($key, $query, $telegramUpdateId, $stage, $timeout, false);
+        } catch (GoogleSearchUnanswered $unanswered) {
+            $left = $timeout - (int) ceil(microtime(true) - $started);
+            throw_if($unanswered->searched || $left < self::SECOND_ASK_SECONDS, $unanswered);
+
+            return $this->once($key, $query, $telegramUpdateId, $stage, $left, true);
+        }
+    }
+
+    /**
+     * @param  bool  $again  whether the same query was answered without a search a moment ago
+     * @return array<string, mixed> as `search()` returns it
+     */
+    private function once(string $key, string $query, ?int $telegramUpdateId, string $stage, int $timeout, bool $again): array
+    {
+        $model = $this->settings->googleSearchModel();
         $run = AiRun::query()->create([
             'telegram_update_id' => $telegramUpdateId, 'provider' => 'gemini', 'model' => $model, 'status' => 'running',
             'prompt' => $query, 'activity' => ['stage' => 'google_search', 'for_stage' => $stage], 'started_at' => now(),
         ]);
 
         try {
-            $data = $this->ask($key, $model, $query, $timeout);
+            $data = $this->ask($key, $model, $query, $timeout, $again);
         } catch (Throwable $exception) {
             $cause = self::causeOf($exception);
+            if ($again && $exception instanceof ConnectionException) {
+                // The service answered a moment ago; this ask only had less time.
+                $this->unanswered($run, $cause);
+            }
             $run->update(['status' => 'failed', 'error' => $cause, 'completed_at' => now()]);
 
             throw new GoogleSearchUnavailable($cause, $exception);
@@ -84,18 +117,15 @@ class GoogleSearchByGemini
             $cause = $candidate === []
                 ? 'Gemini вернул пустой ответ'.($reason !== '' ? ' ('.$reason.')' : '')
                 : 'Gemini ответил, не выполнив поиск в Google'.($reason !== '' && $reason !== 'STOP' ? ' ('.$reason.')' : '');
-            $run->update(['status' => 'failed', 'error' => $cause, 'completed_at' => now()]);
-
-            throw new GoogleSearchUnavailable($cause);
+            $this->unanswered($run, $cause);
         }
 
         $found = $this->results($chunks, (array) ($metadata['groundingSupports'] ?? []));
         if ($chunks !== [] && $found['results'] === [] && $found['unopened'] === count($chunks)) {
             $cause = 'ни одна из '.count($chunks).' ссылок, которые вернул Google, не открылась с сервера: '
                 .implode('; ', array_unique(array_column($found['dropped'], 'reason')));
-            $run->update(['status' => 'failed', 'error' => mb_substr($cause, 0, 1000), 'response' => $found, 'completed_at' => now()]);
-
-            throw new GoogleSearchUnavailable($cause);
+            $run->fill(['response' => $found]);
+            $this->unanswered($run, $cause, searched: true);
         }
 
         $run->update(['status' => 'completed', 'completed_at' => now(), 'response' => [
@@ -106,18 +136,28 @@ class GoogleSearchByGemini
             'dropped' => $found['dropped'], 'ai_run_id' => $run->id];
     }
 
+    /** The run is failed, and said to be one query's failure: the health of the search is not judged by it. */
+    private function unanswered(AiRun $run, string $cause, bool $searched = false): never
+    {
+        $run->update(['status' => 'failed', 'error' => mb_substr($cause, 0, 1000), 'completed_at' => now(),
+            'activity' => [...(array) $run->activity, 'unanswered' => true]]);
+
+        throw new GoogleSearchUnanswered($cause, $searched);
+    }
+
     /** @return array<string, mixed> */
-    private function ask(string $key, string $model, string $query, int $timeout): array
+    private function ask(string $key, string $model, string $query, int $timeout, bool $again): array
     {
         $gateway = new GroundedGeminiGateway(app(Dispatcher::class));
         $provider = new GeminiProvider($gateway, [...(array) config('ai.providers.gemini', []), 'driver' => 'gemini', 'name' => 'gemini', 'key' => $key], app(Dispatcher::class));
         $country = $this->settings->productSearchCountry();
-        $prompt = 'Query: '.$query.($country === null ? '' : "\nThe searcher is in country {$country}: a hint for local results, not a filter.");
+        $prompt = 'Query: '.$query.($country === null ? '' : "\nThe searcher is in country {$country}: a hint for local results, not a filter.")
+            .($again ? "\nThe last answer to this query came without a search. Run the Google search first, then write; an answer from memory is of no use." : '');
 
         for ($attempt = 0; ; $attempt++) {
             try {
                 $gateway->generateTextStep($provider, $model, self::INSTRUCTIONS, [new UserMessage($prompt)], [new WebSearch], null,
-                    new TextGenerationOptions(maxTokens: 2048), $timeout, new StepContext(stepNumber: 0, isFinalStep: true));
+                    new TextGenerationOptions(maxTokens: self::MOST_TOKENS), $timeout, new StepContext(stepNumber: 0, isFinalStep: true));
 
                 return $gateway->lastResponse();
             } catch (ProviderOverloadedException|ConnectionException $exception) {
