@@ -20,7 +20,9 @@ A change here is called a module. It is one decision, one branch, one row in the
 3. The whole suite, `php artisan test`, in the background (8-15 minutes). Do not edit files of the worktree while it runs. A filtered run is not enough: older tests often expect the previous behaviour, and only the whole suite finds them.
 4. `npm test` when anything under `desktop/` or `scripts/` changed, `npm run build` when anything under `resources/` changed.
 
-One known exception: the real-curl tests of `SafeProductHttpTest` can time out while a bot runs on the same machine. Rerun them alone before calling it a failure.
+One known exception: the real-curl tests of `SafeProductHttpTest` can time out while a bot runs on the same machine. Rerun them alone before calling it a failure. There is no other list of known failures: the suite is green on Linux and on Windows, and a red test is a finding.
+
+CI runs the suite on both systems, and they differ where a local run does not show it: Linux tells `Pages` from `pages`, Windows ends console lines with `\r\n` (normalise the output before comparing more than one line of it).
 
 A linked worktree needs a `vendor/` of its own (a copy, or `composer install`), not a link to another checkout's. Composer's autoloader finds `App\` and `Tests\` from the real place of `vendor/`: through a link the suite and `artisan serve` run the other checkout's PHP while reading this worktree's test files, so a PHP change made here passes untested. Before trusting a run, this must print a path inside the worktree:
 
