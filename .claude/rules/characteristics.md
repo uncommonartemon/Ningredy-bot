@@ -11,6 +11,7 @@ paths:
   - "app/Services/Catalog/YesNo.php"
   - "app/Services/Catalog/Measure.php"
   - "app/Services/Catalog/LocalNumbers.php"
+  - "app/Services/Catalog/PlainColour.php"
   - "app/Ai/Agents/Attribute*.php"
 ---
 
@@ -24,6 +25,7 @@ paths:
 - A ticked filter value is read by `FilterableAttributes::chosen()`, so old addresses and saved filters keep working. A unit is put after a bare number by `CategoryStandard::written()` only (`attributeUnit()` on the page).
 - What a join may not do: lose a card's note, or carry one card's note to another. A value joined into an answer keeps its words as the note.
 - A characteristic that repeats a column the shop keeps itself (`RepeatedColumns::KEYS`: brand, condition, colour) never says otherwise than the column, and the condition is never a characteristic (decision of 2026-12-19). `AttributeValue::saving` throws `CharacteristicRepeatsAColumnException`; a writer of many rows asks `RepeatedColumns::refusal()` first and leaves that row out, so one old row does not take a whole save down.
+- The colour is stored in the maker's words and filtered by plain ones (decision of 2026-12-22): `PlainColour` is the only place that reads colour words. A word or a language it misses goes into its table; a list, a filter or a tool that groups by colour asks `rows()` and `under()`, never `product_variants.color` itself. Whether a photo or a found product has the colour asked for is still judged by the words as written.
 - Whoever names a brand asks `Brand::named()`; do not look one up by name or address, or the shop gets the same maker twice (decision of 2026-12-19).
 - Stored catalog data is corrected by a reviewed list (`catalog:corrections`, `docs/catalog-corrections.md`), never by a one-off script against the database. A new kind of correction is a new list there, with its line checked against the catalog and its test in `CatalogCorrectionsTest`. The lists run in the order of `CatalogCorrections::LISTS`; one that others depend on stands before them.
 - One text has one translation (decision of 2026-12-19): `CatalogTextTranslator` takes the shop's own before it asks the model. A new kind of translated text joins `fromTheShop()` when the same words can stand on several cards.
