@@ -145,7 +145,10 @@ class TelegramAssistantReplyDelivery
                         $cards->sendMany($telegram, $chat, $data['product_ids'], telegramUserId: $update->telegram_user_id);
                     }
                 }
-                $presenter->sendReview($telegram, $chat, $draft, $footnote);
+                // Only the answer to the search itself may leave the card to a search that goes on; the end of a
+                // continuation is that card.
+                $presenter->sendReview($telegram, $chat, $draft, $footnote,
+                    $checkpoint->target_type !== 'draft_reply' && (int) $draft->telegram_update_id === $update->id);
 
                 return 'sent';
             }

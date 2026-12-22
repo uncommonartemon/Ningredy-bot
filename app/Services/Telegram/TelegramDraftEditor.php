@@ -215,7 +215,12 @@ class TelegramDraftEditor
     private function assertContext(ProductDraft $draft, TelegramUpdate $update): void
     {
         $this->cancellation->throwIfCancelled($update->id);
-        $this->cancellation->throwIfCancelled($draft->telegram_update_id);
+        // A search stopped while this correction was on its way takes it along (/reset). One stopped before the person
+        // wrote does not: its card was shown with «исправить» under it, and their words are newer than the stop.
+        $stopped = TelegramUpdate::query()->find($draft->telegram_update_id, ['id', 'cancel_requested_at']);
+        if ($stopped?->cancel_requested_at === null || $stopped->cancel_requested_at->gte($update->created_at)) {
+            $this->cancellation->throwIfCancelled($draft->telegram_update_id);
+        }
         throw_unless($draft->status === 'pending_review' && $this->access->belongsToContext($draft, $update), RuntimeException::class,
             'Этот черновик уже обработан или недоступен в этом чате.');
     }
