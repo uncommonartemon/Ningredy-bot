@@ -59,9 +59,10 @@ return [
                     'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
                 'gemini-3.1-flash-lite' => ['label' => 'Gemini 3.1 Flash-Lite', 'input_per_million' => 0.25, 'cached_input_per_million' => 0.025, 'output_per_million' => 1.50,
                     'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
-                // Its token price rises to $1.50 / $0.15 / $7.50 on 2027-01-01 (same page).
+                // `from`: prices announced ahead on the same page, by the day they start to hold.
                 'gemini-3.6-flash' => ['label' => 'Gemini 3.6 Flash', 'input_per_million' => 0.75, 'cached_input_per_million' => 0.075, 'output_per_million' => 3.75,
-                    'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
+                    'search_per_thousand' => 14.00, 'search_unit' => 'query', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-12-22',
+                    'from' => ['2027-01-01' => ['input_per_million' => 1.50, 'cached_input_per_million' => 0.15, 'output_per_million' => 7.50]]],
                 'gemini-2.5-flash-lite' => ['label' => 'Gemini 2.5 Flash-Lite', 'input_per_million' => 0.10, 'cached_input_per_million' => 0.01, 'output_per_million' => 0.40,
                     'search_per_thousand' => 35.00, 'search_unit' => 'prompt', 'source_url' => 'https://ai.google.dev/gemini-api/docs/pricing', 'pricing_checked_at' => '2026-11-27'],
             ],

@@ -1488,5 +1488,6 @@
     "Цвет «:value» спорит с цветом конфигурации «:column»: цвет хранит сама конфигурация.": "Colour «:value» contradicts the variant's colour «:column»: the variant itself keeps the colour.",
     "«:name» — это бренд «:other»: один производитель — один бренд.": "«:name» is the brand «:other»: one maker is one brand.",
     "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Save the variant's new colour first, then enter «:value» in the product specifications: they are written before the variants.",
-    "Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).": "The type “Yes/no” is only for a characteristic whose every value begins with Yes or No (or is 1 or 0)."
+    "Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).": "The type “Yes/no” is only for a characteristic whose every value begins with Yes or No (or is 1 or 0).",
+    " · с :date $:input вход / $:output выход": " · from :date $:input input / $:output output"
 }

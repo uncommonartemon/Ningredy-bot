@@ -3,6 +3,7 @@
 namespace App\Services\Ai;
 
 use App\Models\AiRun;
+use DateTimeInterface;
 use Illuminate\Support\Collection;
 
 class AiUsageReporter
@@ -29,7 +30,7 @@ class AiUsageReporter
      *
      * @return array<string, mixed>
      */
-    public function forTelegramUpdate(int $telegramUpdateId, ?\DateTimeInterface $since = null): array
+    public function forTelegramUpdate(int $telegramUpdateId, ?DateTimeInterface $since = null): array
     {
         $billed = AiRun::query()->where('telegram_update_id', $telegramUpdateId)->whereNotNull('usage');
         // A failed request may have no usage payload even when the provider processed
@@ -44,7 +45,7 @@ class AiUsageReporter
         }
 
         return [
-            ...$this->summarizeRuns($billed->get(['provider', 'model', 'usage'])),
+            ...$this->summarizeRuns($billed->get(['provider', 'model', 'usage', 'created_at'])),
             'usage_unknown_failures' => $unknownUsageFailures->count(),
         ];
     }
@@ -64,7 +65,7 @@ class AiUsageReporter
             $query->where('created_at', '>=', $from);
         }
 
-        return $this->summarizeRuns($query->get(['provider', 'model', 'usage']));
+        return $this->summarizeRuns($query->get(['provider', 'model', 'usage', 'created_at']));
     }
 
     /** @param Collection<int, AiRun> $runs @return array<string, mixed> */
@@ -90,15 +91,26 @@ class AiUsageReporter
     private function modelSummary(Collection $runs): array
     {
         $first = $runs->first();
-        $totals = $this->totals($runs);
 
         return [
             'provider' => $first?->provider,
             'model' => $first?->model,
             'runs' => $runs->count(),
-            'tokens' => $totals,
-            'estimated_cost_usd' => $this->estimateCost((string) $first?->provider, (string) $first?->model, $totals),
+            'tokens' => $this->totals($runs),
+            'estimated_cost_usd' => $this->costOf($runs, (string) $first?->provider, (string) $first?->model),
         ];
+    }
+
+    /** What the calls of one model cost, each at the price of its own day. @param Collection<int, AiRun> $runs */
+    private function costOf(Collection $runs, string $provider, string $model): ?float
+    {
+        $day = fn (AiRun $run): string => ($run->created_at ?? $run->started_at ?? now())->format('Y-m-d');
+        $changes = $this->models->priceChanges($provider, $model);
+        $costs = $runs->groupBy(fn (AiRun $run): string => collect($changes)->last(fn (string $change): bool => $day($run) >= $change, ''))
+            ->map(fn (Collection $items): ?float => $this->estimateCost($provider, $model, $this->totals($items),
+                $items->first()->created_at ?? $items->first()->started_at));
+
+        return $costs->contains(null) ? null : round((float) $costs->sum(), 6);
     }
 
     /** @param Collection<int, AiRun> $runs @return array<string, int> */
@@ -142,9 +154,9 @@ class AiUsageReporter
     }
 
     /** @param array<string, int> $tokens */
-    private function estimateCost(string $provider, string $model, array $tokens): ?float
+    private function estimateCost(string $provider, string $model, array $tokens, ?DateTimeInterface $on): ?float
     {
-        $prices = $this->models->pricing($provider, $model);
+        $prices = $this->models->pricing($provider, $model, $on);
 
         if ($prices === null) {
             return null;

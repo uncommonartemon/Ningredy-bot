@@ -1488,5 +1488,6 @@
     "Цвет «:value» спорит с цветом конфигурации «:column»: цвет хранит сама конфигурация.": "Barva «:value» odporuje barvě konfigurace «:column»: barvu uchovává sama konfigurace.",
     "«:name» — это бренд «:other»: один производитель — один бренд.": "«:name» je značka «:other»: jeden výrobce je jedna značka.",
     "Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.": "Nejprve uložte novou barvu konfigurace, potom zapište «:value» do parametrů produktu: ukládají se dříve než konfigurace.",
-    "Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).": "Typ „Ano/ne“ je jen pro vlastnost, jejíž všechny hodnoty začínají na Yes nebo No (nebo jsou 1 či 0)."
+    "Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).": "Typ „Ano/ne“ je jen pro vlastnost, jejíž všechny hodnoty začínají na Yes nebo No (nebo jsou 1 či 0).",
+    " · с :date $:input вход / $:output выход": " · od :date $:input vstup / $:output výstup"
 }
