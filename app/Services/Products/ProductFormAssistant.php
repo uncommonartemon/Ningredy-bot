@@ -409,7 +409,7 @@ class ProductFormAssistant
             'compare_at_price' => 'old price|original price|původní cen|star[áé] cen|стар[а-я]* цен|стара цін',
             'quantity' => 'quantity|qty|stock count|množství|kus[ůy]?|количеств|штук|кількіст',
             'warranty_months' => 'warranty|záruk|гарант',
-            'currency' => 'currency|měn[ay]|валют|CZK|EUR|USD|Kč',
+            'currency' => 'currency|měn[ay]|валют|CZK|EUR|USD|Kč|korun|крон|кч',
             'condition' => 'condition|stav|used|new|refurbished|open.box|použit|nov[ýé]|rozbalen|repas|состояни|новый|б.?у|подерж|вживан',
             'stock_status' => 'stock|available|availability|sklad|dostup|наличи|наявн|предзаказ|preorder',
         ];

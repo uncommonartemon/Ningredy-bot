@@ -43,6 +43,7 @@ use App\Ai\Tools\WriteOffStock;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
 use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Products\ProductSearchIntentDetector;
@@ -84,7 +85,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
 
     public function instructions(): Stringable|string
     {
-        return <<<'PROMPT'
+        return str_replace('{{CURRENCY_RULE}}', ShopCurrency::RULE, <<<'PROMPT'
             Database operator:
             - You can inspect tables and their columns with DescribeDatabase, locate rows with QueryDatabase,
               and create/update/delete business records with ManageDatabase. These are real tools, not advice.
@@ -309,6 +310,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               attribute_values with ManageDatabase (a confirmation button); brand, category, anything else → ManageDatabase.
             - A draft's price, quantity and warranty are changed the same way, with EditProductDraft; they go to the product when
               it is added.
+            - {{CURRENCY_RULE}}
             - A yes/no fact is written starting with Yes or No, its note after it («Yes, XMP 3.0», «No (non-ECC)»): the filters
               show one «Да» and one «Нет» for all such values, and the card shows each value as written.
             - A numeric fact is written starting with its number and unit, a note may follow («16 GB (2 × 8 GB)»): the server
@@ -509,7 +511,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - draft_id — ID созданного интернет-исследованием черновика, иначе null;
             - product_ids — ID товаров из локального ответа;
             - operation_ids — ID выполненных или ожидающих подтверждения операций.
-            PROMPT."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
+            PROMPT)."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
     }
 
     public function tools(): iterable

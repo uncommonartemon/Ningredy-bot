@@ -15,6 +15,7 @@ use App\Services\Ai\ProductSearchCancellation;
 use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Catalog\CatalogPlacement;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
 use App\Services\Products\RequiredSpecifications;
@@ -407,10 +408,11 @@ class TelegramDraftEditor
             return ['summary' => 'Правка из вашего сообщения.', 'changes' => [['field' => $aliases[mb_strtolower($match[1])],
                 'name' => null, 'value' => trim($match[2]), 'evidence_quote' => mb_substr($text, 0, 2000)]]];
         }
-        if (preg_match('/^цена\s*:?\s*(\d[\d\s]*(?:[.,]\d{1,2})?)\s*([A-Za-z]{3})?$/iu', $text, $match)) {
+        if (preg_match('/^цена\s*:?\s*(\d[\d\s]*(?:[.,]\d{1,2})?)\s*(\p{L}{2,6}\.?)?$/iu', $text, $match)
+            && (empty($match[2]) || ShopCurrency::read($match[2]) !== null)) {
             $changes = [['field' => 'price_amount', 'name' => null, 'value' => preg_replace('/\s/u', '', $match[1]), 'evidence_quote' => $text]];
             if (! empty($match[2])) {
-                $changes[] = ['field' => 'currency', 'name' => null, 'value' => strtoupper($match[2]), 'evidence_quote' => $text];
+                $changes[] = ['field' => 'currency', 'name' => null, 'value' => ShopCurrency::read($match[2]), 'evidence_quote' => $text];
             }
 
             return ['summary' => 'Правка цены из вашего сообщения.', 'changes' => $changes];

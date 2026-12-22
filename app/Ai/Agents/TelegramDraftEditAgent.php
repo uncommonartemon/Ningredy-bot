@@ -3,6 +3,7 @@
 namespace App\Ai\Agents;
 
 use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\AiAttributeGroups;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Attributes\MaxTokens;
@@ -24,7 +25,7 @@ class TelegramDraftEditAgent implements Agent, HasStructuredOutput
 
     public function instructions(): Stringable|string
     {
-        return <<<'PROMPT'
+        return str_replace('{{CURRENCY_RULE}}', ShopCurrency::RULE, <<<'PROMPT'
             Prepare a proposed edit to the existing product draft using only the operator's new message.
             The draft is context, not permission to rewrite unrelated fields. Return only explicitly
             requested changes. Do not invent specifications, model codes, condition, price, quantity,
@@ -46,8 +47,9 @@ class TelegramDraftEditAgent implements Agent, HasStructuredOutput
             value, return no changes and say the value is needed: never supply one from your knowledge.
 
             Normalize prices to decimal strings without thousands separators, currency to three-letter
-            ISO code, quantity and warranty_months to nonnegative integer strings. Do not assume a
-            currency when absent. condition: new, open_box, used or refurbished. product_type: laptop,
+            ISO code, quantity and warranty_months to nonnegative integer strings. {{CURRENCY_RULE}} With no
+            currency named return the price alone, without a currency change.
+            condition: new, open_box, used or refurbished. product_type: laptop,
             desktop, component or other. category is a slug of the catalog map below; the operator may name
             it in their own words ("это оперативная память" is the node for memory modules).
             If the request is ambiguous or asks to research missing facts, return no changes and explain
@@ -55,7 +57,7 @@ class TelegramDraftEditAgent implements Agent, HasStructuredOutput
             For a specification change, group may propose its catalog attribute group. All other changes
             must set group=null. Grouping is presentation metadata, not another product fact. Do not
             add changes solely to regroup existing characteristics or alter their established groups.
-            PROMPT."\n\n".app(CatalogMap::class)->forAgents()."\n\n".AiAttributeGroups::instructions();
+            PROMPT)."\n\n".app(CatalogMap::class)->forAgents()."\n\n".AiAttributeGroups::instructions();
     }
 
     public function schema(JsonSchema $schema): array

@@ -14,6 +14,7 @@ use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\LocalNumbers;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\CatalogLocales;
 use App\Services\Products\PhotoSourceNotice;
 use App\Services\Products\ProductCatalogIdentity;
@@ -668,7 +669,7 @@ class DraftTelegramPresenter
                 ."\n🏷 {$title}"
                 ."\n📦 ".(ProductCondition::options()[$draft->condition ?? ''] ?? 'Состояние не указано');
             if (($commercial['price_amount'] ?? null) !== null) {
-                $header .= "\n💰 ".$commercial['price_amount'].' '.($commercial['currency'] ?? '');
+                $header .= "\n💰 ".$commercial['price_amount'].' '.($commercial['currency'] ?? ShopCurrency::CODE);
             }
             $footer .= "\n📎 Материалы пользователя; интернет-проверка отдельно.";
             if (! empty($intake['missing_fields'])) {
@@ -806,7 +807,7 @@ class DraftTelegramPresenter
             ->pluck('name')->filter()->take(12)->implode(', ');
         $terms = $draft->manualIntake()['commercial'] ?? [];
         $offer = implode(' · ', array_filter([
-            ($terms['price_amount'] ?? null) !== null ? 'цена '.$terms['price_amount'].' '.($terms['currency'] ?? '') : null,
+            ($terms['price_amount'] ?? null) !== null ? 'цена '.$terms['price_amount'].' '.($terms['currency'] ?? ShopCurrency::CODE) : null,
             ($terms['quantity'] ?? null) !== null ? 'количество '.$terms['quantity'] : null,
             ($terms['warranty_months'] ?? null) !== null ? 'гарантия '.$terms['warranty_months'].' мес.' : null,
         ]));
