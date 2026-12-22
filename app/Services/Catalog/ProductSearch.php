@@ -39,17 +39,29 @@ final class ProductSearch
     public function apply(Builder $products, string $text): Builder
     {
         foreach (SearchWord::of($text) as $word) {
-            $value = fn (Builder $values): Builder => $word->in($values, 'value', 'normalized_value');
-            // The cheap looks first: most words are in the name, and the rest is then not asked.
-            $products->where(fn (Builder $named): Builder => self::named($named, $word)
-                ->orWhereHas('variants', fn (Builder $variant): Builder => $variant->where(fn (Builder $any): Builder => $any
-                    ->whereHas('attributes', $value)
-                    ->when($word->code, fn (Builder $code): Builder => $code->orWhere(fn (Builder $codes): Builder => $word->in($codes, ...self::CODES))
-                        ->orWhereHas('stockUnits', fn (Builder $unit): Builder => $word->in($unit, 'code', 'serial_number')))))
-                ->orWhereHas('attributes', $value));
+            self::having($products, $word);
         }
 
         return $products;
+    }
+
+    /**
+     * «Something names the product by this word.»
+     *
+     * @param  Builder<Product>  $products
+     * @return Builder<Product>
+     */
+    public static function having(Builder $products, SearchWord $word): Builder
+    {
+        $value = fn (Builder $values): Builder => $word->in($values, 'value', 'normalized_value');
+
+        // The cheap looks first: most words are in the name, and the rest is then not asked.
+        return $products->where(fn (Builder $named): Builder => self::named($named, $word)
+            ->orWhereHas('variants', fn (Builder $variant): Builder => $variant->where(fn (Builder $any): Builder => $any
+                ->whereHas('attributes', $value)
+                ->when($word->code, fn (Builder $code): Builder => $code->orWhere(fn (Builder $codes): Builder => $word->in($codes, ...self::CODES))
+                    ->orWhereHas('stockUnits', fn (Builder $unit): Builder => $word->in($unit, 'code', 'serial_number')))))
+            ->orWhereHas('attributes', $value));
     }
 
     /**

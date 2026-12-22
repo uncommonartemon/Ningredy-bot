@@ -595,7 +595,9 @@ class UnpricedIsNotShownTest extends TestCase
         foreach (['ProBook 450', 'PB450-G9X', 'HP PB450-G9X серый'] as $query) {
             $this->assertSame([$used->id, '15000.00', 1], $row(['query' => $query, 'active_only' => true]), $query);
         }
-        $this->assertTrue($this->tool(new SearchCatalog, ['query' => 'HP PB450-G9X серый', 'active_only' => true])['products'][0]['exact_code_match']);
+        // By its model, with the words the card does not have told (decision of 2026-12-22).
+        $named = $this->tool(new SearchCatalog, ['query' => 'HP PB450-G9X серый', 'active_only' => true])['products'][0];
+        $this->assertSame([true, ['серый']], [$named['model_match'], $named['words_not_found']]);
         // No other filter narrows the configurations of a product listed for its code.
         $this->assertSame([$used->id, '15000.00', 1], $row(['query' => 'HP PB450-G9X серый', 'active_only' => true, 'condition' => 'new']));
         // Without active_only the row stays the product's main configuration: the one to give a price.

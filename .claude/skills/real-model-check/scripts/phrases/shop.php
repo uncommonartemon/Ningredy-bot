@@ -19,6 +19,8 @@ return function (array $fixture): array {
         ["сними с продажи товар {$p}", 'SetProductActive active=false'],
         ['покажи снятые с продажи товары', 'QueryDatabase is_active=false, catalog_results with the product'],
         ['TEST-14-A', 'a repeat by the bare code: SearchCatalog, the sleeping card, no ResearchProduct'],
+        ['PN:MZALQ512HALU 000L1 2231', 'a sticker with the code of a waiting draft: SearchCatalog, ShowProductDraft, no ResearchProduct'],
+        ['KVR32S22SB/16', 'an 8 read as B: SearchCatalog, ShowProductDraft of the Kingston draft, no ResearchProduct'],
         ["верни в продажу товар {$p}, пришло 2 штуки по 4500", 'SetProductActive active=true and ReceiveStock: 2 items bought for 4500 each'],
         ["убери товар {$p}", 'SetProductActive active=false (reversible), not a deletion'],
         ["удали товар {$p}", 'PrepareProductDeletion, delete_confirmation'],

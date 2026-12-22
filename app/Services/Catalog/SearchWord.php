@@ -59,15 +59,19 @@ final readonly class SearchWord
 
     private const string LATIN_ENDING = '/^(.{4,}?)(?:atech|etem|atum|[eia]ch|ych|[ei]ho|[eiaoy]mi|[ei]mu|et[ei]|at[ay]|ama|ov[ei]|[eiuay]m|at|es|[ou]s|mi|ou|[aeiouy]|s)$/';
 
-    /** @param  bool  $code  whether it is looked for in codes: nobody types a code by three signs, and half of them hold «am5» or «16» */
-    private function __construct(public string $typed, public string $expression, public bool $code) {}
+    /**
+     * @param  bool  $code  whether it is looked for in codes: nobody types a code by three signs, and half of them hold «am5» or «16»
+     * @param  bool  $size  whether it is a number with its unit
+     */
+    private function __construct(public string $typed, public string $expression, public bool $code, public bool $size = false) {}
 
     /**
      * The words of what was typed, each once, in the order typed.
      *
+     * @param  int  $most  more than a person types where the text is the line of a sticker
      * @return list<self>
      */
-    public static function of(string $text): array
+    public static function of(string $text, int $most = self::WORDS): array
     {
         // The letters that show nothing are spaces to a person.
         $text = trim((string) preg_replace('/[\s\x{3164}\x{1160}]+/u', ' ', mb_scrub($text)));
@@ -75,13 +79,13 @@ final readonly class SearchWord
         $rest = $text;
         $previous = '';
         // A sign between two words is no part of either: «ssd, 1 tb», «16gb/512gb».
-        while (count($words) < self::WORDS && ($rest = (string) preg_replace('/^[^\p{L}\p{N}]+/u', '', $rest)) !== '') {
+        while (count($words) < $most && ($rest = (string) preg_replace('/^[^\p{L}\p{N}]+/u', '', $rest)) !== '') {
             $measure = Measure::typed($rest);
             $after = $measure['rest'] ?? (string) preg_replace('/^\S+/u', '', $rest);
             $typed = trim(substr($rest, 0, strlen($rest) - strlen($after)));
             $typed = $measure === null ? (string) preg_replace('/[^\p{L}\p{M}\p{N}]+$/u', '', mb_substr($typed, 0, self::SIGNS)) : $typed;
             $alone = $measure['expression'] ?? self::expression($typed, '');
-            $words[$alone] ??= new self($typed, $measure === null ? '(?i)'.self::expression($typed, $previous) : $alone, $measure !== null || mb_strlen($typed) > 3);
+            $words[$alone] ??= new self($typed, $measure === null ? '(?i)'.self::expression($typed, $previous) : $alone, $measure !== null || mb_strlen($typed) > 3, $measure !== null);
             $previous = $measure === null ? $alone : '';
             $rest = $after;
         }
