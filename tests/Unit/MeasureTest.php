@@ -243,6 +243,46 @@ class MeasureTest extends TestCase
         $this->assertSame($expected, Measure::written($value, null, $own));
     }
 
+    /** @return array<string, array{string, string, bool, string}> typed, written, found, what is left of the typed text */
+    public static function typed(): array
+    {
+        return [
+            'another language' => ['16гб ddr5', '16 GB', true, ' ddr5'],
+            'another size of the same' => ['1000 gb', '1TB', true, ''],
+            'a size raised' => ['1,2 tb', '1.2 TB', true, ''],
+            'a resource of a drive' => ['1200 tb', '1,200 TBW', true, ''],
+            'a decimal comma and a zero' => ['3,4 GHz', 'up to 3.40 GHz', true, ''],
+            'a word of the unit' => ['27 дюймів ips', '27-inch', true, ' ips'],
+            'a sign of the unit' => ['15,6″', '15.6 inches', true, ''],
+            'thousands with a space' => ['14 700 MB/s', '14700 MB/s', true, ''],
+            'megahertz for transfers' => ['6000 mhz', '6000 MT/s', true, ''],
+            'the speed in the name of a type' => ['3200 мгц', 'DDR4-3200', true, ''],
+            'a part of the number' => ['6gb', '16 GB', false, ''],
+            'a part of the decimal' => ['6 in', '15.6 in', false, ''],
+            'a longer number' => ['16gb', '160 GB', false, ''],
+            'a speed for a size' => ['8 gb', '8 GB/s', false, ''],
+            'a longer unit' => ['12 gb', '12 GBps', false, ''],
+        ];
+    }
+
+    #[DataProvider('typed')]
+    public function test_a_size_typed_into_a_search_finds_it_however_it_is_written(string $typed, string $written, bool $found, string $rest): void
+    {
+        $size = Measure::typed($typed);
+
+        $this->assertNotNull($size);
+        $this->assertSame($rest, $size['rest']);
+        $this->assertSame($found, preg_match('/'.$size['expression'].'/u', $written) === 1, $size['expression']);
+    }
+
+    /** What only looks like a size is looked for as words: a name with a number, a pack, two numbers side by side. */
+    public function test_what_only_looks_like_a_size_is_not_read_as_one(): void
+    {
+        foreach (['16', '16g', 'ddr5', '14 s', '2x16gb', '2 ks', '5070 ti', '7 144 hz', '3200 мг', 'm2', ''] as $text) {
+            $this->assertNull(Measure::typed($text), $text);
+        }
+    }
+
     public function test_one_unit_is_recognised_however_it_is_written(): void
     {
         $this->assertTrue(Measure::sameUnit('гб', 'GB'));

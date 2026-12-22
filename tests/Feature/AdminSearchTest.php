@@ -64,6 +64,15 @@ class AdminSearchTest extends TestCase
         $this->assertSame([$thinkpad->id, $monitor->id], $find('amd'));
         // Words from different places together.
         $this->assertSame([$thinkpad->id], $find('lenovo pf4xk21a ryzen'));
+        // As people type (decision of 2026-12-22): the language of the keyboard, one for many, a part of no other number.
+        $this->assertSame([$thinkpad->id], $find('леново 16 гб'));
+        $this->assertSame([$drive->id], $find('ссд накопитель 512гб'));
+        $this->assertSame([], $find('6gb'));
+        // The category by the word of its address, whatever its name says.
+        $this->assertSame([$monitor->id], $find('other-tech'));
+        // A word of three signs is a part of too many codes to name one; four are enough.
+        $this->assertSame([], $find('big'));
+        $this->assertSame([$thinkpad->id], $find('t14-b'));
         // The description is prose: it names everything around the product (decision of 2026-11-30).
         $this->assertSame([], $find('bezels'));
         // «%» and «_» typed by a person are signs, not wildcards.
@@ -86,9 +95,14 @@ class AdminSearchTest extends TestCase
         $this->assertSame('Оперативная память: 16 GB', $reason($thinkpad, '16gb'));
         $this->assertSame('SKU T14-BIG', $reason($thinkpad, 't14-big'));
         $this->assertSame('Синхронизация: AMD FreeSync Premium', $reason($monitor, 'amd'));
+        // The name in another language, which the row does not show (decision of 2026-12-22).
+        $monitor->update(['translations' => ['cs' => ['title' => 'Herní monitor AOC 24G2']]]);
+        $this->assertSame('Название: Herní monitor AOC 24G2', $reason($monitor, 'herni monitory'));
+        $this->assertSame('Оперативная память: 16 GB', $reason($thinkpad, '16 гб'));
         // What the row shows needs no words: the name, the model, the brand, the category, the main code.
         $this->assertNull($reason($thinkpad, 'thinkpad lenovo 21ah00'));
         $this->assertNull($reason($drive, 'samsung ssd'));
+        $this->assertNull($reason($drive, 'самсунг ссд 512 гб'));
         // Several words: each thing once.
         $this->assertSame('Серийный номер PF4XK21A ('.$unit->code.') · Процессор: AMD Ryzen 5 PRO 6650U', $reason($thinkpad, 'pf4xk21a ryzen thinkpad amd'));
     }

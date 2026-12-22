@@ -130,6 +130,21 @@ final class Measure
      */
     private const array NOT_IN_TEXT = ['s', 'h', 'l', 'L', 'min', 'B'];
 
+    /**
+     * Units nobody means by a number typed into a search: «notebook 14 s myší», «ssd m2», «2 ks», «16g» of gigabytes,
+     * the «м» and the «мг» of «3200 мгц» still being typed. Such a text is looked for as words.
+     */
+    private const array NOT_TYPED = ['b', 'g', 'mg', 'm', 's', 'min', 'h', 'l', 'mm²', 'cm²', 'm²', self::PIECES, ...self::MULTIPLIERS];
+
+    /**
+     * Units whose numbers are typed with a space between the thousands: «14 700 MB/s», «1 200 TBW». Before any other unit
+     * two numbers stand side by side: «ryzen 7 144 hz», «16 512 gb».
+     */
+    private const array IN_THOUSANDS = ['mb/s', 'mt/s', 'mhz', 'tbw', 'rpm', 'mah'];
+
+    /** Units said for one another: the transfers of a memory module are called megahertz everywhere. */
+    private const array SAID_FOR = ['mhz' => 'mt/s', 'mt/s' => 'mhz'];
+
     /** Words and signs that only say «at most», «at least» or «about» before the number, in the catalog's languages. */
     private const string QUALIFIER = '/^(?:(?:up\s+to|max(?:imum|imal|\.)?|min(?:imum|imal|\.)?|at\s+least|at\s+most|approx(?:imately|\.)?|about|around|ca\.|cca\.?'
         .'|до|не\s+более|не\s+менее|не\s+больше|не\s+меньше|как\s+максимум|как\s+минимум|максимум|минимум|макс\.?|мин\.?|около|примерно|приблизительно|прибл\.'
@@ -221,6 +236,32 @@ final class Measure
     public static function cell(string $value, ?string $unit = null, ?string $own = null): ?string
     {
         return self::read($value, $unit, $own)['cell'] ?? null;
+    }
+
+    /**
+     * The number with a unit a text typed into a search begins with - «16гб ddr5», «3,4 GHz», «27 дюймів», «15,6″» - as an
+     * expression (`SearchWord`) that finds it however a card writes it, and what was typed after it; null when it begins
+     * with none. A size is one size in every unit: «1000 gb» finds «1 TB», «1200 tb» finds «1,200 TBW».
+     *
+     * @return array{expression: string, rest: string}|null
+     */
+    public static function typed(string $text): ?array
+    {
+        [$digits, $rest] = self::number($text) ?? [null, ''];
+        $unit = $digits === null ? null : self::unitAt($rest, '');
+        $key = is_array($unit) ? $unit['unit']['key'] : null;
+        $spaced = preg_match('/\s/u', substr($text, 0, strlen($text) - strlen($rest))) === 1;
+        if ($key === null || in_array($key, self::NOT_TYPED, true) || ($spaced && ! in_array($key, self::IN_THOUSANDS, true))) {
+            return null;
+        }
+        $size = fn (string $number, string $key): string => self::anySpelling($number).'[\s-]?'.self::anyNotation($key);
+        $raised = self::reading($digits, ['key' => $key, 'own' => false], '', true, true);
+        $sizes = array_unique([$size($digits, $key), $size($raised['number'], explode(' ', $raised['cell'], 2)[1])]);
+        $expression = '(?<![0-9])(?<![0-9][.,])(?:'.implode('|', $sizes).')(?!\/[sс]|[\p{L}0-9])';
+        // The transfers of a module stand in the name of its type too: «DDR4-3200».
+        $expression = isset(self::SAID_FOR[$key]) ? '(?:'.$expression.'|ddr[0-9]x?[\s-]?'.self::anySpelling($digits).'(?![0-9]))' : $expression;
+
+        return ['expression' => '(?i)'.$expression, 'rest' => $unit['rest']];
     }
 
     /**
@@ -327,6 +368,40 @@ final class Measure
         }
 
         return null;
+    }
+
+    /** A number as an expression of its writings: «14700», «14 700» and «14,700», «3.4», «3,4» and «3.40». */
+    private static function anySpelling(string $number): string
+    {
+        [$whole, $fraction] = array_pad(explode('.', $number, 2), 2, '');
+
+        return preg_replace('/\B(?=([0-9]{3})+$)/', '[\\s,]?', $whole).($fraction === '' ? '(?:[.,]0+)?' : '[.,]'.$fraction.'0*');
+    }
+
+    /** Every notation of a unit and of the units of the same size, as an expression; one whose case carries meaning in its own case. */
+    private static function anyNotation(string $key): string
+    {
+        [$quantity, $size] = self::UNITS[$key];
+        $any = $exact = [];
+        foreach (self::UNITS as $same => [$of, $as, $written, $others]) {
+            if ($same !== (self::SAID_FOR[$key] ?? null) && ($of !== $quantity || $as != $size)) {
+                continue;
+            }
+            // A cell names a unit by its key, in small letters.
+            foreach ([$written, ...$others, ...(str_starts_with($written, '=') ? ['='.$same] : [])] as $notation) {
+                str_starts_with($notation, '=') ? $exact[] = substr($notation, 1) : $any[] = $notation;
+            }
+        }
+
+        return '(?:'.implode('|', array_filter([$any === [] ? '' : self::alternation($any), $exact === [] ? '' : '(?-i:'.self::alternation($exact).')'])).')';
+    }
+
+    /** @param  list<string>  $notations */
+    private static function alternation(array $notations): string
+    {
+        usort($notations, fn (string $left, string $right): int => mb_strlen($right) <=> mb_strlen($left));
+
+        return implode('|', array_map(fn (string $notation): string => preg_quote($notation, '/'), $notations));
     }
 
     /** A multiplication sign after the number and then another number or a thing: «2 × 8 GB», «4x M.2», «2x8GB». */
@@ -534,16 +609,11 @@ final class Measure
                 }
             }
         }
-        $alternation = function (array $notations): string {
-            usort($notations, fn (string $left, string $right): int => mb_strlen($right) <=> mb_strlen($left));
-
-            return implode('|', array_map(fn (string $notation): string => preg_quote($notation, '/'), $notations));
-        };
 
         // A letter or a digit goes on with a word, and so does one after a dot: «4 m.2 slots» are no metres.
         return self::$patterns = [
-            'exact' => '/^(?:'.$alternation(array_keys($keys)).')(?!\.?[\p{L}\p{N}])/u',
-            'any' => '/^(?:'.$alternation(array_keys($lower)).')(?!\.?[\p{L}\p{N}])/iu',
+            'exact' => '/^(?:'.self::alternation(array_keys($keys)).')(?!\.?[\p{L}\p{N}])/u',
+            'any' => '/^(?:'.self::alternation(array_keys($lower)).')(?!\.?[\p{L}\p{N}])/iu',
             'keys' => $keys,
             'lower' => $lower,
         ];

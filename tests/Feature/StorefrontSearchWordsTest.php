@@ -113,8 +113,8 @@ class StorefrontSearchWordsTest extends TestCase
         ['laptop' => $laptop, 'memory' => $memory] = $this->catalog();
         $searches = 0;
         DB::listen(function ($query) use (&$searches): void {
-            // The search reads names through «like»; nothing else on the page does.
-            $searches += substr_count(strtolower($query->sql), ' like ') > 0 ? 1 : 0;
+            // The search reads names through «regexp»; nothing else on the page does.
+            $searches += str_contains(strtolower($query->sql), ' regexp ') ? 1 : 0;
         });
         $page = $this->get('/catalog?search=kingston')->assertOk()->viewData('page')['props'];
 
@@ -122,6 +122,7 @@ class StorefrontSearchWordsTest extends TestCase
         $this->assertSame(1, $page['products']['total']);
         $this->assertNotEmpty($page['facets']['columns']);
         // Once for the list, once for its filters; never once per section.
+        $this->assertGreaterThanOrEqual(1, $searches);
         $this->assertLessThanOrEqual(2, $searches);
         // What the words found is for the queries: it never reaches the page or its address.
         $this->assertArrayNotHasKey(CatalogFilterQuery::FOUND, $page['filters']);
@@ -164,6 +165,33 @@ class StorefrontSearchWordsTest extends TestCase
         // The translated description is still not read.
         $this->assertSame([], $found('stolní počítač'));
         $this->getJson('/search/suggest?q='.urlencode('pametova sada'))->assertOk()->assertJsonPath('items.0.id', $memory->id);
+    }
+
+    /**
+     * Decision of 2026-12-22: people type as they speak - a kind in the singular and in the language of their keyboard, a
+     * size with the unit of their language and a decimal comma - and the cards are written another way. A buyer who typed
+     * so found nothing, while «6gb» found every «16GB».
+     */
+    public function test_a_buyer_finds_a_product_by_words_as_people_type_them(): void
+    {
+        ['laptop' => $laptop, 'memory' => $memory] = $this->catalog();
+        $laptop->update(['title' => 'Lenovo ThinkPad T14 Gen 3, 14-inch, Core Ultra 5']);
+        $memory->update(['title' => 'Kingston Fury Beast 64GB (2 x 32GB) DDR5-6000 SO-DIMM']);
+        $laptop->category->translations()->updateOrCreate(['locale' => 'uk'], ['name' => 'Ноутбуки']);
+        $found = fn (string $search): array => collect($this->get('/catalog?search='.urlencode($search))->assertOk()
+            ->viewData('page')['props']['products']['data'])->pluck('id')->sort()->values()->all();
+
+        foreach (['ноутбук', 'ноутбука lenovo', 'ноутбук 16 гб', '14 дюймів', '14"', '14 palců', 'леново', 'core ultra5'] as $words) {
+            $this->assertSame([$laptop->id], $found($words), $words);
+        }
+        foreach (['оперативная память', "оперативна пам'ять", 'paměti', 'ram', '64 гб', '64gb ddr5', '6000 мгц', '6000mhz', 'ддр5', 'sodimm', '2x32', 'для кингстон'] as $words) {
+            $this->assertSame([$memory->id], $found($words), $words);
+        }
+        // A part of another number or word is not the word: «4gb» in «64GB», «24 inch» in «14-inch», «hd» in «thd».
+        foreach (['4gb', '6 гб', '24 inch', '600 мгц', 'ad', 'ноутбук 32 гб'] as $words) {
+            $this->assertSame([], $found($words), $words);
+        }
+        $this->getJson('/search/suggest?q='.urlencode('ноутбук 16 гб'))->assertOk()->assertJsonPath('total', 1)->assertJsonPath('items.0.id', $laptop->id);
     }
 
     /**

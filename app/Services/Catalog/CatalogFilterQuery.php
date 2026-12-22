@@ -5,7 +5,6 @@ namespace App\Services\Catalog;
 use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Models\ProductVariant;
-use App\Services\Products\CatalogLocales;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
@@ -129,7 +128,8 @@ class CatalogFilterQuery
      * order - «thinkpad lenovo 16gb» - so every word must be somewhere: in a code of the
      * configuration, in the product's name or model, its brand or its category in any language,
      * or in a value of a characteristic its card shows first. The description is prose that names
-     * everything around the product, and is not looked at.
+     * everything around the product, and is not looked at. What counts as the same word, however it is
+     * typed and written, is `SearchWord`'s answer (decision of 2026-12-22).
      *
      * A characteristic counts only when the card shows it first (decision of 2026-12-02, later the
      * same day): those say what the product is - the capacity and the type of a memory module,
@@ -146,13 +146,12 @@ class CatalogFilterQuery
     private function variantSearch(Builder $query, string $search): void
     {
         $exact = mb_strtolower(trim($search));
-        $words = ProductSearch::words($search);
-        $titles = array_map(fn (string $locale): string => "translations->{$locale}->title", array_keys(CatalogLocales::contentTranslations()));
-        $query->where(function (Builder $match) use ($exact, $words, $titles): void {
+        $words = SearchWord::of($search);
+        $query->where(function (Builder $match) use ($exact, $words): void {
             $match->where(fn (Builder $identifier) => $identifier
                 ->whereRaw('LOWER(sku) = ?', [$exact])->orWhereRaw('LOWER(mpn) = ?', [$exact])
                 ->orWhereRaw('LOWER(gtin) = ?', [$exact]))
-                ->orWhere(function (Builder $fallback) use ($exact, $words, $titles): void {
+                ->orWhere(function (Builder $fallback) use ($exact, $words): void {
                     // An exact identifier of an active configuration with a price wins over generic product text. One
                     // without a price is no offer (decision of 2026-12-19), so its code must not hide the offers beside it;
                     // «priced» is written as `ProductVariant::scopePriced()` writes it.
@@ -166,32 +165,12 @@ class CatalogFilterQuery
                             ->orWhereRaw('LOWER(identifier_variants.mpn) = ?', [$exact])
                             ->orWhereRaw('LOWER(identifier_variants.gtin) = ?', [$exact])));
                     foreach ($words as $word) {
-                        // «%» and «_» typed by a buyer are signs, not wildcards.
-                        $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word).'%';
-                        $tight = str_replace(' ', '', $term);
-                        $has = fn (Builder $in, string $column, string $boolean = 'and'): Builder => $in
-                            ->whereRaw($in->getQuery()->getGrammar()->wrap($in->qualifyColumn($column))." like ? escape '!'", [$term], $boolean);
-                        // «16gb» is written «16 GB» in a value: a value is also compared without its spaces. The
-                        // written value too: an answer's cell is «yes», and «xmp3.0» is read in «Yes, XMP 3.0».
-                        $value = fn (Builder $attribute): Builder => $this->shownOnCard($attribute)->where(fn (Builder $either): Builder => $has($either, 'value')
-                            ->orWhereRaw("replace(normalized_value, ' ', '') like ? escape '!'", [$tight])
-                            ->orWhereRaw("replace(value, ' ', '') like ? escape '!'", [$tight]));
+                        $value = fn (Builder $attribute): Builder => $word->in($this->shownOnCard($attribute), 'value', 'normalized_value');
                         // The name as translated, on the product and on the configuration (which may name itself).
-                        $translated = function (Builder $in) use ($has, $titles): Builder {
-                            foreach ($titles as $title) {
-                                $has($in, $title, 'or');
-                            }
-
-                            return $in;
-                        };
-                        $fallback->where(fn (Builder $text): Builder => $translated($has($has($has($text, 'sku'), 'mpn', 'or'), 'gtin', 'or'))
+                        $fallback->where(fn (Builder $text): Builder => $word->in($text, ...($word->code ? ProductSearch::CODES : []), ...ProductSearch::translatedTitles())
                             ->orWhereHas('attributes', $value)
-                            ->orWhereHas('product', fn (Builder $product): Builder => $product
-                                ->where(fn (Builder $fields): Builder => $translated($has($has($fields, 'title'), 'model', 'or'))
-                                    ->orWhereHas('brand', fn (Builder $brand): Builder => $has($brand, 'name'))
-                                    ->orWhereHas('category', fn (Builder $category): Builder => $category->where(fn (Builder $name): Builder => $has($name, 'name')
-                                        ->orWhereHas('translations', fn (Builder $translation): Builder => $has($translation, 'name'))))
-                                    ->orWhereHas('attributes', fn (Builder $attribute): Builder => $value($attribute->whereNull('product_variant_id'))))));
+                            ->orWhereHas('product', fn (Builder $product): Builder => $product->where(fn (Builder $fields): Builder => ProductSearch::named($fields, $word)
+                                ->orWhereHas('attributes', fn (Builder $attribute): Builder => $value($attribute->whereNull('product_variant_id'))))));
                     }
                 });
         });
