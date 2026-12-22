@@ -33,6 +33,7 @@ This is the oldest and most tuned part of the code. Read `docs/failure-modes.md`
 
 - The floor of a search is research plus card assembly, about two minutes. A slow search is many shops in a row.
 - A model asks for several tool calls in one step, and a loop runs them one after another. A tool of ours that waits for the network implements `AnswersTogether`, so they leave at once. Laravel's async requests are lazy (`LazyPromise`): a list of them that is only settled goes out one by one, and a fake that answers at once does not show it. Hold the answers in the test.
+- A wait in the browser ends on what the page does, not on the clock (`PageActivity`): quiet, unchanged and given its time. A fixed wait was paid in full on 100 of 124 pages and brought nothing on any. Before changing a wait, replay pages from `product_source_attempts` with their recipes and compare what the page shows at the early end and at the ceiling of the same visit; it costs no model.
 - Do not add a model call per page without measuring what it costs across a search; `read-a-search` has the script that sums time per stage.
 
 ## Identity of parts
