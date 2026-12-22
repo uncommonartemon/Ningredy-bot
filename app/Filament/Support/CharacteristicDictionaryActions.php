@@ -113,7 +113,7 @@ final class CharacteristicDictionaryActions
                 $lines = array_map(fn (array $merge): string => $merge['from'].' → '.$merge['into'].': '.self::mergeLine($merge), $result['merged']);
                 $lines[] = __('Поставлено в группы: :count.', ['count' => $result['grouped']]);
                 array_push($lines, ...array_map(fn (string $skipped): string => __('Не сделано: :what', ['what' => $skipped]), $result['skipped']));
-                Notification::make()->title(__('Словарь обновлён'))->body(implode("\n", $lines))
+                Notification::make()->title(__('Словарь обновлён'))->body(NoticeLines::body($lines))
                     ->{$result['skipped'] === [] ? 'success' : 'warning'}()->send();
             });
     }

@@ -191,10 +191,10 @@ final class CategoryStandardFields
                 $new = array_values(array_filter($result['rows'], fn (array $row): bool => ! $taken->has($row['attribute_definition_id'])));
                 $component->rawState(self::keyed([...$rows, ...array_map(fn (array $row): array => [...$row, 'is_required' => $row['is_required'] ? '1' : '0'], $new)]));
                 Notification::make()->success()->title(__('Добавлено строк: :count. Проверьте и нажмите «Сохранить».', ['count' => count($new)]))
-                    ->body(implode("\n", array_filter([
+                    ->body(NoticeLines::body([
                         $result['created'] === [] ? null : __('Новые характеристики: :names.', ['names' => implode(', ', $result['created'])]),
                         $result['skipped'] === [] ? null : __('Не распознано: :names.', ['names' => implode(', ', $result['skipped'])]),
-                    ])))->send();
+                    ]))->send();
             });
     }
 

@@ -194,13 +194,12 @@ final class ValuesPassActions
     {
         $changed = app(ValuesPass::class)->proposals($pass, array_slice($done['changed'], 0, 5))
             ->map(fn (array $proposal): string => $proposal['category_name'].' · '.$proposal['characteristic'].': «'.$proposal['from'].'» → «'.$proposal['to'].'»');
-        $lines = array_filter([
+        $lines = [
             $done['left'] === [] ? null : __('Осталось как было: :count.', ['count' => count($done['left'])]),
             $changed->isEmpty() ? null : __('Изменились после поиска и не тронуты (:count): :what', ['count' => count($done['changed']), 'what' => $changed->implode('; ')]),
             ...array_map(fn (string $why): string => __('Не записано — :what', ['what' => $why]), $done['failed']),
-        ]);
-        // The body is read as HTML, and the values are data: «< 5 ms» must stay what it is.
-        $notification = Notification::make()->body($lines === [] ? null : implode('<br>', array_map(e(...), $lines)))
+        ];
+        $notification = Notification::make()->body(NoticeLines::body($lines))
             ->title($done['joined'] === [] ? __('Ничего не сведено') : __('Сведено написаний: :count, значений: :values', ['count' => count($done['joined']), 'values' => $done['values']]));
         ($done['changed'] === [] && $done['failed'] === [] ? $notification->success() : $notification->warning()->persistent())->send();
     }
