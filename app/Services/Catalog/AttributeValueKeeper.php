@@ -64,13 +64,49 @@ class AttributeValueKeeper
 
     /**
      * A whole shelf. Without $ask only the spellings that differ in spaces and case are joined;
-     * without $apply the changes are returned and nothing is written.
+     * without $apply the changes are returned and nothing is written. What was only shown is
+     * written later by joinShown(), which finds it by the cells each change names.
      *
-     * @return list<array{category: string, key: string, name: string, from: string, to: string, rows: int, by: string}>
+     * @return list<array{category: string, key: string, name: string, from: string, to: string, from_cell: string, to_cell: string, rows: int, by: string, products: list<int>}>
      */
     public function fileCategory(Category $category, bool $ask, bool $apply): array
     {
         return $this->file($category, null, $ask, $apply, true);
+    }
+
+    /**
+     * Changes a person was shown and agreed to (decision of 2026-12-22, `ValuesPass`), each as fileCategory() returned it.
+     * They are looked for on the shelf as it is now and written by the same rules, without a model, and only where both
+     * cells still stand and the change still reads as it was shown: the same words become the same words. A change that
+     * is not among those returned was not written.
+     *
+     * @param  list<array{key: string, from: string, to: string, from_cell: string, to_cell: string, by: string}>  $shown
+     * @return list<array{category: string, key: string, name: string, from: string, to: string, from_cell: string, to_cell: string, rows: int, by: string, products: list<int>}>
+     */
+    public function joinShown(Category $category, array $shown): array
+    {
+        $shelf = $this->shelf($category);
+        $definitions = $shelf->map(fn (Collection $cells): string => (string) $cells->first()['definition']->key)->flip();
+        [$joins, $agreed] = [[], []];
+        foreach ($shown as $change) {
+            $definitionId = $definitions->get($change['key']);
+            if ($definitionId !== null) {
+                $joins[$definitionId][$change['from_cell']] = ['to' => $change['to_cell'], 'by' => $change['by']];
+                $agreed[self::mark($change)] = true;
+            }
+        }
+
+        return $this->write($category, $shelf, $joins, true, $agreed);
+    }
+
+    /**
+     * What a change was shown as: which words of which cell become which.
+     *
+     * @param  array{key: string, from: string, to: string, from_cell: string, to_cell: string}  $change
+     */
+    public static function mark(array $change): string
+    {
+        return implode("\0", [$change['key'], $change['from_cell'], $change['to_cell'], $change['from'], $change['to']]);
     }
 
     /**
@@ -233,7 +269,7 @@ class AttributeValueKeeper
      * number with its unit, «16 GB» (decision of 2026-12-17): the spelling most of its cards carry
      * would name it after one card's note («Yes, XMP 3.0», «16 GB DDR5 (2 × 8 GB)»).
      *
-     * @return Collection<int, Collection<int, array{normalized: string, value: string, number: bool, products: list<int>, rows: list<int>, written: array<int, string>, definition: object}>>
+     * @return Collection<int, Collection<int, array{normalized: string, value: string, number: bool, products: list<int>, rows: list<int>, owners: array<int, int>, written: array<int, string>, definition: object}>>
      */
     private function shelf(Category $category): Collection
     {
@@ -264,6 +300,7 @@ class AttributeValueKeeper
                     'number' => self::number($same->first()),
                     'products' => $same->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->unique()->values()->all(),
                     'rows' => $same->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
+                    'owners' => $same->mapWithKeys(fn (object $row): array => [(int) $row->id => (int) $row->product_id])->all(),
                     'written' => $same->mapWithKeys(fn (object $row): array => [(int) $row->id => trim((string) $row->value)])->all(),
                     'definition' => $same->first(),
                 ])->values());
@@ -391,26 +428,40 @@ class AttributeValueKeeper
     /**
      * @param  Collection<int, Collection<int, array<string, mixed>>>  $shelf
      * @param  array<int, array<string, array{to: string, by: string}>>  $joins
+     * @param  array<string, true>|null  $shown  only the changes that read as these do (mark()); null - every one
      * @return list<array<string, mixed>>
      */
-    private function write(Category $category, Collection $shelf, array $joins, bool $apply): array
+    private function write(Category $category, Collection $shelf, array $joins, bool $apply, ?array $shown = null): array
     {
         $changes = [];
         foreach ($joins as $definitionId => $moves) {
             $cells = $shelf[$definitionId]->keyBy('normalized');
             foreach ($moves as $from => $move) {
-                // A spelling joined to a cell the model then joined further ends where that cell ends; a yes/no cell ends a way.
-                for ($to = $move['to'], $steps = 0; isset($moves[$to]) && YesNo::ofKey($to) === null && $steps < 10; $to = $moves[$to]['to'], $steps++);
-                if (! $cells->has($from) || ! $cells->has($to) || $from === $to || self::bothAnswers($from, $to)) {
+                // A spelling joined to a cell the model then joined further ends where that cell ends, and that is the
+                // model's word; a yes/no cell ends a way.
+                for ($to = $move['to'], $by = $move['by'], $steps = 0; isset($moves[$to]) && YesNo::ofKey($to) === null && $steps < 10; $to = $moves[$to]['to'], $steps++) {
+                    $by = $moves[$to]['by'] === 'model' ? 'model' : $by;
+                }
+                // What was a text when it was shown may be a number by now, and a number is never joined.
+                if (! $cells->has($from) || ! $cells->has($to) || $from === $to || $cells[$from]['number'] || self::bothAnswers($from, $to)) {
                     continue;
                 }
-                $change = fn (string $was, string $becomes, int $rows): array => ['category' => (string) $category->slug,
-                    'key' => (string) $cells[$to]['definition']->key, 'name' => (string) $cells[$to]['definition']->label,
-                    'from' => $was, 'to' => $becomes, 'rows' => $rows, 'by' => $move['by']];
+                // Names the change; whether its rows are to be written.
+                $goes = function (string $was, string $becomes, array $rows) use (&$changes, $category, $cells, $from, $to, $by, $apply, $shown): bool {
+                    $change = ['category' => (string) $category->slug,
+                        'key' => (string) $cells[$to]['definition']->key, 'name' => (string) $cells[$to]['definition']->label,
+                        'from' => $was, 'to' => $becomes, 'from_cell' => (string) $from, 'to_cell' => (string) $to, 'rows' => count($rows), 'by' => $by,
+                        'products' => array_values(array_unique(array_intersect_key($cells[$from]['owners'], array_flip($rows))))];
+                    if ($shown !== null && ! isset($shown[self::mark($change)])) {
+                        return false;
+                    }
+                    $changes[] = $change;
+
+                    return $apply;
+                };
                 if (($answer = YesNo::ofKey($to)) !== null) {
                     // Into an answer nothing is lost: the row's own words stay as its note.
-                    $changes[] = $change($cells[$from]['value'], YesNo::noted($answer, $cells[$from]['value']), count($cells[$from]['rows']));
-                    if ($apply) {
+                    if ($goes($cells[$from]['value'], YesNo::noted($answer, $cells[$from]['value']), $cells[$from]['rows'])) {
                         $this->answer($cells[$from]['rows'], $answer);
                     }
 
@@ -421,17 +472,16 @@ class AttributeValueKeeper
                     // «Unbuffered», «Yes, requires motherboard support» stays where it is. A fact never leaves a card.
                     $leaving = array_filter($cells[$from]['written'], fn (string $written): bool => YesNo::bare($written)
                         || (($note = YesNo::note($written)) !== null && self::tight($note) === self::tight($cells[$to]['value'])));
-                    foreach (array_count_values($leaving) as $written => $rows) {
-                        $changes[] = $change((string) $written, $cells[$to]['value'], $rows);
-                    }
-                    if ($apply && $leaving !== []) {
-                        $this->move(array_keys($leaving), $cells[$to]);
+                    foreach (array_unique($leaving) as $written) {
+                        $rows = array_keys($leaving, $written, true);
+                        if ($goes($written, $cells[$to]['value'], $rows)) {
+                            $this->move($rows, $cells[$to]);
+                        }
                     }
 
                     continue;
                 }
-                $changes[] = $change($cells[$from]['value'], $cells[$to]['value'], count($cells[$from]['rows']));
-                if ($apply) {
+                if ($goes($cells[$from]['value'], $cells[$to]['value'], $cells[$from]['rows'])) {
                     $this->move($cells[$from]['rows'], $cells[$to]);
                 }
             }

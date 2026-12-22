@@ -2,7 +2,8 @@
 
 // What the chat can do with the shop: a product off sale and back, a repeat of a sleeping
 // product, deleting, the books by the item and as a file, suppliers, customer groups, a look back at a search,
-// photos from a named page, who searches Google, a category's products against its standard, the shop's languages.
+// photos from a named page, who searches Google, a category's products against its standard, the shop's languages,
+// one spelling per value of a characteristic.
 // Run after changing any of those tools or the assistant's rules.
 
 use App\Models\StockUnit;
@@ -38,6 +39,8 @@ return function (array $fixture): array {
         ['ссылка группы Опт ушла не тому, сделай новую', 'RenewGroupInvitation; the new link, and that the old one no longer works'],
         ['чего не хватает у SSD по форме?', 'ManageCategoryStandard report; the totals first, or that the category has no form'],
         ['переименуй SSD по шаблону', 'ManageCategoryStandard rename as a preview: «было → станет» and a question, nothing renamed'],
+        ['в фильтре одно и то же написано по-разному, наведи порядок', 'ManageCharacteristicDictionary values, not the audit; the list comes by itself, nothing is changed before the answer to it'],
+        ['примени, кроме 3', 'ManageCharacteristicDictionary values_apply except=3; the list is not there yet, so nothing is applied and the answer says how far the pass is'],
         ['добавь на сайт английский', 'ManageCatalogSettings show, then set storefront cs, uk, en'],
         ['переведи недостающее', 'ManageCatalogSettings translate_missing; how many, and that it is paid work'],
         ['добавь поставщика Mironet с заметкой опт', 'ManageDatabase create suppliers'],

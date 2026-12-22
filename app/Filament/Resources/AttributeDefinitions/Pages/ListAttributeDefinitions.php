@@ -5,7 +5,10 @@ namespace App\Filament\Resources\AttributeDefinitions\Pages;
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Filament\Resources\AttributeDefinitions\AttributeDefinitionResource;
 use App\Filament\Support\CharacteristicDictionaryActions;
+use App\Filament\Support\ValuesPassActions;
 use App\Models\AttributeDefinition;
+use App\Services\Catalog\ValuesPass;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -33,8 +36,27 @@ class ListAttributeDefinitions extends ListRecords
         ];
     }
 
+    /** The windows that take the place of «Свести значения» as the pass goes on (`ValuesPassActions`). */
+    public function valuesRunningAction(): Action
+    {
+        return ValuesPassActions::running();
+    }
+
+    public function valuesFoundAction(): Action
+    {
+        return ValuesPassActions::found();
+    }
+
+    /** Asked by the open window of a running pass every few seconds: once the pass is over, the window shows what came of it. */
+    public function valuesPassMoved(): void
+    {
+        if ($this->getMountedAction()?->getName() === 'valuesRunning' && app(ValuesPass::class)->running() === null) {
+            $this->replaceMountedAction('fileValues');
+        }
+    }
+
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), CharacteristicDictionaryActions::review(), $this->catalogCleanupAction('attributes')];
+        return [CreateAction::make(), CharacteristicDictionaryActions::review(), ValuesPassActions::button(), $this->catalogCleanupAction('attributes')];
     }
 }

@@ -104,6 +104,10 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               itself); «это одно и то же», «объедини характеристики» → its merge; «покажи, что предлагаешь, ничего не меняя»
               → its review, then apply only what the operator confirms. Other names a characteristic answers to are its
               aliases column.
+            - One spelling per value: «сведи значения», «наведи порядок в значениях», «в фильтре одно и то же написано
+              по-разному», «много способов написать одно и то же» → ManageCharacteristicDictionary values. The audit is about
+              characteristics, their names; this is about the values they hold. The bot sends the numbered list «было →
+              станет» itself; «примени», «кроме 3», «только 1-5» in answer to that list → values_apply.
             - The filters of the site and of the admin's product list for a kind of goods are its category's form (rows of
               attribute_definition_category with is_default or is_required; a kind without rows has its parent's): «добавь
               фильтр по сокету» adds that row to the form, «убери фильтр веса» sets both to false on it.
