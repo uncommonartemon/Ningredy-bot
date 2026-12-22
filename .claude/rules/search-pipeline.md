@@ -13,6 +13,7 @@ This is the oldest and most tuned part of the code. Read `docs/failure-modes.md`
 ## How to change it
 
 - A fix is general. No special case by host or domain name; if one site needs it, find the class of sites.
+- What stands in front of a page is found by asking what a press would meet (`scripts/page-walls.mjs`), not by an element's size and position: a third of the windows reported to the agent were menus parked beside the screen and layers that let presses through. A shop whose window stays gets its word, or the name its button has in the code, added to the lists of that file, never a case of its own.
 - Prefer giving an agent a tool and letting it decide over a hand-written heuristic. Rules learned from examples are data (`image_rendition_rules`), not code.
 - When the operator accepts what a rule forbade, delete the rule and all its code. No fallback branch around it.
 - A strict rule needs a last resort. Zero photos is a failure; a card with photos that is not fully reconciled is not.
