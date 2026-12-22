@@ -12,6 +12,7 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - A resource extends `App\Filament\Resources\LocalizedResource`: it writes a page title with one capital letter, as Russian does, instead of capitalising every word.
 - Labels are Russian strings passed through `__()`. Every new string needs its English, Czech and Ukrainian line in `lang/en.json`, `lang/cs.json`, `lang/uk.json`; `ship-module` has a script that adds them without touching existing lines.
 - Lists that have natural states open on tabs with counts (`getTabs()`), not on a status filter.
+- What is drawn with every page does not read the whole catalog into objects (decision of 2026-12-22): a count on a tab reads plain rows (`CardTranslationState::pendingProductIds()`), and choices that every row of a repeater shares are read once (`AttributeDictionary::inGroups()`), not once per row.
 - One definition per repeated control. A field or action used in several forms lives in `app/Filament/Support/` or `app/Filament/Schemas/` and is called from each place (`SupplierSelect`, `ProductSaleActions`, `ProductCommercialAction`).
 
 ## What the operator expects
