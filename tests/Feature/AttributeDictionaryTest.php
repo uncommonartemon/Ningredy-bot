@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Schemas\RelatedCatalogForms;
 use App\Models\AttributeDefinition;
+use App\Models\AttributeGroup;
 use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Models\Product;
@@ -41,6 +43,39 @@ class AttributeDictionaryTest extends TestCase
         // A name two characteristics answer to means neither.
         AttributeDefinition::query()->create(['key' => 'case_fans', 'label' => 'Case fans', 'translations' => ['en' => 'Cooling fan count']]);
         $this->assertNull($dictionary->find(null, 'Cooling fan count'));
+    }
+
+    /** A product's page asks for the choices once for every row of its table: forty times on one page (decision of 2026-12-22). */
+    public function test_the_choices_of_characteristics_are_read_once_for_a_page_and_follow_every_change(): void
+    {
+        $group = AttributeGroup::query()->create(['name' => 'Airflow', 'sort_order' => 500]);
+        $fans = AttributeDefinition::query()->create(['key' => 'case_fan_count', 'label' => 'Case fans', 'attribute_group_id' => $group->id, 'is_variant' => false]);
+        $pressure = AttributeDefinition::query()->create(['key' => 'static_pressure', 'label' => 'Static pressure', 'attribute_group_id' => $group->id,
+            'sort_order' => 1, 'is_variant' => true]);
+        $loose = AttributeDefinition::query()->create(['key' => 'aaa_loose', 'label' => 'Loose']);
+        RelatedCatalogForms::attributeOptions();
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+
+        // Group by group, a characteristic without one after them all.
+        $this->assertSame([$fans->id => 'Case fans', $pressure->id => 'Static pressure'], RelatedCatalogForms::attributeOptions()['Airflow']);
+        $this->assertSame([__('catalog-groups.ungrouped'), 'Airflow'], array_slice(array_reverse(array_keys(RelatedCatalogForms::attributeOptions())), 0, 2));
+        $this->assertSame('Loose', RelatedCatalogForms::attributeOptions()[__('catalog-groups.ungrouped')][$loose->id]);
+        // Of one scope, without those left out; a row keeps the name of what it holds, whatever that is.
+        $this->assertSame([$fans->id => 'Case fans'], RelatedCatalogForms::attributeOptions(false)['Airflow']);
+        $this->assertSame([$pressure->id => 'Static pressure'], RelatedCatalogForms::attributeOptions(null, [], ['case_fan_count'])['Airflow']);
+        $this->assertSame([$fans->id => 'Case fans', $pressure->id => 'Static pressure'],
+            RelatedCatalogForms::attributeOptions(true, [null, 'new', (string) $fans->id], ['case_fan_count'])['Airflow']);
+        $this->assertSame(0, $queries);
+
+        $fans->update(['label' => 'Fans of the case']);
+        $this->assertSame('Fans of the case', RelatedCatalogForms::attributeOptions()['Airflow'][$fans->id]);
+        $group->update(['name' => 'Air and noise']);
+        $this->assertSame([$fans->id, $pressure->id], array_keys(RelatedCatalogForms::attributeOptions()['Air and noise']));
+        $group->delete();
+        $this->assertSame('Fans of the case', RelatedCatalogForms::attributeOptions()[__('catalog-groups.ungrouped')][$fans->id]);
     }
 
     public function test_a_required_characteristic_named_another_way_is_not_reported_missing(): void

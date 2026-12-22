@@ -31,6 +31,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +59,67 @@ class CardTranslationTest extends TestCase
         $this->assertSame([], app(CardTranslationState::class)->missing($product));
         $this->assertNull(app(CardTranslationState::class)->pendingNote($product));
         $this->assertSame([], app(CardTranslationState::class)->pendingProductIds());
+    }
+
+    /**
+     * Decision of 2026-12-22: the whole catalog is asked at once for the count on the admin's tab, and is read in another
+     * way than one card is. Whatever a card lacks, both say the same.
+     */
+    public function test_the_whole_catalog_at_once_names_the_cards_that_one_by_one_lack_something(): void
+    {
+        $at = 0;
+        $card = function (array $fields = []) use (&$at): Product {
+            return $this->translatedProduct(['title' => 'Lenovo ThinkPad laptop '.++$at, 'slug' => 'laptop-'.$at, ...$fields]);
+        };
+        $two = fn (?string $cs, ?string $uk): array => array_filter(['cs' => $cs, 'uk' => $uk]);
+        [$category] = $this->names();
+        $definition = fn (string $key, array $fields = []): AttributeDefinition => AttributeDefinition::query()->create(['key' => $key, 'label' => 'Clock',
+            'data_type' => 'text', 'translations' => $two('Takt', 'Частота'), ...$fields]);
+        $value = fn (Product $product, array $fields) => $product->attributes()->create(['attribute_definition_id' => $definition('test_'.$product->id)->id, ...$fields]);
+
+        // What is no text lacks nothing: a size, an abbreviation, a code.
+        $whole = [$card()->id, ($coded = $card())->id];
+        $value($coded, ['value' => '16 GB']);
+        $coded->variants()->sole()->attributes()->create(['attribute_definition_id' => $definition('test_code')->id, 'value' => 'DDR5']);
+
+        $lacking = [];
+        $text = $card()->translations;
+        foreach (['no Ukrainian name' => ['uk' => ['description' => $text['uk']['description']]] + $text,
+            'no Czech at all' => ['uk' => $text['uk']],
+            'the English description sent back' => ['cs' => ['title' => 'Notebook', 'description' => 'Fast laptop for work.']] + $text] as $case => $translations) {
+            $lacking[$case] = $card(['translations' => $translations])->id;
+        }
+        ($named = $card())->variants()->sole()->update(['name' => 'With a dock']);
+        ($coloured = $card())->variants()->sole()->update(['color' => 'Storm grey', 'translations' => $two(null, null) + ['cs' => ['color' => 'Bouřkově šedá']]]);
+        $value($valued = $card(), ['value' => 'Supported', 'translations' => $two('Podporováno', null)]);
+        $value($cyrillic = $card(), ['value' => 'Supported', 'translations' => $two('Поддерживается', 'Підтримується')]);
+        ($offered = $card())->variants()->sole()->attributes()->create(['attribute_definition_id' => $definition('test_offer')->id, 'value' => 'Supported']);
+        $value($unit = $card(), ['value' => '8', 'unit' => 'ГБ']);
+        ($own = $card())->attributes()->create(['attribute_definition_id' => $definition('test_own_unit', ['default_unit' => 'шт'])->id, 'value' => '2']);
+        ($unnamed = $card())->attributes()->create(['attribute_definition_id' => $definition('test_unnamed', ['translations' => $two('Takt', null)])->id, 'value' => '3 GHz']);
+        $group = AttributeGroup::query()->create(['name' => 'Performance', 'translations' => $two('Výkon', null)]);
+        ($grouped = $card())->attributes()->create(['attribute_definition_id' => $definition('test_grouped', ['attribute_group_id' => $group->id])->id, 'value' => '3 GHz']);
+        $parent = Category::query()->create(['slug' => 'test-parent', 'name' => 'Техника', 'is_active' => true]);
+        $child = Category::query()->create(['slug' => 'test-child', 'name' => 'Ноутбуки', 'is_active' => true, 'parent_id' => $parent->id]);
+        $child->translations()->createMany([['locale' => 'cs', 'name' => 'Notebooky'], ['locale' => 'uk', 'name' => 'Ноутбуки']]);
+        $brand = Brand::query()->create(['name' => 'Test maker', 'slug' => 'test-maker', 'country' => 'Taiwan', 'country_translations' => $two('Tchaj-wan', null)]);
+        $lacking += ['a configuration\'s name' => $named->id, 'a colour' => $coloured->id, 'a value' => $valued->id, 'a Czech value in Cyrillic' => $cyrillic->id,
+            'a value of an offer' => $offered->id, 'a unit in Cyrillic' => $unit->id, 'the characteristic\'s own unit' => $own->id,
+            'the characteristic\'s name' => $unnamed->id, 'the group\'s name' => $grouped->id,
+            'the name of the category above' => $card(['category_id' => $child->id])->id, 'the brand\'s country' => $card(['brand_id' => $brand->id])->id];
+
+        $state = app(CardTranslationState::class);
+        $oneByOne = Product::query()->orderBy('id')->get()->filter(fn (Product $product): bool => $state->lacks($product))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing(array_values($lacking), $oneByOne, json_encode($lacking));
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+        $this->assertSame($oneByOne, $state->pendingProductIds(), json_encode($lacking));
+        // However many products there are, the catalog is read once.
+        $this->assertLessThanOrEqual(12, $queries);
+        $this->assertSame([], array_intersect($whole, $oneByOne));
+        $this->assertSame((int) $category->id, (int) $coded->category_id);
     }
 
     /** The storefront showed Ukrainian, the cards were translated into Czech only: every Ukrainian page stood in English. */

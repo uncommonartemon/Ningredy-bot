@@ -25,6 +25,9 @@ class AttributeDictionary
     /** @var Collection<int, AttributeDefinition>|null */
     private ?Collection $definitions = null;
 
+    /** @var Collection<int, AttributeDefinition>|null */
+    private ?Collection $inGroups = null;
+
     /** The dictionary's form of a name: lowercase, one space for spaces, underscores and dashes. */
     public static function normalize(string $text): string
     {
@@ -48,9 +51,24 @@ class AttributeDictionary
         return $this->definitions ??= AttributeDefinition::query()->with('group')->orderBy('id')->get();
     }
 
+    /**
+     * The same, as the admin's choices list them: group by group, those without a group last.
+     *
+     * @return Collection<int, AttributeDefinition>
+     */
+    public function inGroups(): Collection
+    {
+        return $this->inGroups ??= $this->all()->sortBy(fn (AttributeDefinition $definition): array => [
+            $definition->group === null ? 1 : 0, $definition->group?->sort_order ?? 0,
+            mb_strtolower($definition->group?->name ?? ''), $definition->group?->id ?? 0,
+            $definition->sort_order, $definition->key,
+        ])->values();
+    }
+
     public function forget(): void
     {
         $this->definitions = null;
+        $this->inGroups = null;
     }
 
     /**

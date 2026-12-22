@@ -135,21 +135,17 @@ final class RelatedCatalogForms
      */
     public static function attributeOptions(?bool $variant = null, array $keep = [], array $except = []): array
     {
-        $kept = array_filter($keep, fn (mixed $id): bool => is_numeric($id));
+        $kept = array_map(intval(...), array_filter($keep, is_numeric(...)));
+        $options = [];
+        // A product's page asks this for every row of its table: the dictionary is read once for all of them.
+        foreach (app(AttributeDictionary::class)->inGroups() as $definition) {
+            if (in_array($definition->id, $kept, true)
+                || (($variant === null || (bool) $definition->is_variant === $variant) && ! in_array($definition->key, $except, true))) {
+                $options[LocalizedName::of($definition->group) ?? __('catalog-groups.ungrouped')][$definition->id] = LocalizedName::of($definition);
+            }
+        }
 
-        return AttributeDefinition::query()->with('group')
-            ->when($variant !== null, fn ($query) => $query->where(fn ($query) => $query->where('is_variant', $variant)
-                ->orWhereIn('id', $kept)))
-            ->when($except !== [], fn ($query) => $query->where(fn ($query) => $query->whereNotIn('key', $except)->orWhereIn('id', $kept)))
-            ->get()
-            ->sortBy(fn (AttributeDefinition $definition): array => [
-                $definition->group === null ? 1 : 0, $definition->group?->sort_order ?? 0,
-                mb_strtolower($definition->group?->name ?? ''), $definition->group?->id ?? 0,
-                $definition->sort_order, $definition->key,
-            ])
-            ->groupBy(fn (AttributeDefinition $definition): string => LocalizedName::of($definition->group) ?? __('catalog-groups.ungrouped'))
-            ->map(fn ($definitions): array => $definitions->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->id => LocalizedName::of($definition)])->all())
-            ->all();
+        return $options;
     }
 
     public static function category(): array

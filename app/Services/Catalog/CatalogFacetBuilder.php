@@ -200,13 +200,10 @@ class CatalogFacetBuilder
     /** @return array<string, int> distinct visible products carrying each filterable attribute */
     private function productsPerAttribute(string $category): array
     {
-        $categoryIds = $category === '' ? null : $this->treeIds($category);
-
-        return $this->effectiveAttributes()
-            ->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->when($categoryIds !== null, fn (QueryBuilder $query) => $query->whereIn('products.category_id', $categoryIds))
+        return $this->carried(categories: $category === '' ? null : $this->treeIds($category))
+            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'carried.attribute_definition_id')
             ->groupBy('attribute_definitions.key')
-            ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT product_variants.product_id) as products')
+            ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT carried.product_id) as products')
             ->pluck('products', 'attribute_key')->map(fn ($count): int => (int) $count)->all();
     }
 
@@ -331,15 +328,15 @@ class CatalogFacetBuilder
 
     private function scopedAttributes(string $category): Collection
     {
-        $rows = $this->attributeRows ??= $this->effectiveAttributes()
-            ->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->select(['products.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
+        $rows = $this->attributeRows ??= $this->carried()
+            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'carried.attribute_definition_id')
+            ->select(['carried.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
                 'attribute_definitions.default_unit', 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id',
-                'attribute_values.normalized_value'])
-            ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.numeric_value) as numeric_value')
-            ->groupBy('products.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
+                'carried.normalized_value'])
+            ->selectRaw('MIN(carried.value) as option_label, MIN(carried.numeric_value) as numeric_value')
+            ->groupBy('carried.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
                 'attribute_definitions.default_unit', 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id',
-                'attribute_values.normalized_value')
+                'carried.normalized_value')
             ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get()
             // An answer's row is named by its word and a number's by its cell, never by the first spelling found:
             // «Yes; five RGB zones» would name «Да» after one card's note and read as a sentence to the rule of what is
@@ -370,26 +367,37 @@ class CatalogFacetBuilder
         return $root === null ? [] : $this->ways()->treeIds($root);
     }
 
-    private function effectiveAttributes(): QueryBuilder
+    /**
+     * What the offers the storefront shows carry: a line for every offer and characteristic - the offer's own value, or its
+     * product's where it has none. A hidden sold-out offer brings no option of its own.
+     *
+     * Two plain joins (decision of 2026-12-22). One that asked for «its own or its product's» at once was no equality a
+     * database finds by an index: for every offer of a kind it went through the values of the whole shop, and the page of
+     * the kind grew slower as the square of the catalog.
+     *
+     * @param  string|null  $key  this characteristic only
+     * @param  list<int>|null  $categories  the products of these categories only
+     */
+    private function carried(?string $key = null, ?array $categories = null): QueryBuilder
     {
-        return DB::table('attribute_values')
-            ->join('product_variants', fn (JoinClause $join) => $join
-                ->on('product_variants.id', '=', 'attribute_values.product_variant_id')
-                ->orOn(fn (JoinClause $inherited) => $inherited
-                    ->on('product_variants.product_id', '=', 'attribute_values.product_id')
-                    ->whereNull('attribute_values.product_variant_id')))
-            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
-            // Characteristics of the offers the storefront shows: a hidden sold-out offer brings no option of its own.
+        $lines = fn (string $of, string $by): QueryBuilder => DB::table('attribute_values')
+            ->join('product_variants', 'product_variants.'.$of, '=', 'attribute_values.'.$by)
+            ->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->whereIn('attribute_values.attribute_definition_id', AttributeDefinition::query()->where('is_filterable', true)
+                ->whereNotIn('key', self::REPEATING_A_COLUMN)->when($key !== null, fn (Builder $one): Builder => $one->where('key', $key))->select('id'))
             ->whereIn('product_variants.id', ProductVariant::query()->offered()->select('id'))
-            ->where('attribute_definitions.is_filterable', true)
-            ->whereNotIn('attribute_definitions.key', self::REPEATING_A_COLUMN)
+            ->whereIn('products.id', Product::query()->visibleInCatalog()->select('id'))
+            ->when($categories !== null, fn (QueryBuilder $query) => $query->whereIn('products.category_id', $categories))
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
-            ->whereIn('product_variants.product_id', Product::query()->visibleInCatalog()->select('id'))
-            ->where(fn (QueryBuilder $effective) => $effective->whereNotNull('attribute_values.product_variant_id')
-                ->orWhereNotExists(fn (QueryBuilder $override) => $override
-                    ->selectRaw('1')->from('attribute_values as variant_override')
-                    ->whereColumn('variant_override.product_variant_id', 'product_variants.id')
-                    ->whereColumn('variant_override.attribute_definition_id', 'attribute_values.attribute_definition_id')));
+            ->select(['products.category_id', 'product_variants.product_id', 'product_variants.id as variant_id', 'attribute_values.attribute_definition_id',
+                'attribute_values.normalized_value', 'attribute_values.value', 'attribute_values.numeric_value']);
+        $inherited = $lines('product_id', 'product_id')->whereNull('attribute_values.product_variant_id')
+            ->whereNotExists(fn (QueryBuilder $override) => $override
+                ->selectRaw('1')->from('attribute_values as variant_override')
+                ->whereColumn('variant_override.product_variant_id', 'product_variants.id')
+                ->whereColumn('variant_override.attribute_definition_id', 'attribute_values.attribute_definition_id'));
+
+        return DB::query()->fromSub($lines('id', 'product_variant_id')->unionAll($inherited), 'carried');
     }
 
     private function products(array $filters): Builder
@@ -411,9 +419,8 @@ class CatalogFacetBuilder
     private function optionRows(string $key, array $filters, bool $attribute = false): QueryBuilder
     {
         if ($attribute) {
-            return $this->effectiveAttributes()->where('attribute_definitions.key', $key)
-                ->whereIn('product_variants.id', $this->variants($filters)->select('product_variants.id'))
-                ->select(['product_variants.product_id', 'attribute_values.normalized_value as value'])->distinct();
+            return $this->carried($key)->whereIn('carried.variant_id', $this->variants($filters)->select('product_variants.id'))
+                ->select(['carried.product_id', 'carried.normalized_value as value'])->distinct();
         }
         if ($key === 'colors') {
             return $this->variants($filters)->joinSub($this->colourRows(), 'colour_rows', 'colour_rows.written', '=', 'product_variants.color')
