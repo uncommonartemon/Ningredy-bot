@@ -2,6 +2,7 @@
 
 namespace App\Services\Products;
 
+use App\Services\ProductSearch\Codes\ProductCodeLookup;
 use App\Services\ProductSearch\Research\ResearchSourceRoles;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -157,6 +158,49 @@ class ProductResearchConfigurationGuard
         }
 
         return $issues;
+    }
+
+    /**
+     * A barcode the operator typed names one product, and it decides (decision of 2026-12-22). Live #962: «4719331355494 EAN»
+     * came with an earlier question about an RTX 5070; Icecat and the shops named an RTX 5080 at once, and the research built
+     * the 5070 all the same, with the barcode listed as a mismatch. The words around a barcode may come from another message
+     * or from memory, the digits stand on the box.
+     *
+     * @param  list<array<string, mixed>>  $entries  what the code databases know about the codes of the request
+     * @return array<string, mixed>|null the entry this answer disagrees with, its `barcode` as the operator typed it
+     */
+    public function barcodeConflict(array $data, array $entries, string $typedByOperator): ?array
+    {
+        $codes = fn (mixed $text): array => array_map(fn (string $code): string => str_pad($code, 14, '0', STR_PAD_LEFT), ProductCodeLookup::gtins((string) $text));
+        // One product may carry several barcodes: any of its own is the same thing.
+        $ofEntry = fn (array $entry): array => array_merge(...array_map($codes, [$entry['code'] ?? '', ...array_values((array) ($entry['gtins'] ?? []))]));
+        $entries = collect($entries)->map(fn (array $entry): array => [...$entry, 'barcode' => collect(ProductCodeLookup::gtins($typedByOperator))
+            ->first(fn (string $typed): bool => array_intersect($codes($typed), $ofEntry($entry)) !== [])])->whereNotNull('barcode');
+        if (($data['status'] ?? null) !== 'found' || $entries->isEmpty()) {
+            return null;
+        }
+        $chosen = collect($data['specifications'] ?? [])
+            ->filter(fn (mixed $row): bool => is_array($row) && preg_match('/^(?:ean|upc|gtin|barcode)/', (string) ($row['key'] ?? '')) === 1)
+            ->flatMap(fn (array $row): array => $codes($row['value'] ?? ''))->all();
+        // Two barcodes in one message: the product of either is what was asked for.
+        if ($entries->contains(fn (array $entry): bool => array_intersect($chosen, $ofEntry($entry)) !== [])
+            || ($chosen === [] && data_get($data, 'code_lookup_verdict.decision') !== 'ignored')) {
+            return null;
+        }
+        // A database entry can be wrong: the agent then keeps its product and lists the barcode here, and the operator reads that.
+        $unconfirmed = $codes(implode(' ', array_filter((array) ($data['unconfirmed_operator_codes'] ?? []), is_string(...))));
+
+        return $entries->first(fn (array $entry): bool => array_intersect($codes($entry['barcode']), $unconfirmed) === []);
+    }
+
+    /** What the agent is asked when its answer is another product than the barcode's. */
+    public static function barcodeQuestion(array $entry): string
+    {
+        return 'The operator typed the barcode '.$entry['barcode'].', and '.($entry['source'] ?? 'a product database').' names it «'.($entry['title'] ?? 'another product')
+            .'»; this answer is another product. A barcode names one product, the one on the box in the operator\'s hands, while the words beside it may come from'
+            .' an earlier message or from memory. Select the product of the barcode: the barcode in its ean row, code_lookup_verdict used, and the words that do not'
+            .' fit it in request_differences (requirement model or configuration). Only when pages show that the database entry is wrong, keep your product, list the'
+            .' barcode in unconfirmed_operator_codes and say why in research_notes.';
     }
 
     /**

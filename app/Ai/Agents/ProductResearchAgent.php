@@ -267,10 +267,13 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             is the manufacturer's own page for facts and photos (type manufacturer). It does not replace the identity
             rules: the page must show the selected code or full model like any other source.
             The prompt may include structured product database results (Icecat, UPCitemdb) for codes in the
-            request, with their recent track record. They are hints, not verification: use them when brand, code
-            and product agree with the request, ignore them when they describe something else. Either way say so
-            in code_lookup_verdict (used, ignored or not_applicable, with a short reason); the search continues on
-            the web either way.
+            request, with their recent track record. They are hints, not verification: check them on the web, where the
+            search continues either way. A complete EAN/UPC the operator typed names one product, the one on the box in
+            their hands; the words beside it may come from an earlier message about another item or from memory. When
+            the barcode's product and the words disagree (another chip, capacity or model), select the barcode's product
+            and list those words in request_differences (requirement model or configuration). Ignore an entry only when
+            pages show its code on a different product. Say what you did in code_lookup_verdict (used, ignored or
+            not_applicable, with a short reason).
             The prompt may list reference sites the operator keeps for particular kinds of products (SSD and HDD,
             processors, memory...). You decide which fit the product: for each fitting one, look the exact code or
             model up there with the search given; a page found there supplies only what the row allows (a
