@@ -80,31 +80,42 @@ const offerWords = computed(() => {
     const differ = (read) => new Set(offers.map((item) => read(item) ?? '')).size > 1;
     const showName = differ(ownName);
     const showColor = differ((item) => variantText(item, 'color'));
+    const names = (item) => [showName ? ownName(item) : null, showColor ? variantText(item, 'color') : null].filter(Boolean);
     const own = [...new Map(offers.flatMap((item) => item.attributes).map((attribute) => [attribute.key, attribute])).values()];
-    const keys = orderedAttributes(own).map((attribute) => attribute.key)
-        .filter((key) => differ((item) => characteristic(item, key)?.value)).slice(0, 2);
+    const differing = orderedAttributes(own).map((attribute) => attribute.key).filter((key) => differ((item) => characteristic(item, key)?.value));
+    // A code the page says from a column tells offers apart only when nothing else does.
+    const said = new Set(offers.flatMap((item) => item.said || []));
+    const telling = differing.filter((key) => !said.has(key));
+    const alike = new Set(offers.map((item) => [conditionWord(item), ...names(item)].join())).size < offers.length;
+    const keys = (telling.length || !alike ? telling : differing).slice(0, 2);
     return Object.fromEntries(offers.map((item) => [item.id, {
         condition: conditionWord(item),
-        names: [showName ? ownName(item) : null, showColor ? variantText(item, 'color') : null].filter(Boolean),
+        names: names(item),
         characteristics: keys.map((key) => characteristic(item, key)).filter(Boolean),
     }]));
 });
+// A fact is said once on the page (decision of 2026-12-18): what the offer chosen says from the shop's own columns -
+// the brand, the codes, the colour, the condition - is not listed among the characteristics. The server decides it.
 const allAttributes = computed(() => {
     const values = [...props.product.attributes, ...(variant.value?.attributes || [])];
-    return [...new Map(values.map((item) => [item.key, item])).values()].filter((item) => hasValue(attributeValue(item)));
+    const said = variant.value?.said || [];
+    return [...new Map(values.map((item) => [item.key, item])).values()].filter((item) => !said.includes(item.key) && hasValue(attributeValue(item)));
 });
 const attributeBlocks = computed(() => groupAttributeBlocks(allAttributes.value));
+// The most important ones, unless they are all there is: the same rows would stand right below.
+const HIGHLIGHTS = 4;
 const highlights = computed(() => {
+    if (allAttributes.value.length <= HIGHLIGHTS) return [];
     const core = ['cpu', 'processor', 'gpu', 'graphics', 'ram', 'memory', 'storage', 'display'];
     const rank = (item) => core.includes(item.key) ? core.indexOf(item.key) : core.length;
-    return orderedAttributes([...allAttributes.value].sort((a, b) => rank(a) - rank(b)).slice(0, 4));
+    return orderedAttributes([...allAttributes.value].sort((a, b) => rank(a) - rank(b)).slice(0, HIGHLIGHTS));
 });
+// The SKU and the warranty stand beside the price, and are not repeated here; nor is a code that is one of the others.
 const facts = computed(() => [
-    [copy.value.model, props.product.model], ['SKU', variant.value?.sku], ['MPN', variant.value?.mpn], ['GTIN', variant.value?.gtin],
+    [copy.value.model, variant.value?.codes.model], ['MPN', variant.value?.codes.mpn], ['GTIN', variant.value?.codes.gtin],
     [copy.value.category, categoryName(props.product.category)], [copy.value.type, t(`types.${props.product.type}`, props.product.type)],
     [copy.value.color, color.value], [copy.value.condition, conditionLabel.value],
     [copy.value.quantity, variant.value?.quantity],
-    [copy.value.warranty, hasValue(variant.value?.warranty_months) ? `${variant.value.warranty_months} ${copy.value.months}` : null],
     [copy.value.country, countryName(props.product.brand)],
 ].filter(([, value]) => hasValue(value)));
 const hasDiscount = computed(() => hasValue(variant.value?.price) && Number(variant.value?.compare_at_price) > Number(variant.value.price));

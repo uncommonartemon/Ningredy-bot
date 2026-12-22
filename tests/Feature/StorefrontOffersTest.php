@@ -316,7 +316,9 @@ class StorefrontOffersTest extends TestCase
                 'price' => 18990.0, 'compare_at_price' => 19990.0, 'own_price' => false, 'id' => $only->id, 'name' => null,
                 'is_base_configuration' => false, 'sku' => '21JK0083CK', 'mpn' => null, 'gtin' => null, 'color' => 'Black', 'condition' => 'new',
                 'translations' => [], 'currency' => 'CZK', 'stock_status' => 'in_stock', 'quantity' => 2, 'warranty_months' => 24,
-                'is_default' => true, 'attributes' => [$ram], 'media_variant_id' => null,
+                'is_default' => true, 'attributes' => [$ram],
+                // Nothing here repeats a column, and the SKU stands beside the price (decision of 2026-12-18).
+                'said' => [], 'codes' => ['model' => 'ThinkPad E14 Gen 5', 'mpn' => null, 'gtin' => null], 'media_variant_id' => null,
             ]],
             'sources' => [],
         ], $this->page($product));

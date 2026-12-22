@@ -9,6 +9,7 @@ use App\Services\Catalog\AttributePresentation;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
+use App\Services\Catalog\SaidOnce;
 use App\Services\Catalog\StorefrontHead;
 use App\Services\Products\PhotoSourceNotice;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class ProductController extends Controller
         abort_unless($product->isShownOnSite(), 404);
 
         $product->load([
-            'brand:id,name,country,country_translations,website_url',
+            'brand:id,name,slug,aliases,country,country_translations,website_url',
             'category:id,name,slug',
             'category.translations:id,category_id,locale,name',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id'),
@@ -41,6 +42,10 @@ class ProductController extends Controller
         // Whose photos each offer shows is decided here once (OfferPhotos); the page filters `media` by it.
         $photosOf = fn (?ProductVariant $variant): ?int => OfferPhotos::source($product->media, $variant);
         $requested = $product->variants->firstWhere('id', $request->integer('variant'));
+        $shared = $this->attributes($product->attributes);
+        $own = $product->variants->mapWithKeys(fn (ProductVariant $variant): array => [$variant->id => $this->attributes($variant->attributes)])->all();
+        // The characteristics the page has for an offer: the product's, and in place of any of them the offer's own.
+        $having = fn (?ProductVariant $variant): array => array_values([...array_column($shared, null, 'key'), ...array_column($own[$variant?->id] ?? [], null, 'key')]);
 
         $page = [
             'product' => [
@@ -73,7 +78,7 @@ class ProductController extends Controller
                     'primary' => $media->is_primary,
                     'photo_notice' => PhotoSourceNotice::fromContext($media->photo_source_context),
                 ])->values(),
-                'attributes' => $this->attributes($product->attributes),
+                'attributes' => $shared,
                 'variants' => $product->variants->map(fn ($variant) => [
                     ...$this->prices($variant),
                     'id' => $variant->id,
@@ -91,7 +96,11 @@ class ProductController extends Controller
                     'quantity' => $variant->quantity,
                     'warranty_months' => $variant->warranty_months,
                     'is_default' => $variant->is_default,
-                    'attributes' => $this->attributes($variant->attributes),
+                    'attributes' => $own[$variant->id],
+                    // What the page says already while this offer is chosen: the characteristics it does not list again, and
+                    // the codes it does (decision of 2026-12-18). The offer is switched in the browser, so each brings its own.
+                    'said' => SaidOnce::said($having($variant), $product, $variant),
+                    'codes' => SaidOnce::codes($product, $variant),
                     // The configuration whose photos this offer shows; null for the product's shared photos.
                     'media_variant_id' => $photosOf($variant),
                 ])->values(),
@@ -104,8 +113,7 @@ class ProductController extends Controller
         // it - at its ordinary price, with its first photo and the characteristics its card shows: a link preview and a
         // search result name the price the visitor then sees.
         $opened = $requested ?? $product->variants->firstWhere('is_default', true) ?? $product->variants->first();
-        $facts = collect($page['product']['attributes'])->keyBy('key')
-            ->merge(collect($opened ? $this->attributes($opened->attributes) : [])->keyBy('key'))->values()->all();
+        $facts = SaidOnce::characteristics($having($opened), $product, $opened);
         $cover = OfferPhotos::of($product->media, $photosOf($opened))->first();
 
         return Inertia::render('Products/Show', $page)->withViewData('head', $head->product(

@@ -65,7 +65,7 @@ class CatalogController extends Controller
         $query = Product::query()->visibleInCatalog()->with([
             'category:id,name,slug',
             'category.translations:id,category_id,locale,name',
-            'brand:id,name,country',
+            'brand:id,name,slug,aliases,country',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
             // A card shows the cheapest offer that matches the filters (decision of 2026-12-14), whichever way the list is sorted.
             'variants' => function ($query) use ($found): void {

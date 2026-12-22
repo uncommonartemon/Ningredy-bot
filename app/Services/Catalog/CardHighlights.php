@@ -70,13 +70,14 @@ class CardHighlights
     }
 
     /**
-     * The characteristics the card can show: the product's own and its main offer's, as on the card.
+     * The characteristics the card can show: the product's own and its main offer's, as on the card - without those the
+     * page says from a column, which would waste one of its four lines (SaidOnce).
      *
      * @return list<array{key: string, name: string, value: string}>
      */
     private function rows(Product $product): array
     {
-        $product->loadMissing(['attributes.definition', 'variants.attributes.definition', 'category']);
+        $product->loadMissing(['attributes.definition', 'variants.attributes.definition', 'category', 'brand']);
         $variants = $product->variants->sortBy('id');
         $variant = $variants->firstWhere('is_default', true) ?: $variants->first();
         $attributes = $product->attributes->whereNull('product_variant_id')
@@ -86,6 +87,6 @@ class CardHighlights
             'key' => (string) $attribute['key'],
             'name' => (string) $attribute['label'],
             'value' => trim($attribute['value'].' '.($attribute['unit'] ?? '')),
-        ], AttributePresentation::values($attributes)));
+        ], SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant)));
     }
 }

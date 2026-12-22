@@ -64,19 +64,21 @@ class ProductCardPayload
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stock_status ?: 'unknown',
             'image' => $this->imageUrl($product, $variant),
-            'attributes' => self::shown(AttributePresentation::values($attributes), $keys = array_values((array) ($product->card_attribute_keys ?? []))),
+            'attributes' => self::shown(SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant),
+                $keys = array_values((array) ($product->card_attribute_keys ?? []))),
             'card_keys' => $keys,
         ];
     }
 
     /**
      * The characteristics a card shows (decision of 2026-12-05): the ones chosen for it, in
-     * their order, then the others in the order of the product's page, four in all. A card used
+     * their order, then the others in the order of the product's page, four in all; the brand and
+     * the codes the page says elsewhere are not among them (SaidOnce). A card used
      * to carry every characteristic with its translations - eight kilobytes a card, a third of a
      * megabyte for a portion - to show four. The order is the one `cardAttributes()` in
      * resources/js/attributeGroups.js gives, which still orders what arrives.
      *
-     * @param  list<array<string, mixed>>  $values  as AttributePresentation::values gives them
+     * @param  list<array<string, mixed>>  $values  as SaidOnce::characteristics gives them
      * @param  list<string>  $keys  the characteristics chosen for the card
      * @return list<array<string, mixed>>
      */
