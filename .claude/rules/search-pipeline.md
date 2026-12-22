@@ -23,6 +23,8 @@ This is the oldest and most tuned part of the code. Read `docs/failure-modes.md`
 - Judge a rule about a model's verdict by the model's raw answers next to the server's verdict, not by the final card. Replay real answers from `ai_runs`; a test that fakes the answer can keep a branch green that the live model never enters.
 - The limit of a model's answer counts its thinking. When answers come back empty, cut or poor, put the reasoning tokens of `ai_runs.usage` next to the limit before touching the prompt: half of the Google searches had been cut that way for weeks, and the journal only said that nothing was found.
 - One query without an answer is not a dead service. It goes back to the agent (`GoogleSearchUnanswered`); asking the whole answer again with another provider pays for it twice.
+- The watcher's «finish» is asked wherever a cycle could start: the search tool, the continuation, the reply (`SearchProgressSupervisor::deliverNowReason()`). The place that forgot it answered three searches with nothing. A new place that starts a cycle asks it too.
+- A mark on a request (stopped, finished) belongs to that request. Work on its draft for a later request is judged by the later one.
 - When a call fails on one machine only, compare every database-derived input of the request first (schema enums built from categories, instructions built from tables), then the prompt, key and code.
 - The categories research reads are `CatalogMap` (the tree) and its forms block (hints, forms, notes by slug); the placement of its answer is `CatalogPlacement`. Change those, not a list of its own.
 - After a live run, open every page the search visited and compare with the journal. A mismatch is a fix candidate.

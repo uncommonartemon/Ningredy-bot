@@ -45,6 +45,7 @@ The operator runs the shop from the chat. The bot must be able to do anything wi
 - One keyboard is built in one place and reused; two copies drift apart.
 - A handled press answers the callback and closes its update (`markCommandProcessed`), otherwise the update counts as hung.
 - A product that no longer exists is answered in plain words.
+- Whoever shows a card shows it (decision of 2026-12-22). Only the reply to the search itself may leave the card to a search that goes on, and it says so (`sendReview(…, searchMayGoOn: true)`). A card held back anywhere else is silence: the person asks whether the bot hangs.
 
 ## Checking
 
