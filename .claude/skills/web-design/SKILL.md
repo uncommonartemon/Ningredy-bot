@@ -88,6 +88,13 @@ The start page is the one place where the scroll is the clock (decisions of 2026
   laptop, registration marks far behind it, and parts in flight. Depth is said three ways at
   once: pace (far is slower than the page, near is faster), size and line weight (near is
   larger and heavier), and strength (near is fainter). Nothing there runs by itself.
+- Every line of the drawing is a stroke of its own with a flat end (decision of 2026-12-23): browsers hand a lone line
+  to the graphics card as a rectangle and cut a path of many lines into triangles first, which took three times longer
+  than the rest of the page. What changes on every frame of the scroll is moved directly (a `transform` on the element
+  itself, no custom property others inherit) and lives in a small component, never in the state of the whole page;
+  what is out of sight stands still.
+- What is read or pressed is fully lit while it still stands in the lower quarter of the window, and a card beyond the
+  screen's edge is never dim (`resources/js/homeLight.js`).
 - A layer is added to `resources/js/depthField.js` as data (the flight plan), not as a new
   animation: a part has a place in the scroll, a place across the screen and a depth.
 - A mouse wheel gets a gliding scroll (Lenis); a finger keeps the browser's own. With the
