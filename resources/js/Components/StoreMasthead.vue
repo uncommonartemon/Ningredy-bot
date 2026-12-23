@@ -2,7 +2,9 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { gsap } from 'gsap';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import CatalogMenu from './CatalogMenu.vue';
 import LocaleSwitcher from './LocaleSwitcher.vue';
+import StoreSearch from './StoreSearch.vue';
 import CartPanel from './Cart/CartPanel.vue';
 import { BRAND } from '../brand';
 import { openCartPanel, useCart } from '../cart';
@@ -12,10 +14,15 @@ import '../../css/header.css';
 
 // The header every storefront page shares (decision of 2026-11-30, replacing the header without a
 // logo of 2026-10-11): the wordmark, the way around the site, how to reach the shop, the language.
+// The way around is one button with everything the shop sells and one search, in the same place on
+// every page (decision of 2026-12-23, replacing the links «Home» and «Catalog» and the search each
+// page kept for itself). The catalog's page binds the search to its own list (v-model:search).
 // It comes in once, on the first page opened in a tab, like a device switching on: a line is drawn,
 // the letters rise, READY fills and its light goes on. After that it follows the scroll: compact
 // once the page has moved, gone on the way down, back on any way up. At its end the cart (decision of 2026-12-17):
 // a real link to the cart's page - a middle click opens it in a tab - which a plain click turns into the panel.
+const search = defineModel('search', { type: String, default: null });
+const emit = defineEmits(['search']);
 const { t } = useI18n();
 const cart = useCart();
 const cartHref = computed(() => (cart.current.value?.code ? `/cart/${cart.current.value.code}` : '/cart'));
@@ -23,6 +30,10 @@ const cartLabel = computed(() => (cart.pieces.value > 0 ? `${t('cart.title')}: $
 const bump = ref(false);
 const page = usePage();
 const path = computed(() => page.url.split('?')[0]);
+// What the shop sells, for the menu; a page the server drew without it still leads to the catalog.
+const board = computed(() => page.props.board || { products: 0, kinds: [] });
+// An unfolded menu keeps the header where it is.
+let unfolded = false;
 // The one way to reach the shop the header has room for: the phone when there is one.
 const contact = computed(() => {
     const channels = page.props.shop?.channels || [];
@@ -32,9 +43,9 @@ const head = BRAND.head.toUpperCase().split('');
 const tail = BRAND.tail.toUpperCase().split('');
 const root = ref(null);
 const bar = ref(null);
+const passed = ref(null);
 const compact = ref(false);
 const busy = ref(false);
-let frame = 0;
 let state = { y: 0, travel: 0, hidden: false };
 let still = false;
 let stops = [];
@@ -47,17 +58,19 @@ const move = (hidden) => {
     if (still) gsap.set(bar.value, { yPercent: hidden ? -100 : 0 });
     else gsap.to(bar.value, { yPercent: hidden ? -100 : 0, duration: hidden ? 0.4 : 0.55, ease: hidden ? 'power3.in' : 'power3.out', overwrite: true });
 };
+// Runs on the scroll event itself, which comes once a frame and before anything of that frame is written: asked later,
+// where the page stands would have to be measured anew. The line is moved directly, not through a property every part
+// of the header would inherit (decision of 2026-12-23).
 const follow = () => {
-    frame = 0;
     if (!root.value) return;
     const next = nextHeaderState(state, window.scrollY, document.documentElement.scrollHeight - window.innerHeight);
+    if (unfolded) next.hidden = false;
     if (next.hidden !== state.hidden) move(next.hidden);
     compact.value = next.compact;
-    root.value.style.setProperty('--progress', next.progress.toFixed(4));
+    passed.value.style.transform = `scaleX(${next.progress.toFixed(4)})`;
     state = next;
 };
-const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow); };
-// Whoever walks the page with a keyboard finds the header where it is.
+// Whoever walks the page with a keyboard, or goes on typing a search, finds the header where it is.
 const onFocus = () => {
     if (!state.hidden) return;
     state = { ...state, hidden: false, travel: 0 };
@@ -90,8 +103,9 @@ onMounted(() => {
     still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     state = { y: window.scrollY, travel: 0, hidden: false };
     follow();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', follow, { passive: true });
     element.addEventListener('focusin', onFocus);
+    element.addEventListener('input', onFocus);
     // The light blinks while the next page is on its way.
     stops = [router.on('start', () => { busy.value = true; }), router.on('finish', () => { busy.value = false; })];
 
@@ -103,13 +117,13 @@ onMounted(() => {
         .fromTo(find('.store-header__fill'), { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.6, ease: 'power2.inOut' }, 0.62)
         .fromTo(find('.store-header__led'), { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.3 }, 1.16)
         .fromTo(find('.store-header__led'), { boxShadow: '0 0 0 0 rgba(82, 246, 218, .9)' }, { boxShadow: '0 0 0 16px rgba(82, 246, 218, 0)', duration: 0.9, ease: 'power2.out', clearProps: 'boxShadow' }, 1.16)
-        .from(find('.store-header__nav a'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, 0.45)
+        .from(find('.store-header__ways > *'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07, clearProps: 'transform' }, 0.45) // A transform left behind would hold the menu's sheet inside its button.
         .from(find('.store-header__side > *'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, 0.6);
 });
 onBeforeUnmount(() => {
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', follow);
     root.value?.removeEventListener('focusin', onFocus);
-    cancelAnimationFrame(frame);
+    root.value?.removeEventListener('input', onFocus);
     stops.forEach((stop) => stop());
     gsap.killTweensOf(bar.value);
 });
@@ -128,10 +142,10 @@ onBeforeUnmount(() => {
                     </span>
                 </span>
             </Link>
-            <nav class="store-header__nav" :aria-label="t('navigation')">
-                <Link href="/" :aria-current="path === '/' ? 'page' : undefined">{{ t('home.link') }}<i v-if="path === '/'" class="store-header__mark" aria-hidden="true"></i></Link>
-                <Link href="/catalog" :aria-current="path === '/catalog' ? 'page' : undefined">{{ t('home.catalogWord') }}<i v-if="path === '/catalog'" class="store-header__mark" aria-hidden="true"></i></Link>
-            </nav>
+            <div class="store-header__ways">
+                <CatalogMenu :kinds="board.kinds" :products="board.products" :current="path === '/catalog'" @toggle="unfolded = $event" />
+                <StoreSearch v-model="search" @submit="emit('search')" />
+            </div>
             <div class="store-header__side">
                 <a v-if="contact" :href="contact.href" class="store-header__contact" :target="contact.kind === 'telegram' || contact.kind === 'whatsapp' ? '_blank' : undefined" rel="noopener">{{ contact.text }}</a>
                 <LocaleSwitcher />
@@ -141,7 +155,7 @@ onBeforeUnmount(() => {
                 </a>
             </div>
             <i class="store-header__line" aria-hidden="true"></i>
-            <i class="store-header__progress" aria-hidden="true"></i>
+            <i ref="passed" class="store-header__progress" aria-hidden="true"></i>
         </div>
         <CartPanel />
         <span class="sr-only" role="status">{{ cart.state.said }}</span>

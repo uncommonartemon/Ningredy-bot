@@ -6,6 +6,8 @@ use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Support\ConfigurationOptions;
 use App\Filament\Support\CustomerSelect;
+use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SiteNotice;
 use App\Models\Cart;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
@@ -17,6 +19,7 @@ use App\Models\StockUnit;
 use App\Services\Catalog\Carts;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\Sales;
+use App\Services\Catalog\SiteChange;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -293,6 +296,7 @@ final class SaleAction
                 $schema = $livewire->getSchema($livewire->getMountedActionSchemaName());
                 $lines = array_values($data['lines'] ?? []);
                 $keys = array_keys((array) ($schema->getRawState()['lines'] ?? []));
+                $site = SiteChange::ofLines($lines);
                 try {
                     $sale = app(Sales::class)->record(count($keys) === count($lines) ? array_combine($keys, $lines) : $lines, $data);
                 } catch (ValidationException $exception) {
@@ -304,11 +308,13 @@ final class SaleAction
                 $unpriced = $units->whereNull('purchase_price')->count();
                 $notification = Notification::make()->success()
                     ->title(__('Продажа :code записана', ['code' => $sale->code]))
-                    ->body(__(':count шт. на :total', ['count' => $units->count(),
+                    ->body(NoticeLines::body([__(':count шт. на :total', ['count' => $units->count(),
                         'total' => Number::format((float) $units->sum('sold_price'), 2, locale: app()->getLocale()).' '.$sale->currency])
                         // A sale that cannot say what it earned says so at once, where it is still easy to complete.
                         .($unpriced > 0 ? '. '.__('У :count шт. нет цены закупки — прибыль не посчитана. Допишите её: «Указать закупку» в меню строки продажи.', ['count' => $unpriced])
-                            : ' · '.__('прибыль :profit', ['profit' => self::money((float) $units->sum(fn (StockUnit $unit): float => (float) $unit->sold_price - (float) $unit->purchase_price))])))
+                            : ' · '.__('прибыль :profit', ['profit' => self::money((float) $units->sum(fn (StockUnit $unit): float => (float) $unit->sold_price - (float) $unit->purchase_price))])),
+                        // The last unit took its product off the site (decision of 2026-12-23).
+                        ...SiteNotice::lines($site)]))
                     ->actions([Action::make('open')->label(__('Открыть продажи'))->url(SaleResource::getUrl('index', ['search' => $sale->code]))]);
                 ($unpriced > 0 ? $notification->persistent() : $notification)->send();
             });

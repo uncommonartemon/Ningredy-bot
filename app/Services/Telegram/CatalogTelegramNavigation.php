@@ -48,11 +48,18 @@ final class CatalogTelegramNavigation
         }
         $inStock = (int) $product->variants()->sum('quantity');
         $reason = $product->notShownReason();
+        // Without units the cure alone does not bring it to the site, unless it is a preorder or shown without units on
+        // purpose (decision of 2026-12-23).
+        $appears = $reason === null || $product->cureShowsIt($reason) ? 'и он появится' : 'и он появится, когда будет в наличии';
         // Back on sale is not yet on the site for a product without a price (decision of 2026-12-19), nor for one
-        // whose configuration with a price is switched off: each is told its own cure.
+        // whose configuration with a price is switched off, nor for one without units (decision of 2026-12-23): each is
+        // told its own cure.
         $notShown = match ($reason) {
-            Product::NO_PRICE => ' Цены у него нет, поэтому на сайте он не показывается: назовите цену — и он появится.',
-            Product::PRICED_VARIANT_INACTIVE => ' Его конфигурация с ценой выключена, поэтому на сайте он не показывается: включите её («Активен» в данных конфигурации) — и он появится.',
+            Product::NO_PRICE => ' Цены у него нет, поэтому на сайте он не показывается: назовите цену — '.$appears.'.',
+            Product::PRICED_VARIANT_INACTIVE => ' Его конфигурация с ценой выключена, поэтому на сайте он не показывается: включите её («Активен» в данных конфигурации) — '.$appears.'.',
+            Product::SOLD_OUT => $inStock > 0
+                ? ' На сайте он не показывается: конфигурация, в которой есть штуки, выключена, без цены или в ней указано «Нет в наличии».'
+                : ' На сайте он появится сам, когда придут штуки.',
             default => '',
         };
         $stock = match (true) {

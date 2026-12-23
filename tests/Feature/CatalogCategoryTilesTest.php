@@ -98,6 +98,24 @@ class CatalogCategoryTilesTest extends TestCase
         $this->assertSame(['ssd', 'ram'], array_column($this->catalog()['facets']['tiles'], 'slug'));
     }
 
+    public function test_a_search_names_the_kind_and_not_the_shelf_that_holds_all_it_found(): void
+    {
+        $this->kinds();
+        $this->product('ram', ['title' => 'Module kestrel one']);
+        $this->product('ram', ['title' => 'Module kestrel two']);
+        $this->product('components', ['title' => 'Bracket kestrel']);
+
+        $page = $this->catalog(['search' => 'kestrel']);
+
+        // The shelf would open the list being read; its kind narrows it, and what stands on the shelf itself is in the list.
+        $this->assertSame(3, $page['products']['total']);
+        $this->assertSame(['ram' => 2], array_column($page['facets']['tiles'], 'count', 'slug'));
+
+        // Found elsewhere too, the shelf holds a part of the answer: it is a way on.
+        $this->product('laptops', ['title' => 'Laptop kestrel']);
+        $this->assertSame(['laptops' => 1, 'components' => 3], array_column($this->catalog(['search' => 'kestrel'])['facets']['tiles'], 'count', 'slug'));
+    }
+
     private function kinds(): void
     {
         $components = Category::query()->where('slug', 'components')->value('id');
@@ -117,7 +135,7 @@ class CatalogCategoryTilesTest extends TestCase
             'title' => 'Tile product '.$number, 'slug' => 'tile-product-'.$number, 'canonical_key' => 'tile-product-'.$number,
             ...$attributes,
         ]);
-        $product->variants()->create(['sku' => 'TILE-'.$number, 'price' => 100, 'is_default' => true, 'is_active' => true,
+        $product->variants()->create(['quantity' => ($variant['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'sku' => 'TILE-'.$number, 'price' => 100, 'is_default' => true, 'is_active' => true,
             'stock_status' => 'in_stock', ...$variant]);
 
         return $product;

@@ -63,7 +63,7 @@ class ProductCardPayload
             // are chosen on the product's page.
             'offers' => $offers->count(),
             'currency' => $variant?->currency ?: 'CZK',
-            'stock_status' => $variant?->stock_status ?: 'unknown',
+            'stock_status' => $variant?->stockOnSite() ?? ProductVariant::UNKNOWN,
             'image' => $this->imageUrl($product, $variant),
             'attributes' => self::shown(SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant),
                 $keys = array_values((array) ($product->card_attribute_keys ?? []))),
@@ -136,7 +136,7 @@ class ProductCardPayload
     }
 
     /** The first photo the offer shows (OfferPhotos); the caller loads `media` through `OfferPhotos::shown()`. */
-    private function imageUrl(Product $product, ?ProductVariant $variant): ?string
+    public function imageUrl(Product $product, ?ProductVariant $variant): ?string
     {
         $photos = $product->relationLoaded('media') ? $product->media : OfferPhotos::shown($product->media())->get();
         $media = OfferPhotos::of($photos, OfferPhotos::source($photos, $variant))->first();

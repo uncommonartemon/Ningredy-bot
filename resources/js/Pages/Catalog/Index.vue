@@ -1,5 +1,5 @@
 <script setup>
-import { Head, InfiniteScroll, Link, router, useRemember } from '@inertiajs/vue3';
+import { Head, InfiniteScroll, Link, router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
 import CatalogBar from '../../Components/CatalogBar.vue';
@@ -9,11 +9,14 @@ import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
 import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
+import { factPlaces, nameLengths } from '../../cardFacts';
+import { pageHeading, stepBack } from '../../catalogTop';
+import { rememberView, savedView } from '../../catalogView';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
 
 const props = defineProps({ products: { type: Object, required: true }, filters: { type: Object, required: true }, facets: { type: Object, required: true } });
-const { t, locale, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf } = useI18n();
+const { t, locale, attributeLabel, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf, productCount } = useI18n();
 const { formatPrice } = usePrice();
 const COLUMNS = ['brands', 'types', 'countries', 'colors', 'stock', 'condition'];
 const NAMED_VALUES = ['types', 'stock', 'condition'];
@@ -28,8 +31,27 @@ const normalizedFilters = () => {
     for (const facet of props.facets.attributes) state.attributes[facet.key] ??= [];
     return state;
 };
+// Every filter of the page with nothing ticked in it.
+const noAttributes = () => Object.fromEntries(props.facets.attributes.map((facet) => [facet.key, []]));
 const form = reactive(normalizedFilters());
-const view = useRemember('grid', 'catalog-view');
+// Tiles or a list: the visitor's choice (resources/js/catalogView.js). The same cards take the other shape behind a short
+// fade. Made anew for each shape, the list was gone for a moment and the page jumped to its top (decision of 2026-12-23).
+const chosenView = ref(savedView());
+const view = ref(chosenView.value);
+const switching = ref(false);
+let switched;
+const changeView = (next) => {
+    if (next === chosenView.value) return;
+    chosenView.value = next;
+    rememberView(next);
+    clearTimeout(switched);
+    switching.value = true;
+    switched = setTimeout(async () => {
+        view.value = chosenView.value;
+        await nextTick();
+        switching.value = false;
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 130);
+};
 // The list comes in portions of the shop's size (decision of 2026-12-05, in place of numbered
 // pages): the first with the page, the next two by themselves as the visitor nears the end of
 // the list, the rest by a button - so the foot of the page can always be reached. Inertia's
@@ -57,10 +79,26 @@ const requestError = ref('');
 let searchTimer;
 let syncing = false;
 let requestId = 0;
-// The category is the page: its path from the catalog is the breadcrumbs, its name the heading.
+// The category is the page: its path from the catalog is the breadcrumbs, its name the heading. A list that answers a
+// search says so in the heading instead (decision of 2026-12-23): the words are the ones the shown list was asked, not
+// the ones being typed.
 const trail = computed(() => props.facets.trail || []);
 const current = computed(() => trail.value.at(-1) || null);
-const heading = computed(() => categoryName(current.value) || t('catalog'));
+const words = computed(() => String(props.filters.search || '').trim());
+const pageName = computed(() => categoryName(current.value) || t('catalog'));
+const heading = computed(() => pageHeading(words.value, t('searchLabel'), pageName.value));
+const back = computed(() => {
+    const step = stepBack(trail.value, words.value);
+    return { href: step.href, name: { home: t('home.link'), catalog: t('catalog') }[step.to] || categoryName(step.category) };
+});
+const title = ref(null);
+// The cross leaves with the words it cleared: whoever pressed it from the keyboard goes on from the heading.
+const clearSearch = () => {
+    form.search = '';
+    title.value?.focus({ preventScroll: true });
+};
+const facts = computed(() => factPlaces(props.products.data));
+const factNames = computed(() => nameLengths(props.products.data, facts.value, attributeLabel));
 const categoryHref = (step) => `/catalog?${new URLSearchParams({ category: step.slug })}`;
 const hasValue = (value) => value !== '' && value !== null && value !== undefined;
 const money = (value) => (props.facets.price.currency ? formatPrice(value, props.facets.price.currency) : new Intl.NumberFormat(localeTag.value).format(value));
@@ -99,6 +137,8 @@ const chipGroups = computed(() => {
     return groups;
 });
 const hasActiveFilters = computed(() => chipGroups.value.length > 0);
+// The heading says the words already: alone they give no chip.
+const hasChips = computed(() => chipGroups.value.some((group) => group.key !== 'search'));
 const activeCount = computed(() => chipGroups.value.filter((group) => group.key !== 'search').reduce((total, group) => total + group.chips.length, 0));
 const query = () => Object.fromEntries(Object.entries(form).flatMap(([key, value]) => {
     if (key === 'attributes') {
@@ -108,16 +148,25 @@ const query = () => Object.fromEntries(Object.entries(form).flatMap(([key, value
     if (Array.isArray(value)) return value.length ? [[key, [...value]]] : [];
     return hasValue(value) ? [[key, value]] : [];
 }));
-const applyFilters = () => {
+const load = ({ typed = false } = {}) => {
     clearTimeout(searchTimer);
     searchPending.value = false;
     requestError.value = '';
     const currentRequest = ++requestId;
     loading.value = true;
     settled.value = false;
+    // The search stands in the header of every page, so its words are asked of the whole shop (decision of 2026-12-23): a
+    // category, and what was ticked inside it, stay on the page left behind, and the way back opens that page again.
+    const leaving = typed && form.category !== '' && form.search.trim() !== '';
+    if (leaving) {
+        syncing = true;
+        Object.assign(form, defaults(), { search: form.search, sort: form.sort, attributes: noAttributes() });
+        syncing = false;
+    }
     router.get('/catalog', query(), {
-        // Another choice of filters is another list: it starts again and does not join the one shown.
-        preserveState: true, preserveScroll: true, replace: true, only: ['products', 'filters', 'facets'], reset: ['products'],
+        // Another choice of filters is another list: it starts again and does not join the one shown. Whoever typed in the
+        // header may be anywhere on the page: the answer is read from its top.
+        preserveState: true, preserveScroll: !typed, replace: !leaving, only: ['products', 'filters', 'facets'], reset: ['products'],
         onError: () => {
             if (requestId !== currentRequest) return;
             requestError.value = t('filterError');
@@ -130,6 +179,8 @@ const applyFilters = () => {
         onFinish: () => { if (requestId === currentRequest) loading.value = false; },
     });
 };
+const applyFilters = () => load();
+const applySearch = () => load({ typed: true });
 const changeFilters = (callback) => {
     syncing = true;
     clearTimeout(searchTimer);
@@ -140,8 +191,7 @@ const changeFilters = (callback) => {
 };
 // Resetting clears what was chosen on this page; the category and the sorting stay.
 const resetFilters = () => changeFilters(() => {
-    const attributes = Object.fromEntries(props.facets.attributes.map((facet) => [facet.key, []]));
-    Object.assign(form, defaults(), { category: form.category, sort: form.sort, attributes });
+    Object.assign(form, defaults(), { category: form.category, sort: form.sort, attributes: noAttributes() });
 });
 const removeFilter = (chip) => changeFilters(() => {
     if (chip.attribute) form.attributes[chip.attribute] = form.attributes[chip.attribute].filter((value) => value !== chip.value);
@@ -155,7 +205,8 @@ watch(() => form.search, () => {
     if (syncing) return;
     clearTimeout(searchTimer);
     searchPending.value = true;
-    searchTimer = setTimeout(applyFilters, 350);
+    // A cleared field is a finished thought; words are waited for.
+    searchTimer = setTimeout(applySearch, form.search ? 350 : 0);
 }, { flush: 'sync' });
 watch(() => [props.filters, props.facets], () => {
     syncing = true;
@@ -166,14 +217,14 @@ watch(() => [props.filters, props.facets], () => {
     if (pendingSearch !== null) form.search = pendingSearch;
     syncing = false;
 }, { flush: 'sync' });
-onBeforeUnmount(() => clearTimeout(searchTimer));
+onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
 </script>
 
 <template>
     <Head :title="heading" />
     <main class="catalog-page">
         <a class="skip-link" href="#catalog-results">{{ t('skipToProducts') }}</a>
-        <StoreMasthead />
+        <StoreMasthead v-model:search="form.search" @search="applySearch" />
         <nav class="catalog-breadcrumbs" :aria-label="t('breadcrumbs')">
             <ol>
                 <li><Link href="/">{{ t('home.link') }}</Link></li>
@@ -181,18 +232,20 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 <template v-else>
                     <li><Link href="/catalog">{{ t('catalog') }}</Link></li>
                     <li v-for="step in trail.slice(0, -1)" :key="step.slug"><Link :href="categoryHref(step)">{{ categoryName(step) }}</Link></li>
-                    <li><span aria-current="page">{{ heading }}</span></li>
+                    <li><span aria-current="page">{{ pageName }}</span></li>
                 </template>
             </ol>
         </nav>
+        <nav class="catalog-back" :aria-label="t('breadcrumbs')"><Link :href="back.href"><span aria-hidden="true">←</span> {{ back.name }}</Link></nav>
         <div class="catalog-layout">
             <CatalogFilters v-model="form" :facets="facets" :mobile-open="mobileFiltersOpen" :has-active="hasActiveFilters" :total="products.total" :busy="facetsBusy" @apply="applyFilters" @reset="resetFilters" @close="mobileFiltersOpen = false" />
             <div class="catalog-main">
-                <div class="catalog-heading">
-                    <h1>{{ heading }}</h1>
-                    <label class="catalog-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg><span class="sr-only">{{ t('searchLabel') }}</span><input v-model="form.search" type="search" :placeholder="t('search')" maxlength="120" @keydown.enter.prevent="applyFilters" /></label>
+                <div class="catalog-title" :class="{ 'catalog-title--search': words }">
+                    <h1 ref="title" class="catalog-heading" tabindex="-1">{{ heading }}</h1>
+                    <button v-if="words" type="button" class="catalog-title__clear" :aria-label="t('header.clearSearch')" @click="clearSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>
+                    <p class="catalog-title__count" role="status">{{ productCount(products.total) }}</p>
                 </div>
-                <div v-if="hasActiveFilters" class="active-filters" role="group" :aria-label="t('selectedFilters')">
+                <div v-if="hasChips" class="active-filters" role="group" :aria-label="t('selectedFilters')">
                     <div v-for="group in chipGroups" :key="group.key" class="chip-group">
                         <span class="chip-group__label">{{ group.label }}:</span>
                         <button v-for="chip in group.chips" :key="`${chip.key}-${chip.attribute || ''}-${chip.value}`" type="button" class="filter-chip" :aria-label="`${t('removeFilter')}: ${group.label}: ${chip.label}`" @click="removeFilter(chip)">{{ chip.label }} <span aria-hidden="true">×</span></button>
@@ -202,30 +255,28 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 <CategoryTiles v-if="facets.tiles?.length" :key="current?.slug || ''" :tiles="facets.tiles" :search="filters.search || ''" />
                 <p v-if="requestError" class="catalog-error" role="alert">{{ requestError }}</p>
                 <section id="catalog-results" class="products-stage" :class="{ loading }" :aria-label="t('catalog')" :aria-busy="loading" tabindex="-1">
-                    <CatalogToolbar v-model="form" :view="view" :total="products.total" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="view = $event" @open-filters="mobileFiltersOpen = true" />
+                    <CatalogToolbar v-model="form" :view="chosenView" :total="products.total" :counted="!words" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="changeView" @open-filters="mobileFiltersOpen = true" />
                     <div class="products-stage__results">
                         <span v-if="loading" class="catalog-updating" role="status">{{ t('updating') }}</span>
-                        <Transition name="catalog-view" mode="out-in">
-                            <div v-if="products.data.length" :key="view" class="products-list">
-                                <InfiniteScroll ref="scroller" data="products" only-next :manual="settled" :manual-after="AUTO_PORTIONS" :buffer="AHEAD" :items-element="() => grid?.$el">
-                                    <template #previous="{ hasMore, loading: joining }">
-                                        <div v-if="hasMore" class="catalog-more catalog-more--earlier">
-                                            <button type="button" class="catalog-more__button" :disabled="joining" @click="showEarlier">{{ joining ? t('loadingMore') : t('showEarlier') }}</button>
-                                        </div>
-                                    </template>
-                                    <TransitionGroup ref="grid" name="catalog-cards" tag="div" :move-class="joiningEarlier ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`]">
-                                        <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" />
-                                    </TransitionGroup>
-                                    <template #next="{ hasMore, manualMode, loading: joining, fetch }">
-                                        <div v-if="products.total > products.per_page" class="catalog-more">
-                                            <p class="catalog-more__count" role="status">{{ shownOf(products.data.length, products.total) }}</p>
-                                            <i class="catalog-more__line" :style="{ '--share': products.data.length / products.total }" aria-hidden="true"></i>
-                                            <button v-if="hasMore && (manualMode || joining)" type="button" class="catalog-more__button" :disabled="joining" @click="fetch">{{ joining ? t('loadingMore') : t('showMore') }}</button>
-                                        </div>
-                                    </template>
-                                </InfiniteScroll>
-                            </div>
-                        </Transition>
+                        <div v-if="products.data.length" class="products-list">
+                            <InfiniteScroll ref="scroller" data="products" only-next :manual="settled" :manual-after="AUTO_PORTIONS" :buffer="AHEAD" :items-element="() => grid?.$el">
+                                <template #previous="{ hasMore, loading: joining }">
+                                    <div v-if="hasMore" class="catalog-more catalog-more--earlier">
+                                        <button type="button" class="catalog-more__button" :disabled="joining" @click="showEarlier">{{ joining ? t('loadingMore') : t('showEarlier') }}</button>
+                                    </div>
+                                </template>
+                                <TransitionGroup ref="grid" name="catalog-cards" tag="div" :move-class="joiningEarlier || switching ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`, { 'products-grid--switching': switching }]">
+                                    <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" :facts="facts.get(product.id)" :style="{ '--fact-name': factNames.get(product.category?.slug || '') }" />
+                                </TransitionGroup>
+                                <template #next="{ hasMore, manualMode, loading: joining, fetch }">
+                                    <div v-if="products.total > products.per_page" class="catalog-more">
+                                        <p class="catalog-more__count" role="status">{{ shownOf(products.data.length, products.total) }}</p>
+                                        <i class="catalog-more__line" :style="{ '--share': products.data.length / products.total }" aria-hidden="true"></i>
+                                        <button v-if="hasMore && (manualMode || joining)" type="button" class="catalog-more__button" :disabled="joining" @click="fetch">{{ joining ? t('loadingMore') : t('showMore') }}</button>
+                                    </div>
+                                </template>
+                            </InfiniteScroll>
+                        </div>
                         <div v-if="!products.data.length" class="empty-state">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M7 10h6" /></svg>
                             <h2>{{ t('emptyTitle') }}</h2><p>{{ t('emptyText') }}</p><button v-if="hasActiveFilters" type="button" @click="resetFilters">{{ t('resetFilters') }}</button>

@@ -90,7 +90,7 @@ class PlainColourFilterTest extends TestCase
     {
         $product = $this->product('Black');
         foreach (array_slice(PlainColour::order(), 1) as $colour) {
-            $product->variants()->create(['color' => $colour, 'price' => 100, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'condition' => 'new', 'is_active' => true]);
+            $product->variants()->create(['quantity' => 1, 'color' => $colour, 'price' => 100, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'condition' => 'new', 'is_active' => true]);
         }
         $this->product('White');
 
@@ -103,7 +103,7 @@ class PlainColourFilterTest extends TestCase
         $product = $this->product('Black');
         $now = now();
         $product->variants()->getQuery()->insert(array_map(fn (int $number): array => ['product_id' => $product->id, 'fingerprint' => "shade-{$number}", 'color' => "Shade {$number} grey",
-            'price' => 100, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'condition' => 'new', 'is_active' => true, 'is_default' => false,
+            'price' => 100, 'currency' => 'CZK', 'quantity' => 1, 'stock_status' => 'in_stock', 'condition' => 'new', 'is_active' => true, 'is_default' => false,
             'created_at' => $now, 'updated_at' => $now], range(1, 700)));
         $this->product('White');
 
@@ -132,7 +132,7 @@ class PlainColourFilterTest extends TestCase
         $brand = Brand::query()->firstOrCreate(['slug' => 'acme'], ['name' => 'Acme']);
         $product = Product::query()->create(['title' => "Acme laptop {$number}", 'slug' => "acme-laptop-{$number}", 'product_type' => 'laptop',
             'status' => 'published', 'is_active' => true, 'published_at' => now(), 'category_id' => $category->id, 'brand_id' => $brand->id]);
-        $product->variants()->create(['color' => $colour, 'price' => 100, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'condition' => 'new',
+        $product->variants()->create(['quantity' => 1, 'color' => $colour, 'price' => 100, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'condition' => 'new',
             'is_active' => true, 'is_default' => true]);
 
         return $product;

@@ -38,6 +38,7 @@ use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
 use App\Services\Catalog\Measure;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\UnitNumber;
 use App\Services\Catalog\YesNo;
 use App\Services\Products\CatalogEditRevision;
@@ -89,6 +90,8 @@ class DatabaseOperatorService
                 'category_id' => $fk('categories', false), 'brand_id' => $fk('brands'), 'slug' => 'string|max:255',
                 'product_type' => 'in:laptop,desktop,component,other', 'status' => 'in:draft,published,archived',
                 'is_active' => $bool, 'is_featured' => $bool, 'sort_order' => $order, 'translations' => $translations,
+                // The rare exception: shown on the site without units too, as out of stock (decision of 2026-12-23).
+                'show_sold_out' => $bool,
                 'card_attribute_keys' => 'nullable|array|max:4',
                 // The mark «ждёт решения» (decision of 2026-12-12): a note sets it, a null day takes it off with its note.
                 'attention_at' => 'nullable|date', 'attention_note' => 'nullable|string|max:1000',
@@ -384,6 +387,31 @@ class DatabaseOperatorService
         return $plan;
     }
 
+    /**
+     * Whether the site shows the products these commands are about, before they run: a unit returned, a stock word or the
+     * exception written here takes a product off the site or brings it back (decision of 2026-12-23).
+     *
+     * @param  list<array<string, mixed>>  $commands
+     */
+    private function siteBefore(array $commands): SiteChange
+    {
+        $ids = fn (string $table): array => collect($commands)->where('table', $table)->flatMap(fn (array $command): array => $command['ids'])->all();
+        $variants = [...$ids('product_variants'), ...StockUnit::query()->whereIntegerInRaw('id', $ids('stock_units'))->pluck('product_variant_id')->filter()->unique()];
+
+        return SiteChange::ofProducts([...$ids('products'), ...ProductVariant::query()->whereIntegerInRaw('id', $variants)->pluck('product_id'),
+            // A configuration made here for a product that was there.
+            ...collect($commands)->where('table', 'product_variants')->pluck('values.product_id')->filter(fn (mixed $id): bool => is_numeric($id))]);
+    }
+
+    /** @return array{left_site?: list<array{product_id: int, title: string}>, back_on_site?: list<array{product_id: int, title: string}>} */
+    private function siteAfter(SiteChange $site): array
+    {
+        $now = $site->now();
+        $rows = fn (array $titles): array => array_map(fn (int $id, string $title): array => ['product_id' => $id, 'title' => $title], array_keys($titles), $titles);
+
+        return array_filter(['left_site' => $rows($now['left']), 'back_on_site' => $rows($now['back'])]);
+    }
+
     public function execute(array $plan, ?TelegramUpdate $context = null): array
     {
         $this->assert(($plan['version'] ?? null) === 1 && ($plan['scope'] ?? null) === $this->scope($context), 'plan', 'План принадлежит другому оператору/чату или имеет неподдерживаемую версию.');
@@ -410,6 +438,7 @@ class DatabaseOperatorService
             }
             $references = [];
             $results = [];
+            $site = $this->siteBefore($plan['commands']);
             foreach ($plan['commands'] as $command) {
                 $table = $command['table'];
                 $action = $command['action'];
@@ -447,7 +476,7 @@ class DatabaseOperatorService
             $this->renamed = false;
 
             return ['status' => 'completed', 'affected_count' => array_sum(array_column($results, 'count')), 'commands' => $results,
-                'references' => $references, 'scope' => $this->scope($context)];
+                'references' => $references, 'scope' => $this->scope($context), ...$this->siteAfter($site)];
         });
     }
 

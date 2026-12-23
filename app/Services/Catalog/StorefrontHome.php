@@ -11,9 +11,10 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
- * Everything the storefront's start page shows, read from the catalog as it is now: the
- * products on the laptop's screen and in the row of new ones (the shop's showcase first), the ways
- * into the catalog with their counts and lowest prices, and the catalog's own numbers.
+ * Everything the storefront's start page shows, read from the catalog as it is now: three products of
+ * every kind for the first screen, the products on the laptop's screen and in the row of new ones (the
+ * shop's showcase first), the ways into the catalog with their counts and lowest prices, and the
+ * catalog's own numbers.
  * Nothing here is written by hand; an empty catalog gives empty lists, not invented ones.
  */
 class StorefrontHome
@@ -23,6 +24,9 @@ class StorefrontHome
     private const ARRIVALS = 12;
 
     private const BRANDS = 16;
+
+    /** What the first screen's window shows of a product: enough to know it and to open it. */
+    private const PICK = ['id', 'url', 'title', 'translations', 'brand', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image'];
 
     public function __construct(private readonly ProductCardPayload $cards) {}
 
@@ -51,12 +55,13 @@ class StorefrontHome
             'arrivals' => $this->cardsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
             'ways' => $this->ways($visible, $configurations),
-            'categories' => $this->categories($ways, $visible, $configurations),
+            'picks' => $this->picks((new CategoryBoard($ways, $visible, $configurations))->products(), $configurations),
             'brands' => $this->brands($visible),
             'budgets' => $this->budgets($configurations->groupBy('product_id')),
             'stats' => [
                 'products' => $visible->count(),
-                'in_stock' => ProductVariant::query()->offered()->where('stock_status', 'in_stock')
+                // As the catalog's filter counts «in stock»: a word with no unit behind it does not make a product one of them.
+                'in_stock' => ProductVariant::query()->sellable()->where('stock_status', ProductVariant::IN_STOCK)
                     ->whereIn('product_id', $visible->pluck('id'))->distinct()->count('product_id'),
                 'lowest' => $this->lowest($configurations),
                 'updated_at' => $visible->max('published_at')?->toIso8601String(),
@@ -143,25 +148,36 @@ class StorefrontHome
     }
 
     /**
-     * The ways into the catalog by category: the first level that offers a choice (see
-     * CategoryWays::choice), so the page never lists a single row while there is a choice. Each
-     * entry carries the names its icon may be found by (its own icon and address, then its
-     * parents') and the lowest price of the products under it.
+     * Up to three real products of every kind the board names, for the window of the first screen (decision of
+     * 2026-12-23): the cheapest, the one in the middle and the dearest, by the price the catalog sorts by. Together they
+     * say what a kind costs here. A row without a photo says nothing, so only products with one are taken. Read for
+     * all the kinds together, however many there are.
      *
-     * @return list<array<string, mixed>>
+     * @param  array<string, list<int>>  $kinds  the kind's address => its products
+     * @param  Collection<int, array{product_id: int, condition: string, price: float, currency: string}>  $configurations
+     * @return array<string, list<array<string, mixed>>>
      */
-    private function categories(CategoryWays $ways, Collection $visible, Collection $configurations): array
+    private function picks(array $kinds, Collection $configurations): array
     {
-        return $ways->choice(null)->map(function (array $entry) use ($ways, $visible, $configurations): array {
-            $products = $visible->whereIn('category_id', $ways->treeIds($entry['category']))->pluck('id')->all();
+        $prices = $configurations->groupBy('product_id')->map(fn (Collection $rows): float => (float) $rows->min('price'));
+        // Whether a card has a photo is known only by its own offer: photos of another colour do not show it (OfferPhotos).
+        // So it is asked before the three are chosen; asked afterwards, a kind with photos could be left with an empty window.
+        $pictured = Product::query()->whereIn('id', $prices->keys())->select('id')->with([
+            'variants' => fn ($query) => $query->offered()->select(['id', 'product_id', 'color'])->cheapestFirst(),
+            'media' => fn ($query) => $this->catalogImages($query)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
+        ])->get()->filter(fn (Product $product): bool => filled($this->cards->imageUrl($product, $product->variants->first())))->pluck('id')->flip();
+        $chosen = array_map(function (array $products) use ($prices, $pictured): array {
+            $ranked = collect($products)->filter(fn (int $id): bool => $pictured->has($id) && $prices->has($id))
+                ->sortBy([fn (int $a, int $b): int => $prices[$a] <=> $prices[$b], fn (int $a, int $b): int => $a <=> $b])->values();
+            $last = $ranked->count() - 1;
 
-            return [
-                ...CategoryWays::name($entry['category']),
-                'count' => $entry['count'],
-                'icons' => $ways->icons($entry['category']),
-                'lowest' => $this->lowest($configurations->whereIn('product_id', $products)),
-            ];
-        })->values()->all();
+            return $last < 0 ? [] : $ranked->only([0, intdiv($last, 2), $last])->values()->all();
+        }, $kinds);
+        $products = $this->cardQuery()->whereIn('id', collect($chosen)->flatten()->unique()->values())->get();
+        $cards = collect($this->cardsOf($products))
+            ->keyBy('id')->map(fn (array $card): array => Arr::only($card, self::PICK));
+
+        return array_map(fn (array $ids): array => array_values(array_filter(array_map(fn (int $id): ?array => $cards->get($id), $ids))), $chosen);
     }
 
     /**

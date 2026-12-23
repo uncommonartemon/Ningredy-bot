@@ -40,15 +40,22 @@ class CatalogStats extends StatsOverviewWidget
         $spend = array_sum($numbers['spend']);
         $paused = ProductDraft::query()->where('status', 'pending_review')
             ->where(fn ($query) => $query->whereDoesntHave('media')->orWhereNotNull('gallery_search_stop_reason'))->count();
-        // What the site shows, and what is on sale but waits for a price to appear there (decision of 2026-12-19). The
-        // description stays one line in a card of a row of three: while some wait it is shorter, and «ждут цены: N» does
-        // not break inside, so the number never stands alone on a line of its own.
-        $waiting = Product::query()->waitingForPrice()->count();
+        // What the site shows, and what is on sale but not there: for want of a price (decision of 2026-12-19) or of units
+        // (decision of 2026-12-23). The description stays one line in a card of a row of three, so it says two things at
+        // most: while both wait, how many were added - the chart shows it too - gives way. «ждут цены: N» does not break
+        // inside, so the number never stands alone on a line of its own.
         $published = array_sum($numbers['published']);
-        $description = $waiting > 0
-            ? __('За :days дней: :count', ['days' => $days, 'count' => $published]).' · '
-                .str_replace(' ', "\u{00A0}", __('ждут цены: :count', ['count' => $waiting]))
-            : __('Добавлено за :days дней: :count', ['days' => $days, 'count' => $published]);
+        $unpriced = Product::query()->waitingForPrice()->count();
+        $soldOut = Product::query()->waitingForUnits()->count();
+        $waiting = array_map(fn (string $words): string => str_replace(' ', "\u{00A0}", $words), array_filter([
+            $unpriced > 0 ? __('ждут цены: :count', ['count' => $unpriced]) : '',
+            $soldOut > 0 ? __('нет в наличии: :count', ['count' => $soldOut]) : '',
+        ]));
+        $description = implode(' · ', match (count($waiting)) {
+            0 => [__('Добавлено за :days дней: :count', ['days' => $days, 'count' => $published])],
+            1 => [__('За :days дней: :count', ['days' => $days, 'count' => $published]), ...$waiting],
+            default => $waiting,
+        });
 
         return [
             Stat::make(__('Товары на сайте'), Product::query()->visibleInCatalog()->count())

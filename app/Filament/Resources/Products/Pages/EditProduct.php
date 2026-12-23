@@ -10,9 +10,13 @@ use App\Filament\Resources\Products\Schemas\ProductForm;
 use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductSaleActions;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SiteNotice;
+use App\Services\Catalog\SiteChange;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Icons\Heroicon;
 
@@ -35,10 +39,26 @@ class EditProduct extends EditRecord
     /** Set by the last step of a save of the form: a save that stopped on the way leaves it down. */
     private bool $savedJustNow = false;
 
+    /** Whether the site showed the product before this save: the save may take its last unit or bring the first one. */
+    private ?SiteChange $siteBeforeSave = null;
+
     protected function beforeValidate(): void
     {
         $this->guardProductAiEditRevision();
         $this->materializeProductAiProposals();
+    }
+
+    protected function beforeSave(): void
+    {
+        $this->siteBeforeSave = SiteChange::ofProducts([$this->getRecord()->getKey()]);
+    }
+
+    /** «Сохранено», and that the save took the product off the site or brought it back (decision of 2026-12-23). */
+    protected function getSavedNotification(): ?Notification
+    {
+        $notification = parent::getSavedNotification();
+
+        return $notification === null || $this->siteBeforeSave === null ? $notification : SiteNotice::onto($notification, $this->siteBeforeSave);
     }
 
     protected function afterSave(): void
@@ -77,7 +97,8 @@ class EditProduct extends EditRecord
         return [
             Action::make('openCatalog')->label(__('Открыть на сайте'))->icon('heroicon-o-arrow-top-right-on-square')
                 ->url(fn (): string => route('products.show', $this->record), true)
-                // Only a page the site shows: one without a price answers «not found» (decision of 2026-12-19).
+                // Only a page the site shows: one without a price or without units answers «not found» (decisions of
+                // 2026-12-19 and 2026-12-23).
                 ->visible(fn (): bool => $this->record->isShownOnSite()),
             ViewAction::make(),
             $this->productAiAssistantAction(),
@@ -97,6 +118,8 @@ class EditProduct extends EditRecord
                 ->action(function (Action $action): void {
                     $this->record->putBackOnSale();
                     $this->saleChanged();
+                    $action->successNotification(fn (Notification $notification): Notification => $notification
+                        ->body(NoticeLines::body([ProductSaleActions::waitsForUnits([$this->record->getKey()])])));
                     $action->success();
                 })
                 ->successNotificationTitle(__('Товар снова в продаже')),

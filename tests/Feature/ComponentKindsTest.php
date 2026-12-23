@@ -154,7 +154,7 @@ class ComponentKindsTest extends TestCase
             'product_type' => 'component', 'status' => 'published', 'is_active' => true,
             'title' => 'SK hynix BC501 512GB', 'slug' => 'sk-hynix-bc501-512gb', 'canonical_key' => 'sk-hynix-bc501-512gb',
         ]);
-        $product->variants()->create(['sku' => 'BC501-512', 'price' => 900, 'is_default' => true, 'is_active' => true, 'stock_status' => 'in_stock']);
+        $product->variants()->create(['quantity' => 1, 'sku' => 'BC501-512', 'price' => 900, 'is_default' => true, 'is_active' => true, 'stock_status' => 'in_stock']);
 
         $page = $this->get('/catalog?category=components')->assertOk()->viewData('page')['props'];
 

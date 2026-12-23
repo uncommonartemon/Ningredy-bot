@@ -29,10 +29,16 @@ class Product extends Model
 
     public const string NO_PRICE = 'no_price';
 
+    /**
+     * On sale, with an active configuration that has a price, and nothing to sell: no units in stock, nor a preorder
+     * (decision of 2026-12-23). Nobody took it off: it comes back by itself when units arrive.
+     */
+    public const string SOLD_OUT = 'sold_out';
+
     protected $fillable = [
         'translations',
         'category_id', 'brand_id', 'canonical_key', 'product_type', 'status', 'slug',
-        'title', 'model', 'description', 'confidence', 'is_active', 'is_featured',
+        'title', 'model', 'description', 'confidence', 'is_active', 'show_sold_out', 'is_featured',
         'sort_order', 'published_at', 'card_attribute_keys', 'attention_at', 'attention_note',
     ];
 
@@ -43,6 +49,7 @@ class Product extends Model
             'card_attribute_keys' => 'array',
             'confidence' => 'decimal:4',
             'is_active' => 'boolean',
+            'show_sold_out' => 'boolean',
             'is_featured' => 'boolean',
             'published_at' => 'datetime',
             'attention_at' => 'datetime',
@@ -162,14 +169,19 @@ class Product extends Model
     }
 
     /**
-     * What the storefront shows (decision of 2026-12-19): a product on sale that has a configuration it can offer - an
-     * active one with a price (`ProductVariant::scopePriced()`). A product without a price stays in the admin, in the
-     * stock and in the chat, and appears on the site by itself when it gets a price; nothing is taken off sale. The
-     * ordinary price decides for everyone: a group's price does not show a product that has none.
+     * What the storefront shows (decisions of 2026-12-19 and 2026-12-23): a product on sale with something to sell - an
+     * active configuration with a price that has units in stock or is on preorder (`ProductVariant::scopeSellable()`).
+     * A product without a price or without units stays in the admin, in the stock and in the chat, and appears on the
+     * site by itself when it gets them; nothing is taken off sale. The ordinary price decides for everyone: a group's
+     * price does not show a product that has none.
+     *
+     * The rare exception is set by hand: with `show_sold_out` a product that has a price stays on the site without
+     * units, «out of stock» (`ProductVariant::scopeOffered()` gives the one configuration that stands for it).
      */
     public function scopeVisibleInCatalog(Builder $query): Builder
     {
-        return $query->onSale()->whereHas('variants', fn (Builder $variant): Builder => $variant->available()->priced());
+        return $query->onSale()->whereHas('variants', fn (Builder $variant): Builder => $variant->available()->priced()
+            ->where(fn (Builder $shown): Builder => $shown->sellable()->orWhere($query->getModel()->qualifyColumn('show_sold_out'), true)));
     }
 
     /**
@@ -183,14 +195,26 @@ class Product extends Model
     }
 
     /**
-     * Each product read, in the same query, with the two facts that decide whether the storefront shows it besides the
-     * switch: a configuration the storefront can offer (`has_priced_offer`), and a configuration with a price at all,
-     * switched on or not (`has_priced_variant`). A list that says for every row whether the site shows it, and why
-     * not, asks nothing more per row.
+     * Products on sale that the storefront does not show for want of units (`SOLD_OUT`): a price is there, there is
+     * nothing to sell, and nobody asked to show the product all the same. They wait for a purchase.
+     */
+    public function scopeWaitingForUnits(Builder $query): Builder
+    {
+        return $query->onSale()->where($query->getModel()->qualifyColumn('show_sold_out'), false)
+            ->whereHas('variants', fn (Builder $variant): Builder => $variant->available()->priced())
+            ->whereDoesntHave('variants', fn (Builder $variant): Builder => $variant->sellable());
+    }
+
+    /**
+     * Each product read, in the same query, with the three facts that decide whether the storefront shows it besides
+     * the switches: a configuration there is something to sell of (`has_something_to_sell`), an active one with a price
+     * (`has_priced_offer`), and one with a price at all, switched on or not (`has_priced_variant`). A list that says
+     * for every row whether the site shows it, and why not, asks nothing more per row.
      */
     public function scopeWithPricedOffer(Builder $query): Builder
     {
         return $query->withExists([
+            'variants as has_something_to_sell' => fn (Builder $variant): Builder => $variant->sellable(),
             'variants as has_priced_offer' => fn (Builder $variant): Builder => $variant->available()->priced(),
             'variants as has_priced_variant' => fn (Builder $variant): Builder => $variant->priced(),
         ]);
@@ -198,7 +222,7 @@ class Product extends Model
 
     /**
      * The shop's switch: published and not taken off sale. Whether the storefront shows the product is `isShownOnSite()`;
-     * the two differ for a product without a price.
+     * the two differ for a product without a price and for one without units.
      */
     public function isOnSale(): bool
     {
@@ -206,9 +230,31 @@ class Product extends Model
     }
 
     /**
-     * Whether the product has an active configuration with a price. Read from `has_priced_offer` when the query asked for
-     * it (`withPricedOffer()`), else asked of the database: loaded configurations may be narrowed by a filter, or older
-     * than a save of the form.
+     * Whether there is something to sell of the product (`ProductVariant::scopeSellable()`). Read from
+     * `has_something_to_sell` when the query asked for it (`withPricedOffer()`), else asked of the database: loaded
+     * configurations may be narrowed by a filter, or older than a save of the form.
+     */
+    public function hasSomethingToSell(): bool
+    {
+        if (array_key_exists('has_something_to_sell', $this->attributes)) {
+            return (bool) $this->attributes['has_something_to_sell'];
+        }
+
+        return $this->variants()->sellable()->exists();
+    }
+
+    /**
+     * Whether any configuration has units in stock, for sale or not. A sold-out product may have some - on a configuration
+     * switched off, without a price or marked «нет» by hand: then no arrival brings it back to the site, that does.
+     */
+    public function hasUnits(): bool
+    {
+        return $this->variants()->where('quantity', '>', 0)->exists();
+    }
+
+    /**
+     * Whether the product has an active configuration with a price, sold out or not. Read from `has_priced_offer` when
+     * the query asked for it (`withPricedOffer()`), else asked of the database, as `hasSomethingToSell()` is.
      */
     public function hasPricedOffer(): bool
     {
@@ -221,7 +267,7 @@ class Product extends Model
 
     /**
      * Whether a configuration has a price, switched on or not. Read from `has_priced_variant` when the query asked for
-     * it (`withPricedOffer()`), else asked of the database, as `hasPricedOffer()` is.
+     * it (`withPricedOffer()`), else asked of the database, as `hasSomethingToSell()` is.
      */
     public function hasPricedVariant(): bool
     {
@@ -241,17 +287,32 @@ class Product extends Model
     /**
      * Why the storefront does not show the product, or null when it does, in this order: `not_published` (a card not
      * published), `off_sale` (taken off sale), `priced_variant_inactive` (on sale, a configuration has a price but none
-     * of those is switched on), `no_price` (on sale, no configuration has a price).
+     * of those is switched on), `no_price` (on sale, no configuration has a price), and last `sold_out` (on sale, with a
+     * price, and nothing to sell; `show_sold_out` keeps such a product on the site). A product that has neither a price
+     * nor units is told about its price: units alone would not bring it back.
      */
     public function notShownReason(): ?string
     {
         return match (true) {
             $this->status !== 'published' => self::NOT_PUBLISHED,
             ! $this->is_active => self::OFF_SALE,
-            $this->hasPricedOffer() => null,
+            $this->hasSomethingToSell() => null,
+            $this->hasPricedOffer() => $this->show_sold_out ? null : self::SOLD_OUT,
             $this->hasPricedVariant() => self::PRICED_VARIANT_INACTIVE,
             default => self::NO_PRICE,
         };
+    }
+
+    /**
+     * Whether the cure of `$reason` - a price for `no_price`, switching the configuration on for
+     * `priced_variant_inactive` - is all the product needs to appear on the site. Without units it is not (decision of
+     * 2026-12-23): the product would then wait for them as `sold_out`, so a text that names the cure must name the
+     * units too. A preorder needs none, nor does a product shown without units on purpose.
+     */
+    public function cureShowsIt(string $reason): bool
+    {
+        return $this->show_sold_out || $this->variants()->get()->contains(fn (ProductVariant $variant): bool => $variant->hasStockToOffer()
+            && ($reason === self::PRICED_VARIANT_INACTIVE ? $variant->isPriced() : (bool) $variant->is_active));
     }
 
     /**

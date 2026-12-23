@@ -279,6 +279,27 @@ class UnitNumberTest extends TestCase
         $this->assertStringContainsString('unit:642', (string) (new ServerAssistantAgent($this->update()))->instructions());
     }
 
+    public function test_the_number_of_a_sold_out_products_unit_finds_the_product_and_not_among_what_the_site_shows(): void
+    {
+        [$unit] = $this->units();
+        $variant = $unit->variant;
+        $cards = fn (string $query, bool $site): array => json_decode((string) (new SearchCatalog)->handle(new Request(['query' => $query, 'active_only' => $site])), true)['products'];
+        $this->assertSame(['U-000642'], array_column($cards('#642', true), 'matched_unit'));
+
+        // The last units are sold and the product leaves the site (decision of 2026-12-23): its unit is still known by its number.
+        $variant->stockUnits()->get()->each(fn (StockUnit $one) => app(StockUnits::class)->sell($one, '900'));
+        foreach (['u642', '№642', '#642'] as $text) {
+            $this->assertSame([], $cards($text, true), $text);
+            $this->assertSame([[$variant->product_id, 'U-000642', Product::SOLD_OUT]],
+                array_map(fn (array $card): array => [$card['id'], $card['matched_unit'], $card['not_shown_reason']], $cards($text, false)), $text);
+        }
+
+        // A purchase told by the number of a sold unit brings the product back, and the answer says so.
+        $came = json_decode((string) (new ReceiveStock($this->update()))->handle(new Request(['ref' => 'unit:642', 'quantity' => 1])), true);
+        $this->assertTrue($came['product']['back_on_site']);
+        $this->assertSame([$variant->product_id], array_column($cards('#642', true), 'id'));
+    }
+
     public function test_in_the_chat_a_number_after_a_hash_is_a_products_id_as_well_and_never_taken_for_the_unit_in_silence(): void
     {
         [$unit] = $this->units();

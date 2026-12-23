@@ -66,8 +66,8 @@ const enter = () => {
                 @focus="open = true" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.esc="close" />
         </label>
         <div v-show="showList" id="cart-search-results" class="cart-search__results" role="listbox" :aria-label="t('cart.search')" :aria-busy="busy">
-            <p v-if="busy && !items.length" class="cart-search__note" role="status">{{ t('home.searching') }}</p>
-            <p v-else-if="!items.length" class="cart-search__note" role="status">{{ t('home.searchNone') }}</p>
+            <p v-if="busy && !items.length" class="cart-search__note" role="status">{{ t('header.searching') }}</p>
+            <p v-else-if="!items.length" class="cart-search__note" role="status">{{ t('header.searchNone') }}</p>
             <div v-for="(item, index) in items" :id="`cart-search-${index}`" :key="item.variant_id" role="option" :aria-selected="index === active"
                 :class="['cart-search__item', { active: index === active, 'cart-search__item--in': inCart[item.variant_id] }]"
                 @mouseenter="active = index" @mousedown.prevent @click="add(item)">

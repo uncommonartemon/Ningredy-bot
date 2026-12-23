@@ -7,6 +7,7 @@ use App\Ai\Tools\Concerns\RecordsOperations;
 use App\Models\Product;
 use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,8 @@ class WriteOffStock implements Tool
         return 'Write items off the stock: they left without a sale - lost, broken, used for parts, not found when the shelf was counted, '
             .'returned to the supplier. Not a sale: no money and no buyer; the books count what was paid for the items as written off. Each item '
             .'is named by `ref`, as for a sale: a unit number (U-000123), a serial number, an SKU, MPN or GTIN, or a product id; the forms '
-            .'unit:U-000123, variant:45 and product:12 name exactly that. Returns the units written off and what is left in stock. When a ref is '
+            .'unit:U-000123, variant:45 and product:12 name exactly that. Returns the units written off and what is left in stock, with '
+            .'whether the site shows the product (left_site=true: it left the site with this write-off - say so). When a ref is '
             .'not found, is ambiguous or has fewer items in stock than named, nothing is written and `problems` lists what was found: ask the '
             .'person. A write-off is undone by putting its units back in stock; it needs no confirmation.';
     }
@@ -53,6 +55,7 @@ class WriteOffStock implements Tool
                 ['items' => $items, 'details' => $details],
                 // Every line or none: a write-off told in one message is one step.
                 fn (): array => DB::transaction(function () use ($lines, $details): array {
+                    $site = SiteChange::ofLines($lines);
                     $units = collect($lines)->flatMap(fn (array $line) => app(StockUnits::class)->writeOffSome($line, $details))
                         ->map(fn (StockUnit $unit): StockUnit => $unit->load('variant.product'));
 
@@ -68,7 +71,8 @@ class WriteOffStock implements Tool
                             'purchase_price' => $unit->purchase_price === null ? null : (float) $unit->purchase_price])->values()->all(),
                         'left' => $units->pluck('variant.product')->filter()->unique('id')->values()
                             ->map(fn (Product $product): array => ['product_id' => $product->id, 'title' => $product->title,
-                                'in_stock' => (int) $product->variants()->sum('quantity'), ...$product->siteState()])->all(),
+                                'in_stock' => (int) $product->variants()->sum('quantity'), ...$product->siteState(),
+                                ...$site->facts($product->id)])->all(),
                     ];
                 }), StockUnit::class);
         } catch (ValidationException $exception) {

@@ -140,7 +140,7 @@ class SaidOnceTest extends TestCase
     /** @param array<string, string> $characteristics the offer's own */
     private function offer(Product $product, array $columns, array $characteristics = []): ProductVariant
     {
-        $offer = $product->variants()->create(['price' => 100, 'currency' => 'CZK', 'condition' => 'new', 'stock_status' => 'in_stock', 'is_active' => true, ...$columns]);
+        $offer = $product->variants()->create(['quantity' => ($columns['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'price' => 100, 'currency' => 'CZK', 'condition' => 'new', 'stock_status' => 'in_stock', 'is_active' => true, ...$columns]);
         foreach ($characteristics as $key => $value) {
             $offer->attributes()->create(['attribute_definition_id' => $this->definition($key)->id, 'value' => $value]);
         }

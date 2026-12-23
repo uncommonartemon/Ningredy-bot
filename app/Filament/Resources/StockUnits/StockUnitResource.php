@@ -12,10 +12,12 @@ use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Schemas\WriteOffAction;
 use App\Filament\Support\ProductFilter;
+use App\Filament\Support\SiteNotice;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Services\Catalog\BooksFile;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
 use App\Services\Catalog\UnitNumber;
 use App\Services\Products\ProductCondition;
@@ -312,7 +314,7 @@ class StockUnitResource extends Resource
                     ->action(fn (StockUnit $record) => app(StockUnits::class)->restore($record)),
                 // Nothing leaves the history by itself (decision of 2026-11-30), so a row that never was
                 // an item - a slip in the quantity - is taken out here, by hand.
-                DeleteAction::make()->label(__('Удалить запись'))
+                SiteNotice::on(DeleteAction::make(), fn (StockUnit $record): SiteChange => SiteChange::ofUnits([$record->id]))->label(__('Удалить запись'))
                     ->modalHeading(fn (StockUnit $record): string => __('Удалить запись :code?', ['code' => $record->code]))
                     ->modalDescription(__('Только для ошибки: такой штуки не было. Запись исчезнет из закупок и учёта; если она была в наличии, количество товара уменьшится на одну.')),
             ]),

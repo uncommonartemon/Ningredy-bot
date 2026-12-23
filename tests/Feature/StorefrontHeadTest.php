@@ -95,7 +95,7 @@ class StorefrontHeadTest extends TestCase
             'product_type' => 'laptop', 'status' => 'published', 'slug' => fake()->unique()->slug(), 'title' => 'Head test laptop',
             'is_active' => true, 'published_at' => now(), ...$attributes,
         ]);
-        $product->variants()->create(['fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'price' => 1000, 'currency' => 'CZK',
+        $product->variants()->create(['quantity' => 1, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'price' => 1000, 'currency' => 'CZK',
             'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true]);
 
         return $product->refresh();

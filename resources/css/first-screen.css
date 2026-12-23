@@ -1,0 +1,142 @@
+/* What stands in for the poster face until it has arrived: a bold sans the device has, as narrow and as high as the poster
+   face is (measured on the page's own words; the two overrides are its .9 and .3 divided by the size). */
+@font-face { font-family: 'Poster Stand-in'; font-weight: 1 1000; size-adjust: 60%; ascent-override: 150%; descent-override: 50%; line-gap-override: 0%;
+    src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Liberation Sans Bold'); }
+
+/* The start page's own ground and faces, and its first screen (decision of 2026-12-23): a question, a board of everything
+   the shop sells, and a window with three real products of the kind that is on. One grid, divided by hairlines, from the
+   header's left edge to its right one, exactly as high as the window leaves: nothing on it waits for a scroll. */
+.catalog-page.home-page {
+    --bg: #0b0c10; --panel: #13141a; --panel-solid: #13141a; --panel-soft: #1b1c25; --line: #2a2c3b;
+    --plate: #f1f1ee; --ink: #101116;
+    --poster: 'Sofia Sans Extra Condensed', 'Poster Stand-in', 'Manrope Variable', sans-serif;
+    overflow-x: clip;
+}
+/* The screen lies over the scene below it and has a ground of its own, from edge to edge: what the scene keeps fixed to
+   the window (its line drawing, its rail) comes into view only under this screen's lower edge. */
+.first {
+    /* The four papers of the drawings. */
+    --a: #f1f1ee; --b: #85879b; --c: #323548; --h: var(--bg);
+    --gap: 24px; --pad: 16px; --facts: calc(var(--figures) * 7.7px);
+    position: relative; z-index: 2; display: grid; grid-template: auto minmax(300px, 1fr) / minmax(0, 2fr) minmax(0, 3fr); grid-template-areas: 'ask board' 'window board';
+    gap: 20px var(--gap); min-height: calc(100svh - var(--header)); padding: 6px 0 var(--gap);
+}
+.first::before { content: ''; position: absolute; z-index: -1; top: calc(-1 * var(--header)); bottom: 0; left: 50%; width: 100vw; translate: -50% 0; background: var(--bg); }
+
+.home-below { min-height: 100svh; }
+
+/* The question and the facts. */
+.first__ask { grid-area: ask; container-type: inline-size; }
+.first__question { font: 800 min(22.2cqi, 14.5svh)/.94 var(--poster); margin-top: -.06em; letter-spacing: -.012em; text-transform: uppercase; margin-bottom: 0; }
+/* A line's box is as high as its letters with their carons, so the line that rises is cut by nothing it needs. */
+.first__line { display: block; overflow: hidden; padding-top: .12em; margin-top: -.12em; white-space: nowrap; }
+.first__line > span { display: inline-block; }
+/* One line, whatever font it is read in: the board under it must not move when the page's own font arrives. A fact that finds
+   no room on the line is left out whole; the board says it too. */
+.first__facts:has(> span) { height: 1.45em; overflow: hidden; }
+.first__facts { display: flex; flex-wrap: wrap; margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.first__facts > span + span::before { content: '·'; margin: 0 .5em; }
+
+/* The board. */
+.board { position: relative; grid-area: board; min-height: 0; border: 1px solid var(--line); }
+.board__tiles, .board__light { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(92px, 1fr); gap: 1px; }
+.board__tiles { height: 100%; background: var(--line); isolation: isolate; }
+.kind { position: relative; display: block; min-width: 0; grid-column: span var(--wide); overflow: hidden; container-type: size; background: var(--bg); }
+.kind__name, .kind__facts { position: absolute; z-index: 1; left: var(--pad); }
+/* The longest name takes the tile's width; the others are as large as that one. */
+/* The size of the name is known to the whole tile: what stands beside the name keeps clear of it. */
+.kind > * { --name: clamp(16px, min((100cqi - 2 * var(--pad)) / (max(var(--longest), var(--length)) * .43), 25cqh), 40px); --beside: var(--facts); }
+.kind__name { top: calc(var(--pad) - 2px); right: var(--pad); font: 800 var(--name)/.96 var(--poster); letter-spacing: -.004em; text-transform: uppercase; }
+.kind__facts { bottom: calc(var(--pad) - 4px); display: grid; gap: 1px; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.kind__price { font-weight: 700; }
+.kind__count { color: var(--muted); }
+/* The drawing stands on the tile's lower edge, on the right: the name above it, and to its left as much room as the longest price takes. */
+.kind__stage { position: absolute; right: var(--pad); bottom: 0; width: calc(100% - 2 * var(--pad) - var(--beside)); height: min(68%, calc(100% - 52px)); overflow: visible; }
+.window__actor { width: 60%; height: 60%; margin: auto; }
+:is(.kind__stage, .window__actor) .a { fill: var(--a); } :is(.kind__stage, .window__actor) .b { fill: var(--b); } :is(.kind__stage, .window__actor) .c { fill: var(--c); } :is(.kind__stage, .window__actor) .h { fill: var(--h); }
+:is(.kind__stage, .window__actor) :is(.line-a, .line-c) { fill: none; stroke: var(--a); stroke-width: 6; } :is(.kind__stage, .window__actor) .line-c { stroke: var(--c); }
+:is(.kind__stage, .window__actor) [data-hide] { opacity: 0; }
+/* The whole catalog has its number for a drawing: in outline, solid in the light, as the shop's own name is written. */
+.kind__number { position: absolute; right: var(--pad); bottom: 0; display: flex; font: 800 min(84cqh, (100cqi - 2 * var(--pad) - var(--beside)) / (var(--digits) * .44))/.78 var(--poster); }
+/* As high as a digit with its outline, and no higher: a digit counted into its place comes up from under the edge. */
+.kind__number > span { display: block; overflow: hidden; height: .76em; padding: 0 1px; }
+.kind__number i { display: block; font-style: normal; color: transparent; -webkit-text-stroke: 1.5px var(--a); }
+@media (min-width: 601px) {
+    /* Beside the name here, not under it: the drawing leaves room for the wider of the two, the name or the price. */
+    .kind[data-wide='2'] > * { --name: clamp(16px, min((50cqi - 2 * var(--pad)) / (max(var(--longest), var(--length)) * .43) * 1.5, 34cqh), 60px); --beside: max(var(--facts), var(--length) * .47 * var(--name) + 14px); }
+    .kind[data-wide='2'] .kind__stage { height: calc(100% - var(--pad)); }
+    /* A long name leaves nothing beside itself: the drawing stands under it, as on an ordinary tile. */
+    .kind[data-wide='2'][data-long] .kind__stage { --beside: var(--facts); height: calc(100% - var(--name) - 1.5 * var(--pad)); }
+}
+
+/* The plate of light: the board once more, ink on mint, cut to the tile that is on. */
+.board__light { --a: var(--ink); --b: #37645b; --c: #5fbfa6; --h: var(--accent); position: absolute; z-index: 1; inset: 0; color: var(--ink); background: var(--accent); clip-path: inset(0 100% 100% 0); pointer-events: none; }
+.board__light .kind { background: none; }
+.board__light .kind__count { color: inherit; }
+.board__light .kind__number i { color: var(--ink); -webkit-text-stroke: 0; }
+/* The focus is drawn in the light, for the tile in focus is always the one that is on. */
+.catalog-page .kind:focus-visible { outline: 0; }
+.kind--focus::after { content: ''; position: absolute; z-index: 2; inset: 5px; border: 3px solid var(--ink); }
+
+/* The window. */
+.window { position: relative; grid-area: window; min-height: 0; overflow: hidden; border: 1px solid var(--line); }
+.window__sheet { position: absolute; inset: 0; display: grid; grid-template-rows: 52px minmax(0, 1fr); background: var(--bg); }
+.catalog-page .window__all { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 var(--pad); color: var(--ink); background: var(--accent); font-size: 15px; font-weight: 700; white-space: nowrap; }
+.window__all strong { flex: 1; overflow: hidden; padding-top: .08em; font: 800 28px/1 var(--poster); text-overflow: ellipsis; text-transform: uppercase; }
+.window__all svg { width: 20px; height: 14px; flex-shrink: 0; fill: currentColor; transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
+.window__all:hover svg { transform: translateX(4px); }
+.catalog-page .window__all:focus-visible { outline: 3px solid var(--ink); outline-offset: -7px; }
+.window__options { display: grid; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); }
+.window__options > li { min-height: 0; }
+.option { display: grid; height: 100%; grid-template-columns: 36% minmax(0, 1fr); background: var(--bg); transition: background-color .15s; }
+.option:hover { background: var(--panel-soft); }
+.catalog-page .option:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; }
+.option__photo { min-height: 0; padding: 10px; background: var(--plate); }
+.option__photo img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.option__text { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; padding: 0 var(--pad) 0 20px; }
+.option__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.option__price { font: 800 36px/.85 var(--poster); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.option__price small, .option__note { color: var(--muted); font: 600 13px/1.2 'Manrope Variable', sans-serif; }
+/* Another kind: its sheet is drawn over the old one from the side of the board. */
+.window-enter-active { z-index: 1; transition: clip-path .36s cubic-bezier(.2, .7, .2, 1); }
+.window-leave-active { transition: opacity .36s linear; }
+.window-enter-from { clip-path: inset(0 0 0 100%); }
+.window-enter-to { clip-path: inset(0); }
+.window-leave-to { opacity: .99; }
+
+/* A low window: the rows keep their two lines of a name and their price. */
+@media (min-width: 1000px) and (max-height: 760px) {
+    .option__text { gap: 6px; }
+    .option__name { font-size: 14px; }
+    .option__price { font-size: 30px; }
+}
+/* Too narrow for the window beside the board: the board first, the window under it, its three products side by side. */
+@media (max-width: 999px) {
+    .first { grid-template: auto minmax(max-content, 1fr) auto / minmax(0, 1fr); grid-template-areas: 'ask' 'board' 'window'; gap: 16px; }
+    /* On one line from the first paint: wrapped in a wider font it would push the board down and let it jump up again. */
+    .first__question { display: flex; column-gap: .2em; font-size: min(13.4cqi, 12svh); }
+    .first__line { flex-shrink: 0; }
+    .window { height: 246px; }
+    .window__options { grid-auto-rows: auto; grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr)); }
+    .option { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+    .option__text { justify-content: start; padding: 10px 12px 12px; }
+    .option__name { min-height: 2.7em; font-size: 14px; }
+    .option__price { font-size: 28px; }
+}
+/* A phone: the question and every kind, two in a row; the way to the products is the press itself. */
+@media (max-width: 600px) {
+    .first { --pad: 10px; --facts: calc(var(--figures) * 7px); grid-template: auto minmax(max-content, 1fr) / minmax(0, 1fr); grid-template-areas: 'ask' 'board'; gap: 10px; padding: 4px 0 14px; }
+    .first__question { font-size: 13.4cqi; }
+    .first__facts { margin-top: 2px; font-size: 13px; }
+    .board__tiles, .board__light { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); }
+    .kind { grid-column: span var(--phone); }
+    .kind > * { --name: clamp(14px, calc((100cqi - 2 * var(--pad)) / (max(var(--longest), var(--length)) * .43)), 26px); }
+    .kind__facts { bottom: 8px; font-size: 13px; line-height: 1.3; }
+    .kind__stage { right: 5px; width: calc(100% - var(--pad) - 5px - var(--beside)); height: calc(100% - 34px); }
+    .kind[data-phone='2'] > * { --beside: max(var(--facts), var(--length) * .47 * var(--name) + 14px); }
+    .kind[data-phone='2'] .kind__stage { height: calc(100% - 8px); }
+    .kind[data-phone='2'][data-long] .kind__stage { --beside: var(--facts); height: calc(100% - 34px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .window-enter-active, .window-leave-active, .window__all svg, .option { transition: none; }
+}

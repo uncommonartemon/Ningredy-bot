@@ -13,8 +13,8 @@ use Illuminate\Support\Carbon;
  * The pages are drawn in the browser, so the HTML the server sends holds no link to follow, and a
  * search engine that asked for the list got the «not found» page: it learned of no product. The
  * list names what the storefront itself leads to and lets into an index: the start page, the
- * catalog, each category that holds visible products and each product on sale, with the moment it
- * last changed. A search, a filter and an account are views or private and are not in it.
+ * catalog, each category that holds visible products and each product the storefront shows, with the
+ * moment it last changed. A search, a filter and an account are views or private and are not in it.
  */
 final class StorefrontSitemap
 {

@@ -127,7 +127,7 @@ class StorefrontShowcaseTest extends TestCase
         $product = Product::query()->create(['category_id' => Category::query()->where('slug', 'laptops')->value('id'),
             'brand_id' => $brand?->id, 'title' => $title, 'slug' => str($title)->slug()->toString(), 'model' => $model,
             'product_type' => 'laptop', 'status' => 'published', 'is_active' => $active, 'published_at' => now()]);
-        $product->variants()->create(['name' => 'Base', 'price' => $price, 'currency' => 'CZK', 'sku' => $sku,
+        $product->variants()->create(['quantity' => 1, 'name' => 'Base', 'price' => $price, 'currency' => 'CZK', 'sku' => $sku,
             'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true]);
         if ($photo) {
             $product->media()->create(['type' => 'image', 'disk' => 'public', 'path' => "products/{$product->slug}/1.webp",

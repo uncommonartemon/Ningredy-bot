@@ -26,9 +26,9 @@ class ManageStorefrontShowcase implements Tool
     {
         return 'The products the site\'s start page shows first («Витрина», «товары на главной»), at most '.StorefrontShowcase::LIMIT.', in order: '
             .'the first three stand on the laptop\'s screen at the top of the start page, all of them lead the row of new products; one the site does not show '
-            .'(taken off sale, without a price, or with its configuration that has a price switched off) or without a photo is skipped by the start page until '
+            .'(taken off sale, without a price, sold out, or with its configuration that has a price switched off) or without a photo is skipped by the start page until '
             .'it can be shown: each listed product says on_sale, shown_on_site and not_shown_reason as SearchCatalog does (whether the site shows the product '
-            .'and why not: not_published, off_sale, priced_variant_inactive, no_price), has_price (a price is there, on a configuration switched on or not), '
+            .'and why not: not_published, off_sale, priced_variant_inactive, no_price, sold_out), has_price (a price is there, on a configuration switched on or not), '
             .'has_photo, and shown_on_start_page (the site shows it and it has a photo: the start page shows it). '
             .'With none chosen the page takes the newest products with photos. '
             .'action=show lists them; action=set replaces the whole list with product_ids in that order (an empty list clears it); '
@@ -70,10 +70,10 @@ class ManageStorefrontShowcase implements Tool
     {
         $ids = StorefrontShowcase::ids();
         $products = Product::query()->whereIn('id', $ids)->withPricedOffer()->withCount(['media as catalog_photos' => fn ($media) => $media->where('type', 'image')
-            ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])])->get(['id', 'title', 'status', 'is_active'])->keyBy('id');
+            ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])])->get(['id', 'title', 'status', 'is_active', 'show_sold_out'])->keyBy('id');
 
         // The start page skips one the site does not show - taken off sale, without a price (decision of 2026-12-19),
-        // with its configuration that has a price switched off - or one without a photo. shown_on_site means what it
+        // without units (decision of 2026-12-23), with its configuration that has a price switched off - or one without a photo. shown_on_site means what it
         // means in every tool; the start page's own answer is shown_on_start_page. has_price is whether a price is there
         // at all: a switched-off configuration has one, and the reason says what keeps the product off the site.
         return ['products' => collect($ids)->values()->map(function (int $id, int $index) use ($products): array {

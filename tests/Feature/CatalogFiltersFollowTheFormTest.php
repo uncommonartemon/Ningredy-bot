@@ -46,7 +46,7 @@ class CatalogFiltersFollowTheFormTest extends TestCase
     {
         $this->forms();
         $this->drives();
-        $this->product('ram', ['module_generation' => 'DDR4'], stock: 'out_of_stock');
+        $this->product('ram', ['module_generation' => 'DDR4'], stock: 'preorder');
         $this->product('ram', ['module_generation' => 'DDR5']);
 
         foreach (['components', null] as $slug) {

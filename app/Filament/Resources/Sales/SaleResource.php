@@ -8,11 +8,14 @@ use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Support\NoticeLines;
 use App\Filament\Support\ProductFilter;
+use App\Filament\Support\SiteNotice;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Services\Catalog\BooksFile;
 use App\Services\Catalog\Sales;
+use App\Services\Catalog\SiteChange;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -248,11 +251,12 @@ class SaleResource extends Resource
             ->modalSubmitActionLabel(__('Отменить продажу'))
             ->action(function (Sale $record): void {
                 $code = $record->code;
+                $site = SiteChange::ofUnits($record->units()->pluck('id'));
                 $result = app(Sales::class)->cancel($record);
                 Notification::make()->success()
                     ->title($result['kept'] > 0 ? __('Продажа :code: штуки возвращены, кроме тех, чей товар удалён', ['code' => $code])
                         : __('Продажа :code отменена', ['code' => $code]))
-                    ->body(__('Вернулось в наличие: :count', ['count' => $result['returned']]))->send();
+                    ->body(NoticeLines::body([__('Вернулось в наличие: :count', ['count' => $result['returned']]), ...SiteNotice::lines($site)]))->send();
             });
     }
 

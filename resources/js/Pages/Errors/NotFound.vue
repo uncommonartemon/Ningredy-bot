@@ -1,26 +1,25 @@
 <script setup>
-import { Link, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AccountShell from '../../Components/AccountShell.vue';
+import CategoryTiles from '../../Components/CategoryTiles.vue';
 import { useI18n } from '../../i18n';
 
 // An address that leads nowhere (decision of 2026-12-05): most often a product taken off sale,
-// opened from an old link. The shop's own page in the visitor's language, with the search and
-// the ways back, in place of the framework's English page.
+// opened from an old link. The shop's own page in the visitor's language, in place of the
+// framework's English page. The search stands in the header, as everywhere; the page itself
+// offers everything the shop sells (decision of 2026-12-23).
 const { t } = useI18n();
-const words = ref('');
-const search = () => router.get('/catalog', words.value.trim() ? { search: words.value.trim() } : {});
+const page = usePage();
+const kinds = computed(() => page.props.board?.kinds || []);
 </script>
 
 <template>
-    <AccountShell :title="t('notFound.title')" eyebrow="404" :lead="t('notFound.lead')">
-        <form class="account-form" role="search" @submit.prevent="search">
-            <label class="account-field"><span>{{ t('searchLabel') }}</span>
-                <input v-model="words" type="search" name="search" maxlength="120" :placeholder="t('home.searchPlaceholder')" enterkeyhint="search"></label>
-            <div class="account-actions">
-                <button class="account-submit" type="submit">{{ t('notFound.search') }}</button>
-                <Link class="account-secondary" href="/">{{ t('home.link') }}</Link>
-            </div>
-        </form>
+    <AccountShell :title="t('notFound.title')" eyebrow="404" :lead="t('notFound.lead')" wide>
+        <CategoryTiles v-if="kinds.length" :tiles="kinds" />
+        <div class="account-actions">
+            <Link class="account-submit" href="/catalog">{{ t('header.wholeCatalog') }}</Link>
+            <Link class="account-secondary" href="/">{{ t('home.link') }}</Link>
+        </div>
     </AccountShell>
 </template>

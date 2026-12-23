@@ -3,10 +3,13 @@
 namespace App\Filament\Schemas;
 
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Support\NoticeLines;
 use App\Filament\Support\ProductOptions;
+use App\Filament\Support\SiteNotice;
 use App\Filament\Support\SupplierSelect;
 use App\Models\Product;
 use App\Models\StockUnit;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
 use App\Services\Products\ProductCommercialEditor;
 use Filament\Actions\Action;
@@ -14,6 +17,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
@@ -87,6 +91,7 @@ final class ProductCommercialAction
                 ]),
             ])
             ->action(function (Product $record, array $data, Action $action, $livewire) use ($putsBack): void {
+                $site = SiteChange::ofProducts([$record->getKey()]);
                 $known = StockUnit::query()->where('product_variant_id', $data['variant_id'] ?? null)->pluck('id')->all();
                 try {
                     $variant = app(ProductCommercialEditor::class)->save($record, $data);
@@ -99,6 +104,9 @@ final class ProductCommercialAction
                 if ($putsBack) {
                     $record->putBackOnSale();
                 }
+                // A quantity typed here takes the product off the site or brings it back (decision of 2026-12-23).
+                $action->successNotification(fn (Notification $notification): Notification => $notification->body(NoticeLines::body([
+                    ...SiteNotice::lines($site), $putsBack ? ProductSaleActions::waitsForUnits([$record->getKey()]) : null])));
                 $action->success();
             });
     }
