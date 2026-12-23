@@ -160,8 +160,16 @@ ends or the next navigation will find two elements claiming one name.
   instead of bringing scroll logic of its own.
 - Home: a single strong statement above the fold, then proof (real products,
   real counts), then entry points into the catalog. No carousel of banners.
-- Grid: cards are equal height with the photo in a fixed 4:3 box; text never
-  pushes the image out of alignment between neighbours.
+- Grid: cards are equal height with the photo in a box of one shape (lower on a phone, so a card
+  and its price fit one screen); text never pushes the image out of alignment between neighbours.
+  Facts are compared across cards (decision of 2026-12-23): four places, one line each, right above
+  the price; equal facts of a kind stand in the same place (`resources/js/cardFacts.js`), an unknown
+  one leaves its place empty, and the name is cut before the value. The list is the view for
+  comparing: the column of names is as wide as the longest name of the kind, the facts stand two in a row
+  only where the values have room beside it, else one under another; on a phone, compact rows with the
+  values in two lines at most and a button of words alone.
+- The condition is one mark everywhere, `.condition-mark` with `.condition-mark--{condition}`
+  (decision of 2026-12-23): «new» quiet, anything else in full light inside a ring, no new colour.
 
 ## Checklist before calling a screen done
 
