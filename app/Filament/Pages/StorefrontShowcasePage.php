@@ -73,10 +73,10 @@ class StorefrontShowcasePage extends Page implements HasForms
                     ->multiple()->searchable()->reorderable()->maxItems(StorefrontShowcase::LIMIT)
                     ->getSearchResultsUsing(fn (string $search): array => $this->options($this->found($search)))
                     ->getOptionLabelsUsing(fn (array $values): array => $this->options(
-                        Product::query()->whereIn('id', $values)->get()))
+                        Product::query()->whereIn('id', $values)->withPricedOffer()->get()))
                     ->searchPrompt(__('Название, бренд, модель или код'))
                     ->noSearchResultsMessage(__('Таких товаров нет'))
-                    ->helperText(__('Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи, без цены, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
+                    ->helperText(__('Первые три стоят на экране ноутбука в начале главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи, без цены, без штук в наличии, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
             ]),
             // The catalog comes in portions of this size (decision of 2026-12-05).
             Section::make(__('Каталог'))->schema([
@@ -143,26 +143,24 @@ class StorefrontShowcasePage extends Page implements HasForms
     private function found(string $search): Collection
     {
         // The same search as the list of products has (ProductSearch): the words in any order.
-        return app(ProductSearch::class)->apply(Product::query(), $search)
+        return app(ProductSearch::class)->apply(Product::query()->withPricedOffer(), $search)
             ->orderByDesc('is_active')->orderByDesc('published_at')->orderByDesc('id')
             ->limit(self::SEARCH_RESULTS)->get();
     }
 
     /**
      * One line per product: what it is, its price and whether the site can show it - on sale, with a price (decision of
-     * 2026-12-19: «без цены» says why one is skipped, and so does a configuration with a price that is switched off)
-     * and with a photo.
+     * 2026-12-19: «без цены» says why one is skipped, and so does a configuration with a price that is switched off),
+     * with units (decision of 2026-12-23: «нет в наличии», unless it is shown without them on purpose) and with a photo.
      *
-     * @param  Collection<int, Product>  $products
+     * @param  Collection<int, Product>  $products  read with `withPricedOffer()`: a line asks nothing more
      * @return array<string, string>
      */
     private function options(Collection $products): array
     {
         $products->loadMissing(['brand:id,name', 'variants' => fn ($query) => $query->available()->priced()->orderByDesc('is_default')->orderBy('id')])
             ->loadCount(['media as photos_count' => fn (Builder $media) => $media->where('type', 'image')
-                ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])])
-            // A price there may be, on a configuration switched off: asked of all the products at once.
-            ->loadExists(['variants as has_priced_variant' => fn (Builder $variant): Builder => $variant->priced()]);
+                ->whereIn('verification_status', ['verified', 'source_verified', 'manual'])]);
 
         return $products->mapWithKeys(function (Product $product): array {
             $variant = $product->variants->first();
@@ -176,6 +174,7 @@ class StorefrontShowcasePage extends Page implements HasForms
                     default => __('без цены'),
                 },
                 $product->isOnSale() ? __('в продаже') : __('снят с продажи'),
+                $product->notShownReason() === Product::SOLD_OUT ? __('нет в наличии') : null,
                 $product->photos_count > 0 ? __('с фото') : __('без фото'),
             ]))];
         })->all();

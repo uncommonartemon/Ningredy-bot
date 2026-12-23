@@ -21,8 +21,9 @@ class ProductVariant extends Model
     public const DEFAULT_NAME = 'Базовая конфигурация';
 
     /**
-     * What the storefront says about a configuration. «В наличии» and «нет» follow its units in stock by themselves
-     * (`StockUnits`, decision of 2026-12-12); «предзаказ» and «уточнить» are words somebody chose for no item here.
+     * The word kept about a configuration's stock. «В наличии» and «нет» follow its units in stock by themselves
+     * (`StockUnits`, decision of 2026-12-12); «предзаказ» and «уточнить» are words somebody chose for no item here. What
+     * the storefront says is `stockOnSite()`: a word that promises units is «нет» there while there are none.
      */
     public const string IN_STOCK = 'in_stock';
 
@@ -222,25 +223,74 @@ class ProductVariant extends Model
     }
 
     /**
-     * The configurations the storefront offers (decisions of 2026-12-14 and 2026-12-19). An active configuration with a
-     * price (`scopePriced()`) is offered unless it is sold out; one without a price is never offered, nor does it stand
-     * for its product. A sold-out one is offered only while its product has nothing else to offer, and then one stands
-     * for the product - the main one, else the oldest: one-off items leave sold-out configurations behind, and a product
-     * sold out keeps its page and its card instead of listing every offer it ever had. A configuration on preorder or
-     * with its stock unknown is offered. `offeredAmong()` applies the same rule to configurations already loaded.
+     * What the storefront says about a configuration (decision of 2026-12-23): its own word, unless that word promises
+     * units and there are none, then «нет». «Предзаказ» promises none: it is ordered without being in stock.
+     */
+    public function stockOnSite(): string
+    {
+        $said = $this->stock_status ?: self::UNKNOWN;
+
+        return $said === self::PREORDER || (int) $this->quantity > 0 ? $said : self::OUT_OF_STOCK;
+    }
+
+    /** Whether its stock lets it be offered: units, or a preorder, and not marked «нет». Price and switch are asked apart. */
+    public function hasStockToOffer(): bool
+    {
+        return $this->stockOnSite() !== self::OUT_OF_STOCK;
+    }
+
+    /** `stockOnSite()` in a query: what a filter by stock compares and its options count. */
+    public static function stockOnSiteSql(): string
+    {
+        return "case when product_variants.stock_status = '".self::PREORDER."' or product_variants.quantity > 0"
+            ." then product_variants.stock_status else '".self::OUT_OF_STOCK."' end";
+    }
+
+    /**
+     * Whether there is something to sell (decision of 2026-12-23): the configuration is active, has a price, is not
+     * marked «нет», and either has units in stock or is on preorder. This is what brings a product to the storefront
+     * (`Product::scopeVisibleInCatalog()`), what is offered there and what a cart takes. `scopeSellable()` asks the same
+     * of the database.
+     */
+    public function isSellable(): bool
+    {
+        return (bool) $this->is_active && $this->isPriced() && $this->hasStockToOffer();
+    }
+
+    /** The configurations there is something to sell of (`isSellable()`). */
+    public function scopeSellable(Builder $query): Builder
+    {
+        self::whereSellable($query->getQuery(), $query->getModel()->getTable());
+
+        return $query;
+    }
+
+    /** The same condition for a query that reads configurations under another name: it is written here only. */
+    public static function whereSellable(QueryBuilder $query, string $table): QueryBuilder
+    {
+        return $query->where($table.'.is_active', true)->where($table.'.price', '>=', self::LEAST_PRICE)
+            ->where($table.'.stock_status', '!=', self::OUT_OF_STOCK)
+            ->where(fn (QueryBuilder $stock): QueryBuilder => $stock
+                ->where($table.'.quantity', '>', 0)->orWhere($table.'.stock_status', self::PREORDER));
+    }
+
+    /**
+     * The configurations the storefront offers (decisions of 2026-12-14, 2026-12-19 and 2026-12-23): the ones there is
+     * something to sell of (`scopeSellable()`). A product with nothing to sell is not on the storefront, unless it is
+     * shown on purpose (`products.show_sold_out`): then one of its active configurations with a price stands for it, «out
+     * of stock» - the main one, else the oldest, instead of every offer it ever had. One without units is never offered
+     * beside one that has them; one without a price is never offered, nor does it stand for its product.
+     * `offeredAmong()` applies the same rule to configurations already loaded.
      */
     public function scopeOffered(Builder $query): Builder
     {
         $own = fn (string $column): string => $query->qualifyColumn($column);
 
-        // The two configurations asked about below are tables of their own here: «priced» is written as `scopePriced()` writes it.
-        return $query->where($own('is_active'), true)->priced()->where(fn (Builder $offered): Builder => $offered
-            ->where($own('stock_status'), '!=', self::OUT_OF_STOCK)
+        // The configuration that may stand for the product is a table of its own here: «priced» is written as `scopePriced()` writes it.
+        return $query->where($own('is_active'), true)->priced()->where(fn (Builder $offered): Builder => $offered->sellable()
             ->orWhere(fn (Builder $standIn): Builder => $standIn
-                ->whereNotExists(fn (QueryBuilder $selling) => $selling->selectRaw('1')->from('product_variants as selling')
-                    ->whereColumn('selling.product_id', $own('product_id'))->where('selling.is_active', true)
-                    ->where('selling.price', '>=', self::LEAST_PRICE)
-                    ->where('selling.stock_status', '!=', self::OUT_OF_STOCK))
+                ->whereNotExists(fn (QueryBuilder $selling) => self::whereSellable($selling->selectRaw('1')->from('product_variants as selling')
+                    ->whereColumn('selling.product_id', $own('product_id')), 'selling'))
                 ->where($own('id'), fn (QueryBuilder $first) => $first->select('first_active.id')->from('product_variants as first_active')
                     ->whereColumn('first_active.product_id', $own('product_id'))->where('first_active.is_active', true)
                     ->where('first_active.price', '>=', self::LEAST_PRICE)
@@ -268,9 +318,10 @@ class ProductVariant extends Model
      */
     public static function offeredAmong(Collection $variants): Collection
     {
-        $active = $variants->filter(fn (self $variant): bool => (bool) $variant->is_active && $variant->isPriced());
-        $selling = $active->reject(fn (self $variant): bool => $variant->stock_status === self::OUT_OF_STOCK);
-        $offered = $selling->isNotEmpty() ? $selling : $active->sortBy([['is_default', 'desc'], ['id', 'asc']])->take(1);
+        $selling = $variants->filter(fn (self $variant): bool => $variant->isSellable());
+        $offered = $selling->isNotEmpty() ? $selling
+            : $variants->filter(fn (self $variant): bool => (bool) $variant->is_active && $variant->isPriced())
+                ->sortBy([['is_default', 'desc'], ['id', 'asc']])->take(1);
 
         return $offered->sortBy([
             fn (self $a, self $b): int => (float) $a->price <=> (float) $b->price,

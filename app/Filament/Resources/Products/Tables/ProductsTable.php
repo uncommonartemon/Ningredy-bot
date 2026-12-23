@@ -87,8 +87,8 @@ class ProductsTable
 
                         return $query->orderByRaw('not exists ('.$priced->toSql().')', $priced->getBindings())->orderBy($price, $direction);
                     })->toggleable(),
-                // On the site, on sale without a price (decision of 2026-12-19), on sale with its configuration that has a
-                // price switched off, taken off sale, or the card's status.
+                // On the site, on sale without units (decision of 2026-12-23) or without a price (2026-12-19), on sale with its
+                // configuration that has a price switched off, taken off sale, or the card's status.
                 ProductVisibility::column()->toggleable(),
                 // Units on hand across all of the product's offers (operator, 2026-11-08).
                 TextColumn::make('variants_sum_quantity')->label(__('На складе, шт.'))->sum('variants', 'quantity')

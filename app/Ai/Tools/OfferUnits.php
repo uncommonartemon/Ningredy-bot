@@ -12,6 +12,7 @@ use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
 use App\Services\Catalog\OfferChange;
 use App\Services\Catalog\Offers;
+use App\Services\Catalog\SiteChange;
 use App\Services\Products\ProductCondition;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Collection;
@@ -45,7 +46,7 @@ class OfferUnits implements Tool
             .'of one configuration move in one step: into the product\'s configuration that already offers that condition and price, into a '
             .'new one of their own, or - all of its items named - the configuration itself changes. Per configuration the answer says which, '
             .'the offer as buyers see it (price null: it has none, and the site does not offer it until it has one), what is left in the one '
-            .'they came from, whether that one was removed, and the product\'s on_sale, shown_on_site and not_shown_reason; '
+            .'they came from, whether that one was removed, and the product\'s on_sale, shown_on_site and not_shown_reason (left_site or back_on_site: the move took it off the site or brought it back); '
             .'`group_prices_dropped` names the groups whose price of the old offer went with it - say so. A price for all of a configuration\'s '
             .'items is UpdateVariant, not this. When a ref is not found, names several things or has '
             .'fewer items in stock than named, nothing is written and `problems` lists the candidates with their condition and price: ask the '
@@ -78,11 +79,12 @@ class OfferUnits implements Tool
             $result = $this->recordOperation($this->update, class_basename(self::class), 'offer_units',
                 ['items' => $items, 'condition' => $condition, 'price' => $price, 'group_prices' => $named],
                 function () use ($lines, $condition, $price, $groupPrices, $priced): array {
+                    $site = SiteChange::ofProducts(array_map(fn (array $line): int => (int) $line['variant']->product_id, $lines));
                     $done = app(Offers::class)->sellEachAs(array_values(array_map(fn (array $line): array => [$line['variant'],
                         ['unit_ids' => $line['unit_ids'], 'quantity' => $line['quantity']]], $lines)), $condition, $price, $groupPrices);
 
                     return ['changed' => true, 'offers' => [
-                        ...array_map(fn (OfferChange $change): array => $this->told($change, $groupPrices, $priced[$change->source->id] ?? []), $done['changes']),
+                        ...array_map(fn (OfferChange $change): array => $this->told($change, $groupPrices, $priced[$change->source->id] ?? [], $site), $done['changes']),
                         // Named, and already sold so: nothing of them changed.
                         ...array_map(fn (ProductVariant $variant): array => ['product_id' => $variant->product_id,
                             'product' => $variant->product?->title, 'outcome' => 'already_so', 'moved' => 0, 'offer' => self::offer($variant)],
@@ -107,7 +109,7 @@ class OfferUnits implements Tool
      * @param  array<int, ?string>  $priced  the groups that had a price of their own for the configuration, by id
      * @return array<string, mixed>
      */
-    private function told(OfferChange $change, array $groupPrices, array $priced): array
+    private function told(OfferChange $change, array $groupPrices, array $priced, SiteChange $site): array
     {
         $product = $change->variant->product()->firstOrFail();
         $typed = array_filter($groupPrices, fn (mixed $price): bool => ProductVariant::pricedValue($price));
@@ -126,7 +128,7 @@ class OfferUnits implements Tool
             // The configuration itself changed: nothing stayed behind.
             'left' => $change->itself ? null : [...self::offer($change->source), 'removed' => $change->removed],
             // On sale is the shop's switch; whether the site shows the product, and why not, is read after the move.
-            ...$product->siteState(),
+            ...$product->siteState(), ...$site->facts((int) $product->id),
         ];
     }
 

@@ -20,7 +20,7 @@ class CatalogSelectionSafetyTest extends TestCase
             'product_type' => 'laptop', 'status' => 'published', 'is_active' => true,
             'title' => 'Audit laptop', 'slug' => 'audit-laptop', 'canonical_key' => 'audit-laptop',
         ]);
-        $product->variants()->create(['sku' => 'DEFAULT-SKU', 'price' => 1000, 'is_default' => true, 'is_active' => true]);
+        $product->variants()->create(['quantity' => 1, 'sku' => 'DEFAULT-SKU', 'price' => 1000, 'is_default' => true, 'is_active' => true]);
 
         return $product;
     }
@@ -42,7 +42,7 @@ class CatalogSelectionSafetyTest extends TestCase
     {
         $product = $this->product();
         $product->update(['title' => 'TARGET-32GB-SKU laptop']);
-        $selected = $product->variants()->create(['sku' => 'TARGET-32GB-SKU', 'mpn' => 'MPN-32GB',
+        $selected = $product->variants()->create(['quantity' => 1, 'sku' => 'TARGET-32GB-SKU', 'mpn' => 'MPN-32GB',
             'gtin' => '1234567890123', 'price' => 2000, 'color' => 'Silver', 'is_active' => true]);
         $product->media()->create(['type' => 'image', 'product_variant_id' => $selected->id,
             'disk' => 'public', 'path' => 'audit/selected.jpg', 'verification_status' => 'manual']);
@@ -61,13 +61,13 @@ class CatalogSelectionSafetyTest extends TestCase
     public function test_zero_identifier_filters_products_and_selects_the_matching_variant(): void
     {
         $product = $this->product();
-        $selected = $product->variants()->create(['sku' => '0', 'price' => 2000, 'is_active' => true]);
+        $selected = $product->variants()->create(['quantity' => 1, 'sku' => '0', 'price' => 2000, 'is_active' => true]);
         $unrelated = Product::create([
             'category_id' => $product->category_id, 'product_type' => 'laptop',
             'status' => 'published', 'is_active' => true,
             'title' => 'Unrelated laptop', 'slug' => 'unrelated-laptop', 'canonical_key' => 'unrelated-laptop',
         ]);
-        $unrelated->variants()->create(['sku' => 'UNRELATED', 'price' => 500, 'is_default' => true, 'is_active' => true]);
+        $unrelated->variants()->create(['quantity' => 1, 'sku' => 'UNRELATED', 'price' => 500, 'is_default' => true, 'is_active' => true]);
 
         foreach (['0', '%200%20'] as $search) {
             $this->get('/catalog?search='.$search)->assertOk()
@@ -81,7 +81,7 @@ class CatalogSelectionSafetyTest extends TestCase
     public function test_partial_sku_and_price_filter_cannot_match_different_variants(): void
     {
         $product = $this->product();
-        $selected = $product->variants()->create(['sku' => 'TARGET-32GB-SKU', 'price' => 2000, 'is_active' => true]);
+        $selected = $product->variants()->create(['quantity' => 1, 'sku' => 'TARGET-32GB-SKU', 'price' => 2000, 'is_active' => true]);
         $this->get('/catalog?search=32GB')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('products.data.0.variant_id', $selected->id));
         $this->get('/catalog?search=32GB&max_price=1500')->assertOk()
@@ -99,7 +99,7 @@ class CatalogSelectionSafetyTest extends TestCase
     public function test_global_attribute_is_filterable_and_counted_once_per_product(): void
     {
         $product = $this->product();
-        $product->variants()->create(['sku' => 'SECOND', 'is_active' => true]);
+        $product->variants()->create(['quantity' => 1, 'sku' => 'SECOND', 'is_active' => true]);
         $ram = AttributeDefinition::where('key', 'ram')->firstOrFail();
         $product->attributes()->create(['attribute_definition_id' => $ram->id, 'value' => '32 GB']);
         $this->get('/catalog?attributes[ram][]=32%20gb')->assertOk()->assertInertia(fn (Assert $page) => $page

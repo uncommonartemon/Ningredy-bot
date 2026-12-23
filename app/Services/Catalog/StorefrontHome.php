@@ -56,7 +56,8 @@ class StorefrontHome
             'budgets' => $this->budgets($configurations->groupBy('product_id')),
             'stats' => [
                 'products' => $visible->count(),
-                'in_stock' => ProductVariant::query()->offered()->where('stock_status', 'in_stock')
+                // As the catalog's filter counts «in stock»: a word with no unit behind it does not make a product one of them.
+                'in_stock' => ProductVariant::query()->sellable()->where('stock_status', ProductVariant::IN_STOCK)
                     ->whereIn('product_id', $visible->pluck('id'))->distinct()->count('product_id'),
                 'lowest' => $this->lowest($configurations),
                 'updated_at' => $visible->max('published_at')?->toIso8601String(),

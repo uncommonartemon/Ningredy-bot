@@ -89,7 +89,7 @@ class CartTest extends TestCase
             $this->assertNull($refused->getCookie(Carts::COOKIE));
         }
         $this->assertSame(0, Cart::query()->count());
-        // Preorder and «check availability» are offers too, without a known stock.
+        // Preorder is an offer too, without a known stock.
         $preorder = $this->offer($product, ['price' => 9900, 'stock_status' => 'preorder']);
         $this->send('POST', '/cart/items', ['variant_id' => $preorder->id, 'quantity' => 40])->assertOk()->assertJsonPath('cart.lines.0.quantity', 40);
         $this->send('POST', '/cart/items', ['variant_id' => $preorder->id, 'quantity' => 0])->assertStatus(422)->assertJsonValidationErrors('quantity');
@@ -255,7 +255,7 @@ class CartTest extends TestCase
         $soldOut = $this->offer($product, ['price' => 18000, 'condition' => 'used', 'quantity' => 1]);
         $resting = $this->offer($this->product('Taken off sale'), ['price' => 500]);
         $deleted = $this->offer($this->product('Deleted later'), ['price' => 700]);
-        $unpriced = $this->offer($this->product('Price taken back'), ['price' => 300, 'stock_status' => 'unknown']);
+        $unpriced = $this->offer($this->product('Price taken back'), ['price' => 300, 'stock_status' => 'unknown', 'quantity' => 5]);
         $euro = $this->offer($this->product('Priced in euro'), ['price' => 120, 'currency' => 'EUR']);
         $code = $this->send('POST', '/cart/items', ['variant_id' => $short->id, 'quantity' => 3])->json('cart.code');
         foreach ([[$soldOut, 1], [$resting, 1], [$deleted, 1], [$unpriced, 2], [$euro, 1]] as [$offer, $quantity]) {
@@ -645,7 +645,8 @@ class CartTest extends TestCase
     private function offer(Product $product, array $attributes): ProductVariant
     {
         return $product->variants()->create([
-            'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true,
+            // More of an offer than a line holds, unless the test is about how many there are.
+            'quantity' => ($attributes['stock_status'] ?? 'in_stock') === 'in_stock' ? 200 : 0, 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true,
             ...$attributes,
         ]);
     }

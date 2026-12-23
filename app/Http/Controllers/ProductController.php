@@ -22,7 +22,8 @@ class ProductController extends Controller
 {
     public function __invoke(Product $product, Request $request, StorefrontHead $head): Response
     {
-        // A product the storefront does not show - taken off sale, or without a price - has no page (decision of 2026-12-19).
+        // A product the storefront does not show - taken off sale, without a price, or without units - has no page
+        // (decisions of 2026-12-19 and 2026-12-23): an old link to it gets the shop's own «not found» page.
         abort_unless($product->isShownOnSite(), 404);
 
         $product->load([
@@ -96,7 +97,7 @@ class ProductController extends Controller
                     'translations' => LocalNumbers::fields($variant->translations, ['name' => $variant->name, 'color' => $variant->color],
                         before: ['title' => $product->title, 'description' => $product->description]),
                     'currency' => $variant->currency ?: 'CZK',
-                    'stock_status' => $variant->stock_status,
+                    'stock_status' => $variant->stockOnSite(),
                     'quantity' => $variant->quantity,
                     'warranty_months' => $variant->warranty_months,
                     'is_default' => $variant->is_default,

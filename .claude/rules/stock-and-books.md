@@ -33,7 +33,7 @@ The shop sells one-off items, and the same products come in again. The books are
 
 - Off sale: the product sleeps. Nothing of it is lost; the same product coming in again wakes its card, with how many came and what they cost, in one step.
 - Deleted: for a card that was a mistake. Sales stay in the books.
-- Nothing goes to sleep by itself when the last item is sold. What the storefront says about a configuration does follow its units (decision of 2026-12-12): the units in stock crossing zero in one operation turn `in_stock` into `out_of_stock` and back; `preorder` and `unknown` are words chosen by hand and stay when the last unit goes. Every recount ends in `StockUnits::recount()`; a new way of changing the stock must go through it, not write the quantity itself.
+- Nothing goes to sleep by itself when the last item is sold: `is_active` is the person's switch. The site stops showing such a product all the same and shows it again with the first unit (decision of 2026-12-23): that is read from the units, not written (`Product::notShownReason()`, `sold_out`). A sale, a write-off, an arrival or a typed quantity that is reported anywhere says when the product left the site or came back: read `SiteChange` before the change, ask it after. What the storefront says about a configuration does follow its units (decision of 2026-12-12): the units in stock crossing zero in one operation turn `in_stock` into `out_of_stock` and back; `preorder` and `unknown` are words chosen by hand and stay when the last unit goes. Every recount ends in `StockUnits::recount()`; a new way of changing the stock must go through it, not write the quantity itself.
 
 ## When adding to this area
 

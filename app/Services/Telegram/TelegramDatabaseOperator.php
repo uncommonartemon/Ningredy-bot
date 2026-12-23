@@ -167,7 +167,10 @@ class TelegramDatabaseOperator
                         'result' => [...$result, 'confirmed_by_update_id' => $update->id]]);
                     $count = (int) ($result['affected_count'] ?? 0);
 
-                    return ['status' => 'completed', 'message' => "Готово. Обработано записей: {$count}. Операция #{$operation->id}.", 'notify' => true];
+                    // Items deleted as a mistake may have been the last ones (decision of 2026-12-23).
+                    $site = ProductCardPresenter::siteLine(array_column($result['left_site'] ?? [], 'title'), array_column($result['back_on_site'] ?? [], 'title'), aboutOne: false);
+
+                    return ['status' => 'completed', 'message' => "Готово. Обработано записей: {$count}. ".($site === null ? '' : $site.' ')."Операция #{$operation->id}.", 'notify' => true];
                 });
             } catch (Throwable $exception) {
                 report($exception);

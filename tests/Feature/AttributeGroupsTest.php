@@ -274,7 +274,7 @@ class AttributeGroupsTest extends TestCase
         $gpu = $this->definition('other-gpu', $graphicsGroup);
         $product = $this->product();
         $this->value($product, $ram, '16 GB');
-        $other = $product->variants()->create(['is_active' => true, 'name' => 'Dedicated GPU model', 'price' => 200]);
+        $other = $product->variants()->create(['quantity' => 1, 'is_active' => true, 'name' => 'Dedicated GPU model', 'price' => 200]);
         // Real legacy rows may contain both foreign keys, so product.attributes
         // alone is not the set of inherited product-wide characteristics.
         $product->attributes()->create(['attribute_definition_id' => $gpu->id,
@@ -426,7 +426,7 @@ class AttributeGroupsTest extends TestCase
             'status' => 'published', 'is_active' => true, 'title' => 'Group product '.$number,
             'slug' => 'group-product-'.$number, 'canonical_key' => 'group-product-'.$number, ...$attributes,
         ]);
-        $product->variants()->create(['is_default' => true, 'is_active' => true, 'price' => 100, ...$variant]);
+        $product->variants()->create(['quantity' => ($variant['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'is_default' => true, 'is_active' => true, 'price' => 100, ...$variant]);
 
         return $product;
     }

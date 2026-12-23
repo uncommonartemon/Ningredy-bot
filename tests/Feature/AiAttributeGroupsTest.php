@@ -63,7 +63,7 @@ class AiAttributeGroupsTest extends TestCase
         $product->variants()->update(['price' => 1000]);
         Product::query()->create(['title' => 'Another product', 'category_id' => $product->category_id,
             'product_type' => $product->product_type, 'status' => 'published', 'is_active' => true])
-            ->variants()->create(['condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
+            ->variants()->create(['quantity' => 1, 'condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
         $catalog = $this->get('/catalog')->assertOk()->viewData('page')['props'];
         $this->assertContains('gpu_bus_width', array_column($catalog['facets']['attributes'], 'key'));
         $this->assertDatabaseHas('attribute_values', ['product_id' => $product->id,

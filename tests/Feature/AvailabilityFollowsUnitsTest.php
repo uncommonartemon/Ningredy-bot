@@ -176,7 +176,7 @@ class AvailabilityFollowsUnitsTest extends TestCase
         $this->assertSame(ProductVariant::PREORDER, $variant->fresh()->stock_status);
     }
 
-    public function test_the_storefront_says_out_of_stock_once_the_last_item_is_sold(): void
+    public function test_a_product_shown_without_units_on_purpose_says_out_of_stock_once_the_last_item_is_sold(): void
     {
         $variant = $this->variant(quantity: 1);
         $product = $variant->product;
@@ -185,6 +185,9 @@ class AvailabilityFollowsUnitsTest extends TestCase
 
         app(StockUnits::class)->sell($variant->stockUnits()->sole());
 
+        // Sold out, it is not on the site (decision of 2026-12-23); shown without units on purpose, it says so.
+        $this->get(route('products.show', $product))->assertNotFound();
+        $product->update(['show_sold_out' => true]);
         $this->get(route('products.show', $product))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('product.variants.0.stock_status', ProductVariant::OUT_OF_STOCK)
             ->where('product.variants.0.quantity', 0)->etc());

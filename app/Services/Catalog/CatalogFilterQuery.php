@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\ProductVariant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 class CatalogFilterQuery
 {
@@ -81,7 +82,9 @@ class CatalogFilterQuery
             // A ticked colour is a plain one: every colour written in the maker's words that stands under it (PlainColour).
             ->when($filters['colors'] ?? null, fn (Builder $query, array $values) => $query
                 ->whereIn('color', $filters[self::COLOURS] ?? PlainColour::under($values)))
-            ->when($filters['stock'] ?? null, fn (Builder $query, array $values) => $query->whereIn('stock_status', $values))
+            // Stock is what the site says of an offer, not the word kept: one shown without units is «out of stock» whatever its word.
+            ->when($filters['stock'] ?? null, fn (Builder $query, array $values) => $query
+                ->whereIn(DB::raw(ProductVariant::stockOnSiteSql()), $values))
             ->when($filters['condition'] ?? null, fn (Builder $query, array $values) => $query->whereIn('condition', $values))
             ->when(isset($filters['min_price']), fn (Builder $query) => $query->where('price', '>=', $filters['min_price']))
             ->when(isset($filters['max_price']), fn (Builder $query) => $query->where('price', '<=', $filters['max_price']));
@@ -152,14 +155,12 @@ class CatalogFilterQuery
                 ->whereRaw('LOWER(sku) = ?', [$exact])->orWhereRaw('LOWER(mpn) = ?', [$exact])
                 ->orWhereRaw('LOWER(gtin) = ?', [$exact]))
                 ->orWhere(function (Builder $fallback) use ($exact, $words): void {
-                    // An exact identifier of an active configuration with a price wins over generic product text. One
-                    // without a price is no offer (decision of 2026-12-19), so its code must not hide the offers beside it;
-                    // «priced» is written as `ProductVariant::scopePriced()` writes it.
-                    $fallback->whereNotExists(fn (QueryBuilder $sibling) => $sibling
+                    // An exact identifier of a configuration that can be sold wins over generic product text. One without a
+                    // price or without units is no offer (decisions of 2026-12-19 and 2026-12-23), so its code must not hide
+                    // the offers beside it.
+                    $fallback->whereNotExists(fn (QueryBuilder $sibling) => ProductVariant::whereSellable($sibling
                         ->selectRaw('1')->from('product_variants as identifier_variants')
-                        ->whereColumn('identifier_variants.product_id', 'product_variants.product_id')
-                        ->where('identifier_variants.is_active', true)
-                        ->where('identifier_variants.price', '>=', ProductVariant::LEAST_PRICE)
+                        ->whereColumn('identifier_variants.product_id', 'product_variants.product_id'), 'identifier_variants')
                         ->where(fn (QueryBuilder $id) => $id
                             ->whereRaw('LOWER(identifier_variants.sku) = ?', [$exact])
                             ->orWhereRaw('LOWER(identifier_variants.mpn) = ?', [$exact])

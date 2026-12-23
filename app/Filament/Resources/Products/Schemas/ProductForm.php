@@ -122,17 +122,29 @@ class ProductForm
                     ])->compact()->gridContainer()->columns(['default' => 1, '@md' => 2, '@xl' => 3])
                         ->columnSpan(['default' => 1, 'lg' => 2]),
                     Section::make(__('Публикация'))
-                        // The switch below says what the shop sells; a product on sale without a price is still not on
-                        // the site (decision of 2026-12-19), and the section says so, as the list's badge does. One whose
-                        // configuration with a price is switched off has its price: the cure is switching it on.
+                        // The switch below says what the shop sells; a product on sale without a price or without units is
+                        // still not on the site (decisions of 2026-12-19 and 2026-12-23), and the section says so, as the
+                        // list's badge does. One whose configuration with a price is switched off has its price: the cure
+                        // is switching it on.
                         ->description(fn (?Product $record): ?string => match ($record?->exists ? $record->notShownReason() : null) {
-                            Product::NO_PRICE => __('Не на сайте: нет цены. Укажите цену конфигурации, и товар появится на сайте.'),
-                            Product::PRICED_VARIANT_INACTIVE => __('Не на сайте: конфигурация с ценой выключена. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте.'),
+                            // Without units the cure alone does not show it (decision of 2026-12-23): both are named.
+                            Product::NO_PRICE => $record->cureShowsIt(Product::NO_PRICE)
+                                ? __('Не на сайте: нет цены. Укажите цену конфигурации, и товар появится на сайте.')
+                                : __('Не на сайте: нет ни цены, ни наличия. Укажите цену конфигурации, и товар появится на сайте, когда будет в наличии.'),
+                            Product::PRICED_VARIANT_INACTIVE => $record->cureShowsIt(Product::PRICED_VARIANT_INACTIVE)
+                                ? __('Не на сайте: конфигурация с ценой выключена. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте.')
+                                : __('Не на сайте: конфигурация с ценой выключена и не в наличии. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте, когда она будет в наличии.'),
+                            // With units there no arrival is waited for: they are where nothing is sold from.
+                            Product::SOLD_OUT => $record->hasUnits()
+                                ? __('Не на сайте: штуки есть, но их конфигурация без цены, выключена или в ней выбрано «Нет». Исправьте это, и товар вернётся на сайт.')
+                                : __('Не на сайте: нет в наличии. Товар вернётся на сайт сам, когда придут штуки.'),
                             default => null,
                         })
                         ->schema([
                             Select::make('status')->label(__('Статус'))->options(ProductOptions::statuses())->default('published')->required(),
                             Toggle::make('is_active')->label(__('Показывать в каталоге'))->default(true),
+                            Toggle::make('show_sold_out')->label(__('Показывать и без наличия'))
+                                ->helperText(__('Товар без штук сам уходит с сайта и возвращается, когда они приходят. Включайте только для редкого исключения.')),
                             Toggle::make('is_featured')->label(__('Рекомендуемый')),
                         ])->compact(),
                     // The product's characteristics directly above its configurations (decision of 2026-12-13).

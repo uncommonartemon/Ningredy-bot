@@ -195,7 +195,7 @@ class PhotoSourceContextTest extends TestCase
             'title' => 'MSI Vector', 'model' => 'A8WHG-018', 'product_type' => 'laptop',
             'status' => 'published', 'is_active' => true, 'published_at' => now()]);
         // The site shows a product with a price (decision of 2026-12-19).
-        $product->variants()->create(['condition' => 'new', 'price' => 39990, 'currency' => 'CZK', 'stock_status' => 'in_stock',
+        $product->variants()->create(['quantity' => 1, 'condition' => 'new', 'price' => 39990, 'currency' => 'CZK', 'stock_status' => 'in_stock',
             'is_default' => true, 'is_active' => true]);
 
         return $product;

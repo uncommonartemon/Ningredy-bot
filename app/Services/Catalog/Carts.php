@@ -252,10 +252,10 @@ final class Carts
             $mine = $target?->items()->get()->keyBy('product_variant_id') ?? collect();
             foreach ($lines as $line) {
                 $variant = $line->variant;
-                if (! self::facts($variant->product->isOnSale(), (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->quantity, 1)['buyable']) {
+                if (! self::facts($variant, $variant->product->isOnSale(), 1)['buyable']) {
                     continue;
                 }
-                $quantity = min((int) $line->quantity, self::left((string) $variant->stock_status, (int) $variant->quantity) ?? CartItem::MOST);
+                $quantity = min((int) $line->quantity, self::left($variant) ?? CartItem::MOST);
                 $own = $mine->get($variant->id);
                 if ($own !== null) {
                     if ($quantity > $own->quantity) {
@@ -310,10 +310,10 @@ final class Carts
             $variant->setRelation('attributes', new EloquentCollection);
             $card = $this->cards->for($product, $variant);
             $shown = $product->isShownOnSite();
-            $facts = self::facts($product->isOnSale(), (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->quantity, (int) $item->quantity);
+            $facts = self::facts($variant, $product->isOnSale(), (int) $item->quantity);
             $buyable = $facts['buyable'];
-            $elsewhere = ! $buyable && $shown && ProductVariant::offeredAmong($product->variants)
-                ->contains(fn (ProductVariant $offer): bool => $offer->id !== $variant->id && $offer->stock_status !== ProductVariant::OUT_OF_STOCK);
+            $elsewhere = ! $buyable && $shown && $product->variants
+                ->contains(fn (ProductVariant $offer): bool => $offer->id !== $variant->id && $offer->isSellable());
             $lines[] = [
                 'variant_id' => $variant->id,
                 'product_id' => $product->id,
@@ -478,7 +478,7 @@ final class Carts
 
     /**
      * The offers of a product a cart can take, in the order its card shows them: the cheapest first (`offeredAmong()`).
-     * None while the product is off sale, or when every offer is switched off, without a price or sold out.
+     * None while the product is off sale, or when every offer is switched off, without a price or without units.
      *
      * @return Collection<int, ProductVariant>
      */
@@ -486,8 +486,8 @@ final class Carts
     {
         $onSale = $product->isOnSale();
 
-        return ProductVariant::offeredAmong($product->variants)->filter(fn (ProductVariant $variant): bool => self::facts($onSale,
-            (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->quantity, 1)['buyable'])->values();
+        return ProductVariant::offeredAmong($product->variants)
+            ->filter(fn (ProductVariant $variant): bool => self::facts($variant, $onSale, 1)['buyable'])->values();
     }
 
     /**
@@ -560,24 +560,24 @@ final class Carts
     }
 
     /**
-     * What decides a line, the same everywhere: an offer can be bought while its product is on sale and it is active, has
-     * a price (`ProductVariant::isPriced()`, decision of 2026-12-19) and is not sold out. Its stock is known only when it
-     * is in stock with units (`left`); on preorder, «check availability» or «in stock» said by hand without units there
-     * is no known limit. A line counts what is left of what it asks.
+     * What decides a line, the same everywhere: an offer can be bought while its product is on sale and there is something
+     * to sell of it (`ProductVariant::isSellable()`, decisions of 2026-12-19 and 2026-12-23) - what puts a product on the
+     * site, so a line that can be bought always has a page to lead to. Its stock is known only when it says «in stock»
+     * (`left`); on preorder or «check availability» there is no known limit. A line counts what is left of what it asks.
      *
      * @return array{buyable: bool, left: ?int, counted: int}
      */
-    private static function facts(bool $onSale, bool $active, bool $priced, string $status, int $units, int $asked): array
+    private static function facts(ProductVariant $variant, bool $onSale, int $asked): array
     {
-        $buyable = $onSale && $active && $priced && $status !== ProductVariant::OUT_OF_STOCK;
-        $left = self::left($status, $units);
+        $buyable = $onSale && $variant->isSellable();
+        $left = self::left($variant);
 
         return ['buyable' => $buyable, 'left' => $left, 'counted' => $buyable ? min($asked, $left ?? $asked) : 0];
     }
 
-    private static function left(string $status, int $units): ?int
+    private static function left(ProductVariant $variant): ?int
     {
-        return $status === ProductVariant::IN_STOCK && $units > 0 ? $units : null;
+        return $variant->stock_status === ProductVariant::IN_STOCK && (int) $variant->quantity > 0 ? (int) $variant->quantity : null;
     }
 
     /**
@@ -630,20 +630,20 @@ final class Carts
             ->whereIn('cart_items.cart_id', $cartIds)->orderBy('cart_items.created_at')->orderBy('cart_items.id')
             ->get(['product_variants.id', 'product_variants.product_id', 'product_variants.name', 'product_variants.color',
                 'product_variants.condition', 'product_variants.sku', 'product_variants.price', 'product_variants.currency',
-                'product_variants.stock_status', 'product_variants.quantity as units', 'product_variants.is_active',
+                'product_variants.stock_status', 'product_variants.quantity', 'product_variants.is_active',
                 'cart_items.cart_id', 'cart_items.quantity as asked',
                 'products.title as product_title', 'products.status as product_status', 'products.is_active as product_active']);
 
         return $rows->map(function (ProductVariant $variant) use ($prices): array {
             // The product's switch, as `Product::isOnSale()` reads it, from the row joined here.
             $onSale = $variant->product_status === 'published' && (bool) $variant->product_active;
-            $facts = self::facts($onSale, (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, (int) $variant->units, (int) $variant->asked);
+            $facts = self::facts($variant, $onSale, (int) $variant->asked);
             $price = ($prices[(int) $variant->cart_id] ?? $this->pricing)->for($variant)['price'];
 
             return ['cart_id' => (int) $variant->cart_id, 'variant_id' => (int) $variant->id, 'product_id' => (int) $variant->product_id,
                 'title' => (string) $variant->product_title, 'configuration' => $variant->name === ProductVariant::DEFAULT_NAME ? null : $variant->name,
                 'color' => $variant->color, 'condition' => $variant->condition, 'sku' => $variant->sku,
-                'asked' => (int) $variant->asked, 'counted' => $facts['counted'], 'left' => $facts['left'], 'units' => (int) $variant->units,
+                'asked' => (int) $variant->asked, 'counted' => $facts['counted'], 'left' => $facts['left'], 'units' => (int) $variant->quantity,
                 'stock_status' => (string) $variant->stock_status, 'offered' => $onSale && (bool) $variant->is_active,
                 'priced' => $variant->isPriced(), 'buyable' => $facts['buyable'], 'state' => self::state($facts, (int) $variant->asked),
                 'price' => $price, 'currency' => $variant->currency ?: 'CZK', 'sum' => $price === null ? null : round($price * $facts['counted'], 2)];
@@ -654,7 +654,7 @@ final class Carts
     private function buyable(int $variantId): ProductVariant
     {
         $variant = ProductVariant::query()->with('product:id,status,is_active')->find($variantId);
-        if ($variant === null || ! self::facts((bool) $variant->product?->isOnSale(), (bool) $variant->is_active, $variant->isPriced(), (string) $variant->stock_status, 0, 1)['buyable']) {
+        if ($variant === null || ! self::facts($variant, (bool) $variant->product?->isOnSale(), 1)['buyable']) {
             throw CartRefused::gone();
         }
 
@@ -683,7 +683,7 @@ final class Carts
     /** No more than the known stock, and no more than a line holds. */
     private function within(ProductVariant $variant, int $asked): void
     {
-        $left = self::left((string) $variant->stock_status, (int) $variant->quantity);
+        $left = self::left($variant);
         if ($left !== null && $asked > $left) {
             throw CartRefused::stock($left);
         }

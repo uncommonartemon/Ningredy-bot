@@ -44,7 +44,7 @@ class SearchCatalogToolTest extends TestCase
     public function test_condition_and_memory_must_match_one_variant(): void
     {
         $product = $this->product('Laptop X', 'laptop', ['ram' => ['32 GB', 32]]);
-        $variant = $product->variants()->create(['condition' => 'open_box', 'sku' => 'OPEN-123',
+        $variant = $product->variants()->create(['quantity' => 1, 'condition' => 'open_box', 'sku' => 'OPEN-123',
             'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, 'is_default' => false]);
         $variant->attributes()->create(['attribute_definition_id' => AttributeDefinition::where('key', 'ram')->value('id'), 'value' => '8 GB', 'numeric_value' => 8]);
         $result = json_decode((string) (new SearchCatalog)->handle(new ToolRequest(['query' => 'Laptop X', 'condition' => 'open_box', 'ram_min' => 32])), true);
@@ -54,7 +54,7 @@ class SearchCatalogToolTest extends TestCase
     public function test_requested_condition_returns_that_variant_not_the_default(): void
     {
         $product = $this->product('Laptop X', 'laptop', []);
-        $variant = $product->variants()->create(['condition' => 'open_box', 'sku' => 'OPEN-123', 'price' => 700,
+        $variant = $product->variants()->create(['quantity' => 1, 'condition' => 'open_box', 'sku' => 'OPEN-123', 'price' => 700,
             'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, 'is_default' => false]);
         $result = json_decode((string) (new SearchCatalog)->handle(new ToolRequest(['query' => 'Laptop X', 'condition' => 'open_box'])), true);
         $this->assertSame(1, $result['count']);
@@ -238,7 +238,7 @@ class SearchCatalogToolTest extends TestCase
         foreach (['ram' => ['16 GB', 16], 'cpu' => ['Intel Core i5-1245U', null]] as $key => [$value, $number]) {
             $product->attributes()->create(['attribute_definition_id' => AttributeDefinition::where('key', $key)->value('id'), 'value' => $value, 'numeric_value' => $number]);
         }
-        $larger = $product->variants()->create(['condition' => 'used', 'sku' => 'T14-32', 'price' => 9000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, 'is_default' => false]);
+        $larger = $product->variants()->create(['quantity' => 1, 'condition' => 'used', 'sku' => 'T14-32', 'price' => 9000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, 'is_default' => false]);
         $larger->attributes()->create(['attribute_definition_id' => AttributeDefinition::where('key', 'ram')->value('id'), 'value' => '32 GB', 'numeric_value' => 32]);
 
         $sixteen = $this->search(['query' => 'thinkpad i5-1245u', 'ram_min' => 16, 'ram_max' => 16])['products'];
@@ -390,7 +390,7 @@ class SearchCatalogToolTest extends TestCase
             'published_at' => now(),
         ]);
         $variant = $product->variants()->create([
-            'fingerprint' => fake()->unique()->sha1(),
+            'quantity' => 1, 'fingerprint' => fake()->unique()->sha1(),
             'condition' => 'new',
             // What the site shows has a price (decision of 2026-12-19): active_only asks for it.
             'price' => 15000,

@@ -3,12 +3,15 @@
 namespace App\Filament\Schemas;
 
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Support\NoticeLines;
 use App\Models\Product;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -33,6 +36,24 @@ final class ProductSaleActions
             ->successNotificationTitle(__('Товар снят с продажи: на сайте его нет, карточка сохранена'));
     }
 
+    /**
+     * Back on sale is not yet on the site while there are no units (decision of 2026-12-23): the report says so, or
+     * null when none of the products waits for units alone.
+     *
+     * @param  list<int>  $productIds
+     */
+    public static function waitsForUnits(array $productIds): ?string
+    {
+        $waiting = Product::query()->whereIntegerInRaw('id', $productIds)->waitingForUnits()
+            ->whereDoesntHave('variants', fn (Builder $variant): Builder => $variant->where('quantity', '>', 0))->count();
+
+        return match (true) {
+            $waiting === 0 => null,
+            count($productIds) === 1 => __('Штук в наличии нет: на сайт он вернётся сам, когда они придут.'),
+            default => __('Без штук в наличии: :count — на сайт вернутся сами, когда придут штуки.', ['count' => $waiting]),
+        };
+    }
+
     public static function delete(DeleteAction $action): DeleteAction
     {
         return $action
@@ -42,8 +63,8 @@ final class ProductSaleActions
     }
 
     /**
-     * For a selection: after a clear-out, everything sold out goes to sleep at once. The other things done to a
-     * selection of products stand in the same menu.
+     * For a selection. A sold-out product needs none of this: it leaves the site and returns by itself (decision of
+     * 2026-12-23). The other things done to a selection of products stand in the same menu.
      *
      * @param  list<BulkAction>  $more
      */
@@ -59,7 +80,11 @@ final class ProductSaleActions
             BulkAction::make('putBackOnSale')
                 ->label(__('Вернуть в продажу'))
                 ->icon(Heroicon::OutlinedEye)
-                ->action(fn (Collection $records) => $records->each(fn (Product $product) => $product->putBackOnSale()))
+                ->action(function (Collection $records, BulkAction $action): void {
+                    $records->each(fn (Product $product) => $product->putBackOnSale());
+                    $action->successNotification(fn (Notification $notification): Notification => $notification
+                        ->body(NoticeLines::body([self::waitsForUnits($records->modelKeys())])));
+                })
                 ->deselectRecordsAfterCompletion()
                 ->successNotificationTitle(__('Товары снова в продаже')),
             ...$more,
