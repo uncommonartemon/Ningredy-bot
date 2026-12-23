@@ -1,5 +1,5 @@
 <script setup>
-import { Head, InfiniteScroll, Link, router, useRemember } from '@inertiajs/vue3';
+import { Head, InfiniteScroll, Link, router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AccountLink from '../../Components/AccountLink.vue';
 import CatalogBar from '../../Components/CatalogBar.vue';
@@ -9,6 +9,7 @@ import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
 import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
+import { rememberView, savedView } from '../../catalogView';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
 
@@ -29,7 +30,24 @@ const normalizedFilters = () => {
     return state;
 };
 const form = reactive(normalizedFilters());
-const view = useRemember('grid', 'catalog-view');
+// Tiles or a list: the visitor's choice (resources/js/catalogView.js). The same cards take the other shape behind a short
+// fade. Made anew for each shape, the list was gone for a moment and the page jumped to its top (decision of 2026-12-23).
+const chosenView = ref(savedView());
+const view = ref(chosenView.value);
+const switching = ref(false);
+let switched;
+const changeView = (next) => {
+    if (next === chosenView.value) return;
+    chosenView.value = next;
+    rememberView(next);
+    clearTimeout(switched);
+    switching.value = true;
+    switched = setTimeout(async () => {
+        view.value = chosenView.value;
+        await nextTick();
+        switching.value = false;
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 130);
+};
 // The list comes in portions of the shop's size (decision of 2026-12-05, in place of numbered
 // pages): the first with the page, the next two by themselves as the visitor nears the end of
 // the list, the rest by a button - so the foot of the page can always be reached. Inertia's
@@ -166,7 +184,7 @@ watch(() => [props.filters, props.facets], () => {
     if (pendingSearch !== null) form.search = pendingSearch;
     syncing = false;
 }, { flush: 'sync' });
-onBeforeUnmount(() => clearTimeout(searchTimer));
+onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
 </script>
 
 <template>
@@ -202,30 +220,28 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 <CategoryTiles v-if="facets.tiles?.length" :key="current?.slug || ''" :tiles="facets.tiles" :search="filters.search || ''" />
                 <p v-if="requestError" class="catalog-error" role="alert">{{ requestError }}</p>
                 <section id="catalog-results" class="products-stage" :class="{ loading }" :aria-label="t('catalog')" :aria-busy="loading" tabindex="-1">
-                    <CatalogToolbar v-model="form" :view="view" :total="products.total" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="view = $event" @open-filters="mobileFiltersOpen = true" />
+                    <CatalogToolbar v-model="form" :view="chosenView" :total="products.total" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="changeView" @open-filters="mobileFiltersOpen = true" />
                     <div class="products-stage__results">
                         <span v-if="loading" class="catalog-updating" role="status">{{ t('updating') }}</span>
-                        <Transition name="catalog-view" mode="out-in">
-                            <div v-if="products.data.length" :key="view" class="products-list">
-                                <InfiniteScroll ref="scroller" data="products" only-next :manual="settled" :manual-after="AUTO_PORTIONS" :buffer="AHEAD" :items-element="() => grid?.$el">
-                                    <template #previous="{ hasMore, loading: joining }">
-                                        <div v-if="hasMore" class="catalog-more catalog-more--earlier">
-                                            <button type="button" class="catalog-more__button" :disabled="joining" @click="showEarlier">{{ joining ? t('loadingMore') : t('showEarlier') }}</button>
-                                        </div>
-                                    </template>
-                                    <TransitionGroup ref="grid" name="catalog-cards" tag="div" :move-class="joiningEarlier ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`]">
-                                        <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" />
-                                    </TransitionGroup>
-                                    <template #next="{ hasMore, manualMode, loading: joining, fetch }">
-                                        <div v-if="products.total > products.per_page" class="catalog-more">
-                                            <p class="catalog-more__count" role="status">{{ shownOf(products.data.length, products.total) }}</p>
-                                            <i class="catalog-more__line" :style="{ '--share': products.data.length / products.total }" aria-hidden="true"></i>
-                                            <button v-if="hasMore && (manualMode || joining)" type="button" class="catalog-more__button" :disabled="joining" @click="fetch">{{ joining ? t('loadingMore') : t('showMore') }}</button>
-                                        </div>
-                                    </template>
-                                </InfiniteScroll>
-                            </div>
-                        </Transition>
+                        <div v-if="products.data.length" class="products-list">
+                            <InfiniteScroll ref="scroller" data="products" only-next :manual="settled" :manual-after="AUTO_PORTIONS" :buffer="AHEAD" :items-element="() => grid?.$el">
+                                <template #previous="{ hasMore, loading: joining }">
+                                    <div v-if="hasMore" class="catalog-more catalog-more--earlier">
+                                        <button type="button" class="catalog-more__button" :disabled="joining" @click="showEarlier">{{ joining ? t('loadingMore') : t('showEarlier') }}</button>
+                                    </div>
+                                </template>
+                                <TransitionGroup ref="grid" name="catalog-cards" tag="div" :move-class="joiningEarlier || switching ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`, { 'products-grid--switching': switching }]">
+                                    <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" />
+                                </TransitionGroup>
+                                <template #next="{ hasMore, manualMode, loading: joining, fetch }">
+                                    <div v-if="products.total > products.per_page" class="catalog-more">
+                                        <p class="catalog-more__count" role="status">{{ shownOf(products.data.length, products.total) }}</p>
+                                        <i class="catalog-more__line" :style="{ '--share': products.data.length / products.total }" aria-hidden="true"></i>
+                                        <button v-if="hasMore && (manualMode || joining)" type="button" class="catalog-more__button" :disabled="joining" @click="fetch">{{ joining ? t('loadingMore') : t('showMore') }}</button>
+                                    </div>
+                                </template>
+                            </InfiniteScroll>
+                        </div>
                         <div v-if="!products.data.length" class="empty-state">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M7 10h6" /></svg>
                             <h2>{{ t('emptyTitle') }}</h2><p>{{ t('emptyText') }}</p><button v-if="hasActiveFilters" type="button" @click="resetFilters">{{ t('resetFilters') }}</button>
