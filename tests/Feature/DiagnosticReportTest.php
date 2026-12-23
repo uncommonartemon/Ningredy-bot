@@ -187,6 +187,9 @@ class DiagnosticReportTest extends TestCase
             ['key' => 'ai.global.model', 'value' => 'gpt-test'],
         ]);
         $live->table('telegram_updates')->insert(['id' => 5, 'text' => 'LG gram 17']);
+        $live->statement('CREATE TABLE buyout_requests (id INTEGER PRIMARY KEY, model TEXT, name TEXT NOT NULL, phone TEXT, email TEXT, city TEXT, description TEXT, note TEXT)');
+        $live->table('buyout_requests')->insert(['id' => 1, 'model' => 'Nokia 3310', 'name' => 'Eva Zkouska', 'phone' => '+420777000111', 'email' => 'eva@example.com',
+            'city' => 'Ukazkov', 'description' => 'volejte Eve', 'note' => 'Eva nebere telefon']);
 
         $path = app(DiagnosticReport::class)->build(days: 7, withDatabase: true, connection: 'live_like');
 
@@ -201,6 +204,11 @@ class DiagnosticReportTest extends TestCase
         $this->assertSame('', $settings['telegram.proxy_url']);
         $this->assertSame('gpt-test', $settings['ai.global.model']);
         $this->assertSame('LG gram 17', $pdo->query('SELECT text FROM telegram_updates WHERE id = 5')->fetchColumn());
+        // What a stranger wrote about themselves on the buyout page stays here, down to the bytes of the file.
+        $this->assertSame('Nokia 3310', $pdo->query('SELECT model FROM buyout_requests WHERE id = 1')->fetchColumn());
+        foreach (['Eva', '777000111', 'eva@', 'Ukazkov', 'volejte', 'sk-live-key'] as $private) {
+            $this->assertStringNotContainsString($private, (string) file_get_contents($copy));
+        }
         $pdo = null;
         $live->disconnect();
         @unlink($copy);

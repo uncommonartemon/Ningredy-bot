@@ -8,6 +8,7 @@ use App\Models\AiRun;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
 use App\Models\Brand;
+use App\Models\BuyoutRequest;
 use App\Models\Cart;
 use App\Models\Category;
 use App\Models\Product;
@@ -237,6 +238,8 @@ class AdminEveryButtonTest extends TestCase
             'quantity' => 0, 'is_default' => true, 'is_active' => true]);
         // A cart with an address of its own, for the list of carts and its buttons.
         Cart::create(['note' => 'Audit cart'])->items()->create(['product_variant_id' => $product->variants()->value('id')]);
+        // A buyout request, for its list and its page.
+        BuyoutRequest::create(['kind' => 'notebook', 'model' => 'Audit laptop', 'condition' => 'works', 'handover' => 'post', 'name' => 'Audit', 'email' => 'audit@example.com']);
         Storage::disk('public')->put('audit.jpg', 'jpeg');
         $product->media()->create(['disk' => 'public', 'path' => 'audit.jpg', 'width' => 1600, 'height' => 1200,
             'mime_type' => 'image/jpeg', 'checksum' => hash('sha256', 'audit-product')]);

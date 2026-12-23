@@ -1,0 +1,245 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Ai\Agents\ServerAssistantAgent;
+use App\Ai\Tools\ManageBuyoutSite;
+use App\Filament\Pages\BuyoutSettingsPage;
+use App\Filament\Resources\BuyoutRequests\BuyoutRequestResource;
+use App\Filament\Resources\BuyoutRequests\Pages\ListBuyoutRequests;
+use App\Filament\Resources\BuyoutRequests\Pages\ViewBuyoutRequest;
+use App\Models\BuyoutRequest;
+use App\Models\TelegramUpdate;
+use App\Models\User;
+use App\Services\Buyout\BuyoutPhotos;
+use App\Services\Buyout\BuyoutSite;
+use App\Services\DatabaseOperator\DatabaseOperatorService;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Tools\Request;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/** The shop's side of the buyout page (decision of 2026-12-23): the list, the answers, the pictures, the settings and the chat. */
+class BuyoutRequestsAdminTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.admin.name' => 'admin']);
+        $this->actingAs(User::factory()->create(['name' => 'admin', 'is_admin' => true]));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::bootCurrentPanel();
+        app()->setLocale('ru');
+    }
+
+    public function test_the_list_opens_on_the_new_ones_and_its_tab_says_how_many_wait(): void
+    {
+        $this->assertNull(BuyoutRequestResource::getNavigationBadge());
+        $new = $this->request();
+        $offered = $this->request(['status' => BuyoutRequest::OFFERED]);
+
+        $this->assertSame('1', BuyoutRequestResource::getNavigationBadge());
+        $list = Livewire::test(ListBuyoutRequests::class)->assertCanSeeTableRecords([$new])->assertCanNotSeeTableRecords([$offered]);
+        $this->assertSame(['new' => '1', 'offered' => '1', 'bought' => '0', 'declined' => '0', 'all' => '2'],
+            array_map(fn ($tab): string => (string) $tab->getBadge(), $list->instance()->getCachedTabs()));
+        $list->set('activeTab', 'all')->assertCanSeeTableRecords([$new, $offered])
+            ->searchTable('V-000002')->assertCanSeeTableRecords([$offered])->assertCanNotSeeTableRecords([$new]);
+    }
+
+    public function test_a_price_is_named_and_the_request_becomes_an_offer(): void
+    {
+        $request = $this->request();
+
+        Livewire::test(ListBuyoutRequests::class)
+            ->callAction(TestAction::make('offer')->table($request), ['offer_price' => 3500, 'note' => 'Без зарядки'])->assertHasNoActionErrors();
+        $this->assertSame([BuyoutRequest::OFFERED, 3500.0, 'Без зарядки'], [$request->refresh()->status, $request->offer_price, $request->note]);
+
+        Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id])->callAction('offer', ['offer_price' => null])->assertHasActionErrors(['offer_price']);
+    }
+
+    public function test_a_request_is_bought_declined_with_a_reason_and_taken_back(): void
+    {
+        $request = $this->request(['note' => 'Звонили']);
+        $page = fn () => Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id]);
+
+        $page()->assertActionHidden('backToNew')->callAction('decline', ['note' => ''])->assertHasActionErrors(['note']);
+        // The window opens with the note as it is: a reason is added to it, not written over it.
+        $page()->mountAction('decline')->assertActionDataSet(['note' => 'Звонили']);
+        $page()->callAction('decline', ['note' => 'Звонили. Слишком старый'])->assertHasNoActionErrors();
+        $this->assertSame([BuyoutRequest::DECLINED, 'Звонили. Слишком старый'], [$request->refresh()->status, $request->note]);
+
+        $page()->assertActionHidden('decline')->callAction('backToNew');
+        $this->assertSame(BuyoutRequest::NEW, $request->refresh()->status);
+
+        $page()->callAction('bought');
+        $this->assertSame(BuyoutRequest::BOUGHT, $request->refresh()->status);
+        $page()->assertActionHidden('bought')->assertActionHidden('offer')->assertActionHidden('decline')->assertActionVisible('backToNew');
+    }
+
+    public function test_the_page_of_a_request_shows_the_person_as_links_and_the_pictures(): void
+    {
+        $request = $this->request(['phone' => '+420 777 000 111', 'photos' => [$this->picture()]]);
+
+        $this->get(BuyoutRequestResource::getUrl('view', ['record' => $request]))->assertOk()
+            ->assertSee('href="tel:+420777000111"', false)->assertSee('href="mailto:eva@example.com"', false)
+            ->assertSee('/admin/buyout-requests/'.$request->id.'/photos/0"', false)->assertSee('V-000001');
+    }
+
+    public function test_the_pictures_are_given_to_a_signed_in_admin_only(): void
+    {
+        $request = $this->request(['photos' => [$this->picture()]]);
+        $address = '/admin/buyout-requests/'.$request->id.'/photos/0';
+
+        $this->get($address)->assertOk()->assertHeader('Content-Type', 'image/jpeg')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get('/admin/buyout-requests/'.$request->id.'/photos/1')->assertNotFound();
+        $this->get('/admin/buyout-requests/99/photos/0')->assertNotFound();
+
+        auth()->logout();
+        $this->app->forgetScopedInstances();
+        $this->get($address)->assertRedirect('/admin/login');
+        $this->get('/admin/buyout-preview')->assertRedirect('/admin/login');
+        // A signed-in account that is not the admin's is refused as well.
+        $this->actingAs(User::factory()->create(['name' => 'somebody', 'is_admin' => false]));
+        $this->get($address)->assertForbidden();
+    }
+
+    public function test_a_deleted_request_takes_its_pictures_along(): void
+    {
+        $request = $this->request(['photos' => [$this->picture(), $this->picture()]]);
+        $other = $this->request(['photos' => [$kept = $this->picture()]]);
+
+        Livewire::test(ListBuyoutRequests::class)->callAction(TestAction::make(DeleteAction::class)->table($request));
+
+        $this->assertModelMissing($request);
+        $this->assertModelExists($other);
+        $this->assertSame([$kept], Storage::disk(BuyoutPhotos::DISK)->allFiles());
+    }
+
+    public function test_what_came_to_nothing_is_deleted_after_twelve_months_without_a_change(): void
+    {
+        $old = [];
+        foreach (BuyoutRequest::STATUSES as $status) {
+            $old[$status] = $this->request(['status' => $status, 'photos' => [$this->picture()]]);
+        }
+        $touched = $this->request();
+        $this->travel(11)->months();
+        $touched->update(['note' => 'Пишет ещё раз']);
+        $this->artisan('model:prune', ['--model' => [BuyoutRequest::class]])->assertSuccessful();
+        $this->assertSame(5, BuyoutRequest::query()->count());
+
+        $this->travel(32)->days();
+        $this->artisan('model:prune', ['--model' => [BuyoutRequest::class]])->assertSuccessful();
+
+        // A purchase stays: it belongs to the shop's papers.
+        $this->assertEqualsCanonicalizing([$old[BuyoutRequest::BOUGHT]->id, $touched->id], BuyoutRequest::query()->pluck('id')->all());
+        $this->assertSame($old[BuyoutRequest::BOUGHT]->photoNames(), Storage::disk(BuyoutPhotos::DISK)->allFiles());
+        $this->assertCount(1, array_filter(app(Schedule::class)->events(), fn (Event $event): bool => str_contains((string) $event->command, 'BuyoutRequest')
+            && $event->expression === '0 0 * * *'));
+    }
+
+    public function test_the_preview_shows_the_page_and_its_form_that_sends_nothing(): void
+    {
+        foreach (['', '/cs', '/uk', '/en'] as $lang) {
+            $page = $this->get('/admin/buyout-preview'.$lang)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+                ->assertSee('data-preview', false)->assertSee('noindex')->getContent();
+            $this->assertSame(1, preg_match('/<form\b([^>]*)>/', $page, $form));
+            $this->assertDoesNotMatchRegularExpression('/action=|method=/', $form[1]);
+            $this->assertMatchesRegularExpression('/<button type="submit"\s+disabled/', $page);
+            $this->assertStringContainsString('/admin/buyout-preview/uk', $page);
+        }
+        $this->get('/admin/buyout-preview/en')->assertSee(trans('buyout.hero.title', [], 'en'));
+        $this->post('/admin/buyout-preview')->assertStatus(405);
+        // It is there before the domain is.
+        config(['buyout.host' => '']);
+        $this->get('/admin/buyout-preview')->assertOk()->assertDontSee('rel="canonical"', false);
+    }
+
+    public function test_the_settings_open_the_form_and_name_the_domain(): void
+    {
+        $page = Livewire::test(BuyoutSettingsPage::class)->assertSee('buyout.test')->assertSee('Закрыта: заполните');
+        $page->fillForm(['legal_name' => 'Jan Test', 'email' => 'vykup@example.com', 'visits' => 'Testovací 1, Praha'])->call('save')->assertHasNoFormErrors()
+            ->assertSee('Открыта');
+        $this->assertTrue(BuyoutSite::forPage()['open']);
+
+        // A wrong value saves nothing, and the page says which.
+        $page->fillForm(['legal_name' => 'Jiný', 'email' => 'not a mail'])->call('save')->assertNotified('Не сохранено');
+        $this->assertSame('Jan Test', BuyoutSite::get()['legal_name']);
+
+        config(['buyout.host' => '']);
+        Livewire::test(BuyoutSettingsPage::class)->assertSee('BUYOUT_HOST');
+    }
+
+    public function test_the_chat_reads_requests_answers_them_and_deletes_them_after_a_confirmation(): void
+    {
+        $request = $this->request(['photos' => [$this->picture()]]);
+        $operator = app(DatabaseOperatorService::class);
+        $where = ['filters' => [['column' => 'number', 'operator' => '=', 'value' => 'V-000001']]];
+
+        $row = $operator->query('buyout_requests', $where)['rows'][0];
+        $this->assertSame('Lenovo ThinkPad T14', $row['model']);
+        // What the chat reads goes to the AI provider: who offers it is opened in the admin only.
+        $this->assertSame([], array_intersect(['name', 'phone', 'email', 'photos'], array_keys($row)));
+        $this->assertStringNotContainsString('eva@example.com', (string) json_encode($operator->query('buyout_requests', []), JSON_UNESCAPED_UNICODE));
+
+        // A price named for a new request is an offer, also when the chat forgets the status.
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['offer_price' => 4000]]]));
+        $this->assertSame([BuyoutRequest::OFFERED, 4000.0], [$request->refresh()->status, $request->offer_price]);
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'declined', 'note' => 'Старый']]]));
+        $this->assertSame([BuyoutRequest::DECLINED, 'Старый'], [$request->refresh()->status, $request->note]);
+
+        foreach ([['action' => 'create', 'table' => 'buyout_requests', 'values' => ['status' => 'new']],
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['email' => 'other@example.com']],
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'lost']]] as $refused) {
+            try {
+                $operator->prepare([$refused]);
+                $this->fail('Taken: '.json_encode($refused));
+            } catch (ValidationException) {
+                $this->assertSame('eva@example.com', $request->refresh()->email);
+            }
+        }
+
+        $plan = $operator->prepare([['action' => 'delete', 'table' => 'buyout_requests', 'selection' => $where]]);
+        $this->assertTrue($plan['requires_confirmation']);
+        $operator->execute($plan);
+        $this->assertModelMissing($request);
+    }
+
+    public function test_the_chat_knows_what_a_request_is_and_changes_the_page_s_settings(): void
+    {
+        $update = TelegramUpdate::create(['update_id' => 1, 'telegram_user_id' => '1', 'chat_id' => '1', 'text' => 'выкуп', 'payload' => [], 'status' => 'processing']);
+        $agent = new ServerAssistantAgent($update);
+        foreach (['buyout_requests', 'ManageBuyoutSite', ...BuyoutRequest::STATUSES] as $word) {
+            $this->assertStringContainsString($word, (string) $agent->instructions());
+        }
+        $this->assertContains(ManageBuyoutSite::class, collect($agent->tools())->map(fn (object $tool): string => $tool::class)->all());
+
+        $answer = json_decode((string) (new ManageBuyoutSite($update))->handle(new Request(['action' => 'set',
+            'fields' => ['legal_name' => 'Jan Test', 'phone' => '+420 777 000 111']])), true);
+        $this->assertTrue($answer['ok']);
+        $this->assertTrue($answer['form_open'] ?? $answer['result']['form_open'] ?? false);
+        $this->assertSame('Jan Test', BuyoutSite::get()['legal_name']);
+    }
+
+    /** @param  array<string, mixed>  $change */
+    private function request(array $change = []): BuyoutRequest
+    {
+        return BuyoutRequest::query()->create([...['kind' => 'notebook', 'model' => 'Lenovo ThinkPad T14', 'condition' => 'defects', 'price' => 5000,
+            'handover' => 'post', 'name' => 'Eva Zkouška', 'email' => 'eva@example.com'], ...$change]);
+    }
+
+    private function picture(): string
+    {
+        Storage::disk(BuyoutPhotos::DISK)->put($name = fake()->unique()->lexify('????????????').'.jpg', 'jpeg');
+
+        return $name;
+    }
+}

@@ -1,0 +1,4 @@
+/* The buyout page (decision of 2026-12-23): its look, the line drawn as it is scrolled, and its form. Nothing here comes from
+   the shop. With scripts off the page shows still pictures and the form posts the plain way. */
+import './page.css';
+import './form.js';

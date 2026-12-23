@@ -1,0 +1,107 @@
+/* The one line of the page, drawn on a canvas as the page is scrolled: where it goes between the scenes of scenes.js, how much of
+   it is due at a place of the page, and one redraw. The canvas is as large as the window and moves with the scroll; nothing runs at rest. */
+import { corners, curve, INK, pointsOf, SCENES, TAPE } from './scenes.js';
+
+const root = document.documentElement; root.classList.add('js'); // first: the look with scripts is another one, and the line is laid by measured places
+const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
+
+export const line = (() => {
+  const host = $('#paper'); if (!host) return { sign() {}, unsign() {} };
+  const canvas = host.appendChild(document.createElement('canvas')), g = canvas.getContext('2d'); const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const SPARE = 160; // the canvas is this much taller than the window at both ends, so a fast flick never shows its edge
+  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3;
+
+  const place = (e) => { const r = e.getBoundingClientRect(); return { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY, w: r.width, h: r.height }; };
+
+  function build() {
+    W = root.clientWidth; H = innerHeight; X = []; Y = []; L = []; total = 0; fills = []; words = []; stations = []; rides = []; const wide = W >= 900, side = wide ? 34 : 0; thick = wide ? 3 : 2.4;
+    let dir = [1, 0];
+    const put = (x, y) => { const i = X.length; if (i) { x = Math.min(W - 7, Math.max(7, x)); const d = Math.hypot(x - X[i - 1], y - Y[i - 1]); if (d < .05) return; total += d; dir = [(x - X[i - 1]) / d, (y - Y[i - 1]) / d]; } X.push(x); Y.push(y); L.push(total); };
+    const at = (y) => { const last = stations[stations.length - 1]; stations.push([total, last ? Math.max(y, last[1] + 1) : y]); };
+    const here = () => [X[X.length - 1], Y[Y.length - 1]];
+    const route = (pts, r) => { const out = []; corners([[...here(), 0], ...pts.map((p) => [...p, r])], out); out.forEach((p) => put(...p)); };
+    const sweep = (x, y, dx, dy, k = .5, k2 = k) => { const p = here(), d = Math.hypot(x - p[0], y - p[1]), out = []; curve(p, [p[0] + dir[0] * d * k, p[1] + dir[1] * d * k], [x - dx * d * k2, y - dy * d * k2], [x, y], out); out.forEach((q) => put(...q)); };
+    const scene = (name, e, flip) => { // where a scene's points fall on the page: as large as its box allows, standing on the box's floor
+      const s = pointsOf(SCENES[name]), r = place(e), [w, h] = s.box, k = Math.min(r.w / w, r.h / h), ox = r.l + (r.w - w * k) / 2, oy = r.b - h * k, a = (s.tilt || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      const map = ([x, y]) => { if (flip) x = w - x; const cx = (x - w / 2) * k, cy = (y - h / 2) * k; return [ox + w * k / 2 + cx * ca - cy * sa, oy + h * k / 2 + cx * sa + cy * ca]; };
+      const pts = s.points.map(map), first = pts[0]; const next = pts.find((p) => Math.hypot(p[0] - first[0], p[1] - first[1]) > 4), d = Math.hypot(next[0] - first[0], next[1] - first[1]);
+      return { r, k, first, dir: [(next[0] - first[0]) / d, (next[1] - first[1]) / d], floor: r.b, draw() { const marks = {}; pts.forEach((p, i) => { put(...p); for (const m in s.marks) if (s.marks[m] === i) marks[m] = total; });
+        (s.fills || []).forEach(([m, colour, poly]) => { const q = poly.split(' ').map((p) => map(p.split(',').map(Number))); fills.push({ from: marks[m], colour, q, dx: 7 * Math.sqrt(k), dy: 7 * Math.sqrt(k), top: Math.min(...q.map((p) => p[1])), foot: Math.max(...q.map((p) => p[1])) + 10 }); });
+        if (s.word) { const [m, text, x, y, size] = s.word, p = map([x, y]); words.push({ from: marks[m], text, x: p[0], y: p[1], size: size * k }); } } };
+    };
+    const art = (name) => $(`[data-scene="${name}"]`);
+    const hero = art('laptop'); if (!hero) return;
+
+    // 1. the desk runs in from the left edge, under the words, and rises into the laptop
+    const laptop = scene('laptop', hero); put(-20, laptop.floor); at(-1e5); route([laptop.first], 0); laptop.draw(); const desk = Math.min(W - 24, here()[0] + (wide ? 40 : 0)); at(H * .78);
+
+    // 2. it leaves the desk and becomes a telephone with a cracked display
+    const phone = scene('cracked', art('cracked'));
+    if (wide) { route([[Math.max(here()[0], desk)  , laptop.floor]], 0); const [px, py] = phone.first; const reach = Math.min(W - 16, Math.max(here()[0] + 70, px + 70)); sweep(reach, (laptop.floor + py) / 2 - 20, 0, 1, .45); sweep(px, py, ...phone.dir, .42); }
+    else route([[W - 9, laptop.floor], [W - 9, phone.first[1] - 34], [phone.first[0] + 4, phone.first[1] - 34], phone.first], 22);
+    at(phone.r.t + 20); phone.draw(); at(phone.r.b + (wide ? 40 : 10));
+
+    // 3. the shelf: one stroke through everything one may sell, row by row, there and back
+    const cells = $$('.shelf .art'); const rows = []; cells.forEach((e) => { const r = place(e); const row = rows.find((q) => Math.abs(q.t - r.t) < 8); row ? row.e.push(e) : rows.push({ t: r.t, b: r.b, e: [e] }); });
+    const shelf = place($('.shelf')); const left = wide ? Math.max(10, shelf.l - side) : 9, right = wide ? Math.min(W - 10, shelf.r + side) : W - 9;
+    if (wide) { const start = scene(cells[0].dataset.scene, cells[0]); const low = rows[0].t + 10; const gap = phone.r.b + 46; sweep(left + 150, gap, -1, 0, .45, .4); sweep(left, (gap + start.floor) / 2 + 10, 0, 1, .55, .4); sweep(...start.first, 1, 0, .5, .5); }
+    else route([[9, here()[1]], [9, rows[0].b], [shelf.l + 2, rows[0].b]], 22);
+    rows.forEach((row, i) => { const back = i % 2 === 1, list = back ? [...row.e].reverse() : row.e; at(row.t + 30);
+      list.forEach((e) => { const s = scene(e.dataset.scene, e, back); put(...s.first); s.draw(); }); at(row.b + (wide ? 250 : 70));
+      if (rows[i + 1]) { const edge = back ? left : right; route([[edge, row.b], [edge, rows[i + 1].b], [back ? shelf.l : shelf.r, rows[i + 1].b]], wide ? 60 : 22); } });
+
+    // 4. a sheet of paper, an open box, a taped box, the van: beside the four steps, there and back
+    const stages = $$('.stages .art'), bow = W < 1100 ? 36 : 60; let back = rows.length % 2 === 0; const seam = place($('.steps')).t + (wide ? 46 : 26);
+    { const s = scene(stages[0].dataset.scene, stages[0]); const near = wide ? Math.max(10, s.r.l - bow) : 9;
+      if (wide && !back) { sweep(right, (here()[1] + seam) / 2, 0, 1, .6, .4); sweep(right - 130, seam, -1, 0, .5, .5); sweep(near + 150, seam, -1, 0, .3); sweep(near, seam + 150, 0, 1, .6, .5); sweep(near, s.first[1] - 70, 0, 1, .3, .3); sweep(...s.first, ...s.dir, .55, .55); } else if (!back) route([[right, here()[1]], [right, seam], [near, seam], [near, s.first[1]], s.first], 22); else route([[near, here()[1]], [near, s.first[1]], s.first], wide ? 60 : 22); }
+    stages.forEach((e, i) => { const flip = i % 2 === 1, s = scene(e.dataset.scene, e, flip); if (i) { const edge = flip ? (wide ? s.r.r + bow : W - 9) : (wide ? Math.max(10, s.r.l - bow) : 9); if (wide) { sweep(edge, (here()[1] + s.first[1]) / 2, 0, 1, .6, .4); sweep(...s.first, ...s.dir, .4, .6); } else route([[edge, here()[1]], [edge, s.first[1]], s.first], 22); }
+      at(s.r.t + 20); if (i === 3) rides.push([total]); s.draw(); at(s.r.b + 30); });
+
+    // 5. the road round the whole country, across it, and out
+    const map = scene('map', art('map')); { const edge = wide ? place(stages[3]).l - 44 : 9; if (wide) { sweep(Math.max(10, Math.min(edge, map.first[0] - 70)), map.first[1] - 60, 0, 1, .45, .4); sweep(...map.first, 1, 0, .6, .5); } else route([[edge, here()[1]], [edge, map.first[1] - 4], map.first], 22); }
+    at(map.r.t + 20); map.draw(); at(map.r.b + 30);
+
+    // 6. it lands on the label and rules its frame, one field after another
+    const label = $$('.label').find((e) => !e.hidden); const box = place(label), inset = 0; const lx = box.l + inset, rx = box.r - inset;
+    if (wide) { const turn = Math.max(10, lx - 46); sweep(turn, (here()[1] + box.t) / 2 + 40, 0, 1, .5, .4); route([[turn, box.t], [lx + 20, box.t]], 40); } else route([[here()[0], map.r.b + 15], [W - 9, map.r.b + 15], [W - 9, box.t - 30], [lx, box.t - 30], [lx, box.t]], 16);
+    rides[0].push(total);
+    const parts = $$('.cell', label); let atLeft = true;
+    parts.forEach((cell, i) => { const c = place(cell), top = c.t, foot = i === parts.length - 1 ? box.b : c.b; at(Math.min(top + 40, box.b)); const x0 = atLeft ? lx : rx, x1 = atLeft ? rx : lx; const split = cell.classList.contains('cell-two') && cell.children.length === 2 && wide ? place(cell.children[1]).l - 28 : 0; const last = i === parts.length - 1, r0 = i ? 0 : 4, r1 = last ? 4 : 0;
+      const pts = [[...here(), 0]]; if (!i && !wide) pts[0][2] = 0; pts.push([x1, top, r0], [x1, foot, r1]); if (split) pts.push([split, foot, 0], [split, top, 0], [split, foot, 0]); pts.push([x0, foot, r1], [x0, top, r0]); if (!i) pts.push([x0 + (atLeft ? 20 : -20), top, 0], [x0, top, 0]); if (!last) pts.push([x0, foot, 0]);
+      const out = []; corners(pts, out); out.forEach((p) => put(...p)); at(foot); });
+    frameEnd = total;
+
+    // 7. sent: the line signs the label off with a tick
+    const sign = $('.sign', label);
+    if (sign) { const r = place(sign), cx = (f) => r.l + r.w * f, cy = (f) => r.t + r.h * f; route([[lx, box.b], [r.l - 10, box.b]], 0); sweep(cx(.12), cy(.5), .55, .83, .4, .3); route([[cx(.36), cy(.94)], [cx(.98), cy(.04)]], 6); stations[stations.length - 1][0] = frameEnd; }
+
+    wobble(); const N = X.length; bounds = []; for (let i = 0; i < N; i += 32) { let a = Infinity, b = -Infinity; for (let k = i; k <= Math.min(N - 1, i + 32); k++) { a = Math.min(a, Y[k]); b = Math.max(b, Y[k]); } bounds.push([i, a, b]); }
+  }
+  /* the hand: long strokes are cut into short ones and swayed by less than a pixel */
+  function wobble() { const nx = [], ny = [], nl = []; const sway = (l) => Math.sin(l / 47) * .5 + Math.sin(l / 19 + 1.3) * .32 + Math.sin(l / 101 + 4) * .5;
+    for (let i = 0; i < X.length; i++) { const steps = i ? Math.max(1, Math.ceil((L[i] - L[i - 1]) / 14)) : 1; for (let k = 1; k <= steps; k++) { const t = i ? k / steps : 1, j = i ? i - 1 : 0, x = X[j] + (X[i] - X[j]) * t, y = Y[j] + (Y[i] - Y[j]) * t, l = L[j] + (L[i] - L[j]) * t; nx.push(x + sway(y * 1.3 + x * .21)); ny.push(y + sway(x * 1.1 + y * .17 + 50)); nl.push(l); } } X = nx; Y = ny; L = nl; }
+
+  /* how much of the line belongs to this place of the page: the pen keeps to about three quarters of the window's height */
+  function due() { if (still.matches) return total; const y = scrollY + H * .78; if (signed && y >= stations[stations.length - 1][1] - H * .3) return total;
+    for (let i = 1; i < stations.length; i++) if (y < stations[i][1]) { const [l0, y0] = stations[i - 1], [l1, y1] = stations[i]; return i === 1 ? l1 : l0 + (l1 - l0) * (y - y0) / (y1 - y0); } return stations.length ? stations[stations.length - 1][0] : 0; }
+
+  function draw() {
+    const top = Math.max(0, scrollY - SPARE), view = canvas.height / dpr; canvas.style.transform = `translateY(${top}px)`; g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr); g.clearRect(0, top, W, view); const foot = top + view;
+    for (const f of fills) { if (f.from > shown || f.foot < top || f.top > foot) continue; g.globalAlpha = Math.min(1, (shown - f.from) / 160 + .001); g.fillStyle = f.colour; g.beginPath(); f.q.forEach((p, i) => (i ? g.lineTo(p[0] + f.dx, p[1] + f.dy) : g.moveTo(p[0] + f.dx, p[1] + f.dy))); g.fill(); } g.globalAlpha = 1;
+    for (const w of words) if (w.from < shown && w.y > top && w.y < foot + 40) { g.globalAlpha = Math.min(1, (shown - w.from) / 160); g.fillStyle = '#161b33'; g.font = `700 ${w.size}px Onest, sans-serif`; g.textAlign = 'center'; g.fillText(w.text, w.x, w.y); g.globalAlpha = 1; }
+    let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; L[m] <= shown ? a = m : b = m - 1; } const end = a;
+    g.strokeStyle = INK; g.lineWidth = thick; g.lineJoin = g.lineCap = 'round'; g.beginPath(); let pen = -1;
+    for (const [i, lo, hi] of bounds) { if (i > end) break; if (hi < top - 4 || lo > foot + 4) continue; if (pen !== i) g.moveTo(X[i], Y[i]); const z = Math.min(end, i + 32); for (let k = i + 1; k <= z; k++) g.lineTo(X[k], Y[k]); pen = z; }
+    let x = X[end], y = Y[end]; if (end < L.length - 1) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; if (pen !== end) g.moveTo(X[end], Y[end]); g.lineTo(x, y); } g.stroke();
+    if (!still.matches && x > -10) { const ride = rides[0] && shown > rides[0][0] && shown < rides[0][1]; if (ride) { const s = W >= 900 ? 11 : 8; g.fillStyle = TAPE; g.lineWidth = thick * .8; g.beginPath(); g.rect(x - s, y - s, s * 2, s * 2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x, y - s); g.lineTo(x, y + s); g.stroke(); } else { g.fillStyle = INK; g.beginPath(); g.arc(x, y, thick * 2, 0, 7); g.fill(); } }
+  }
+  let dpr = 1, asked = 0, last = 0, slow = true;
+  function size() { dpr = Math.min(2, devicePixelRatio || 1); const w = Math.round(W * dpr), h = Math.round((innerHeight + SPARE * 2) * dpr); if (canvas.width !== w || canvas.height < h || canvas.height > h + 200 * dpr) { canvas.width = w; canvas.height = h; canvas.style.width = W + 'px'; canvas.style.height = h / dpr + 'px'; } }
+  /* one frame: the pen hurries after the place it is due at; when it is there, nothing runs any more */
+  function frame(now) { asked = 0; const dt = Math.min(50, now - last || 16); last = now; const goal = due(), gap = goal - shown; shown = still.matches || Math.abs(gap) < 1 ? goal : shown + gap * (1 - Math.exp(-dt / (slow ? 420 : signed && goal === total ? 260 : 110))); if (slow && Math.abs(gap) < 30) slow = false; draw(); if (shown !== goal) ask(); else last = 0; }
+  const ask = () => { asked ||= requestAnimationFrame(frame); };
+  const rebuild = () => { build(); size(); if (shown > total) shown = total; draw(); ask(); }; // drawn at once: a canvas of a new size is empty, and a frame without the line is a blink
+  let late = 0; const later = () => { cancelAnimationFrame(late); late = requestAnimationFrame(rebuild); };
+  addEventListener('scroll', () => { slow = false; ask(); }, { passive: true }); addEventListener('resize', later); still.addEventListener('change', ask); new ResizeObserver(later).observe(document.body); document.fonts?.ready.then(later); rebuild();
+  return { sign() { signed = true; rebuild(); }, unsign() { signed = false; rebuild(); } };
+})();

@@ -57,7 +57,7 @@ class SaleResource extends Resource
 
     protected static ?string $cluster = Stock::class;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'code';
 

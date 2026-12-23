@@ -49,6 +49,15 @@ return [
             'report' => false,
         ],
 
+        // Pictures of the buyout requests: outside public/ and never served by an address of the disk; only the admin shows them.
+        'buyout' => [
+            'driver' => 'local',
+            'root' => storage_path('app/buyout'),
+            'serve' => false,
+            'throw' => false,
+            'report' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
