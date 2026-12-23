@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Purchases\Pages;
 use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\PurchaseAction;
+use App\Filament\Support\FindsUnitByNumber;
 use App\Models\StockUnit;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ListPurchases extends ListRecords
 {
+    use FindsUnitByNumber;
+
     protected static string $resource = PurchaseResource::class;
 
     public function getSubheading(): ?string
@@ -29,6 +32,16 @@ class ListPurchases extends ListRecords
             'gone' => Tab::make(__('Нет в наличии'))->badge(StockUnit::query()->where('status', '!=', StockUnit::IN_STOCK)->count())
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('status', '!=', StockUnit::IN_STOCK)),
         ];
+    }
+
+    protected function rowOfUnit(StockUnit $unit): ?int
+    {
+        return $unit->id;
+    }
+
+    protected function tabOfUnit(StockUnit $unit): string
+    {
+        return $unit->status === StockUnit::IN_STOCK ? 'in_stock' : 'gone';
     }
 
     protected function getHeaderActions(): array

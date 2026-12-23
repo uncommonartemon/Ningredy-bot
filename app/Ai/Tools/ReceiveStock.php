@@ -154,7 +154,8 @@ class ReceiveStock implements Tool
         $found = $this->find($ref, arriving: true);
         $variants = collect($found)->map(fn (array $one): ?ProductVariant => $one[0] === 'unit' ? $one[1]->variant : $one[1])
             ->filter()->unique(fn (ProductVariant $variant): int => (int) $variant->id)->values();
-        if ($variants->count() > 1 && ($condition !== null || $price !== null)) {
+        // Of two products one ref names («#12» is a product's id and a unit's number) neither is chosen by its offers.
+        if ($variants->count() > 1 && $variants->unique('product_id')->count() === 1 && ($condition !== null || $price !== null)) {
             $offering = $variants->filter(fn (ProductVariant $variant): bool => $variant->is_active
                 && ! app(Offers::class)->asksForChange($variant, $condition, $price))->values();
             $variants = $offering->count() === 1 ? $offering : $variants;

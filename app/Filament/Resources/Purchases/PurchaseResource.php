@@ -91,6 +91,7 @@ class PurchaseResource extends Resource
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
                 Group::make('product_title')->label(__('Товар'))->collapsible(),
             ])
+            ->searchPlaceholder(__('Номер (U-642), товар, серийный номер…'))
             ->filters([
                 Filter::make('period')->label(__('Период'))
                     ->schema([DatePicker::make('from')->label(__('С')), DatePicker::make('until')->label(__('По'))])->columns(2)

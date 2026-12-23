@@ -160,7 +160,7 @@ final class PurchaseAction
             ->modalSubmitActionLabel(__('Записать закупку'))
             ->schema([
                 ...($withProduct ? [Select::make('variant_id')->label(__('Товар'))->required()->searchable()->columnSpanFull()
-                    ->searchPrompt(__('Название, код, номер или серийный номер штуки'))
+                    ->searchPrompt(__('Название, код, номер (U-642) или серийный номер штуки'))
                     ->getSearchResultsUsing(fn (string $search): array => ConfigurationOptions::search($search))
                     ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))] : []),
                 TextInput::make('quantity')->label(__('Сколько штук'))->integer()->minValue(1)->maxValue(1000)->default(1)->required(),
