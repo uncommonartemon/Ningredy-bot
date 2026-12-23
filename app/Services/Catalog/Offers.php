@@ -85,6 +85,39 @@ class Offers
     }
 
     /**
+     * Items of several configurations offered alike in one step - ticked in the list of units, named in one message of
+     * the chat: the items of each configuration move within their own product, as `sellAs()` moves them, all of them or
+     * none. A configuration that offers them so already has nothing to change and is passed by; when none of them has
+     * anything to change, the step is refused as `sellAs()` refuses it.
+     *
+     * @param  list<array{0: ProductVariant, 1: array{quantity?: mixed, unit_ids?: mixed}}>  $lines  a configuration, once, and which of its items
+     * @param  array<int|string, mixed>|null  $groupPrices  group id => price, or empty for none
+     * @return array{changes: list<OfferChange>, unchanged: list<ProductVariant>}
+     */
+    public function sellEachAs(array $lines, mixed $condition = null, mixed $price = null, ?array $groupPrices = null): array
+    {
+        return DB::transaction(function () use ($lines, $condition, $price, $groupPrices): array {
+            $changes = [];
+            $unchanged = [];
+            foreach ($lines as [$source, $line]) {
+                // The books decide: an earlier line may have moved items into this configuration's offer.
+                $now = ProductVariant::query()->find($source->getKey()) ?? $source;
+                if ($this->asksForChange($now, $condition, $price)) {
+                    $changes[] = $this->sellAs($now, $line, $condition, $price, $groupPrices);
+                } else {
+                    $unchanged[] = $now;
+                }
+            }
+            if ($changes === [] && $lines !== []) {
+                // Nothing anywhere to change: the refusal of one configuration says why.
+                $this->wanted($unchanged[0], $condition, $price);
+            }
+
+            return ['changes' => $changes, 'unchanged' => $unchanged];
+        });
+    }
+
+    /**
      * The condition and the price the items are to be offered at, a value not given being the configuration's own.
      * Refused under its field when the condition is not one of the list, the price is not money, or both are what
      * the configuration has already.
@@ -164,7 +197,8 @@ class Offers
     /**
      * A configuration of their own for the items: the model of the one they leave - its name, colour, codes, currency,
      * warranty, translations and characteristics - in the new condition, at the new price and with the prices for
-     * groups typed for it. Photos and sources stay with the original; it starts with no items and gets them by the move.
+     * groups typed for it. Photos and sources stay with the original, and so does a characteristic that repeats a
+     * column and says otherwise (RepeatedColumns); it starts with no items and gets them by the move.
      *
      * @param  array<int, string>  $groupPrices
      */
@@ -175,9 +209,13 @@ class Offers
             'condition' => $condition, 'price' => $price, 'compare_at_price' => null, 'is_default' => false,
             'stock_status' => ProductVariant::OUT_OF_STOCK, 'quantity' => 0, 'group_prices' => $groupPrices,
         ]));
-        // Through the model, which keeps the normalized value of each.
-        foreach ($source->attributes()->get() as $value) {
-            $value->replicate()->forceFill(['product_variant_id' => $copy->getKey()])->save();
+        // Through the model, which keeps the normalized value of each. A row the model would refuse on the copy - an
+        // older card's condition, a colour that says otherwise than the configuration - stays behind with the original
+        // (decision of 2026-12-19): the items are not kept from moving by what an older card still carries.
+        foreach ($source->attributes()->with('definition')->get() as $value) {
+            if (RepeatedColumns::refusal($value->definition?->key, (string) $value->value, null, (int) $copy->getKey()) === null) {
+                $value->replicate()->forceFill(['product_variant_id' => $copy->getKey()])->save();
+            }
         }
 
         return $copy;

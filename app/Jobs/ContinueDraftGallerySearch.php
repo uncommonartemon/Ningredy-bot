@@ -196,7 +196,8 @@ class ContinueDraftGallerySearch implements ShouldBeUniqueUntilProcessing, Shoul
             } elseif ($stored > 0) {
                 $progress->done("Продолжение завершено: галерея обновлена, фото: {$fresh->media->count()}");
             } else {
-                $progress->done("Продолжение завершено: новых фото нет, сохранены прежние {$previousCount}");
+                $progress->done($previousCount > 0 ? "Продолжение завершено: новых фото нет, сохранены прежние {$previousCount}"
+                    : 'Продолжение завершено: фото не найдены');
             }
 
             $checkpoint = $delivery->prepareDraft(TelegramUpdate::findOrFail($this->telegramUpdateId), $fresh);

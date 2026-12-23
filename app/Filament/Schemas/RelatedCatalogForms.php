@@ -26,10 +26,27 @@ final class RelatedCatalogForms
         return [
             TextInput::make('label')->label(__('Название'))->required()->maxLength(255),
             self::attributeGroupSelect(),
-            Select::make('data_type')->label(__('Тип данных'))->options(self::dataTypes())->default('text')->required(),
+            self::dataTypeSelect(),
             TextInput::make('default_unit')->label(__('Единица по умолчанию'))->maxLength(24),
             self::aliasesField(),
         ];
+    }
+
+    /**
+     * The kind of value a characteristic holds. Changing it, or the unit, reads the values again (decision of
+     * 2026-12-17, `AttributeDefinition::readValuesAgain()`): their texts stay, their filter rows follow the new type.
+     */
+    public static function dataTypeSelect(): Select
+    {
+        return Select::make('data_type')->label(__('Тип данных'))->options(self::dataTypes())->default('text')->required()
+            ->helperText(__('При смене типа или единицы значения читаются заново: у числа фильтр показывает само число с единицей, а слова после него остаются в карточке.'))
+            // «1» of a count would become «Yes» for good while «4» stays a text nobody can tick; the chat refuses the same.
+            ->rules([fn (?Model $record, Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($record, $get): void {
+                $definition = $record instanceof AttributeDefinition ? $record : AttributeDefinition::query()->find($get('id'));
+                if ($value === 'boolean' && $definition?->exists && $definition->getOriginal('data_type') !== 'boolean' && ! $definition->everyValueAnswers()) {
+                    $fail(__('Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).'));
+                }
+            }]);
     }
 
     /** @return array<string, string> The kinds of value a characteristic holds, as the admin names them. */
@@ -111,24 +128,24 @@ final class RelatedCatalogForms
     /**
      * Native optgroups, also used by the nested attribute dialog in category forms. With a scope,
      * only the characteristics of that scope (`is_variant`), and those in $keep whatever theirs:
-     * a row keeps the name of what it holds.
+     * a row keeps the name of what it holds. Characteristics named in $except are not offered, unless kept.
      *
      * @param  array<int, mixed>  $keep
+     * @param  list<string>  $except  keys
      */
-    public static function attributeOptions(?bool $variant = null, array $keep = []): array
+    public static function attributeOptions(?bool $variant = null, array $keep = [], array $except = []): array
     {
-        return AttributeDefinition::query()->with('group')
-            ->when($variant !== null, fn ($query) => $query->where(fn ($query) => $query->where('is_variant', $variant)
-                ->orWhereIn('id', array_filter($keep, fn (mixed $id): bool => is_numeric($id)))))
-            ->get()
-            ->sortBy(fn (AttributeDefinition $definition): array => [
-                $definition->group === null ? 1 : 0, $definition->group?->sort_order ?? 0,
-                mb_strtolower($definition->group?->name ?? ''), $definition->group?->id ?? 0,
-                $definition->sort_order, $definition->key,
-            ])
-            ->groupBy(fn (AttributeDefinition $definition): string => LocalizedName::of($definition->group) ?? __('catalog-groups.ungrouped'))
-            ->map(fn ($definitions): array => $definitions->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->id => LocalizedName::of($definition)])->all())
-            ->all();
+        $kept = array_map(intval(...), array_filter($keep, is_numeric(...)));
+        $options = [];
+        // A product's page asks this for every row of its table: the dictionary is read once for all of them.
+        foreach (app(AttributeDictionary::class)->inGroups() as $definition) {
+            if (in_array($definition->id, $kept, true)
+                || (($variant === null || (bool) $definition->is_variant === $variant) && ! in_array($definition->key, $except, true))) {
+                $options[LocalizedName::of($definition->group) ?? __('catalog-groups.ungrouped')][$definition->id] = LocalizedName::of($definition);
+            }
+        }
+
+        return $options;
     }
 
     public static function category(): array

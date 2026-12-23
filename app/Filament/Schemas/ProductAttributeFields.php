@@ -6,8 +6,12 @@ use App\Filament\Support\LocalizedName;
 use App\Filament\Support\PastedProductAttributes;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
+use App\Models\Brand;
+use App\Models\Product;
 use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Products\ManualProductAttributes;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -64,8 +68,10 @@ class ProductAttributeFields
                 Select::make('attribute_definition_id')->label(__('Характеристика'))
                     ->extraInputAttributes(['aria-label' => __('Характеристика')])
                     // The product's table offers the characteristics of the product; a configuration's
-                    // offers every one, as before, for a value that differs between configurations.
-                    ->options(fn (Get $get, $livewire): array => RelatedCatalogForms::attributeOptions($ofProduct ? false : null, [$get('attribute_definition_id')])
+                    // offers every one, as before, for a value that differs between configurations. The
+                    // condition is the configuration's own field, never a characteristic (decision of 2026-12-19).
+                    ->options(fn (Get $get, $livewire): array => RelatedCatalogForms::attributeOptions($ofProduct ? false : null, [$get('attribute_definition_id')],
+                        [RepeatedColumns::CONDITION])
                         + (method_exists($livewire, 'getProductAiOptions') ? $livewire->getProductAiOptions('attribute') : []))
                     ->searchable()->preload()->live()
                     ->disableOptionsWhenSelectedInSiblingRepeaterItems()
@@ -109,6 +115,7 @@ class ProductAttributeFields
                     ->datalist(fn (Get $get): array => app(ManualProductAttributes::class)->suggestions($get('attribute_definition_id'), $get('value')))
                     ->live(debounce: 400)
                     ->required(fn (?AttributeValue $record): bool => $record?->exists ?? false)
+                    ->rules([fn (Get $get, ?AttributeValue $record, mixed $livewire): Closure => self::sameAsTheColumns($get, $ofProduct, $record, $livewire)])
                     ->maxLength(2000),
                 TextInput::make('unit')->label(__('Единица'))->maxLength(24)->live(onBlur: true)
                     ->extraInputAttributes(['aria-label' => __('Единица')])
@@ -122,6 +129,38 @@ class ProductAttributeFields
             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data): ?array => app(ManualProductAttributes::class)->normalize($data))
             ->mutateRelationshipDataBeforeSaveUsing(fn (array $data): ?array => app(ManualProductAttributes::class)->normalize($data))
             ->addActionLabel(__('Добавить характеристику'))->columnSpanFull();
+    }
+
+    /**
+     * A colour or a brand written as a characteristic says what the form's own fields say, and the condition is never
+     * one (decision of 2026-12-19): said under the value before the model refuses it. The fields are read as the form
+     * holds them. The product's table is written before the configurations, so its colour must also agree with the
+     * colours they have until this save: a colour changed in the same save is said, not refused halfway by the model.
+     * A row saved before and left as it was is not asked again, as the model does not ask it: an older row does not
+     * stop the rest of the product from being saved.
+     */
+    private static function sameAsTheColumns(Get $get, bool $ofProduct, ?AttributeValue $record, mixed $livewire): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($get, $ofProduct, $record, $livewire): void {
+            $definitionId = $get('attribute_definition_id');
+            $key = is_numeric($definitionId) ? AttributeDefinition::query()->whereKey($definitionId)->value('key') : null;
+            if (! in_array($key, RepeatedColumns::KEYS, true) || ! is_scalar($value) || trim((string) $value) === ''
+                || ($record?->exists && (int) $record->attribute_definition_id === (int) $definitionId && trim((string) $record->value) === trim((string) $value))) {
+                return;
+            }
+            $colours = $ofProduct ? collect((array) ($get('../../variants') ?? []))->pluck('color')->all() : [$get('../../color')];
+            $brand = $ofProduct ? $get('../../brand_id') : $get('../../../../brand_id');
+            $refusal = RepeatedColumns::against($key, (string) $value, $colours, is_numeric($brand) ? Brand::query()->find($brand) : null);
+            $product = is_object($livewire) && method_exists($livewire, 'getRecord') ? $livewire->getRecord() : null;
+            if ($refusal === null && $ofProduct && $key === 'color' && $product instanceof Product && $product->exists
+                && RepeatedColumns::refusal($key, (string) $value, (int) $product->id, null) !== null) {
+                $refusal = __('Сначала сохраните новый цвет конфигурации, потом впишите «:value» в характеристики товара: они записываются раньше конфигураций.',
+                    ['value' => trim((string) $value)]);
+            }
+            if ($refusal !== null) {
+                $fail($refusal);
+            }
+        };
     }
 
     private static function pasteAction(Repeater $component, bool $ofProduct): Action

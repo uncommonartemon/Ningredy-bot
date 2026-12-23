@@ -6,6 +6,7 @@ use App\Ai\Tools\Concerns\RecordsOperations;
 use App\Jobs\TranslateProductText;
 use App\Models\Product;
 use App\Models\TelegramUpdate;
+use App\Services\Products\ProductPublicDescription;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Laravel\Ai\Contracts\Tool;
@@ -70,7 +71,8 @@ class UpdateProduct implements Tool
             'product_id' => $schema->integer()->required(),
             'title' => $schema->string(),
             'model' => $schema->string(),
-            'description' => $schema->string(),
+            'description' => $schema->string()->description('Words the person dictated are written as said. A text you compose yourself follows this rule. '
+                .ProductPublicDescription::RULE),
             'is_featured' => $schema->boolean(),
         ];
     }

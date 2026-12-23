@@ -232,8 +232,9 @@ class ProductFormAssistant
                 if ($mode === 'enrich' && filled($base[$path] ?? null) || ! $this->same($form[$path] ?? null, $base[$path] ?? null)) {
                     continue;
                 }
-                $class = $kind === 'brand' ? Brand::class : Category::class;
-                $existing = $class::query()->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($proposal['name']))])->first();
+                // A brand answers to any of its spellings (decision of 2026-12-19); a category to its name.
+                $existing = $kind === 'brand' ? Brand::spelledAs(trim($proposal['name']))
+                    : Category::query()->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($proposal['name']))])->first();
                 $token = $existing?->id ?? 'ai:'.Str::uuid();
                 if (! $existing) {
                     $pending[$token] = ['kind' => $kind, 'label' => trim($proposal['name']), 'product_type' => $proposal['product_type'] ?? 'other'];
@@ -408,7 +409,7 @@ class ProductFormAssistant
             'compare_at_price' => 'old price|original price|původní cen|star[áé] cen|стар[а-я]* цен|стара цін',
             'quantity' => 'quantity|qty|stock count|množství|kus[ůy]?|количеств|штук|кількіст',
             'warranty_months' => 'warranty|záruk|гарант',
-            'currency' => 'currency|měn[ay]|валют|CZK|EUR|USD|Kč',
+            'currency' => 'currency|měn[ay]|валют|CZK|EUR|USD|Kč|korun|крон|кч',
             'condition' => 'condition|stav|used|new|refurbished|open.box|použit|nov[ýé]|rozbalen|repas|состояни|новый|б.?у|подерж|вживан',
             'stock_status' => 'stock|available|availability|sklad|dostup|наличи|наявн|предзаказ|preorder',
         ];
@@ -463,15 +464,14 @@ class ProductFormAssistant
                     'is_filterable' => AttributeDefinition::filterableByDefault($proposal['key']), 'is_variant' => false, 'sort_order' => 0,
                 ])->id;
             }
-            $class = $kind === 'brand' ? Brand::class : Category::class;
-            $existing = $class::whereRaw('LOWER(name) = ?', [mb_strtolower($proposal['label'])])->first();
-            $data = ['name' => $proposal['label']];
-            if ($kind === 'category') {
-                $data['product_type_affinity'] = array_key_exists($proposal['product_type'], ProductOptions::types()) ? $proposal['product_type'] : 'other';
-                $data['is_active'] = true;
+            if ($kind === 'brand') {
+                // One maker is one brand: a name one of its spellings means is that brand (decision of 2026-12-19).
+                return Brand::named($proposal['label'])?->id;
             }
+            $existing = Category::whereRaw('LOWER(name) = ?', [mb_strtolower($proposal['label'])])->first();
 
-            return $existing?->id ?? $class::create($data)->id;
+            return $existing?->id ?? Category::create(['name' => $proposal['label'], 'is_active' => true,
+                'product_type_affinity' => array_key_exists($proposal['product_type'], ProductOptions::types()) ? $proposal['product_type'] : 'other'])->id;
         };
         foreach (['category', 'brand'] as $kind) {
             if (isset($form[$kind.'_id'])) {

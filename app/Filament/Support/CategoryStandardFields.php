@@ -7,6 +7,7 @@ use App\Models\AttributeDefinition;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Catalog\TitleComposer;
 use App\Services\Products\ManualProductAttributes;
 use Filament\Actions\Action;
@@ -45,7 +46,8 @@ final class CategoryStandardFields
             ])->compact()
             ->schema([
                 Select::make('attribute_definition_id')->hiddenLabel()->required()->searchable()->live()
-                    ->options(fn (): array => RelatedCatalogForms::attributeOptions())
+                    // The condition is a field of each offer, never a row of a form (decision of 2026-12-19); a row holding it keeps its name.
+                    ->options(fn (Get $get): array => RelatedCatalogForms::attributeOptions(null, [$get('attribute_definition_id')], [RepeatedColumns::CONDITION]))
                     ->disableOptionsWhenSelectedInSiblingRepeaterItems()
                     ->createOptionForm(RelatedCatalogForms::attribute())
                     ->createOptionUsing(fn (array $data): int => AttributeDefinition::query()->create($data)->id)
@@ -189,10 +191,10 @@ final class CategoryStandardFields
                 $new = array_values(array_filter($result['rows'], fn (array $row): bool => ! $taken->has($row['attribute_definition_id'])));
                 $component->rawState(self::keyed([...$rows, ...array_map(fn (array $row): array => [...$row, 'is_required' => $row['is_required'] ? '1' : '0'], $new)]));
                 Notification::make()->success()->title(__('Добавлено строк: :count. Проверьте и нажмите «Сохранить».', ['count' => count($new)]))
-                    ->body(implode("\n", array_filter([
+                    ->body(NoticeLines::body([
                         $result['created'] === [] ? null : __('Новые характеристики: :names.', ['names' => implode(', ', $result['created'])]),
                         $result['skipped'] === [] ? null : __('Не распознано: :names.', ['names' => implode(', ', $result['skipped'])]),
-                    ])))->send();
+                    ]))->send();
             });
     }
 

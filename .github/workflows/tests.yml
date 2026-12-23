@@ -14,9 +14,16 @@ concurrency:
 
 jobs:
   php:
-    # The bot runs on Windows, and so does the suite: on ubuntu 91 tests fail
-    # on environment differences no installation ever meets.
-    runs-on: windows-latest
+    # The shop lives on a Linux server and the program window on Windows, so the
+    # suite runs on both: they part in the case of file names, in the ends of
+    # lines and in the PHP extensions, and each has let through what the other
+    # refuses. One failing does not stop the other - what differs is the answer.
+    name: php (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
       run:

@@ -359,8 +359,8 @@ class DraftGalleryJobsTest extends TestCase
         $telegram->shouldNotReceive('sendMessage');
         $telegram->shouldNotReceive('sendMediaGroupFiles');
         $presenter = app(DraftTelegramPresenter::class);
-        $presenter->sendReview($telegram, '100', $draft);
-        $presenter->sendReview($telegram, '100', $draft);
+        $presenter->sendReview($telegram, '100', $draft, searchMayGoOn: true);
+        $presenter->sendReview($telegram, '100', $draft, searchMayGoOn: true);
         Queue::assertPushed(ContinueDraftGallerySearch::class, 1);
         $this->assertSame('processing', $draft->telegramUpdate->fresh()->status);
         $this->assertNull($draft->telegramUpdate->fresh()->processed_at);

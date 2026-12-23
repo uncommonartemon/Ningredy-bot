@@ -34,6 +34,7 @@ class AttributeValueKeeperTest extends TestCase
     public function test_spellings_that_differ_in_spaces_case_and_signs_are_joined_without_a_model(): void
     {
         AttributeValueKeeperAgent::fake(fn () => throw new RuntimeException('must not be asked'))->preventStrayPrompts();
+        $this->ramAsText();
         $spaced = [$this->module(['ram' => '8 GB']), $this->module(['ram' => '8 GB'])];
         $glued = $this->module(['ram' => '8GB']);
         $kit = $this->module(['ram' => '32 GB (2 × 16 GB)']);
@@ -150,8 +151,9 @@ class AttributeValueKeeperTest extends TestCase
         (new FileCharacteristicValues($new->id))->handle(app(AttributeValueKeeper::class), app(CatalogTextTranslator::class));
 
         $this->assertSame('DDR4', $this->value($new, 'memory_type')->value);
-        // A spelling of a value the shelf holds needs no model; a number the shelf has not met is simply new.
-        $this->assertSame('8 GB', $this->value($new, 'ram')->value);
+        // A number is one row however it is written (decision of 2026-12-17): its card keeps its spelling and nobody is
+        // asked about it; a number the shelf has not met is simply new.
+        $this->assertSame(['8GB', '8 gb'], [$this->value($new, 'ram')->value, $this->value($new, 'ram')->normalized_value]);
         $this->assertSame('3200 MT/s', $this->value($new, 'data_rate')->value);
         $this->assertCount(1, $prompts);
         $request = json_decode($prompts[0], true);
@@ -168,6 +170,7 @@ class AttributeValueKeeperTest extends TestCase
     public function test_a_model_that_does_not_answer_leaves_the_values_as_they_were_written(): void
     {
         AttributeValueKeeperAgent::fake(fn () => throw new RuntimeException('provider down'))->preventStrayPrompts();
+        $this->ramAsText();
         $this->module(['memory_type' => 'DDR4', 'ram' => '8 GB']);
         $this->module(['memory_type' => 'DDR5', 'ram' => '16 GB']);
         $new = $this->module(['memory_type' => 'DDR4 SDRAM', 'ram' => '8GB']);
@@ -185,6 +188,7 @@ class AttributeValueKeeperTest extends TestCase
     public function test_the_command_only_shows_until_told_to_write_and_asks_no_model_until_told_to(): void
     {
         AttributeValueKeeperAgent::fake(fn () => throw new RuntimeException('must not be asked'))->preventStrayPrompts();
+        $this->ramAsText();
         $this->module(['ram' => '8 GB']);
         $glued = $this->module(['ram' => '8GB']);
         $this->module(['ram' => '8 GB', 'memory_type' => 'DDR4']);
@@ -196,6 +200,49 @@ class AttributeValueKeeperTest extends TestCase
         $this->artisan('catalog:file-values', ['--apply' => true, '--category' => ['ram']])->expectsOutputToContain('Сведено написаний: 1')->assertSuccessful();
         $this->assertSame('8 GB', $this->value($glued, 'ram')->value);
         $this->assertSame(0, AiRun::query()->count());
+    }
+
+    /**
+     * Decision of 2026-12-17: a number is read as a number. Every spelling of one number is one row of
+     * the filter by itself, named by the number and its unit, so there is nothing to join and nothing
+     * to ask: a join would put one card's note on another. What is no number is filed as before.
+     */
+    public function test_a_number_is_never_put_to_the_model_nor_joined(): void
+    {
+        $prompts = [];
+        AttributeValueKeeperAgent::fake(function (string $prompt) use (&$prompts): array {
+            $prompts[] = $prompt;
+
+            return ['verdicts' => [
+                ['key' => 'ram', 'value' => '16 GB', 'write_as' => '8 GB', 'reason' => 'Not a candidate.'],
+                ['key' => 'ram', 'value' => 'Eight gigabytes', 'write_as' => '8 GB', 'reason' => 'The same amount.'],
+            ]];
+        })->preventStrayPrompts();
+        $noted = [$this->module(['ram' => '8 GB DDR4 (1 × 8 GB)']), $this->module(['ram' => '8 GB DDR4 (1 × 8 GB)'])];
+        $this->value($noted[0], 'ram')->update(['translations' => ['cs' => '8 GB DDR4 (1 × 8 GB) (cs)']]);
+        $glued = $this->module(['ram' => '8GB']);
+        $more = $this->module(['ram' => '16 GB']);
+        $kits = [$this->module(['ram' => '2 × 8 GB']), $this->module(['ram' => '2x8 GB'])];
+        $words = $this->module(['ram' => 'Eight gigabytes']);
+
+        $changes = app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true);
+
+        $ram = collect(json_decode($prompts[0], true)['characteristics'])->firstWhere('key', 'ram');
+        // The model sees a number's row as the number, never as the spelling most of its cards carry.
+        $this->assertSame([['value' => '8 GB', 'products' => 3], ['value' => '2 × 8 GB', 'products' => 2], ['value' => '16 GB', 'products' => 1],
+            ['value' => 'Eight gigabytes', 'products' => 1]], $ram['cells']);
+        $this->assertEqualsCanonicalizing(['2 × 8 GB', 'Eight gigabytes'], $ram['candidates']);
+        $this->assertEqualsCanonicalizing([['2x8 GB', '2 × 8 GB', 'spelling'], ['Eight gigabytes', '8 GB', 'model']],
+            array_map(fn (array $change): array => [$change['from'], $change['to'], $change['by']], $changes));
+        // Every card keeps its number as written, its note and its translations.
+        $this->assertSame(['8GB', '8 gb'], [$this->value($glued, 'ram')->value, $this->value($glued, 'ram')->normalized_value]);
+        $this->assertSame(['8 GB DDR4 (1 × 8 GB)', ['cs' => '8 GB DDR4 (1 × 8 GB) (cs)']],
+            [$this->value($noted[0], 'ram')->value, $this->value($noted[0], 'ram')->translations]);
+        $this->assertSame('16 GB', $this->value($more, 'ram')->value);
+        // A value that is no number joins as any other, written as the row is named: no other card's note comes along.
+        $joined = $this->value($words, 'ram');
+        $this->assertSame(['8 GB', '8 gb', 8.0, null], [$joined->value, $joined->normalized_value, (float) $joined->numeric_value, $joined->translations]);
+        $this->assertSame('2 × 8 GB', $this->value($kits[1], 'ram')->value);
     }
 
     public function test_a_card_added_to_is_handed_to_the_keeper_of_values(): void
@@ -341,6 +388,12 @@ class AttributeValueKeeperTest extends TestCase
         }
 
         return $product;
+    }
+
+    /** Memory written as text: the spellings of a number characteristic are one row by themselves (decision of 2026-12-17). */
+    private function ramAsText(): void
+    {
+        $this->definition('ram')->update(['data_type' => 'text', 'default_unit' => null]);
     }
 
     private function definition(string $key): AttributeDefinition

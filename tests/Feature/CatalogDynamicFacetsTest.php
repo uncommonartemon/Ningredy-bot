@@ -551,15 +551,16 @@ class CatalogDynamicFacetsTest extends TestCase
     /**
      * Decision of 2026-12-02: the brand, the state and the colour are filtered by their own
      * columns. A card that also carries one of them as a characteristic made the panel offer it
-     * a second time, with other spellings and other counts.
+     * a second time, with other spellings and other counts. Since 2026-12-19 such a value is not
+     * written any more (RepeatedColumns), but older cards still hold them as they were written.
      */
     public function test_a_characteristic_that_repeats_the_brand_the_state_or_the_colour_is_not_a_second_filter(): void
     {
         foreach ([['Kingston', 'new', 'Black'], ['Samsung', 'used', 'Green']] as [$brand, $condition, $colour]) {
             $product = $this->product('components', ['brand' => $brand], ['condition' => $condition, 'color' => $colour]);
-            $this->attribute($product, 'brand', $brand.' Technology');
-            $this->attribute($product, 'condition', ucfirst($condition));
-            $this->attribute($product, 'color', $colour.' PCB');
+            $this->olderAttribute($product, 'brand', $brand.' Technology');
+            $this->olderAttribute($product, 'condition', ucfirst($condition));
+            $this->olderAttribute($product, 'color', $colour.' PCB');
             $this->attribute($product, 'memory_type', $brand === 'Kingston' ? 'DDR4' : 'DDR5');
         }
 
@@ -629,6 +630,15 @@ class CatalogDynamicFacetsTest extends TestCase
         $definition = AttributeDefinition::firstOrCreate(['key' => $key], ['label' => $key, 'is_filterable' => $filterable]);
         $owner->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => $value]);
         $this->intoForm($owner instanceof Product ? $owner : $owner->product, $definition);
+    }
+
+    /** A value as an older card holds it, written before the model refused it: a plain row, as it stands in the database. */
+    private function olderAttribute(Product $product, string $key, string $value): void
+    {
+        $definition = AttributeDefinition::firstOrCreate(['key' => $key], ['label' => $key, 'is_filterable' => true]);
+        DB::table('attribute_values')->insert(['attribute_definition_id' => $definition->id, 'product_id' => $product->id,
+            'value' => $value, 'normalized_value' => mb_strtolower($value), 'created_at' => now(), 'updated_at' => now()]);
+        $this->intoForm($product, $definition);
     }
 
     private function intoForm(Product $product, AttributeDefinition $definition): void

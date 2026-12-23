@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\CustomerGroups\Pages;
 
 use App\Filament\Resources\CustomerGroups\CustomerGroupResource;
-use App\Models\CustomerGroup;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
@@ -25,7 +24,7 @@ class EditCustomerGroup extends EditRecord
                 ->requiresConfirmation()
                 ->modalDescription(__('Прежняя ссылка перестанет работать. Уже зарегистрированные клиенты останутся в группе.'))
                 ->action(function (): void {
-                    $this->getRecord()->update(['invite_code' => CustomerGroup::newInviteCode()]);
+                    $this->getRecord()->renewInvitation();
                     $this->fillForm();
                     Notification::make()->title(__('Ссылка заменена'))->success()->send();
                 }),

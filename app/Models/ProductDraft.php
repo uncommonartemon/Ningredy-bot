@@ -36,6 +36,7 @@ class ProductDraft extends Model
             'telegram_review_message_ids' => 'array',
             'telegram_review_has_media' => 'boolean',
             'gallery_confirmed_sufficient' => 'boolean',
+            'description_by_person' => 'boolean',
             'telegram_control_message_ids' => 'array',
             'telegram_review_finalized_at' => 'datetime',
             'confidence' => 'decimal:4',
@@ -69,6 +70,34 @@ class ProductDraft extends Model
         } finally {
             static::$writingReconciliation = false;
         }
+    }
+
+    /**
+     * True only while the search writes the card's own text: research's answer, the assembled card
+     * and the cleaning at approval (see withSearchText()).
+     */
+    private static bool $writingSearchText = false;
+
+    /** @param \Closure(): mixed $callback */
+    public static function withSearchText(\Closure $callback): mixed
+    {
+        $before = static::$writingSearchText;
+        static::$writingSearchText = true;
+
+        try {
+            return $callback();
+        } finally {
+            static::$writingSearchText = $before;
+        }
+    }
+
+    /**
+     * A description a person wrote or edited - in the admin, in the chat, by an upload or /edit -
+     * is approved as written; only the search's own text is cleaned (decision of 2026-12-17).
+     */
+    public function describedByPerson(): bool
+    {
+        return $this->description_by_person || $this->isManualUpload();
     }
 
     /** Disabling new checks does not manufacture confirmation of this card. */
@@ -142,6 +171,18 @@ class ProductDraft extends Model
     {
         // The database cascade would drop frame rows without their files.
         static::deleting(fn (ProductDraft $draft) => ProductPhotoBatchStorage::deleteForDraft($draft->id));
+
+        // Whose words the description is: the search's own writes say so, and every other write of it
+        // or of a translation of it is a person's, whoever makes it - a form, a button or the chat.
+        static::saving(function (ProductDraft $draft): void {
+            // A form that writes the same translations in another order of languages changed no text.
+            $translated = fn (mixed $translations): array => collect(is_array($translations) ? $translations : [])
+                ->map(fn (mixed $entry): mixed => is_array($entry) ? ($entry['description'] ?? null) : null)->filter()->sortKeys()->all();
+            if ($draft->isDirty('description')
+                || ($draft->isDirty('translations') && $translated($draft->translations) !== $translated($draft->getOriginal('translations')))) {
+                $draft->description_by_person = ! static::$writingSearchText;
+            }
+        });
 
         static::saving(function (ProductDraft $draft): void {
             if (static::$writingReconciliation || $draft->isDirty('specifications_reconciled_source_url')) {

@@ -4,11 +4,8 @@ namespace App\Filament\Pages;
 
 use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
-use App\Jobs\TranslateCatalogNames;
-use App\Jobs\TranslateProductText;
-use App\Services\Catalog\CatalogNames;
 use App\Services\Products\CatalogLocales;
-use App\Services\Products\CatalogTextTranslator;
+use App\Services\Products\MissingTranslations;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -64,8 +61,7 @@ class CatalogLanguagesPage extends Page implements HasForms
                     ->options(CatalogLocales::STOREFRONT_OPTIONS)->columns(3)->required()
                     ->helperText(__('Кнопки языков на сайте. Первый отмеченный — основной: если у товара нет перевода на выбранный язык, показывается он, потом английский.')),
                 Select::make('telegram_card')->label(__('Язык карточки в Telegram'))
-                    ->options(fn (Get $get): array => [CatalogLocales::CONTENT_SOURCE => __('Английский (исходный текст)'),
-                        ...array_intersect_key(CatalogLocales::TRANSLATION_OPTIONS, array_flip((array) $get('translations')))])
+                    ->options(fn (Get $get): array => CatalogLocales::telegramCardOptions((array) $get('translations')))
                     ->required()
                     ->helperText(__('На каком языке бот показывает описание карточки перед добавлением в каталог.')),
             ]),
@@ -92,21 +88,12 @@ class CatalogLanguagesPage extends Page implements HasForms
                 ->icon(Heroicon::OutlinedLanguage)
                 ->requiresConfirmation()
                 ->modalDescription(__('Переведёт на отмеченные языки товары каталога, у которых перевода ещё нет. Это платные вызовы AI, меньше цента за товар.'))
-                ->action(function (CatalogTextTranslator $translator, CatalogNames $names): void {
-                    $ids = $translator->pendingProductIds();
-                    foreach ($ids as $id) {
-                        TranslateProductText::dispatch($id);
-                    }
-                    // Names of categories, groups and characteristics: asked again even if an
-                    // earlier request left some of them unfilled.
-                    $unnamed = count($names->missing());
-                    if ($unnamed > 0) {
-                        TranslateCatalogNames::dispatch(askAgain: true);
-                    }
+                ->action(function (MissingTranslations $missing): void {
+                    ['products' => $products, 'names' => $unnamed] = $missing->ask();
                     Notification::make()
-                        ->title($ids === [] && $unnamed === 0 ? __('Все товары уже переведены') : __('Перевод запущен'))
+                        ->title($products === 0 && $unnamed === 0 ? __('Все товары уже переведены') : __('Перевод запущен'))
                         ->body(implode(' ', array_filter([
-                            $ids === [] ? null : __('Товаров без перевода: :count. Переводы появятся на сайте по мере работы.', ['count' => count($ids)]),
+                            $products === 0 ? null : __('Товаров без перевода: :count. Переводы появятся на сайте по мере работы.', ['count' => $products]),
                             $unnamed === 0 ? null : __('Названий категорий, групп и характеристик без перевода: :count.', ['count' => $unnamed]),
                         ])) ?: null)
                         ->success()

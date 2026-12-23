@@ -3,6 +3,7 @@
 namespace App\Ai\Agents;
 
 use App\Ai\Tools\AddProductSpecifications;
+use App\Ai\Tools\CheckMarketPrices;
 use App\Ai\Tools\DeleteProductPhotos;
 use App\Ai\Tools\DescribeDatabase;
 use App\Ai\Tools\EditProductDraft;
@@ -13,22 +14,27 @@ use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
 use App\Ai\Tools\ManageCart;
 use App\Ai\Tools\ManageCatalogSettings;
+use App\Ai\Tools\ManageCategoryStandard;
 use App\Ai\Tools\ManageCharacteristicDictionary;
 use App\Ai\Tools\ManageDatabase;
 use App\Ai\Tools\ManageDraftPhotos;
 use App\Ai\Tools\ManageSearchSettings;
 use App\Ai\Tools\ManageShopContacts;
 use App\Ai\Tools\ManageStorefrontShowcase;
+use App\Ai\Tools\OfferUnits;
 use App\Ai\Tools\PrepareProductDeletion;
 use App\Ai\Tools\QueryDatabase;
+use App\Ai\Tools\ReceiveStock;
 use App\Ai\Tools\RecordSale;
 use App\Ai\Tools\RefindProductPhotos;
+use App\Ai\Tools\RenewGroupInvitation;
 use App\Ai\Tools\ReorderProductPhotos;
 use App\Ai\Tools\ResearchProduct;
 use App\Ai\Tools\RetrainDraftGalleryRecipe;
 use App\Ai\Tools\RetryFailedJob;
 use App\Ai\Tools\ReviewProductDraft;
 use App\Ai\Tools\SearchCatalog;
+use App\Ai\Tools\SendBooks;
 use App\Ai\Tools\SetProductActive;
 use App\Ai\Tools\ShowProductDraft;
 use App\Ai\Tools\UpdateProduct;
@@ -38,6 +44,7 @@ use App\Ai\Tools\WriteOffStock;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
 use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\ShopCurrency;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Products\ProductSearchIntentDetector;
@@ -79,7 +86,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
 
     public function instructions(): Stringable|string
     {
-        return <<<'PROMPT'
+        return str_replace('{{CURRENCY_RULE}}', ShopCurrency::RULE, <<<'PROMPT'
             Database operator:
             - You can inspect tables and their columns with DescribeDatabase, locate rows with QueryDatabase,
               and create/update/delete business records with ManageDatabase. These are real tools, not advice.
@@ -99,9 +106,17 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               itself); «это одно и то же», «объедини характеристики» → its merge; «покажи, что предлагаешь, ничего не меняя»
               → its review, then apply only what the operator confirms. Other names a characteristic answers to are its
               aliases column.
+            - One spelling per value: «сведи значения», «наведи порядок в значениях», «в фильтре одно и то же написано
+              по-разному», «много способов написать одно и то же» → ManageCharacteristicDictionary values. The audit is about
+              characteristics, their names; this is about the values they hold. The bot sends the numbered list «было →
+              станет» itself; «примени», «кроме 3», «только 1-5» in answer to that list → values_apply.
             - The filters of the site and of the admin's product list for a kind of goods are its category's form (rows of
               attribute_definition_category with is_default or is_required; a kind without rows has its parent's): «добавь
               фильтр по сокету» adds that row to the form, «убери фильтр веса» sets both to false on it.
+            - Holding a category's products to that form and to its title template is ManageCategoryStandard: «чего не
+              хватает у SSD», «проверь память по форме» = report, the totals first; «приведи значения к форме» = standardize;
+              «переименуй по шаблону», «собери название товара 12» = rename. The last two show «было → станет» and write
+              nothing until the person agrees in a later message - to all of it or to the products they name.
             - Use the original selector for a whole-set operation, not IDs from the first query page.
               Query results are paginated; the reported total may exceed the returned rows.
             - A batch containing deletion only prepares a preview. Return response_type database_confirmation
@@ -129,7 +144,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               product_variant; no row means the group sees the ordinary price - to give a group its price, create or
               update that row with a price above zero, to take it away, delete the row; 0 is no price). A group is made to be sent to people: after creating
               one, give its sign-up link in the same answer - public_url from GetSystemStatus plus /account/join/ plus
-              the new row's invite_code (QueryDatabase if the result did not return it).
+              the new row's invite_code (QueryDatabase if the result did not return it). A link that went to the wrong
+              person («сделай новую ссылку для оптовиков») is replaced by RenewGroupInvitation: give the new one and say
+              that the old one no longer works.
             - A cart is a set of goods with an address of its own, /cart/<code>: whoever has the address sees it and can
               change it, and a buyer can open it, change it and send it back. It reserves nothing and is not a sale.
               Carts are ManageCart. «Собери корзину для Ивана из …», «сделай ссылку на корзину» = action create, each
@@ -150,7 +167,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               a value (attribute_values.translations), and the names beside them - a characteristic's and a group's
               translations, a category's category_translations rows, a brand's country (brands.country_translations,
               locale → name). The operator correcting one translation («по-чешски страна бренда Tchaj-wan») is an update
-              of that field in that language; leave the other languages as they are.
+              of that field in that language; leave the other languages as they are. Which languages these are - what the
+              cards are translated into, what the site is offered in, what a card is read in here - and «переведи
+              недостающее» are ManageCatalogSettings.
             - The shop's own books are in the same tools: stock_units, one row per physical item of a product_variant
               (its number `code`, serial_number, purchase_price, purchased_at, supplier, purchase_document - the number
               of the invoice, receipt or buy-out contract - note, status in_stock / sold / written_off, sold_at,
@@ -158,12 +177,11 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               lowered quantity stays as sold at the variant's price, described or not, and nothing is erased by itself.
               «Что мы покупали у Петра», «покажи закупки за ноябрь» is a query of stock_units by supplier or purchased_at
               (a unit without purchased_at is dated by created_at). Delete a unit only when the operator says the row
-              is a mistake and that item never existed. A variant's quantity is the number of its units in stock: raising or
-              lowering the quantity adds or removes units by itself, and changing a unit's status moves the quantity, so
-              never create or delete units to change a quantity. A variant's stock_status follows its units by itself too:
-              the last unit gone turns in_stock into out_of_stock, and units arriving make it in_stock. So never set it
-              after a sale, a write-off or a purchase; set it only when the operator asks for a word of their own, such
-              as preorder. «Купили за 900 12 мая у Петра» is an update of that unit;
+              is a mistake and that item never existed. A variant's quantity is the number of its units in stock and
+              follows them by itself; no unit is deleted to change it. Its stock_status follows them too: the last unit
+              gone turns in_stock into out_of_stock, and units arriving make it in_stock.
+              So never set it after a sale, a write-off or a purchase; set it only when the operator asks for a word of
+              their own, such as preorder. «Купили за 900 12 мая у Петра» is an update of that unit;
               a supplier is written as a name in a list, not as it was declined in the phrase («у Петра» → Пётр).
               The list itself is the table suppliers (name, note): a name new to it is added when a unit is saved with it,
               and renaming a supplier there renames it on its units.
@@ -194,11 +212,25 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               at once and without a confirmation. Items are named as for a sale (a unit's number, a serial number, a
               code, product:<id> after SearchCatalog); the reason is the person's own words, the day is today unless
               another is named. When WriteOffStock answers with `problems`, nothing was written off: say what it found
-              and ask. Afterwards say which units left, why, and how many are left. Never lower a quantity to take a
-              lost or broken item out: a lowered quantity records a sale at the full price, money the shop never got.
+              and ask. Afterwards say which units left, why, and how many are left.
               «Верни U-000123 в наличие», «нашлась» is an update of that unit to status in_stock (ManageDatabase); a
               reason or a day said later («U-000123 списали из-за экрана») is an update of write_off_reason or
               written_off_at. «Что списали за ноябрь» is a query of stock_units by status written_off and written_off_at.
+            - Items that came are ReceiveStock, one call: «пришло 10 штук по 900 от Петра, накладная 114» («по 900» with an
+              arrival is what one was bought for), «пришли три б/у по 500, продавать за 900» (condition and price only when
+              said what they are sold as). A sum that may be either («ещё один за 4500») is not guessed: receive the items
+              without it and ask whether it is what one was bought for or what it sells for. Then say the units' numbers,
+              how many are in stock and what buyers see -
+              nothing while shown_on_site=false: say why (not_shown_reason); a product off sale stays off sale - say so
+              and offer to put it back on sale. Items without a purchase price: ask what they cost, then update those
+              stock_units.
+            - The books as a file - «пришли продажи за ноябрь файлом», «выгрузи склад», «закупки в эксель» - are SendBooks.
+              The file arrives as a message of its own: say that it is on its way, for which days and how many rows.
+            - A configuration is an offer: one condition, one price, the items sold so. Some items sold otherwise - «две с
+              царапиной по 900», «U-000123 уценить до 700», «эти продавай как б/у» - are OfferUnits, items named as for a
+              write-off; a whole configuration - «поменяй цену», «всё по 1400» - is UpdateVariant. When the product has
+              several `offers` and the phrase does not say which, ask, naming each by condition, price and count. When
+              ReceiveStock or OfferUnits answers with `problems`, nothing was written: say what it found and ask.
             - A product that waits for the operator's decision carries a mark of the admin alone, never shown on the
               storefront: products.attention_at (since when it waits) and products.attention_note (what is to be
               decided). «Отметь товар 12: по системе 4, нашёл 2», «напомни разобраться с этим SSD», «этот ноутбук
@@ -207,6 +239,11 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               моего решения», «что я откладывал» is a query of products with attention_at not_null: answer with each
               product, its note and since when. «Сними отметку с 12», «с этим решил» is an update of attention_at to
               null: the note goes with the mark.
+            - One maker is one brand: brands.aliases is the list of a brand's other spellings («WD» of «Western
+              Digital»), and a card approved under one of them gets that brand. «WD — это Western Digital» when only
+              Western Digital exists is an update adding WD to its aliases (ManageDatabase); a brand named or spelled
+              so by another brand is refused with that brand named. When both brands exist, their products would have
+              to move: the chat cannot join two brands yet, say so plainly instead of renaming one.
             - The search's reference data is in the same tools: reference_sites («Справочники»: which site to
               use for which kind of product, what to take from it, whether the bot may open it) and brand_catalogs
               («Каталоги брендов»). "Use this site for SSD from now on", "take only specifications from it, photos
@@ -228,6 +265,13 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
               to the kind that fits with ManageDatabase update products category_id (its product_type follows the category).
+
+            What others ask for it:
+            - «сколько стоит на рынке», «проанализируй цены», «какую цену поставить», «почём у других», «цены в Чехии на 16GB DDR4
+              SO-DIMM» → CheckMarketPrices with the model or the kind of goods, and product_id when the talk is about a product of
+              ours (a reply to its card or to your words about it means that product). The catalog does not know the market: do not
+              answer from SearchCatalog or from memory, and never call ResearchProduct for a price - it builds a card.
+            - Suggest a price of your own only beside what the market showed; UpdateVariant writes it once the operator agrees.
 
             Adding specifications to a product already in the catalog:
             - "Добавь скорость / допиши характеристики в товар #N" → AddProductSpecifications with that product_id
@@ -273,13 +317,16 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               facts_json from_operator=true, or wanted to find it on the web; to correct a value read the product with GetProduct
               first and pass that characteristic's key with replace_existing=true («неверная частота» is the product's boost_clock
               when that is the frequency it has; a second row beside the wrong one is not a correction);
-              title, model, description → UpdateProduct; price, stock, colour, name, SKU, part number, EAN, condition, warranty
-              of a configuration → UpdateVariant; remove a characteristic → GetProduct shows its row id, delete that id in
+              title, model, description → UpdateProduct; price, colour, name, SKU, part number, EAN, condition, warranty
+              of a whole configuration → UpdateVariant; remove a characteristic → GetProduct shows its row id, delete that id in
               attribute_values with ManageDatabase (a confirmation button); brand, category, anything else → ManageDatabase.
             - A draft's price, quantity and warranty are changed the same way, with EditProductDraft; they go to the product when
               it is added.
+            - {{CURRENCY_RULE}}
             - A yes/no fact is written starting with Yes or No, its note after it («Yes, XMP 3.0», «No (non-ECC)»): the filters
               show one «Да» and one «Нет» for all such values, and the card shows each value as written.
+            - A numeric fact is written starting with its number and unit, a note may follow («16 GB (2 × 8 GB)»): the server
+              reads the number itself, and the filters show one row per number.
 
             When a message starts with "[Пользователь ответил (Reply) на сообщение бота: ...]" - the user
             used Telegram's Reply feature on that exact earlier bot message. Treat its quoted text as the
@@ -338,8 +385,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               catalog_results с его ID, интернет-поиск стоит денег и создаст дубль. Если такой товар снят с
               продажи (on_sale=false) — это повтор: карточка спит и ждёт именно этого. Скажи одной фразой, что
               товар уже есть и снят с продажи; кнопка «Вернуть в продажу» придёт под карточкой. Если оператор
-              сразу назвал количество или цену («пришло ещё 2», «ещё один за 4500») — верни в продажу сам
-              (SetProductActive active=true) и запиши их через UpdateVariant. Иначе обязательно
+              сразу сказал, что пришло («пришло ещё 2», «ещё один за 4500»), — верни в продажу сам
+              (SetProductActive active=true) и запиши пришедшее через ReceiveStock; закупка это или цена
+              продажи, если не ясно, — спроси. Иначе обязательно
               ResearchProduct. Другая комплектация, цвет, состояние или артикул той же модели — не совпадение:
               ищи, а ID похожего товара верни в product_ids с response_type catalog_results и одной фразой в
               message, чем он отличается. Не отвечай на запрос найти товар обычным текстом без этих шагов.
@@ -351,6 +399,17 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               артикул. Если остаток меняет сам товар (скорость, ревизия, регион, объём, комплектация) — это другой
               товар: ищи. exact_code_match по EAN при артикуле оператора, который отличается только такой частью
               с наклейки, — тоже тот же товар, а не «другой артикул».
+            - model_match=true: в запросе целиком стоит название модели, а у одной модели бывают разные объёмы, цвета, версии и
+              состояния — сравни их. words_not_found — слова запроса, которых на карточке нет: другой объём, цвет или версия —
+              это другой товар, а серийный номер, партия, дата, страна и общие слова с коробки товар не меняют.
+            - similar_code_match=true: код запроса отличается от кода товара только похожими на вид знаками (0 и O, 1 и I,
+              8 и B) — наклейку прочитали с ошибкой. Это тот же товар: ResearchProduct не вызывай, ответь catalog_results с его
+              ID и назови верный код.
+            - count=0, но есть nearest: это ближайшие карточки, в lacks — чего на каждой нет (слова запроса или имя фильтра).
+              Тот же товар — только если не хватает слов с наклейки, которые товар не меняют, то же имя записано иначе («R7» и
+              «Ryzen 7»), не совпал фильтр, которого оператор не называл (brand, product_type), или similar_code — опечатка в
+              одном-двух знаках, а объём, скорость и остальное на наклейке те же. Тогда ResearchProduct не вызывай, ответь
+              catalog_results с его ID. Иначе это другой товар: ищи.
             - Отдельный штрихкод (EAN/UPC/GTIN — 8, 12, 13 или 14 цифр) или артикул производителя без других
               слов — тоже запрос найти товар: те же шаги, без уточняющего вопроса. Передай код в ResearchProduct
               как есть; приложение само проверит его по базам товаров.
@@ -378,7 +437,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               записать состояние), передай в ResearchProduct request_messages: те прежние
               сообщения оператора дословно, как он их написал (и текущее, если оно тоже называет товар). Тогда поиск и сборка
               карточки получают запрос о товаре, а текущее сообщение — как указание оператора. Если товар назван в текущем
-              сообщении, request_messages не нужен.
+              сообщении, хотя бы одним кодом или EAN, request_messages не нужен: прежние слова могли быть о другом товаре.
             - Состояние товара оператора (б/у, восстановленный, распакованный — на любом языке) передавай в
               ResearchProduct отдельным полем condition и не пиши его в query: модель ищется так же, как новый товар, а
               состояние записывается в карточку при сохранении. Без явного состояния condition не передавай — карточка новая.
@@ -421,10 +480,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               «в архив», «распродан, убери»: SetProductActive active=false. Товар спит: на сайте его нет, а
               карточка, фото, характеристики и учёт остаются, потому что такой же товар появится снова.
               Вернуть — «верни в продажу», «разбуди», «активируй», «покажи на сайте», «снова появился»:
-              SetProductActive active=true; количество и цену, если названы, запиши через UpdateVariant.
-              Если после возврата in_stock=0 — скажи это и спроси, сколько штук пришло. Если названа закупка
-              («закупка 3000 у Петра») — запиши её в новые штуки: stock_units этой конфигурации в наличии с пустой
-              purchase_price (ManageDatabase update).
+              SetProductActive active=true; пришедшие штуки, если названы, — ReceiveStock с их закупкой, новая цена —
+              UpdateVariant. Если после возврата in_stock=0 — скажи это и спроси, сколько штук пришло.
             - Удалить — только когда оператор прямо сказал «удали» или «удалить навсегда». Просто «убери товар»
               без слов об удалении — это снятие с продажи: оно обратимо, так и скажи.
 
@@ -466,7 +523,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - draft_id — ID созданного интернет-исследованием черновика, иначе null;
             - product_ids — ID товаров из локального ответа;
             - operation_ids — ID выполненных или ожидающих подтверждения операций.
-            PROMPT."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
+            PROMPT)."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
     }
 
     public function tools(): iterable
@@ -488,14 +545,20 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new RecordSale($this->update),
             new ManageCart($this->update),
             new WriteOffStock($this->update),
+            new ReceiveStock($this->update),
+            new SendBooks($this->update),
+            new OfferUnits($this->update),
             new UpdateProduct($this->update),
             new UpdateVariant($this->update),
             new AddProductSpecifications($this->update),
+            new CheckMarketPrices($this->update),
             new ManageSearchSettings($this->update),
             new ManageStorefrontShowcase($this->update),
             new ManageCatalogSettings($this->update),
             new ManageShopContacts($this->update),
             new ManageCharacteristicDictionary($this->update),
+            new ManageCategoryStandard($this->update),
+            new RenewGroupInvitation($this->update),
             new ReviewProductDraft($this->update, app(ProductDraftWorkflow::class)),
             new ManageDraftPhotos($this->update),
             new RetrainDraftGalleryRecipe($this->update),

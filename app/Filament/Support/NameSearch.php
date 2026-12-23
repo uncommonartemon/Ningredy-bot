@@ -2,8 +2,7 @@
 
 namespace App\Filament\Support;
 
-use App\Services\Catalog\ProductSearch;
-use App\Services\Support\SqliteUnicode;
+use App\Services\Catalog\SearchWord;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -27,20 +26,15 @@ final class NameSearch
      */
     public static function apply(Builder $query, string $text, callable $names, array $with = []): Builder
     {
-        $words = array_map(SqliteUnicode::fold(...), ProductSearch::words($text));
+        $words = SearchWord::of($text);
         if ($words === []) {
             return $query;
         }
         $found = $query->getModel()->newQuery()->with($with)->get()
             ->filter(function (Model $record) use ($names, $words): bool {
-                $all = SqliteUnicode::fold(implode("\n", array_filter([...$names($record)], 'is_string')));
-                foreach ($words as $word) {
-                    if (! str_contains($all, $word)) {
-                        return false;
-                    }
-                }
+                $all = collect(array_filter([...$names($record)], 'is_string'));
 
-                return true;
+                return array_filter($words, fn (SearchWord $word): bool => ! $all->contains($word->matches(...))) === [];
             })->modelKeys();
 
         return $query->whereKey($found);

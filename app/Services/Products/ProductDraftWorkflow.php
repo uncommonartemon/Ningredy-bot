@@ -23,6 +23,8 @@ use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\AttributeKeeper;
 use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\Measure;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Telegram\TelegramCatalogDraftMedia;
 use App\Services\Telegram\TelegramCatalogEditor;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,6 +37,9 @@ class ProductDraftWorkflow
 {
     /** @var list<array{definition_id: int, value: string, unit: ?string, variant_id: ?int}> what the strict mode held back from the product being written */
     private array $heldBack = [];
+
+    /** @var array<string, string> characteristics the last write left out because they repeat a column and say otherwise: key => why */
+    private array $refused = [];
 
     private const FILTERABLE_ATTRIBUTE_KEYS = [
         'cpu', 'gpu', 'ram', 'storage', 'display', 'screen_size', 'refresh_rate',
@@ -102,8 +107,12 @@ class ProductDraftWorkflow
             }
             $label = (string) ($specification['name'] ?? $specification['label'] ?? (is_string($index) ? $index : ''));
             $supplied = $specification['key'] ?? null;
-            $rows[] = ['index' => $index, 'name' => $label, 'value' => (string) $value,
-                'key' => is_string($supplied) && preg_match('/^[a-z0-9_-]+$/', $supplied) === 1 ? $supplied : $this->canonicalAttributeKey($label)];
+            $key = is_string($supplied) && preg_match('/^[a-z0-9_-]+$/', $supplied) === 1 ? $supplied : $this->canonicalAttributeKey($label);
+            // The condition is never a characteristic (decision of 2026-12-19): no model is asked what to call it.
+            if ($key === RepeatedColumns::CONDITION) {
+                continue;
+            }
+            $rows[] = ['index' => $index, 'name' => $label, 'value' => (string) $value, 'key' => $key];
         }
 
         return $rows;
@@ -177,10 +186,19 @@ class ProductDraftWorkflow
             ->map(fn ($value): ?string => $value->definition?->key)->filter()->flip();
         $specifications = array_filter($specifications, fn (mixed $specification): bool => ! is_array($specification)
             || ! in_array($specification['key'] ?? null, $renamed, true) || ! $present->has($specification['key']));
+        $this->refused = [];
         $this->syncAttributes($product, $variant, $category, $specifications, variantScoped: $configuration !== null);
         FileCharacteristicValues::dispatch($product->id)->afterCommit();
 
-        return array_values(array_filter(array_map(fn (mixed $specification): ?string => is_array($specification) ? ($specification['key'] ?? null) : null, $specifications)));
+        // Only what was written: a characteristic that repeats a column and says otherwise was left out (refused()).
+        return array_values(array_filter(array_map(fn (mixed $specification): ?string => is_array($specification) ? ($specification['key'] ?? null) : null, $specifications),
+            fn (?string $key): bool => $key !== null && ! isset($this->refused[$key])));
+    }
+
+    /** @return array<string, string> what the last write left out because it repeats a column and says otherwise: key => why */
+    public function refused(): array
+    {
+        return $this->refused;
     }
 
     private function assertReadyForApproval(ProductDraft $draft, bool $acceptUnreconciled = false): void
@@ -254,10 +272,15 @@ class ProductDraftWorkflow
         array $verdicts = [],
     ): Product {
         $this->heldBack = [];
+        $this->refused = [];
 
         return DB::transaction(function () use ($draft, $reviewer, $telegramReviewerId, $acceptUnreconciled, $verdicts): Product {
             $draft = ProductDraft::query()->lockForUpdate()->with(['telegramUpdate', 'media'])->findOrFail($draft->id);
             $this->assertReadyForApproval($draft, $acceptUnreconciled);
+            // The search's text is cleaned once more, which changes nothing in a text cleaned before;
+            // a text a person wrote or edited is approved as written (decision of 2026-12-17). Taking
+            // sentences out does not undo the check of the card's facts.
+            $byPerson = $draft->describedByPerson();
             $normalizedDescription = $this->publicDescription->normalize([
                 'title' => $draft->title,
                 'model' => $draft->model,
@@ -265,8 +288,10 @@ class ProductDraftWorkflow
                 'description' => $draft->description,
                 'research_notes' => $draft->research_notes,
                 'specifications' => $draft->specifications,
-            ]);
-            $draft->update($normalizedDescription);
+                'translations' => $draft->translations,
+            ], $byPerson);
+            $byPerson ? $draft->update($normalizedDescription)
+                : ProductDraft::withReconciliationWrite(fn () => ProductDraft::withSearchText(fn () => $draft->update($normalizedDescription)));
             $productType = in_array($draft->product_type, ['laptop', 'desktop', 'component', 'other'], true)
                 ? $draft->product_type
                 : $this->guessProductType($draft);
@@ -417,18 +442,10 @@ class ProductDraftWorkflow
         });
     }
 
+    /** The brand the card names: one the catalog spells so, its other spellings included (decision of 2026-12-19). */
     private function resolveBrand(?string $name): ?Brand
     {
-        if (blank($name)) {
-            return null;
-        }
-
-        $slug = Str::slug($name);
-
-        return Brand::query()->firstOrCreate(
-            ['slug' => $slug ?: 'brand-'.sha1(Str::lower($name))],
-            ['name' => trim($name), 'is_active' => true],
-        );
+        return Brand::named($name);
     }
 
     private function uniqueSlug(ProductDraft $draft): string
@@ -566,6 +583,10 @@ class ProductDraftWorkflow
                 continue;
             }
             foreach ($product->variants()->whereKeyNot($variant->id)->get() as $sibling) {
+                // A colour that would say otherwise than the sibling's own column stays off it (decision of 2026-12-19).
+                if (RepeatedColumns::refusal($key, (string) $global->value, null, (int) $sibling->id) !== null) {
+                    continue;
+                }
                 $sibling->attributes()->firstOrCreate(['attribute_definition_id' => $global->attribute_definition_id], [
                     ...$global->only(['value', 'normalized_value', 'numeric_value', 'boolean_value', 'unit', 'translations']),
                     'product_id' => null,
@@ -603,7 +624,13 @@ class ProductDraftWorkflow
             if (in_array($attributeKey, $unchangedGlobalKeys, true)) {
                 continue;
             }
-            [$dataType, $numericValue, $unit] = $this->typedValue($attributeKey, (string) $rawValue);
+            // The condition is a column of each offer, never a characteristic (decision of 2026-12-19): not even its name is made.
+            if ($attributeKey === RepeatedColumns::CONDITION) {
+                $this->refused[$attributeKey] = (string) RepeatedColumns::refusal($attributeKey, (string) $rawValue, $product->id, null);
+
+                continue;
+            }
+            [$dataType, $unit] = $this->typeOf($attributeKey, (string) $rawValue);
             $isVariantAttribute = in_array($attributeKey, self::FILTERABLE_ATTRIBUTE_KEYS, true);
             $definition = AttributeDefinition::query()->firstOrCreate(
                 ['key' => $attributeKey],
@@ -622,9 +649,9 @@ class ProductDraftWorkflow
             // The category's standard writes the value (decision of 2026-11-13): the variant its example
             // names, a number with the characteristic's own unit («16гб» is «16 GB»).
             $rawValue = $standard->standardValue($definition, (string) $rawValue, $examples[$definition->id] ?? null);
-            if ($numericValue === null && $definition->data_type === 'number') {
-                [$dataType, $numericValue, $unit] = $this->numberByDefinition($definition, (string) $rawValue);
-            }
+            // A number keeps the characteristic's unit beside it; the value itself reads its cell and number (AttributeValue::read).
+            $unit = $definition->data_type === 'number' && Measure::read((string) $rawValue, null, $definition->default_unit) !== null
+                ? $definition->default_unit : null;
             // A characteristic without a group gets the one proposed for it, new or not (decision
             // of 2026-11-13); a group someone set stays.
             if ($definition->attribute_group_id === null && is_array($specification)) {
@@ -656,6 +683,14 @@ class ProductDraftWorkflow
             }
             $valueTranslations = array_filter(array_map(fn (array $items): ?string => $items[$attributeKey]['value'] ?? null, $translations));
             $belongsToVariant = $variantScoped || $isVariantAttribute;
+            // A colour or a brand that says otherwise than the card's own column is left out; the column stays the card's word.
+            $refusal = RepeatedColumns::refusal($definition->key, trim((string) $rawValue), $belongsToVariant ? null : $product->id,
+                $belongsToVariant ? $variant->id : null);
+            if ($refusal !== null) {
+                $this->refused[$definition->key] = $refusal;
+
+                continue;
+            }
             $current = ($belongsToVariant ? $variant->attributes() : $product->attributes())
                 ->where('attribute_definition_id', $definition->id)->first();
             if ($current !== null && trim((string) $current->value) === trim((string) $rawValue)) {
@@ -665,7 +700,7 @@ class ProductDraftWorkflow
                     fn (mixed $text): bool => is_string($text) && trim($text) !== ''), ...$valueTranslations];
             }
             $owner = $belongsToVariant ? $variant->attributes() : $product->attributes();
-            $typedFields = ['numeric_value' => $numericValue, 'unit' => $unit];
+            $typedFields = ['unit' => $unit];
             if ($variantScoped) {
                 $existing = $owner->where('attribute_definition_id', $definition->id)->first();
                 $suppliedUnit = is_array($specification) && array_key_exists('unit', $specification)
@@ -686,7 +721,6 @@ class ProductDraftWorkflow
                     'product_id' => $belongsToVariant ? null : $product->id,
                     'product_variant_id' => $belongsToVariant ? $variant->id : null,
                     'value' => trim((string) $rawValue),
-                    'normalized_value' => Str::lower(trim((string) $rawValue)),
                     ...$typedFields,
                     // Replaced, not merged, when the value is new: a translation of an
                     // older value must not survive next to a new English value.
@@ -782,41 +816,21 @@ class ProductDraftWorkflow
         };
     }
 
-    private function typedValue(string $key, string $value): array
+    /**
+     * The type and unit a new characteristic is created with: a number in its unit when its first value
+     * reads as one (`Measure`, decision of 2026-12-17), text otherwise. An existing characteristic keeps its own.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private function typeOf(string $key, string $value): array
     {
-        $numberKeys = ['ram', 'storage', 'screen_size', 'refresh_rate'];
-
-        if (! in_array($key, $numberKeys, true) || preg_match('/(\d+(?:[.,]\d+)?)/', $value, $matches) !== 1) {
-            return ['text', null, null];
-        }
-
-        $number = (float) str_replace(',', '.', $matches[1]);
-        $lower = Str::lower($value);
         $unit = match ($key) {
             'ram', 'storage' => 'GB',
             'screen_size' => 'inch',
             'refresh_rate' => 'Hz',
+            default => null,
         };
 
-        if ($key === 'storage' && Str::contains($lower, ['tb', 'тб'])) {
-            $number *= 1024;
-        }
-
-        return ['number', $number, $unit];
-    }
-
-    /** A value of a numeric definition: its first number in the definition's unit (terabytes become gigabytes). */
-    private function numberByDefinition(AttributeDefinition $definition, string $value): array
-    {
-        if (preg_match('/(\d+(?:[.,]\d+)?)/', $value, $matches) !== 1) {
-            return ['text', null, null];
-        }
-        $number = (float) str_replace(',', '.', $matches[1]);
-        $unit = $definition->default_unit;
-        if ($unit === 'GB' && Str::contains(Str::lower($value), ['tb', 'тб'])) {
-            $number *= 1024;
-        }
-
-        return ['number', $number, $unit];
+        return $unit !== null && Measure::read($value, null, $unit) !== null ? ['number', $unit] : ['text', null];
     }
 }

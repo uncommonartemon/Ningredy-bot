@@ -122,10 +122,14 @@ final class StorefrontHead
         $chain = CatalogLocales::contentChain($visitor);
         $translated = fn (mixed $translations): ?string => collect($chain)->map(fn (string $code): mixed => $translations[$code] ?? null)
             ->first(fn (mixed $value): bool => is_string($value) && trim($value) !== '');
-        $text = fn (string $field): ?string => $translated(collect((array) ($product->translations ?? []))->map(fn (mixed $texts): mixed => is_array($texts) ? ($texts[$field] ?? null) : null)->all());
+        // The name and the description as the page shows them, with the numbers as the reader writes them (decision of
+        // 2026-12-17). The stored description is the English source and is not shown: only a translation is.
+        $shown = LocalNumbers::fields($product->translations, ['title' => $product->title, 'description' => $product->description]);
+        $of = fn (mixed $translations, string $field): array => collect((array) $translations)->map(fn (mixed $texts): mixed => is_array($texts) ? ($texts[$field] ?? null) : null)->all();
+        $text = fn (string $field): ?string => $field === 'description' && $translated($of($product->translations, $field)) === null
+            ? null : $translated($of($shown, $field));
         // As attributeValue() and attributeUnit() in resources/js/i18n.js: a bare number gets its unit.
-        $fact = fn (array $value): string => $translated($value['translations'] ?? []) ?? trim((string) ($value['value'] ?? '')
-            .(preg_match('/^[\d\s.,]+$/', (string) ($value['value'] ?? '')) && filled($value['unit'] ?? null) ? ' '.$value['unit'] : ''));
+        $fact = fn (array $value): string => $translated($value['translations'] ?? []) ?? CategoryStandard::written((string) ($value['value'] ?? ''), $value['unit'] ?? null);
         $line = implode(' · ', array_filter([$this->price($price, $currency, $visitor), ...array_map($fact, $facts)], 'filled'));
         $own = $text('description');
         $name = $text('title') ?? $product->title;

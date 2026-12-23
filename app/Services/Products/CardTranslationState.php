@@ -2,11 +2,13 @@
 
 namespace App\Services\Products;
 
+use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Catalog\CategoryStandard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
@@ -100,56 +102,107 @@ final class CardTranslationState
         }
         $product->loadMissing(['variants.attributes.definition.group', 'attributes.definition.group', 'brand']);
         $items = [];
-        // A stored translation that could not stand as one counts as none: answers stored before
-        // the check (a Czech «один», the English description sent back) are asked for again.
         $add = function (string $id, string $kind, ?string $text, array $have, Model $target, ?string $field = null) use (&$items, $locales): void {
-            $text = trim((string) $text);
-            $lacking = array_values(array_filter($locales, fn (string $locale): bool => ! (is_string($have[$locale] ?? null)
-                && self::acceptable($kind, $text, $have[$locale], $locale))));
-            if ($lacking !== [] && self::isText($text)) {
-                $items[$id] = ['id' => $id, 'kind' => $kind, 'text' => $text, 'locales' => $lacking, 'target' => $target,
+            $lacking = self::lacking($kind, $text, $have, $locales);
+            if ($lacking !== []) {
+                $items[$id] = ['id' => $id, 'kind' => $kind, 'text' => trim((string) $text), 'locales' => $lacking, 'target' => $target,
                     'field' => $field, 'shared' => in_array($kind, self::SHARED_KINDS, true)];
             }
         };
-        $field = fn (?array $translations, string $name): array => collect($locales)
-            ->mapWithKeys(fn (string $locale): array => [$locale => $translations[$locale][$name] ?? null])->all();
-        $flat = fn (?array $translations): array => collect($locales)
-            ->mapWithKeys(fn (string $locale): array => [$locale => $translations[$locale] ?? null])->all();
 
-        $add('product.title', 'title', $product->title, $field($product->translations, 'title'), $product, 'title');
-        $add('product.description', 'description', $product->description, $field($product->translations, 'description'), $product, 'description');
+        foreach (self::cardTexts($product->title, $product->description, $product->translations) as $field => [$kind, $text, $have]) {
+            $add("product.{$field}", $kind, $text, $have, $product, $field);
+        }
         foreach ($product->variants as $variant) {
-            // The configuration every card starts with is named by the storefront in its own words.
-            if ($variant->name !== ProductVariant::DEFAULT_NAME) {
-                $add("variant.{$variant->id}.name", 'configuration', $variant->name, $field($variant->translations, 'name'), $variant, 'name');
+            foreach (self::configurationTexts($variant->name, $variant->color, $variant->translations) as $field => [$kind, $text, $have]) {
+                $add("variant.{$variant->id}.{$field}", $kind, $text, $have, $variant, $field);
             }
-            $add("variant.{$variant->id}.color", 'color', $variant->color, $field($variant->translations, 'color'), $variant, 'color');
         }
 
         /** @var Collection<int, AttributeValue> $values */
         $values = $product->attributes->concat($product->variants->flatMap->attributes);
         foreach ($values as $value) {
-            $add("value.{$value->id}", 'spec_value', self::valueText($value), $flat($value->translations), $value);
-            $definition = $value->definition;
-            if ($definition === null) {
-                continue;
-            }
-            // A definition keeps its English name among its translations; its label may be Russian.
-            $add("label.{$definition->id}", 'spec_name', ($definition->translations ?? [])[CatalogLocales::CONTENT_SOURCE] ?? $definition->label,
-                $flat($definition->translations), $definition);
-            if ($definition->group !== null) {
-                $add("group.{$definition->group->id}", 'group_name', $definition->group->name, $flat($definition->group->translations), $definition->group);
+            $add("value.{$value->id}", 'spec_value', self::valueText($value), $value->translations ?? [], $value);
+            foreach ($value->definition === null ? [] : self::names($value->definition) as $id => [$kind, $text, $have, $target]) {
+                $add($id, $kind, $text, $have, $target);
             }
         }
-        foreach ($this->categoryTrail($product, $categories) as $category) {
-            $add("category.{$category->id}", 'category_name', $category->name,
-                $category->translations->pluck('name', 'locale')->all(), $category);
+        foreach ($this->categoryTrail($product->category_id, $categories) as $category) {
+            $add("category.{$category->id}", 'category_name', $category->name, self::categoryNames($category), $category);
         }
         if ($product->brand instanceof Brand) {
-            $add("country.{$product->brand->id}", 'country_name', $product->brand->country, $flat($product->brand->country_translations), $product->brand);
+            $add("country.{$product->brand->id}", 'country_name', $product->brand->country, $product->brand->country_translations ?? [], $product->brand);
         }
 
         return $items;
+    }
+
+    /**
+     * The languages a text lacks; none when it is no text. A stored translation that could not stand as one counts as
+     * none: answers stored before the check (a Czech «один», the English description sent back) are asked for again.
+     *
+     * @param  array<string, mixed>  $have  what is stored, by language
+     * @param  list<string>  $locales
+     * @return list<string>
+     */
+    private static function lacking(string $kind, ?string $text, array $have, array $locales): array
+    {
+        $text = trim((string) $text);
+
+        return ! self::isText($text) ? [] : array_values(array_filter($locales, fn (string $locale): bool => ! (is_string($have[$locale] ?? null)
+            && self::acceptable($kind, $text, $have[$locale], $locale))));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $translations
+     * @return array<string, array{0: string, 1: ?string, 2: array<string, mixed>}> the field => its kind, text and translations
+     */
+    private static function cardTexts(?string $title, ?string $description, ?array $translations): array
+    {
+        return ['title' => ['title', $title, self::ofField($translations, 'title')],
+            'description' => ['description', $description, self::ofField($translations, 'description')]];
+    }
+
+    /**
+     * The configuration every card starts with is named by the storefront in its own words.
+     *
+     * @param  array<string, mixed>|null  $translations
+     * @return array<string, array{0: string, 1: ?string, 2: array<string, mixed>}> the field => its kind, text and translations
+     */
+    private static function configurationTexts(?string $name, ?string $color, ?array $translations): array
+    {
+        return [...($name === ProductVariant::DEFAULT_NAME ? [] : ['name' => ['configuration', $name, self::ofField($translations, 'name')]]),
+            'color' => ['color', $color, self::ofField($translations, 'color')]];
+    }
+
+    /**
+     * What a characteristic is read by: its name and its group's. A definition keeps its English name among its
+     * translations; its label may be Russian.
+     *
+     * @return array<string, array{0: string, 1: ?string, 2: array<string, mixed>, 3: Model}>
+     */
+    private static function names(AttributeDefinition $definition): array
+    {
+        $group = $definition->group;
+
+        return ["label.{$definition->id}" => ['spec_name', ($definition->translations ?? [])[CatalogLocales::CONTENT_SOURCE] ?? $definition->label,
+            $definition->translations ?? [], $definition],
+            ...($group === null ? [] : ["group.{$group->id}" => ['group_name', $group->name, $group->translations ?? [], $group]])];
+    }
+
+    /** @return array<string, string> */
+    private static function categoryNames(Category $category): array
+    {
+        return $category->translations->pluck('name', 'locale')->all();
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $translations
+     * @return array<string, mixed> one field of a card's translations, by language
+     */
+    private static function ofField(?array $translations, string $field): array
+    {
+        return array_map(fn (mixed $texts): mixed => is_array($texts) ? $texts[$field] ?? null : null, $translations ?? []);
     }
 
     /** Whether any text of the product a buyer can read lacks a shop language. */
@@ -159,7 +212,11 @@ final class CardTranslationState
     }
 
     /**
-     * Products with any text a buyer can read lacking a shop language, oldest first.
+     * Products with any text a buyer can read lacking a shop language, oldest first: those `missing()` finds something in.
+     *
+     * The texts of the products are read as plain rows (decision of 2026-12-22). The admin's list of products asks this every
+     * time it is drawn, for the count on its tab, and the whole catalog made into objects took longer than all the rest of
+     * the page. Which texts a card has and what lacking means is said once, above, for one card and for all of them.
      *
      * @return list<int>
      */
@@ -169,11 +226,48 @@ final class CardTranslationState
         if ($locales === []) {
             return [];
         }
-        $categories = Category::query()->with('translations')->get()->keyBy('id');
+        $lacks = function (array $texts) use ($locales): bool {
+            foreach ($texts as [$kind, $text, $have]) {
+                if (self::lacking($kind, $text, $have, $locales) !== []) {
+                    return true;
+                }
+            }
 
-        return Product::query()->with(['variants.attributes.definition.group', 'attributes.definition.group', 'brand'])->orderBy('id')->get()
-            ->filter(fn (Product $product): bool => $this->missing($product, $locales, $categories) !== [])
-            ->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+            return false;
+        };
+        $stored = fn (?string $json): array => $json === null ? [] : (array) json_decode($json, true);
+        // The names many products share are few: asked once each.
+        $categories = Category::query()->with('translations')->get()->keyBy('id');
+        $definitions = AttributeDefinition::query()->with('group')->get()->keyBy('id');
+        $unnamed = $definitions->map(fn (AttributeDefinition $definition): bool => $lacks(self::names($definition)))->all();
+        $kinds = $categories->map(fn (Category $category): bool => $lacks(array_map(fn (Category $step): array => ['category_name', $step->name, self::categoryNames($step)],
+            $this->categoryTrail($category->id, $categories))))->all();
+        $countries = Brand::query()->get()->mapWithKeys(fn (Brand $brand): array => [$brand->id => $lacks([['country_name', $brand->country, $brand->country_translations ?? []]])])->all();
+
+        $pending = [];
+        foreach (Product::query()->toBase()->orderBy('id')->get(['id', 'title', 'description', 'translations', 'category_id', 'brand_id']) as $product) {
+            $pending[(int) $product->id] = ($kinds[$product->category_id] ?? false) || ($countries[$product->brand_id] ?? false)
+                || $lacks(self::cardTexts($product->title, $product->description, $stored($product->translations)));
+        }
+        $productOf = [];
+        foreach (ProductVariant::query()->toBase()->get(['id', 'product_id', 'name', 'color', 'translations']) as $variant) {
+            $productOf[(int) $variant->id] = (int) $variant->product_id;
+            $pending[(int) $variant->product_id] = ($pending[(int) $variant->product_id] ?? false)
+                || $lacks(self::configurationTexts($variant->name, $variant->color, $stored($variant->translations)));
+        }
+        foreach (AttributeValue::query()->toBase()->get(['attribute_definition_id', 'product_id', 'product_variant_id', 'value', 'unit', 'translations']) as $value) {
+            $of = array_filter([(int) $value->product_id, $productOf[(int) $value->product_variant_id] ?? 0], fn (int $id): bool => ($pending[$id] ?? true) === false);
+            if ($of === []) {
+                continue;
+            }
+            $text = self::written($value->value, $value->unit, $definitions->get($value->attribute_definition_id)?->default_unit);
+            if (($unnamed[$value->attribute_definition_id] ?? false)
+                || (self::isText($text) && self::lacking('spec_value', $text, $stored($value->translations), $locales) !== [])) {
+                $pending = array_replace($pending, array_fill_keys($of, true));
+            }
+        }
+
+        return array_keys(array_filter($pending));
     }
 
     /**
@@ -222,25 +316,29 @@ final class CardTranslationState
      */
     public static function valueText(AttributeValue $value): string
     {
-        $text = trim((string) $value->value);
-        $unit = trim((string) ($value->unit ?: $value->definition?->default_unit));
+        return self::written($value->value, $value->unit, $value->definition?->default_unit);
+    }
 
-        return $unit !== '' && preg_match('/^[\d\s.,]+$/', $text) === 1 && preg_match('/\p{Cyrillic}/u', $unit) === 1
-            ? $text.' '.$unit : $text;
+    private static function written(?string $value, ?string $unit, ?string $own): string
+    {
+        $text = trim((string) $value);
+        $unit = trim((string) ($unit ?: $own));
+
+        return preg_match('/\p{Cyrillic}/u', $unit) === 1 ? CategoryStandard::written($text, $unit) : $text;
     }
 
     /**
-     * The product's category and the ones above it: the path and the tiles show their names.
+     * A product's category and the ones above it: the path and the tiles show their names.
      *
      * @param  Collection<int, Category>|null  $categories
      * @return list<Category>
      */
-    private function categoryTrail(Product $product, ?Collection $categories): array
+    private function categoryTrail(?int $category, ?Collection $categories): array
     {
         $trail = [];
         $find = fn (?int $id): ?Category => $id === null ? null
             : ($categories !== null ? $categories->get($id) : Category::query()->with('translations')->find($id));
-        for ($category = $find($product->category_id), $depth = 0; $category !== null && $depth < 8; $depth++) {
+        for ($category = $find($category), $depth = 0; $category !== null && $depth < 8; $depth++) {
             $trail[] = $category;
             $category = $category->parent_id === null ? null : $find((int) $category->parent_id);
         }

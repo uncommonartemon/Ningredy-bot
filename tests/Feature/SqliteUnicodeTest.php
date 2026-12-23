@@ -91,6 +91,22 @@ class SqliteUnicodeTest extends TestCase
         $this->assertTrue((bool) DB::selectOne('select 512 like ? as found', ['%51%'])->found);
     }
 
+    /** Decision of 2026-12-22: SQLite names REGEXP and leaves it out; the search of products asks it, as MySQL has it. */
+    public function test_an_expression_finds_a_text_by_what_it_says_itself(): void
+    {
+        $regexp = fn (mixed $value, ?string $expression): ?int => DB::selectOne('select ? regexp ? as found', [$value, $expression])->found;
+
+        $this->assertSame(1, $regexp('Оперативная ПАМЯТЬ', '(?i)память'));
+        $this->assertSame(0, $regexp('Оперативная ПАМЯТЬ', 'память'));
+        $this->assertSame(1, $regexp('DDR4-3200 / 16 GB', '(?<![0-9])16\\s?GB'));
+        $this->assertSame(0, $regexp('DDR4-3200 / 116 GB', '(?<![0-9])16\\s?GB'));
+        // A number is read as its text, nothing is compared with a missing value, a broken expression finds nothing.
+        $this->assertSame(1, $regexp(512, '^51'));
+        $this->assertNull($regexp(null, 'a'));
+        $this->assertNull($regexp('a', null));
+        $this->assertSame(0, $regexp('a', '(a'));
+    }
+
     public function test_lower_and_upper_change_the_case_of_any_letter(): void
     {
         $this->assertSame('пётр novák', DB::selectOne('select lower(?) as text', ['Пётр NOVÁK'])->text);

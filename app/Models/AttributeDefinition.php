@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Models\Concerns\GeneratesCatalogCode;
 use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\YesNo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class AttributeDefinition extends Model
 {
@@ -62,9 +64,49 @@ class AttributeDefinition extends Model
                     ->unique()->values()->all() ?: null;
             }
         });
+        // A new type or unit changes how every value of the characteristic reads (decision of 2026-12-17): a number of a
+        // text characteristic was no number, «1 TB» of one in GB is 1024. Its values are read again, in the save's own
+        // transaction (save()).
+        static::updated(function (AttributeDefinition $definition): void {
+            if ($definition->wasChanged(['data_type', 'default_unit'])) {
+                $definition->readValuesAgain();
+            }
+        });
         // The dictionary reads every characteristic once per request; any change makes it read them again.
         static::saved(fn () => app(AttributeDictionary::class)->forget());
         static::deleted(fn () => app(AttributeDictionary::class)->forget());
+    }
+
+    /** A save that changes the type or the unit writes the characteristic and its values read again, or nothing. */
+    public function save(array $options = []): bool
+    {
+        return $this->exists && $this->isDirty(['data_type', 'default_unit'])
+            ? DB::transaction(fn (): bool => parent::save($options))
+            : parent::save($options);
+    }
+
+    /**
+     * Every value read again by the rules of reading - its cell, answer and number - as this characteristic now is.
+     * Quietly, in chunks: nobody edited the values, and their texts stay as written (only a bare answer, «1» of a
+     * characteristic that became yes/no, is written as the catalog writes answers).
+     */
+    public function readValuesAgain(): void
+    {
+        $this->values()->chunkById(500, function ($values): void {
+            foreach ($values as $value) {
+                $value->read($this);
+                if ($value->isDirty()) {
+                    $value->timestamps = false;
+                    $value->saveQuietly();
+                }
+            }
+        });
+    }
+
+    /** Whether every value is an answer («Yes, 2 slots», «No», «1»): a characteristic is of the yes/no type only then. */
+    public function everyValueAnswers(): bool
+    {
+        return $this->values()->pluck('value')->every(fn (mixed $value): bool => YesNo::read((string) $value, digits: true) !== null);
     }
 
     public function categories(): BelongsToMany

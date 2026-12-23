@@ -134,6 +134,8 @@ ends or the next navigation will find two elements claiming one name.
 
 - Content max width 1540px, gutters `clamp(18px, 3.5vw, 54px)`.
 - Catalog: the filter rail stands beside the list above 900px (decision of 2026-12-05): it sticks under the header and scrolls by itself when it is longer than the window, its title and «reset» pinned at its top; a drawer at 900px and below. A rail in the page's flow ran far below a short list, and a value ticked low in it left the list above the window.
+- An option of the colour filter carries a 12px sample of the colour before its name (decision of 2026-12-22; `.colour-dot`, the
+  value comes from the server). It is data, not decoration: nothing else in the rail takes a colour of its own.
 - The catalog's list comes in portions (decision of 2026-12-05): Inertia's `<InfiniteScroll>`
   joins two by themselves, then a «show more» button takes over, so the foot of the page stays
   reachable. Its items are the direct children of the grid; keep it that way, or the address

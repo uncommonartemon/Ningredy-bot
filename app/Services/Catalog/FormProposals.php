@@ -66,8 +66,9 @@ class FormProposals
                     'unit' => $row['unit'] ?? null, 'variant_id' => $row['variant_id'] ?? null];
             }
         }
-        $candidates = array_filter($found, fn (array $row, int $id): bool => ! $form->has($id) && ! $identifiers->has($id) && ! $askedIds->has($id),
-            ARRAY_FILTER_USE_BOTH);
+        // The condition is a column of each offer, never a characteristic of a form (decision of 2026-12-19).
+        $candidates = array_filter($found, fn (array $row, int $id): bool => ! $form->has($id) && ! $identifiers->has($id) && ! $askedIds->has($id)
+            && $row['definition']->key !== RepeatedColumns::CONDITION, ARRAY_FILTER_USE_BOTH);
         if ($candidates === []) {
             return [];
         }
@@ -105,6 +106,12 @@ class FormProposals
 
             return 'Уже не актуально.';
         }
+        if ($definition->key === RepeatedColumns::CONDITION) {
+            // Asked before the condition stopped being a characteristic (decision of 2026-12-19).
+            $question->update(['status' => 'stale', 'answered_by' => $answeredBy, 'answered_at' => now()]);
+
+            return '✖️ «'.$payload['name'].'»: '.RepeatedColumns::refusal($definition->key, '', null, null);
+        }
         if (! $yes) {
             $question->update(['status' => 'declined', 'answered_by' => $answeredBy, 'answered_at' => now()]);
 
@@ -119,7 +126,10 @@ class FormProposals
                 'is_default' => true, 'example' => $payload['value'] ?? null, 'section' => $section,
                 'sort_order' => (int) (clone $links)->max('sort_order') + 1,
             ]]);
-            if (($payload['held'] ?? false) && ($product = Product::query()->find($payload['product_id'] ?? 0)) !== null) {
+            // A held value that repeats a column and says otherwise stays out; the characteristic still joins the form.
+            if (($payload['held'] ?? false) && ($product = Product::query()->find($payload['product_id'] ?? 0)) !== null
+                && RepeatedColumns::refusal($definition->key, (string) ($payload['value'] ?? ''), ($payload['variant_id'] ?? null) ? null : $product->id,
+                    ($payload['variant_id'] ?? null) ? (int) $payload['variant_id'] : null) === null) {
                 $typed = app(ManualProductAttributes::class)->normalize(['attribute_definition_id' => $definition->id,
                     'value' => (string) $payload['value'], 'unit' => $payload['unit'] ?? null]) ?? [];
                 AttributeValue::query()->updateOrCreate(

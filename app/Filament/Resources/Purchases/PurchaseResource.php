@@ -32,9 +32,6 @@ use Illuminate\Support\Number;
  */
 class PurchaseResource extends Resource
 {
-    /** The day a unit came in: the day of its purchase, or, when nobody wrote one, the day it was entered. */
-    public const string CAME_ON = 'COALESCE(purchased_at, created_at)';
-
     protected static ?string $model = StockUnit::class;
 
     protected static ?string $slug = 'purchases';
@@ -63,14 +60,14 @@ class PurchaseResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('variant.product'))
-            ->defaultSort(fn (Builder $query): Builder => $query->orderByRaw(self::CAME_ON.' desc')->orderByDesc('id'))
+            ->defaultSort(fn (Builder $query): Builder => $query->orderByRaw(StockUnit::CAME_ON.' desc')->orderByDesc('id'))
             ->columns([
                 TextColumn::make('came_on')->label(__('Дата'))
                     ->state(fn (StockUnit $record): mixed => $record->purchased_at ?? $record->created_at)->date('d.m.Y')
                     // Said plainly when the date is the day of entering, not of buying.
                     ->description(fn (StockUnit $record): ?string => $record->purchased_at === null ? __('день записи') : null)
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query
-                        ->orderByRaw(self::CAME_ON.($direction === 'desc' ? ' desc' : ' asc'))),
+                        ->orderByRaw(StockUnit::CAME_ON.($direction === 'desc' ? ' desc' : ' asc'))),
                 StockUnitResource::productColumn(),
                 // Where the item is now stands beside what it is; a sale shows its day and price under the badge,
                 // so the first screen answers the page's question without a scroll to the side.
@@ -99,9 +96,9 @@ class PurchaseResource extends Resource
                     ->schema([DatePicker::make('from')->label(__('С')), DatePicker::make('until')->label(__('По'))])->columns(2)
                     ->query(fn (Builder $query, array $data): Builder => $query
                         ->when(filled($data['from'] ?? null), fn (Builder $query): Builder => $query
-                            ->whereRaw(self::CAME_ON.' >= ?', [Carbon::parse($data['from'])->startOfDay()->toDateTimeString()]))
+                            ->whereRaw(StockUnit::CAME_ON.' >= ?', [Carbon::parse($data['from'])->startOfDay()->toDateTimeString()]))
                         ->when(filled($data['until'] ?? null), fn (Builder $query): Builder => $query
-                            ->whereRaw(self::CAME_ON.' < ?', [Carbon::parse($data['until'])->addDay()->startOfDay()->toDateTimeString()])))
+                            ->whereRaw(StockUnit::CAME_ON.' < ?', [Carbon::parse($data['until'])->addDay()->startOfDay()->toDateTimeString()])))
                     ->indicateUsing(fn (array $data): array => array_filter([
                         filled($data['from'] ?? null) ? __('С').' '.Carbon::parse($data['from'])->format('d.m.Y') : null,
                         filled($data['until'] ?? null) ? __('По').' '.Carbon::parse($data['until'])->format('d.m.Y') : null,

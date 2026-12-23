@@ -40,9 +40,10 @@ class ProductCardPayload
             'variant_id' => $variant?->id,
             'url' => '/products/'.$product->slug.($variant ? '?variant='.$variant->id : ''),
             'title' => $product->title,
-            // A card shows its name only; the description stays on the product's own page.
-            'translations' => array_filter(array_map(fn (mixed $text): array => array_intersect_key((array) $text, ['title' => true]),
-                array_replace_recursive($product->translations ?? [], $variant?->translations ?? []))),
+            // A card shows its name only; the description stays on the product's own page. Its numbers are written as each
+            // reader writes them (decision of 2026-12-17).
+            'translations' => LocalNumbers::fields(array_filter(array_map(fn (mixed $text): array => array_intersect_key((array) $text, ['title' => true]),
+                array_replace_recursive($product->translations ?? [], $variant?->translations ?? []))), ['title' => $product->title]),
             'condition' => $variant?->condition ?? 'new',
             'brand' => $product->brand?->name,
             'model' => $product->model,
@@ -64,19 +65,21 @@ class ProductCardPayload
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stock_status ?: 'unknown',
             'image' => $this->imageUrl($product, $variant),
-            'attributes' => self::shown(AttributePresentation::values($attributes), $keys = array_values((array) ($product->card_attribute_keys ?? []))),
+            'attributes' => self::shown(SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant),
+                $keys = array_values((array) ($product->card_attribute_keys ?? []))),
             'card_keys' => $keys,
         ];
     }
 
     /**
      * The characteristics a card shows (decision of 2026-12-05): the ones chosen for it, in
-     * their order, then the others in the order of the product's page, four in all. A card used
+     * their order, then the others in the order of the product's page, four in all; the brand and
+     * the codes the page says elsewhere are not among them (SaidOnce). A card used
      * to carry every characteristic with its translations - eight kilobytes a card, a third of a
      * megabyte for a portion - to show four. The order is the one `cardAttributes()` in
      * resources/js/attributeGroups.js gives, which still orders what arrives.
      *
-     * @param  list<array<string, mixed>>  $values  as AttributePresentation::values gives them
+     * @param  list<array<string, mixed>>  $values  as SaidOnce::characteristics gives them
      * @param  list<string>  $keys  the characteristics chosen for the card
      * @return list<array<string, mixed>>
      */
@@ -116,7 +119,7 @@ class ProductCardPayload
     /**
      * The words a cart's line and the cart's search name an offer by, beside the product's title: its own name unless it
      * is the default one (stored in Russian, named in the visitor's language by the page), its colour, and their
-     * translations.
+     * translations, with the numbers as each reader writes them (decision of 2026-12-17).
      *
      * @return array{name: ?string, is_base_configuration: bool, color: ?string, translations: array<string, array<string, string>>}
      */
@@ -126,8 +129,9 @@ class ProductCardPayload
             'name' => $variant->name,
             'is_base_configuration' => $variant->name === ProductVariant::DEFAULT_NAME,
             'color' => $variant->color,
-            'translations' => array_filter(array_map(fn (mixed $text): array => array_filter(array_intersect_key((array) $text, ['name' => true, 'color' => true]),
+            'translations' => LocalNumbers::fields(array_filter(array_map(fn (mixed $text): array => array_filter(array_intersect_key((array) $text, ['name' => true, 'color' => true]),
                 fn (mixed $value): bool => is_string($value) && trim($value) !== ''), (array) ($variant->translations ?? []))),
+                ['name' => $variant->name, 'color' => $variant->color]),
         ];
     }
 

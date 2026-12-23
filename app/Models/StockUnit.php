@@ -27,6 +27,9 @@ class StockUnit extends Model
 
     public const array STATUSES = [self::IN_STOCK, self::SOLD, self::WRITTEN_OFF];
 
+    /** The day a unit came in, for a query: the day of its purchase, or, when nobody wrote one, the day it was entered. */
+    public const string CAME_ON = 'COALESCE(purchased_at, created_at)';
+
     protected $fillable = [
         'product_variant_id', 'serial_number', 'purchase_price', 'purchased_at', 'supplier', 'purchase_document', 'note', 'status', 'sold_at', 'sold_price',
         'written_off_at', 'write_off_reason', 'product_title', 'currency',

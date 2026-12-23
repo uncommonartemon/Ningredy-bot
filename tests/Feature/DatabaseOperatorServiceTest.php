@@ -468,10 +468,11 @@ class DatabaseOperatorServiceTest extends TestCase
         $product = $this->product();
         $variant = $product->variants()->create(['sku' => 'LATE-ROW']);
         $variant->attributes()->create(['attribute_definition_id' => end($ids), 'value' => 'Text value']);
+        // Only the last characteristic has a value, and it is no answer: the yes/no type is refused there alone.
         $plan = $this->service()->prepare([
             ['action' => 'create', 'table' => 'attribute_groups', 'ref' => 'bulk', 'values' => ['name' => 'Must rollback']],
             ['action' => 'update', 'table' => 'attribute_definitions', 'selection' => ['ids' => $ids],
-                'values' => ['data_type' => 'number', 'attribute_group_id' => ['$ref' => 'bulk.id']]],
+                'values' => ['data_type' => 'boolean', 'attribute_group_id' => ['$ref' => 'bulk.id']]],
         ]);
         $this->rejected(fn () => $this->service()->execute($plan));
         $this->assertSame(1001, AttributeDefinition::query()->whereIn('id', $ids)->where('data_type', 'text')->whereNull('attribute_group_id')->count());

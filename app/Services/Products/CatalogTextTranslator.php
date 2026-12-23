@@ -4,7 +4,9 @@ namespace App\Services\Products;
 
 use App\Ai\Agents\CatalogTranslationAgent;
 use App\Models\AiRun;
+use App\Models\AttributeValue;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Ai\AiSettings;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -77,18 +79,20 @@ final class CatalogTextTranslator
     public function translate(Product $product): int
     {
         $languages = CatalogLocales::contentTranslations();
+        // What the shop has already translated is taken, not asked again (decision of 2026-12-19).
+        $filled = $this->fromTheShop($product, $this->cardItems($product));
+        $product = $filled > 0 ? ($product->fresh() ?? $product) : $product;
         $items = $this->cardItems($product);
         if ($items === []) {
             Cache::forget(self::askedKey($product->id));
 
-            return $this->mirrorIntoVariants($product->fresh(['variants']), array_keys($languages));
+            return $filled + $this->mirrorIntoVariants($product->fresh(['variants']), array_keys($languages));
         }
         // Asked now: until this request ends with everything filled, the scheduler does not ask
         // the same again for some hours. A failed call keeps the mark; a worker stopped
         // mid-call leaves it too, and the next catch-up after the wait asks again.
         Cache::put(self::askedKey($product->id), self::signature($items), now()->addHours(self::RETRY_AFTER_HOURS));
 
-        $filled = 0;
         $failure = null;
         foreach ($this->batches($items) as $batch) {
             try {
@@ -108,6 +112,97 @@ final class CatalogTextTranslator
         }
 
         return $filled;
+    }
+
+    /**
+     * One text has one translation (decision of 2026-12-19). The translator used to ask about every card by itself, and
+     * one value was translated into Czech seven ways, each paid for. Before a request, a text the shop has already
+     * translated takes that translation: a value of a characteristic from the same text of the same characteristic, a
+     * configuration's name or colour from the same text of any configuration. Of several the one used most wins, of
+     * those used equally the oldest; one that differs from the English text wins over one that repeats it. It is
+     * checked as an answer is (CardTranslationState::acceptable()) and written as one; what nothing answers is asked.
+     * Nothing already translated is touched: only the languages a text lacks are filled.
+     *
+     * @param  array<string, array<string, mixed>>  $items
+     */
+    private function fromTheShop(Product $product, array $items): int
+    {
+        $batch = [];
+        $answers = [];
+        foreach ($items as $id => $item) {
+            $known = match (true) {
+                $item['target'] instanceof AttributeValue => $this->valueTranslations($item['target'], $item['text']),
+                $item['target'] instanceof ProductVariant && in_array($item['field'], ['name', 'color'], true) => $this->variantTranslations($item['target'], (string) $item['field'], $item['text']),
+                default => [],
+            };
+            foreach ($item['locales'] as $locale) {
+                $best = collect($known[$locale] ?? [])
+                    ->filter(fn (array $use, string $text): bool => CardTranslationState::acceptable($item['kind'], $item['text'], $text, $locale))
+                    ->sortBy([
+                        fn (array $a, array $b): int => ($a['text'] === trim($item['text'])) <=> ($b['text'] === trim($item['text'])),
+                        fn (array $a, array $b): int => $b['uses'] <=> $a['uses'],
+                        fn (array $a, array $b): int => $a['oldest'] <=> $b['oldest'],
+                    ])->first();
+                if ($best !== null) {
+                    $answers[$id][$locale] = $best['text'];
+                }
+            }
+            if (isset($answers[$id])) {
+                $batch[$id] = ['entry' => ['id' => $id, 'kind' => $item['kind'], 'text' => $item['text'], 'locales' => $item['locales']], 'items' => [$item]];
+            }
+        }
+
+        return $batch === [] ? 0 : $this->write($product, $batch, $answers);
+    }
+
+    /**
+     * The translations other values of the same characteristic carry for the same text, by language.
+     *
+     * @return array<string, array<string, array{text: string, uses: int, oldest: int}>>
+     */
+    private function valueTranslations(AttributeValue $value, string $text): array
+    {
+        $known = [];
+        $others = AttributeValue::query()->with('definition')->where('attribute_definition_id', $value->attribute_definition_id)
+            ->whereKeyNot($value->id)->where('value', (string) $value->value)->whereNotNull('translations')->orderBy('id')->get()
+            ->filter(fn (AttributeValue $other): bool => CardTranslationState::valueText($other) === $text);
+        foreach ($others as $other) {
+            foreach ((array) $other->translations as $locale => $translation) {
+                self::count($known, (string) $locale, $translation, (int) $other->id);
+            }
+        }
+
+        return $known;
+    }
+
+    /**
+     * The translations other configurations carry for the same name or colour, by language.
+     *
+     * @return array<string, array<string, array{text: string, uses: int, oldest: int}>>
+     */
+    private function variantTranslations(ProductVariant $variant, string $field, string $text): array
+    {
+        $known = [];
+        $others = ProductVariant::query()->whereKeyNot($variant->id)->where($field, $text)->whereNotNull('translations')->orderBy('id')->get();
+        foreach ($others as $other) {
+            foreach ((array) $other->translations as $locale => $texts) {
+                self::count($known, (string) $locale, is_array($texts) ? ($texts[$field] ?? null) : null, (int) $other->id);
+            }
+        }
+
+        return $known;
+    }
+
+    /** @param  array<string, array<string, array{text: string, uses: int, oldest: int}>>  $known */
+    private static function count(array &$known, string $locale, mixed $translation, int $id): void
+    {
+        if (! is_string($translation) || trim($translation) === '') {
+            return;
+        }
+        $text = trim($translation);
+        $known[$locale][$text] ??= ['text' => $text, 'uses' => 0, 'oldest' => $id];
+        $known[$locale][$text]['uses']++;
+        $known[$locale][$text]['oldest'] = min($known[$locale][$text]['oldest'], $id);
     }
 
     /**

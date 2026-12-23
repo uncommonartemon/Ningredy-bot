@@ -37,6 +37,7 @@ use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\Measure;
 use App\Services\Catalog\YesNo;
 use App\Services\Products\CatalogEditRevision;
 use App\Services\Products\CatalogLocales;
@@ -47,7 +48,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -69,7 +69,12 @@ class DatabaseOperatorService
     /** Whether a batch named a characteristic, a group, a category or a brand's country anew. */
     private bool $renamed = false;
 
-    /** @return array<string, array{model: class-string<Model>, writable: array, create?: bool, delete?: bool, read?: array, reason?: string}> */
+    /**
+     * The tables of the chat. `refused` names a column that is read and never written, with why and what writes it instead:
+     * its refusal and the description of the table say the same words.
+     *
+     * @return array<string, array{model: class-string<Model>, writable: array, refused?: array<string, string>, create?: bool, delete?: bool, read?: array, reason?: string}>
+     */
     private function registry(): array
     {
         $text = 'nullable|string|max:255';
@@ -87,14 +92,18 @@ class DatabaseOperatorService
                 // The mark «ждёт решения» (decision of 2026-12-12): a note sets it, a null day takes it off with its note.
                 'attention_at' => 'nullable|date', 'attention_note' => 'nullable|string|max:1000',
             ]],
-            'product_variants' => ['model' => ProductVariant::class, 'writable' => [
-                'product_id' => $fk('products', false), 'name' => $text, 'sku' => $text, 'mpn' => $text, 'gtin' => $text,
-                'color' => $text, 'condition' => 'in:new,used,refurbished,open_box',
-                'price' => 'nullable|numeric|min:0|max:9999999999.99', 'compare_at_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                'currency' => 'string|regex:/^[A-Z]{3}$/', 'stock_status' => 'in:unknown,in_stock,out_of_stock,preorder',
-                'quantity' => $order, 'warranty_months' => 'nullable|integer|min:0|max:65535',
-                'is_default' => $bool, 'is_active' => $bool, 'translations' => $translations,
-            ]],
+            'product_variants' => ['model' => ProductVariant::class,
+                // The quantity is the number of units in stock (decision of 2026-12-12): one lowered here recorded a sale at the
+                // full price that nobody made, one raised here made items nothing was known of.
+                'refused' => ['quantity' => 'Количество не записывается: это число штук в наличии, оно следует за ними само. Пришедшие штуки, и первые у новой конфигурации, записывает ReceiveStock, проданные — RecordSale, ушедшие без продажи — WriteOffStock.'],
+                'writable' => [
+                    'product_id' => $fk('products', false), 'name' => $text, 'sku' => $text, 'mpn' => $text, 'gtin' => $text,
+                    'color' => $text, 'condition' => 'in:new,used,refurbished,open_box',
+                    'price' => 'nullable|numeric|min:0|max:9999999999.99', 'compare_at_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                    'currency' => 'string|regex:/^[A-Z]{3}$/', 'stock_status' => 'in:unknown,in_stock,out_of_stock,preorder',
+                    'warranty_months' => 'nullable|integer|min:0|max:65535',
+                    'is_default' => $bool, 'is_active' => $bool, 'translations' => $translations,
+                ]],
             'attribute_groups' => ['model' => AttributeGroup::class, 'writable' => [
                 'name' => 'required|string|max:255', 'translations' => $translations, 'sort_order' => $order, 'highlight_in_filters' => $bool,
             ]],
@@ -131,6 +140,8 @@ class DatabaseOperatorService
                 'name' => 'required|string|max:255', 'slug' => 'string|max:255', 'country' => $text,
                 'country_translations' => $translations,
                 'website_url' => 'nullable|url:http,https|max:2048', 'is_active' => $bool,
+                // Other spellings of the maker (decision of 2026-12-19): a card approved under one gets this brand.
+                'aliases' => 'nullable|array|max:100',
             ]],
             'product_sources' => ['model' => ProductSource::class, 'writable' => [
                 'product_id' => $fk('products', false), 'product_variant_id' => $fk('product_variants'),
@@ -174,7 +185,7 @@ class DatabaseOperatorService
             'customer_groups' => ['model' => CustomerGroup::class, 'writable' => [
                 'name' => 'required|string|max:255', 'is_active' => $bool, 'registration_open' => $bool,
                 'note' => 'nullable|string|max:2000', 'sort_order' => $order,
-            ]],
+            ], 'refused' => ['invite_code' => 'Код ссылки не записывается: его делает магазин. Новую ссылку вместо прежней даёт RenewGroupInvitation.']],
             // A group's price is a price (decision of 2026-12-19): zero is none, and no row means the ordinary price.
             'customer_group_prices' => ['model' => CustomerGroupPrice::class, 'writable' => [
                 'customer_group_id' => $fk('customer_groups', false), 'product_variant_id' => $fk('product_variants', false),
@@ -195,16 +206,18 @@ class DatabaseOperatorService
                 'cart_id' => $fk('carts', false), 'product_variant_id' => $fk('product_variants', false),
                 'quantity' => 'integer|min:1|max:'.CartItem::MOST,
             ]],
-            // The shop's own books (operator, 2026-11-11): one row per physical item. Rows appear
-            // and leave with the configuration's quantity, so they are changed here, not created.
-            'stock_units' => ['model' => StockUnit::class, 'create' => false, 'writable' => [
-                'serial_number' => $text, 'purchase_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                'purchased_at' => 'nullable|date', 'supplier' => $text, 'purchase_document' => 'nullable|string|max:120', 'note' => 'nullable|string|max:2000',
-                'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
-                'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
-                // A write-off says when and why (decision of 2026-12-12); written by WriteOffStock, corrected here.
-                'written_off_at' => 'nullable|date', 'write_off_reason' => $text,
-            ]],
+            // The shop's own books (operator, 2026-11-11): one row per physical item. Rows appear with a
+            // purchase and leave with a sale or a write-off, each a tool of its own, so they are changed here, not created.
+            'stock_units' => ['model' => StockUnit::class, 'create' => false,
+                'action_reason' => 'Штука не создаётся строкой: пришедшие штуки записывает ReceiveStock (сколько, закупка, серийные номера), ушедшие — RecordSale или WriteOffStock.',
+                'writable' => [
+                    'serial_number' => $text, 'purchase_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                    'purchased_at' => 'nullable|date', 'supplier' => $text, 'purchase_document' => 'nullable|string|max:120', 'note' => 'nullable|string|max:2000',
+                    'status' => [Rule::in(StockUnit::STATUSES)], 'sold_at' => 'nullable|date',
+                    'sold_price' => 'nullable|numeric|min:0|max:9999999999.99',
+                    // A write-off says when and why (decision of 2026-12-12); written by WriteOffStock, corrected here.
+                    'written_off_at' => 'nullable|date', 'write_off_reason' => $text,
+                ]],
             // Deals (decision of 2026-12-06): a sale is written by the sale tool and goes away when its units
             // go back to the stock, so here it is read and completed - the buyer, the payment, the paper.
             'sales' => ['model' => Sale::class, 'create' => false, 'delete' => false,
@@ -254,6 +267,7 @@ class DatabaseOperatorService
                     'query', ($entry['create'] ?? true) ? 'create' : null, 'update', ($entry['delete'] ?? true) ? 'delete' : null,
                 ])),
                 'columns' => $this->columns($name, $entry), 'writable_columns' => array_keys($entry['writable']),
+                ...(isset($entry['refused']) ? ['refused_columns' => $entry['refused']] : []),
                 'column_details' => $this->columnDetails($name, $entry),
                 'validation' => array_map(fn ($rules): array => array_map(fn ($rule): string => (string) $rule, is_array($rules) ? $rules : explode('|', $rules)), $entry['writable']),
                 'reason' => $entry['reason'] ?? 'Проверки связей, переводов и подтверждений применяются сервером. ID, даты и доказательства не редактируются.',
@@ -578,6 +592,9 @@ class DatabaseOperatorService
     private function validateValues(string $table, array $values, string $action, array $refs): void
     {
         $entry = $this->entry($table);
+        // A column that something else writes is refused with that said, not as an unknown one.
+        $refused = array_intersect_key($entry['refused'] ?? [], $values);
+        $this->assert($refused === [], (string) array_key_first($refused), implode(' ', $refused));
         $this->assert(array_diff(array_keys($values), array_keys($entry['writable'])) === [], 'values', 'Колонка защищена или не существует. Сначала вызовите описание таблиц; подтверждения, ID, даты и служебные поля не меняются произвольно.');
         $validated = $values;
         foreach ($values as $column => $value) {
@@ -783,24 +800,23 @@ class DatabaseOperatorService
         if ($row instanceof AttributeDefinition && $row->exists && $row->isDirty('is_variant')) {
             $this->assert(! $row->values()->exists(), 'is_variant', 'Область характеристики со значениями меняется только с явным переносом самих значений.');
         }
-        if ($row instanceof AttributeDefinition && $row->exists && $row->isDirty('data_type')) {
-            $this->assert(! $row->values()->exists(), 'data_type', 'Тип характеристики со значениями меняется только с явным преобразованием значений.');
+        if ($row instanceof AttributeDefinition && $row->exists && $row->isDirty('data_type') && $row->data_type === 'boolean') {
+            // A new type or unit reads the values again (AttributeDefinition::readValuesAgain, decision of 2026-12-17), so text
+            // and number change places freely. A yes/no characteristic takes only answers: a value that is none would stay there
+            // as a text nobody can tick.
+            $this->assert($row->everyValueAnswers(), 'data_type', 'Тип «Да/нет» только для характеристики, все значения которой начинаются с Yes или No (или равны 1 или 0).');
         }
         if ($row instanceof AttributeValue) {
             $this->assert((bool) $row->product_id !== (bool) $row->product_variant_id, 'owner', 'Значение принадлежит либо товару, либо одной комплектации.');
             $definition = AttributeDefinition::query()->findOrFail($row->attribute_definition_id);
             $this->assert((bool) $definition->is_variant === (bool) $row->product_variant_id, 'owner', 'Область значения должна совпадать с областью характеристики.');
-            if ($row->isDirty('value')) {
-                $row->normalized_value = Str::lower(trim($row->value));
-                if (! array_key_exists('numeric_value', $values)) {
-                    $row->numeric_value = $definition->data_type === 'number' && is_numeric($row->value) ? $row->value : null;
-                }
-            }
-            // The answer is the value's own: the value reads it again on saving, whoever writes (AttributeValue::saving),
-            // so a boolean_value given beside a value that says otherwise would not stay. «1» and «0» only for a yes/no type.
+            // The cell, the answer and the number are the value's own: the value reads them again on saving, whoever writes
+            // (AttributeValue::read), so a normalized_value, numeric_value or boolean_value given beside a value that says
+            // otherwise would not stay. «1» and «0» are answers only of a yes/no type.
             $row->boolean_value = YesNo::read((string) $row->value, digits: $definition->data_type === 'boolean');
             if ($definition->data_type === 'number') {
-                $this->assert(is_numeric($row->numeric_value), 'numeric_value', 'Для числовой характеристики нужно числовое значение.');
+                $this->assert(Measure::read((string) $row->value, $row->unit, $definition->default_unit) !== null, 'value',
+                    'Значение числовой характеристики начинается с одного числа: «16 GB», «3.4 GHz», «16 GB (2 × 8 GB)».');
             }
             if ($definition->data_type === 'boolean') {
                 $this->assert($row->boolean_value !== null, 'boolean_value', 'Значение логической характеристики начинается с Yes или No (или равно 1 или 0).');

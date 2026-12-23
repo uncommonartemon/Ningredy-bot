@@ -46,8 +46,9 @@ class SearchProductTextEvidence implements Tool
         // ProductCardAssembly), the assembly agent's step limit bounds it.
         $time = app(ProductSearchTimeBudget::class);
         $updateId = $this->updateId ?? $draft?->telegram_update_id;
-        if (! $draft || $draft->status !== 'pending_review' || $draft->telegramUpdate?->cancel_requested_at
-            || app(ProductSearchCancellation::class)->isCancelled($updateId)) {
+        // The request that asks is the one that may be stopped. The draft's first request keeps its mark for good, and a
+        // draft shown by the guardian got no evidence from any search continued after it.
+        if (! $draft || $draft->status !== 'pending_review' || app(ProductSearchCancellation::class)->isCancelled($updateId)) {
             return json_encode(['found' => false, 'reason' => 'draft is no longer active']);
         }
         if ($this->enforceSearchBudget && app(ProductSearchCostBudget::class)->exceeded($updateId)) {
@@ -126,8 +127,7 @@ class SearchProductTextEvidence implements Tool
                 fn (array $fact): bool => ! app(ProductSourcePriority::class)->isBlockedUrl($fact['source_url'])));
             $run->update(['status' => 'completed', 'completed_at' => now()]);
             $draft->refresh();
-            if ($draft->status !== 'pending_review' || $draft->telegramUpdate()->value('cancel_requested_at')
-                || app(ProductSearchCancellation::class)->isCancelled($updateId)) {
+            if ($draft->status !== 'pending_review' || app(ProductSearchCancellation::class)->isCancelled($updateId)) {
                 return json_encode(['found' => false, 'reason' => 'cancelled']);
             }
             if (! hash_equals($inputFingerprint, hash('sha256', json_encode(

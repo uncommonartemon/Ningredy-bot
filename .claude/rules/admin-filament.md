@@ -12,6 +12,7 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - A resource extends `App\Filament\Resources\LocalizedResource`: it writes a page title with one capital letter, as Russian does, instead of capitalising every word.
 - Labels are Russian strings passed through `__()`. Every new string needs its English, Czech and Ukrainian line in `lang/en.json`, `lang/cs.json`, `lang/uk.json`; `ship-module` has a script that adds them without touching existing lines.
 - Lists that have natural states open on tabs with counts (`getTabs()`), not on a status filter.
+- What is drawn with every page does not read the whole catalog into objects (decision of 2026-12-22): a count on a tab reads plain rows (`CardTranslationState::pendingProductIds()`), and choices that every row of a repeater shares are read once (`AttributeDictionary::inGroups()`), not once per row.
 - One definition per repeated control. A field or action used in several forms lives in `app/Filament/Support/` or `app/Filament/Schemas/` and is called from each place (`SupplierSelect`, `ProductSaleActions`, `ProductCommercialAction`).
 
 ## What the operator expects
@@ -29,6 +30,7 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - A row's menu and the menu of a selection cut a label longer than about twenty letters. Name the action shortly, as the tab or state it leads to, and say the rest in the window's heading (`ProductAttentionActions`). A header of a page holds seven worded buttons in one line; one more is an icon with a hint.
 - A repeater's row actions (`extraItemActions`, the bin) are drawn once per row with `['item' => key]`: `visible()` can read that row and show a button on some rows only (`SaleAction::idOfRow()`).
 - A table repeater shares its width by what the cells hold. A `Select` with a button of its own shrinks to one letter in a line unless its column is given a width (`TableColumn::width()`); a second word in a row's buttons costs the same width, so the rarer action is the row's icon with a hint.
+- The window «Цена и состояние» is one, for the product's page and for ticked units: its fields and its line saying what will happen are `OfferAction::offer()` and `outcomeOf()`. A new place that sells items otherwise calls them; it does not write its own.
 - A product's characteristics live at two levels, and the form has a table for each (`ProductAttributeFields::forProduct()` above the configurations, `make()` inside each). A field that reads or writes characteristics must handle both, or the bot's values - nearly all of them product-level - drop out of sight again.
 - A `Select` validates its value against its options. A value typed elsewhere must be in the list first (`Supplier::named()`), also in tests.
 - `fillForm()` replaces the fields' own defaults: a field left out of the array opens empty, required or not. Put every default into that array (`SaleAction::state()`).
@@ -43,4 +45,5 @@ The admin is built from Filament's own parts, on purpose (decision of 2026-11-11
 - Test a page with `Livewire::test()` on the page class: visibility of each action for each state, then the action itself and what it wrote.
 - `AdminEveryButtonTest` presses every button of every resource. A new resource or page is covered by it automatically; run it after adding actions, because an action that moves a record to another tab changes what later presses see.
 - Read an action's modal text from the action (`getModalDescription()`), not from rendered HTML.
+- The title and the body of a notification are read as HTML. Several lines go through `NoticeLines::body()`, one line of data through `e()`: a value like «< 5 ms» loses its beginning otherwise, and lines joined with a line break run together.
 - Removing a filter's chip resets only the fields that are visible. A field of a filter form that can stop being offered while it holds a value stays visible and keeps that value among its options, or the value goes on filtering with no way to take it off (`CharacteristicsFilter`).

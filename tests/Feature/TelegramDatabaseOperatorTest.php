@@ -6,20 +6,28 @@ use App\Ai\Agents\ServerAssistantAgent;
 use App\Ai\Tools\DescribeDatabase;
 use App\Ai\Tools\ManageDatabase;
 use App\Ai\Tools\QueryDatabase;
+use App\Ai\Tools\ReceiveStock;
 use App\Jobs\ProcessTelegramMessage;
 use App\Models\AiOperation;
 use App\Models\AppSetting;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
+use App\Models\Category;
+use App\Models\Product;
 use App\Models\ProductDraft;
+use App\Models\ProductVariant;
+use App\Models\Sale;
+use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\AiErrorPresenter;
+use App\Services\DatabaseOperator\DatabaseOperatorService;
 use App\Services\Telegram\TelegramClient;
 use App\Services\Telegram\TelegramDatabaseOperator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -188,6 +196,62 @@ class TelegramDatabaseOperatorTest extends TestCase
         $tables = json_decode($overview, true, flags: JSON_THROW_ON_ERROR)['tables'];
         $this->assertFalse($tables['app_settings']['readable']);
         $this->assertArrayNotHasKey('column_details', $tables['attribute_definitions']);
+    }
+
+    /**
+     * The quantity is the number of units in stock (decision of 2026-12-12). Lowered by the database tool it recorded a
+     * sale at the full price that nobody made, raised it made items nothing was known of; only the instructions forbade it.
+     */
+    public function test_a_quantity_is_read_and_never_written_and_the_refusal_names_what_writes_it(): void
+    {
+        $product = Product::query()->create(['title' => 'Samsung PM9A1 512 GB', 'status' => 'published', 'is_active' => true,
+            'category_id' => Category::query()->where('slug', 'ssd')->value('id'), 'product_type' => 'component']);
+        $variant = $product->variants()->create(['condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'quantity' => 2,
+            'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true]);
+        $update = $this->update();
+        $lower = [['action' => 'update', 'table' => 'product_variants', 'selection' => ['ids' => [$variant->id]], 'values' => ['price' => 900, 'quantity' => 1]]];
+        $raise = [['action' => 'create', 'table' => 'product_variants', 'values' => ['product_id' => $product->id, 'condition' => 'used', 'quantity' => 5]]];
+
+        foreach ([$lower, $raise] as $commands) {
+            $refused = $this->manage($update, $commands);
+            $this->assertFalse($refused['ok']);
+            foreach (['ReceiveStock', 'RecordSale', 'WriteOffStock'] as $tool) {
+                $this->assertStringContainsString($tool, $refused['error']);
+            }
+        }
+        // A batch is written whole or not at all: the price beside the quantity stayed too, and nothing was sold or made.
+        $this->assertSame(['1000.00', 2, 2], [$variant->fresh()->price, $variant->fresh()->quantity, StockUnit::query()->inStock()->count()]);
+        $this->assertSame([1, 0], [ProductVariant::query()->count(), Sale::query()->count()]);
+
+        // A plan that waited for its confirmation since before the refusal is not carried out either.
+        $service = app(DatabaseOperatorService::class);
+        $plan = $service->prepare([['action' => 'update', 'table' => 'product_variants', 'selection' => ['ids' => [$variant->id]], 'values' => ['price' => 900]]]);
+        $plan['commands'][0]['values']['quantity'] = 0;
+        $this->assertThrows(fn () => $service->execute($plan), ValidationException::class, 'WriteOffStock');
+        $this->assertSame(['1000.00', 2], [$variant->fresh()->price, $variant->fresh()->quantity]);
+
+        // It stays readable, and the description of the table says why it is not written, in the words of the refusal.
+        $rows = json_decode((string) (new QueryDatabase($update))->handle(new Request(['table' => 'product_variants',
+            'selection_json' => '{"filters":[{"column":"quantity","operator":">","value":1}]}', 'columns' => ['id', 'quantity']])), true, flags: JSON_THROW_ON_ERROR)['rows'];
+        $this->assertSame([['id' => $variant->id, 'quantity' => 2]], $rows);
+        foreach (['', 'product_variants'] as $asked) {
+            $table = json_decode((string) (new DescribeDatabase($update))->handle(new Request(['table' => $asked])), true, flags: JSON_THROW_ON_ERROR)['tables']['product_variants'];
+            $this->assertContains('quantity', $table['columns']);
+            $this->assertNotContains('quantity', $table['writable_columns']);
+            $this->assertSame(['quantity' => $refused['error']], $table['refused_columns']);
+        }
+        $this->assertFalse($table['column_details']['quantity']['writable']);
+        // How many of a thing a cart holds is another quantity, and is written as before.
+        $this->assertContains('quantity', $service->describe()['tables']['cart_items']['writable_columns']);
+
+        // A new configuration is made without one, and its first items come as every item comes.
+        $created = $this->manage($update, [['action' => 'create', 'table' => 'product_variants',
+            'values' => ['product_id' => $product->id, 'condition' => 'used', 'price' => 700]]]);
+        $this->assertTrue($created['ok']);
+        $used = ProductVariant::query()->findOrFail($created['commands'][0]['ids'][0]);
+        $this->assertSame([0, 0], [(int) $used->quantity, $used->stockUnits()->count()]);
+        $received = json_decode((string) (new ReceiveStock($update))->handle(new Request(['ref' => 'variant:'.$used->id, 'quantity' => 2, 'purchase_price' => 400])), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([2, 2, ProductVariant::IN_STOCK], [$received['received'], $used->fresh()->quantity, $used->fresh()->stock_status]);
     }
 
     public function test_query_database_reads_long_unicode_cell_without_truncation_and_enforces_scope(): void

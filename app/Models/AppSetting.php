@@ -27,4 +27,16 @@ class AppSetting extends Model
             ['value' => $value],
         );
     }
+
+    /**
+     * The address the shop is reached by from outside, when one is set and is a web address: what a link sent to somebody
+     * begins with. The admin may be opened by an address nobody else can reach, and the bot's worker is opened by none.
+     */
+    public static function publicAddress(): ?string
+    {
+        $base = rtrim((string) static::valueFor(self::TELEGRAM_PROXY_URL, (string) config('services.telegram.proxy_url')), '/');
+
+        return filter_var($base, FILTER_VALIDATE_URL) !== false
+            && in_array(strtolower((string) parse_url($base, PHP_URL_SCHEME)), ['http', 'https'], true) ? $base : null;
+    }
 }

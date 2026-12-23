@@ -20,6 +20,8 @@ use WeakMap;
  * - LIKE ignores the case of any letter and the diacritics of Latin letters, and takes «ё» for
  *   «е»; «й» and «ї» stay letters of their own. Wildcards and ESCAPE mean what they mean in SQLite.
  * - LOWER and UPPER change the case of any letter and nothing else.
+ * - REGEXP, which SQLite names and leaves out, reads an expression as MySQL does: what is said about letters and case is
+ *   said in the expression itself (`SearchWord`, decision of 2026-12-22).
  *
  * MySQL's usual collations already compare this way, so the same query finds the same rows on
  * either database.
@@ -72,6 +74,7 @@ final class SqliteUnicode
         $create = method_exists($pdo, 'createFunction') ? $pdo->createFunction(...) : $pdo->sqliteCreateFunction(...);
         $deterministic = defined('Pdo\Sqlite::DETERMINISTIC') ? constant('Pdo\Sqlite::DETERMINISTIC') : 2048;
         $create('like', self::like(...), -1, $deterministic);
+        $create('regexp', self::regexp(...), 2, $deterministic);
         $create('lower', fn (mixed $value): mixed => is_string($value) ? mb_strtolower($value, 'UTF-8') : $value, 1, $deterministic);
         $create('upper', fn (mixed $value): mixed => is_string($value) ? mb_strtoupper($value, 'UTF-8') : $value, 1, $deterministic);
         // Names are ordered by the rules of the language they are read in (decision of 2026-12-05):
@@ -124,6 +127,12 @@ final class SqliteUnicode
         $unicode = mb_check_encoding($text, 'UTF-8');
 
         return (int) self::matches($text, $unicode ? $letters : $bytes, $open, $loose, $unicode);
+    }
+
+    /** `value REGEXP expression`, as SQLite calls it: the expression comes first. One that cannot be read finds nothing. */
+    public static function regexp(mixed $expression, mixed $value): ?int
+    {
+        return $expression === null || $value === null ? null : (int) (@preg_match("\x01".$expression."\x01u", (string) $value) === 1);
     }
 
     /**
@@ -273,7 +282,7 @@ final class SqliteUnicode
      * A folded word as an expression that finds it however it is written in the text: a Latin
      * letter with any of its diacritics, in one sign or with the mark apart, and «е» also as «ё».
      */
-    private static function anyWriting(string $word): string
+    public static function anyWriting(string $word): string
     {
         if (self::$writings === null) {
             $writings = [];

@@ -74,6 +74,19 @@ class SearchFailureSaverTest extends TestCase
         $this->assertSentText('отправляю черновик');
     }
 
+    public function test_the_draft_it_says_it_sends_is_sent_though_money_for_the_search_is_left(): void
+    {
+        [$update, $draft] = $this->failedSearch();
+        $draft->update(['images_staged_at' => now(), 'specifications_reconciled_source_url' => $draft->primary_source_url,
+            'gallery_status' => 'missing', 'gallery_search_stop_reason' => 'exhausted']);
+
+        (new ProcessTelegramMessage($update->id))->failed(new RuntimeException('Worker lost after the card was ready'));
+
+        $this->assertSentText('отправляю черновик');
+        $this->assertSentText('Информация собрана; фото не найдены.');
+        Queue::assertNotPushed(ContinueDraftGallerySearch::class);
+    }
+
     public function test_a_configuration_failure_is_not_resumed_but_the_saved_draft_is_still_delivered(): void
     {
         [$update] = $this->failedSearch();

@@ -340,8 +340,11 @@ class CategoryStandard
 
     /**
      * A value written the way the category's standard says: one of the example's variants when
-     * the value names exactly one of them, a number with the characteristic's unit spaced and
-     * spelled as the characteristic spells it. Anything else stays as it was written.
+     * the value names exactly one of them, a bare number of a characteristic of the type `number`
+     * as the catalog writes it (`Measure`, decision of 2026-12-17: «3.40 GHz» is «3.4 GHz», «16гб»
+     * is «16 GB», «15.6 inches» is «15.6 in»). A text is its own row of a filter, and its example
+     * says how it is written: only its unit is spaced and spelled as there, «28 Gbps» and «1000 W»
+     * stay. Anything else - a number with a note included - stays as it was written.
      */
     public function standardValue(AttributeDefinition $definition, string $value, ?string $example): string
     {
@@ -353,12 +356,12 @@ class CategoryStandard
             return YesNo::bare($variant) && YesNo::read($value) !== null ? $value : $variant;
         }
         $unit = trim((string) ($definition->default_unit ?: self::unitOf($example)));
-        if ($unit !== '' && preg_match('/^(\d+(?:[.,]\d+)?)\s*(\p{L}+)$/u', $value, $match) === 1
-            && self::sameUnit($match[2], $unit)) {
-            return $match[1].' '.$unit;
+        if ($unit !== '' && $definition->data_type === 'number') {
+            return Measure::written($value, null, $unit) ?? $value;
         }
 
-        return $value;
+        return $unit !== '' && preg_match('/^(\d+(?:[.,]\d+)?)\s*(\p{L}+)$/u', $value, $match) === 1 && Measure::sameUnit($match[2], $unit)
+            ? $match[1].' '.$unit : $value;
     }
 
     /**
@@ -418,15 +421,6 @@ class CategoryStandard
         return preg_match('/^\s*\d+(?:[.,]\d+)?\s*(\p{L}+)\s*$/u', (string) $example, $match) === 1 ? $match[1] : '';
     }
 
-    /** The same unit written in Latin or Cyrillic letters, in any case: «гб» is «GB». */
-    private static function sameUnit(string $written, string $unit): bool
-    {
-        $latin = fn (string $text): string => strtr(mb_strtolower($text), ['гб' => 'gb', 'мб' => 'mb', 'тб' => 'tb', 'кб' => 'kb', 'ггц' => 'ghz',
-            'мгц' => 'mhz', 'гц' => 'hz', 'вт' => 'w', 'в' => 'v', 'мм' => 'mm', 'г' => 'g', 'дюйм' => 'inch', 'шт' => 'pcs']);
-
-        return $latin($written) === $latin($unit);
-    }
-
     private static function name(AttributeDefinition $definition, string $locale): string
     {
         $name = $definition->translations[$locale] ?? null;
@@ -436,21 +430,23 @@ class CategoryStandard
 
     /**
      * The category's products against its form: how many fields each has, which it lacks and
-     * which are written off the standard. At most 200 products, the newest first.
+     * which are written off the standard, the newest first. At most `$most` products, all of them
+     * with null. The names are the admin's, in its interface language, unless a language is given.
      *
      * @return list<array{id: int, title: string, filled: int, total: int, missing: list<string>, inexact: list<string>}>
      */
-    public function productReport(Category $category): array
+    public function productReport(Category $category, ?int $most = 200, ?string $locale = null): array
     {
         $form = $this->form($category);
         if ($form->isEmpty()) {
             return [];
         }
-        // Read in the admin's category page: names in its interface language.
+        $names = $form->mapWithKeys(fn (AttributeDefinition $definition): array => [$definition->key => $locale === null
+            ? (string) LocalizedName::of($definition) : self::name($definition, $locale)]);
         $report = [];
-        $products = Product::query()->whereIn('category_id', $this->treeIds($category))->with(['attributes.definition', 'variants.attributes.definition'])
-            ->latest('id')->limit(200)->get();
-        foreach ($products as $product) {
+        $products = Product::query()->whereIn('category_id', $this->treeIds($category))
+            ->with(['attributes.definition', 'variants.attributes.definition'])->lazyByIdDesc(200);
+        foreach ($most === null ? $products : $products->take($most) as $product) {
             $values = [];
             foreach ($product->attributes->concat($product->variants->flatMap->attributes) as $value) {
                 if ($value->definition !== null) {
@@ -463,9 +459,9 @@ class CategoryStandard
                 $value = $values[$definition->key] ?? null;
                 $variants = self::variants($definition->pivot->example);
                 if ($value === null) {
-                    $missing[] = (string) LocalizedName::of($definition);
+                    $missing[] = $names[$definition->key];
                 } elseif ($variants !== [] && self::variant($value, $variants) === null) {
-                    $inexact[] = LocalizedName::of($definition).' «'.mb_substr($value, 0, 30).'»';
+                    $inexact[] = $names[$definition->key].' «'.mb_substr($value, 0, 30).'»';
                 }
             }
             $report[] = ['id' => (int) $product->id, 'title' => (string) $product->title, 'filled' => $form->count() - count($missing),
@@ -477,11 +473,13 @@ class CategoryStandard
 
     /**
      * The values of the category's products brought to the form's standard, as a card being
-     * written would be: what changes, and with $apply the change itself.
+     * written would be: what changes, and with $apply the change itself. With `$only` - the
+     * values a person chose, by their ids - nothing else is written or told.
      *
-     * @return list<array{product: int, name: string, from: string, to: string}>
+     * @param  list<int>|null  $only
+     * @return list<array{value: int, product: int, name: string, from: string, to: string}>
      */
-    public function standardizeValues(Category $category, bool $apply): array
+    public function standardizeValues(Category $category, bool $apply, ?array $only = null): array
     {
         $form = $this->form($category)->keyBy('id');
         if ($form->isEmpty()) {
@@ -492,15 +490,22 @@ class CategoryStandard
         $values = DB::table('attribute_values')->leftJoin('product_variants', 'product_variants.id', '=', 'attribute_values.product_variant_id')
             ->whereIn('attribute_values.attribute_definition_id', $form->keys())
             ->whereIn(DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id)'), $productIds)
-            ->select(['attribute_values.id', 'attribute_values.attribute_definition_id', 'attribute_values.value',
-                DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id) as product')])->get();
+            ->when($only !== null, fn ($query) => $query->whereIn('attribute_values.id', $only))
+            ->select(['attribute_values.id', 'attribute_values.attribute_definition_id', 'attribute_values.value', 'attribute_values.product_id',
+                'attribute_values.product_variant_id', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id) as product')])
+            ->orderBy('product')->orderBy('attribute_values.id')->get();
         foreach ($values as $row) {
             $definition = $form[$row->attribute_definition_id];
             $standard = $this->standardValue($definition, (string) $row->value, $definition->pivot->example);
             if ($standard === (string) $row->value) {
                 continue;
             }
-            $changes[] = ['product' => (int) $row->product, 'name' => self::name($definition, CatalogLocales::telegramCardLocale()),
+            // A brand or a colour that would then say otherwise than its column is left as it stands (decision of 2026-12-19).
+            if (RepeatedColumns::refusal($definition->key, $standard, $row->product_id === null ? null : (int) $row->product_id,
+                $row->product_variant_id === null ? null : (int) $row->product_variant_id) !== null) {
+                continue;
+            }
+            $changes[] = ['value' => (int) $row->id, 'product' => (int) $row->product, 'name' => self::name($definition, CatalogLocales::telegramCardLocale()),
                 'from' => (string) $row->value, 'to' => $standard];
             if ($apply && ($value = AttributeValue::query()->find($row->id)) !== null) {
                 // Written as an operator's value is: typed by its characteristic; its translations are made again.
@@ -510,7 +515,7 @@ class CategoryStandard
         }
         if ($apply) {
             foreach (array_unique(array_column($changes, 'product')) as $productId) {
-                TranslateProductText::dispatch($productId);
+                TranslateProductText::dispatch($productId)->afterCommit();
             }
         }
 
@@ -523,13 +528,17 @@ class CategoryStandard
         return Category::treeIdsBySlug((string) $category->slug) ?: [(int) $category->id];
     }
 
-    /** A value as a card shows it: the unit after the number unless the value already names it. */
+    /**
+     * A value as a card shows it: a bare number with its unit after it, any other value as it is written («1 TB» of a
+     * characteristic in GB, «16 GB (2 × 8 GB)»), so a unit is never written twice. The one place in PHP that puts a unit
+     * after a value; `attributeUnit()` in resources/js/i18n.js does the same on the page.
+     */
     public static function written(string $value, ?string $unit): string
     {
         $value = trim($value);
         $unit = trim((string) $unit);
 
-        return $unit === '' || Str::contains(mb_strtolower($value), mb_strtolower($unit)) ? $value : trim($value.' '.$unit);
+        return $unit === '' || preg_match('/^[0-9\s.,]+$/u', $value) !== 1 ? $value : $value.' '.$unit;
     }
 
     private static function required(string $importance): bool

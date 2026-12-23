@@ -110,7 +110,8 @@ class TelegramInteractivePanelTest extends TestCase
             'started_at' => now(),
             'completed_at' => now(),
         ]);
-        $draft = ProductDraft::query()->create([
+        // The search's own text, written as research writes it: approval may clean it, a person's text it would not.
+        $draft = ProductDraft::withSearchText(fn (): ProductDraft => ProductDraft::query()->create([
             'telegram_update_id' => $sourceUpdate->id,
             'ai_run_id' => $run->id,
             'requested_by_telegram_user_id' => '12345',
@@ -126,7 +127,7 @@ class TelegramInteractivePanelTest extends TestCase
             'confidence' => 0.8,
             'primary_source_url' => 'https://example.com/product',
             'specifications_reconciled_source_url' => 'https://example.com/product',
-        ]);
+        ]));
         Storage::disk('public')->put("drafts/{$draft->id}/photo-1.webp", $this->jpeg());
         $draft->media()->create([
             'disk' => 'public',

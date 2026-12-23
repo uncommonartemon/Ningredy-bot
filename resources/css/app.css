@@ -144,6 +144,9 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .filter-section--attribute-group .filter-section__content .filter-section__content { padding-left: 14px; }
 .check-row, .radio-row { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 35px; color: #d4d4df; font-size: 13px; line-height: 1.4; cursor: pointer; }
 .check-row span, .radio-row span { overflow-wrap: anywhere; }
+/* A sample of a plain colour beside its name (decision of 2026-12-22). The ring keeps black visible on the panel. */
+.colour-dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .34); vertical-align: -1px; }
+.filter-option--unavailable .colour-dot { opacity: .45; }
 .check-row small, .radio-row small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A long list of options unfolds in place under its first five. */
 .filter-more { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 2px; padding: 4px 0; border: 0; color: var(--accent); background: none; font-size: 13px; font-weight: 600; }

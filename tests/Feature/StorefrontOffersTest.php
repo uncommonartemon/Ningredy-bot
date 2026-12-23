@@ -225,7 +225,8 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame([1, 1, 0], [$count($column('condition'), 'new'), $count($column('condition'), 'used'), $count($column('condition'), 'refurbished')]);
         $this->assertSame([1, 1, 0], [$count($column('stock'), 'in_stock'), $count($column('stock'), 'preorder'), $count($column('stock'), 'out_of_stock')]);
         $memory = collect($facets['attributes'])->firstWhere('key', 'ram')['options'] ?? [];
-        $this->assertSame([1, 1, 0], [$count($memory, '16'), $count($memory, '8'), $count($memory, '32')]);
+        // A bare number of a characteristic in GB is the row of that many GB (decision of 2026-12-17).
+        $this->assertSame([1, 1, 0], [$count($memory, '16 gb'), $count($memory, '8 gb'), $count($memory, '32 gb')]);
         $this->assertSame([1000, 2000], [(int) $facets['price']['min'], (int) $facets['price']['max']]);
         // Nor does the list find the model by the hidden offer.
         $this->assertSame(0, $this->props('/catalog?condition[]=refurbished')['products']['total']);
@@ -316,7 +317,9 @@ class StorefrontOffersTest extends TestCase
                 'price' => 18990.0, 'compare_at_price' => 19990.0, 'own_price' => false, 'id' => $only->id, 'name' => null,
                 'is_base_configuration' => false, 'sku' => '21JK0083CK', 'mpn' => null, 'gtin' => null, 'color' => 'Black', 'condition' => 'new',
                 'translations' => [], 'currency' => 'CZK', 'stock_status' => 'in_stock', 'quantity' => 2, 'warranty_months' => 24,
-                'is_default' => true, 'attributes' => [$ram], 'media_variant_id' => null,
+                'is_default' => true, 'attributes' => [$ram],
+                // Nothing here repeats a column, and the SKU stands beside the price (decision of 2026-12-18).
+                'said' => [], 'codes' => ['model' => 'ThinkPad E14 Gen 5', 'mpn' => null, 'gtin' => null], 'media_variant_id' => null,
             ]],
             'sources' => [],
         ], $this->page($product));

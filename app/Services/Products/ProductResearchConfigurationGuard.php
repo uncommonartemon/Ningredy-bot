@@ -2,6 +2,7 @@
 
 namespace App\Services\Products;
 
+use App\Services\ProductSearch\Codes\ProductCodeLookup;
 use App\Services\ProductSearch\Research\ResearchSourceRoles;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -17,6 +18,8 @@ class ProductResearchConfigurationGuard
         'cpu', 'gpu', 'ram', 'storage', 'display', 'screen_size',
         'refresh_rate', 'color', 'pack_count', 'module_count',
     ];
+
+    private const string SIZE = '/(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(gb|tb|гб|тб)(?![\p{L}\d]|\/s)/iu';
 
     /**
      * @param  string  $request  what the operator wrote (message, label, query); used only when a code of theirs was observed nowhere
@@ -37,8 +40,10 @@ class ProductResearchConfigurationGuard
         $issues = [];
 
         if (! $identity && ! $this->hasObservedFullModel($data) && ! $this->hasObservedConfiguredProduct($data)
-            && ! $this->hasLabelCodeWithObservedSibling($data, $specifications)) {
-            $issues[] = 'The selected identity is unresolved: provide an observed reusable SKU/MPN/GTIN or selected_identity with the full model, single_product scope, observed source URL and verbatim excerpt. A family title, source publisher type, or letters and digits alone cannot identify one configuration. Keep useful sources and facts; missing identity evidence is not not_found. A product its maker sells only through a configurator, with no code for the whole machine, is selected as one concrete configuration: basis=configured_product, observed_model the line as the page names it, model the line plus the chosen processor, memory and storage, and those options in specifications as installed values.';
+            && ! $this->hasLabelCodeWithObservedSibling($data, $specifications)
+            && ! $this->hasObservedLineInTheAskedSize($data, $specifications, $request)) {
+            $issues[] = 'The selected identity is unresolved: provide an observed reusable SKU/MPN/GTIN or selected_identity with the full model, single_product scope, observed source URL and verbatim excerpt. A family title, source publisher type, or letters and digits alone cannot identify one configuration. Keep useful sources and facts; missing identity evidence is not not_found. A product its maker sells only through a configurator, with no code for the whole machine, is selected as one concrete configuration: basis=configured_product, observed_model the line as the page names it, model the line plus the chosen processor, memory and storage, and those options in specifications as installed values.'
+                .' A part that a page sells in several sizes without a code of its own is the line in the one size the operator asked for: basis=full_model, model the line plus that size, both in the excerpt, the size in specifications.';
         }
         // With a code already identifying the product, an honestly family-scoped
         // observation is provenance, not a second blocker (live #430: operator
@@ -156,6 +161,49 @@ class ProductResearchConfigurationGuard
     }
 
     /**
+     * A barcode the operator typed names one product, and it decides (decision of 2026-12-22). Live #962: «4719331355494 EAN»
+     * came with an earlier question about an RTX 5070; Icecat and the shops named an RTX 5080 at once, and the research built
+     * the 5070 all the same, with the barcode listed as a mismatch. The words around a barcode may come from another message
+     * or from memory, the digits stand on the box.
+     *
+     * @param  list<array<string, mixed>>  $entries  what the code databases know about the codes of the request
+     * @return array<string, mixed>|null the entry this answer disagrees with, its `barcode` as the operator typed it
+     */
+    public function barcodeConflict(array $data, array $entries, string $typedByOperator): ?array
+    {
+        $codes = fn (mixed $text): array => array_map(fn (string $code): string => str_pad($code, 14, '0', STR_PAD_LEFT), ProductCodeLookup::gtins((string) $text));
+        // One product may carry several barcodes: any of its own is the same thing.
+        $ofEntry = fn (array $entry): array => array_merge(...array_map($codes, [$entry['code'] ?? '', ...array_values((array) ($entry['gtins'] ?? []))]));
+        $entries = collect($entries)->map(fn (array $entry): array => [...$entry, 'barcode' => collect(ProductCodeLookup::gtins($typedByOperator))
+            ->first(fn (string $typed): bool => array_intersect($codes($typed), $ofEntry($entry)) !== [])])->whereNotNull('barcode');
+        if (($data['status'] ?? null) !== 'found' || $entries->isEmpty()) {
+            return null;
+        }
+        $chosen = collect($data['specifications'] ?? [])
+            ->filter(fn (mixed $row): bool => is_array($row) && preg_match('/^(?:ean|upc|gtin|barcode)/', (string) ($row['key'] ?? '')) === 1)
+            ->flatMap(fn (array $row): array => $codes($row['value'] ?? ''))->all();
+        // Two barcodes in one message: the product of either is what was asked for.
+        if ($entries->contains(fn (array $entry): bool => array_intersect($chosen, $ofEntry($entry)) !== [])
+            || ($chosen === [] && data_get($data, 'code_lookup_verdict.decision') !== 'ignored')) {
+            return null;
+        }
+        // A database entry can be wrong: the agent then keeps its product and lists the barcode here, and the operator reads that.
+        $unconfirmed = $codes(implode(' ', array_filter((array) ($data['unconfirmed_operator_codes'] ?? []), is_string(...))));
+
+        return $entries->first(fn (array $entry): bool => array_intersect($codes($entry['barcode']), $unconfirmed) === []);
+    }
+
+    /** What the agent is asked when its answer is another product than the barcode's. */
+    public static function barcodeQuestion(array $entry): string
+    {
+        return 'The operator typed the barcode '.$entry['barcode'].', and '.($entry['source'] ?? 'a product database').' names it «'.($entry['title'] ?? 'another product')
+            .'»; this answer is another product. A barcode names one product, the one on the box in the operator\'s hands, while the words beside it may come from'
+            .' an earlier message or from memory. Select the product of the barcode: the barcode in its ean row, code_lookup_verdict used, and the words that do not'
+            .' fit it in request_differences (requirement model or configuration). Only when pages show that the database entry is wrong, keep your product, list the'
+            .' barcode in unconfirmed_operator_codes and say why in research_notes.';
+    }
+
+    /**
      * Real-world spec text for one exact SKU is full of "up to", "or", and
      * "depending" that describe how one fixed component behaves - "GPU
      * Boost up to 175W", "refresh rate up to 240Hz", "PD or DP over
@@ -258,6 +306,45 @@ class ProductResearchConfigurationGuard
             && self::containsTokens($excerpt, $line)
             && self::extendsLine(self::comparable($model), $line)
             && $options->count() >= 2;
+    }
+
+    /**
+     * A part sold in several sizes on one page, without a code of its own: the page names the
+     * line once and the sizes beside it («CH SN530 / 560 SSD 1TB 512GB»). Live #872 found two such
+     * pages and refused its own honest answer twice, because the model and its size do not stand
+     * side by side there - no card. The line and the size a person asked for are one product: the
+     * choice among the sizes is theirs, the page offers it, the card holds it as a fact. A whole
+     * machine of one size still comes with other processors and memory (see above).
+     *
+     * @param  Collection<string, array<string, mixed>>  $specifications
+     */
+    private function hasObservedLineInTheAskedSize(array $data, Collection $specifications, string $request): bool
+    {
+        $model = self::comparable((string) ($data['model'] ?? ''));
+        $identity = $data['selected_identity'] ?? null;
+        $sizes = self::sizes($model);
+        if (($data['product_type'] ?? null) !== 'component' || count($sizes) !== 1 || $this->ambiguous($model) || ! is_array($identity)
+            || ($identity['model_scope'] ?? null) !== 'single_product' || trim((string) ($identity['reason'] ?? '')) === '') {
+            return false;
+        }
+        $line = Str::squish((string) preg_replace(self::SIZE, ' ', $model));
+        $excerpt = self::comparable((string) ($identity['source_excerpt'] ?? ''));
+
+        // A line is told from a maker's name by its number: «SN530», «970 EVO».
+        return preg_match('/\d/', $line) === 1
+            && is_array(self::identitySource($data, $identity))
+            && self::containsTokens($excerpt, $line) && self::containsTokens(self::comparable((string) ($identity['observed_model'] ?? '')), $line)
+            && in_array($sizes[0], self::sizes($excerpt), true) && in_array($sizes[0], self::sizes($request), true)
+            && $specifications->contains(fn (array $row): bool => self::sizes((string) data_get($row, 'value', '')) === $sizes);
+    }
+
+    /** @return list<string> the capacities a text names, written one way: «512 ГБ» and «512GB» are «512gb» */
+    private static function sizes(string $text): array
+    {
+        preg_match_all(self::SIZE, $text, $found, PREG_SET_ORDER);
+
+        return array_values(array_unique(array_map(fn (array $size): string => str_replace(',', '.', $size[1])
+            .(in_array(mb_strtolower($size[2]), ['tb', 'тб'], true) ? 'tb' : 'gb'), $found)));
     }
 
     /** The source the identity cites, when it may identify the selected product. */

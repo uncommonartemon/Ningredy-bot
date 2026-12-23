@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Catalog\AttributeDictionary;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -21,6 +22,9 @@ class AttributeGroup extends Model
             // A language's field left empty in the admin is no name at all: the bot fills it later.
             $group->translations = array_filter($group->translations ?? [], fn (mixed $name): bool => is_string($name) && trim($name) !== '') ?: null;
         });
+        // The dictionary holds every characteristic with its group.
+        static::saved(fn () => app(AttributeDictionary::class)->forget());
+        static::deleted(fn () => app(AttributeDictionary::class)->forget());
     }
 
     protected function casts(): array

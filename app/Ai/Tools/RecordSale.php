@@ -128,7 +128,7 @@ class RecordSale implements Tool
                     'candidates' => [self::candidate($found[0])]];
             } elseif ($variant === null || ($kind === 'variant' && (int) $variant->quantity < $quantity)) {
                 $problems[] = ['ref' => $ref, 'reason' => 'not_in_stock',
-                    'hint' => 'There are fewer items in stock than were sold. Say so; when more really came in, the quantity is raised first.',
+                    'hint' => 'There are fewer items in stock than were sold. Say so; when more really came in, they are received first (ReceiveStock).',
                     'candidates' => [self::candidate($found[0])]];
             } elseif ($currency !== '' && $currency !== strtoupper((string) $variant->currency)) {
                 $problems[] = ['ref' => $ref, 'reason' => 'other_currency',

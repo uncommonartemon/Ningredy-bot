@@ -69,7 +69,7 @@ class StorefrontHome
         return Product::query()->visibleInCatalog()->with([
             'category:id,name,slug',
             'category.translations:id,category_id,locale,name',
-            'brand:id,name,country',
+            'brand:id,name,slug,aliases,country',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
             // Chosen and written as the catalog's cards are: the cheapest offer, «from» when there are more prices.
             'variants' => fn ($query) => $query->offered()->with('attributes.definition.group')->cheapestFirst(),

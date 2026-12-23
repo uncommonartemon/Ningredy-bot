@@ -4,6 +4,7 @@ namespace App\Services\Ai;
 
 use App\Ai\Agents\ProductImageDiscoveryAgent;
 use App\Ai\Agents\ProductResearchAgent;
+use App\Ai\Tools\AnswersTogether;
 use App\Exceptions\ProductSearchCancelled;
 use App\Services\ProductSearch\Research\InvalidResearchResponse;
 use Closure;
@@ -258,6 +259,17 @@ class StreamingProductResearch
      */
     private function runTools(array $toolCalls, array $tools, ?callable $onActivity, string $invocationId): array
     {
+        foreach ($tools as $tool) {
+            if ($tool instanceof AnswersTogether) {
+                try {
+                    $tool->prepare(collect($toolCalls)->where('name', ToolNameResolver::resolve($tool))
+                        ->map(fn (ToolCall $call): Request => new Request($call->arguments))->values()->all());
+                } catch (Throwable $exception) {
+                    // Only a head start: every call is still answered below, one after another.
+                    report($exception);
+                }
+            }
+        }
         $results = [];
         foreach ($toolCalls as $call) {
             $tool = collect($tools)->first(fn (Tool $tool): bool => ToolNameResolver::resolve($tool) === $call->name);

@@ -86,7 +86,9 @@ final class CatalogLocales
     /**
      * The translations a product's text is read from for a visitor, first found wins: the
      * visitor's language when the bot translates into it, then the shop's main language. The
-     * stored text, in English, comes after them. The same chain as `contentChain` in
+     * stored text, in English, comes after them. English stands in the chain for an English
+     * visitor only, for the maps that hold it: numbers set for every reader (`LocalNumbers`,
+     * `Measure::labels()`), never a stored translation. The same chain as `contentChain` in
      * resources/js/i18n.js, so the server orders and describes by what the page shows.
      *
      * @return list<string>
@@ -94,10 +96,10 @@ final class CatalogLocales
     public static function contentChain(string $visitor): array
     {
         $made = array_keys(self::contentTranslations());
-        $main = collect(self::storefrontLocales())->first(fn (string $code): bool => in_array($code, $made, true)) ?? 'en';
-        $first = in_array($visitor, $made, true) ? $visitor : $main;
+        $main = collect(self::storefrontLocales())->first(fn (string $code): bool => in_array($code, $made, true)) ?? self::CONTENT_SOURCE;
+        $first = $visitor === self::CONTENT_SOURCE || in_array($visitor, $made, true) ? $visitor : $main;
 
-        return array_values(array_diff(array_unique([$first, $main]), ['en']));
+        return array_values(array_unique([$first, $main]));
     }
 
     /** The language a card is shown in to the operator in Telegram: a translation the bot makes, or the source. */
@@ -111,6 +113,38 @@ final class CatalogLocales
 
         return collect(self::OPERATOR_READS)->first(fn (string $locale): bool => in_array($locale, $made, true))
             ?? $made[0] ?? self::CONTENT_SOURCE;
+    }
+
+    /**
+     * The languages a card can be shown in to the operator once it is translated into the given ones: its English source
+     * and every one of them.
+     *
+     * @param  array<int, string>  $translations
+     * @return array<string, string>
+     */
+    public static function telegramCardOptions(array $translations): array
+    {
+        return [self::CONTENT_SOURCE => __('Английский (исходный текст)'),
+            ...array_intersect_key(self::TRANSLATION_OPTIONS, array_flip($translations))];
+    }
+
+    /**
+     * What keeps these languages from being chosen together, as reason => the languages it is about; nothing when they
+     * can. The page's form does not let a person save the first and the last, and joins a storefront language to the
+     * translations before their eyes; whoever writes without a form asks here (decision of 2026-12-22). `save()` stays
+     * forgiving: it brings to order whatever it is given.
+     *
+     * @param  array<int, string>  $translations
+     * @param  array<int, string>  $storefront
+     * @return array<string, list<string>>
+     */
+    public static function contradictions(array $translations, array $storefront, string $telegramCard): array
+    {
+        return array_filter([
+            'no_storefront_language' => $storefront === [] ? array_keys(self::STOREFRONT_OPTIONS) : [],
+            'storefront_language_not_translated' => array_values(array_diff($storefront, $translations, [self::CONTENT_SOURCE])),
+            'card_language_not_made' => array_key_exists($telegramCard, self::telegramCardOptions($translations)) ? [] : [$telegramCard],
+        ]);
     }
 
     /**

@@ -65,7 +65,7 @@ class CatalogController extends Controller
         $query = Product::query()->visibleInCatalog()->with([
             'category:id,name,slug',
             'category.translations:id,category_id,locale,name',
-            'brand:id,name,country',
+            'brand:id,name,slug,aliases,country',
             'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
             // A card shows the cheapest offer that matches the filters (decision of 2026-12-14), whichever way the list is sorted.
             'variants' => function ($query) use ($found): void {
@@ -139,7 +139,8 @@ class CatalogController extends Controller
      */
     private function orderByName(Builder $query, string $visitor): void
     {
-        $chain = CatalogLocales::contentChain($visitor);
+        // Stored translations only: the English name is the product's own column.
+        $chain = array_values(array_diff(CatalogLocales::contentChain($visitor), [CatalogLocales::CONTENT_SOURCE]));
         $grammar = $query->getQuery()->getGrammar();
         $names = array_map(fn (string $code): string => 'NULLIF('.$grammar->wrap("products.translations->{$code}->title").", '')", $chain);
         $name = 'COALESCE('.implode(', ', [...$names, 'products.title']).')';

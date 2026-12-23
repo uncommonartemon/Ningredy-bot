@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Categories\Pages;
 use App\Filament\Resources\Categories\CategoryResource;
 use App\Models\Category;
 use App\Models\CharacteristicQuestion;
-use App\Models\Product;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\FormProposals;
 use App\Services\Catalog\TitleComposer;
@@ -109,16 +108,8 @@ class EditCategory extends EditRecord
             ->fillForm(fn (): array => ['products' => array_keys(app(TitleComposer::class)->renames($this->getRecord()))])
             ->action(function (array $data): void {
                 $composer = app(TitleComposer::class);
-                $renames = $composer->renames($this->getRecord());
-                $done = 0;
-                foreach ((array) ($data['products'] ?? []) as $id) {
-                    $product = Product::query()->find((int) $id);
-                    if ($product !== null && isset($renames[$product->id])) {
-                        $composer->retitle($product, $renames[$product->id]['to']);
-                        $done++;
-                    }
-                }
-                Notification::make()->success()->title(__('Переименовано товаров: :count.', ['count' => $done]))->send();
+                $done = $composer->rename($composer->renames($this->getRecord()), (array) ($data['products'] ?? []));
+                Notification::make()->success()->title(__('Переименовано товаров: :count.', ['count' => count($done)]))->send();
             });
     }
 }

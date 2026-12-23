@@ -46,10 +46,21 @@ class CustomerGroup extends Model
         return $this->hasMany(CustomerGroupPrice::class);
     }
 
-    /** The link a new customer of this group signs up through. */
+    /**
+     * The link a new customer of this group signs up through, at the address the shop is reached by from outside: it is
+     * copied in the admin and sent from the chat, and is the same in both (decision of 2026-12-22).
+     */
     public function inviteUrl(): string
     {
-        return url('/account/join/'.$this->invite_code);
+        $path = '/account/join/'.$this->invite_code;
+
+        return ($base = AppSetting::publicAddress()) === null ? url($path) : $base.$path;
+    }
+
+    /** Replaces the link: the one sent before leads nowhere from now on, and whoever signed up by it stays in the group. */
+    public function renewInvitation(): void
+    {
+        $this->update(['invite_code' => self::newInviteCode()]);
     }
 
     /** Whether the link still lets someone in. */

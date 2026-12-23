@@ -2,6 +2,8 @@ import { createPublicProductUrlCheck, installProductNetworkGuard, downloadPublic
 import { captureGalleryScoutInPage } from './gallery-focus.mjs';
 import { GalleryTraversalProgress, readTraversalMediaInDocument, traversalMediaState, waitForTraversalMedia, resolveGalleryDocument, embeddedProductConflicts } from './gallery-traversal.mjs';
 import { evaluateWithRecipeSelectors } from './recipe-dom-selectors.mjs';
+import { PageActivity, pageHasSaidItsWord } from './page-activity.mjs';
+import { clearBlockingOverlays } from './page-walls.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -14,7 +16,6 @@ import {
     captureObservedControlsInPage,
     revealedCandidatesVisibilityInPage,
     revealedContainerTextInPage,
-    clearBlockingOverlays,
     controlLooksDisabled,
     renditionGuessRounds,
     controlNamesGallery,
@@ -383,6 +384,7 @@ await installProductNetworkGuard(context, publicHttpUrl, confineNavigationToHost
 // and left an own-property descriptor on navigator where a native getter
 // belongs. Both are cheaper to detect than the flag it was hiding.
 const page = await context.newPage();
+const activity = new PageActivity(page);
 const networkImages = [];
 const imageLoadEvidence = new Map();
 const rememberImageRequest = (request, evidence) => {
@@ -961,6 +963,8 @@ const waitForStableGallery = async () => {
     const deadline = startedAt + domWaitMs;
     let previousSignature = null;
     let stableSamples = 0;
+    let stableSince = startedAt;
+    let endedBy = 'deadline';
     let state = await readGalleryState();
     let lazyScrollTriggered = false;
 
@@ -970,11 +974,23 @@ const waitForStableGallery = async () => {
         } else {
             previousSignature = state.signature;
             stableSamples = 0;
+            stableSince = Date.now();
         }
 
         const enoughItems = state.observed_count >= Math.max(2, state.target_count);
 
         if (enoughItems && stableSamples >= 3) {
+            endedBy = 'enough';
+            break;
+        }
+
+        if (pageHasSaidItsWord({
+            waitedMs: Date.now() - startedAt,
+            unchangedMs: Date.now() - stableSince,
+            quietMs: activity.quietForMs(),
+            somethingFound: state.selector_max_count > 0 || state.observed_count > 0,
+        })) {
+            endedBy = 'quiet';
             break;
         }
 
@@ -991,7 +1007,8 @@ const waitForStableGallery = async () => {
         ...state,
         waited_ms: Date.now() - startedAt,
         stable_samples: stableSamples,
-        timed_out: Date.now() >= deadline,
+        timed_out: endedBy === 'deadline',
+        ended_by: endedBy,
     };
 };
 
@@ -1805,6 +1822,10 @@ try {
         dismissed: [...(dismissedOverlays.dismissed || []), ...lateOverlays.dismissed],
         still_blocking: lateOverlays.still_blocking,
     };
+    // Agreeing reloads some shops and lets others fetch their pictures at last. Without a second look the plan's
+    // presses and the collection fall on a document that is going away (eaf-gmbh.de, 2026-12-22).
+    if (lateOverlays.dismissed.length > 0) galleryReadiness = await waitForStableGallery();
+    const tracedBeforeActions = actionTrace.length;
 
     checkpoint('gallery_dom');
     scout = await captureInteractionScout();
@@ -2373,7 +2394,11 @@ try {
 
     if (!outOfTime()) {
         if (!enoughCollected()) {
-            galleryReadiness = await waitForStableGallery();
+            // A page that had gone quiet and was not touched since has nothing new to wait for.
+            const touched = actionTrace.slice(tracedBeforeActions).some((item) => !item.selector_missing && !item.optional_absent);
+            if (touched || galleryReadiness.ended_by !== 'quiet') {
+                galleryReadiness = await waitForStableGallery();
+            }
             await collect();
         }
         postInteractionScout = await captureInteractionScout(true).catch(() => ({}));
@@ -2767,6 +2792,7 @@ if (!crashResultEmitted) process.stdout.write(JSON.stringify({
         gallery_waited_ms: galleryReadiness.waited_ms || 0,
         gallery_stable_samples: galleryReadiness.stable_samples || 0,
         gallery_wait_timed_out: galleryReadiness.timed_out || false,
+        gallery_wait_ended_by: galleryReadiness.ended_by || null,
         gallery_goal_reached: galleryGoalReached,
         effective_minimum_width: minimumWidth,
         effective_minimum_height: minimumHeight,

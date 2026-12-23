@@ -124,9 +124,9 @@ class OffersByConditionAndPriceTest extends TestCase
         $database->execute($database->prepare([['action' => 'update', 'table' => 'product_variants', 'selection' => ['ids' => [$sibling->id]], 'values' => ['gtin' => '5901234123457']]]));
         $this->assertSame('5901234123457', $sibling->fresh()->gtin);
 
-        // The variant tool writes nothing either: the refusal ends its step instead of a duplicate across products.
-        $tool = new UpdateVariant($this->ask('Поправь EAN'));
-        $this->assertThrows(fn () => $tool->handle(new Request(['variant_id' => $mine->id, 'gtin' => '4006381333931'])), CodeHeldByAnotherProductException::class);
+        // The variant tool writes nothing either: it refuses in words, with the holder named, instead of a duplicate across products.
+        $answer = json_decode((string) (new UpdateVariant($this->ask('Поправь EAN')))->handle(new Request(['variant_id' => $mine->id, 'gtin' => '4006381333931'])), true);
+        $this->assertSame([false, $holder->product_id], [$answer['ok'], $answer['held_by']['product_id']]);
         $this->assertSame('5901234123457', $mine->fresh()->gtin);
     }
 

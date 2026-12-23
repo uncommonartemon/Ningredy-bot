@@ -27,12 +27,12 @@ class CatalogFacetBuilder
      * is offered in the order of their meaning, not of the alphabet.
      */
     private const array COLUMNS = [
-        'brands' => ['label' => 'Бренд', 'leading' => true, 'kept_list' => true],
-        'stock' => ['label' => 'Наличие', 'leading' => true, 'kept_list' => true, 'order' => ['in_stock', 'preorder', 'out_of_stock', 'unknown']],
-        'condition' => ['label' => 'Состояние', 'leading' => true, 'kept_list' => true, 'order' => ProductCondition::VALUES],
-        'colors' => ['label' => 'Цвет', 'leading' => false, 'kept_list' => false],
-        'types' => ['label' => 'Тип', 'leading' => false, 'kept_list' => true],
-        'countries' => ['label' => 'Страна бренда', 'leading' => false, 'kept_list' => true],
+        'brands' => ['label' => 'Бренд', 'leading' => true],
+        'stock' => ['label' => 'Наличие', 'leading' => true, 'order' => ['in_stock', 'preorder', 'out_of_stock', 'unknown']],
+        'condition' => ['label' => 'Состояние', 'leading' => true, 'order' => ProductCondition::VALUES],
+        'colors' => ['label' => 'Цвет', 'leading' => false],
+        'types' => ['label' => 'Тип', 'leading' => false],
+        'countries' => ['label' => 'Страна бренда', 'leading' => false],
     ];
 
     /**
@@ -40,11 +40,12 @@ class CatalogFacetBuilder
      * and the colour are kept in columns of their own and filtered there. A card may also carry
      * the same fact as a characteristic, and the panel then had «Brand», «State» and «Colour»
      * twice, the second time with other spellings and other counts. The column's filter is the one.
+     * Which characteristics these are is `RepeatedColumns`' list, which also keeps them off cards.
      */
-    private const array REPEATING_A_COLUMN = ['brand', 'condition', 'color'];
+    private const array REPEATING_A_COLUMN = RepeatedColumns::KEYS;
 
     /** Column filters a configuration carries itself, by the column that holds them. */
-    private const array VARIANT_COLUMNS = ['colors' => 'color', 'stock' => 'stock_status', 'condition' => 'condition'];
+    private const array VARIANT_COLUMNS = ['stock' => 'stock_status', 'condition' => 'condition'];
 
     /** As much of the typed text as the search reads; the field of the page takes no more. */
     public const int SEARCH_LENGTH = 120;
@@ -53,12 +54,16 @@ class CatalogFacetBuilder
 
     private ?Collection $attributeRows = null;
 
+    /** @var array<string, non-empty-list<string>>|null colours as written => the rows of the filter they stand under */
+    private ?array $colours = null;
+
     public function __construct(private readonly CatalogFilterQuery $query) {}
 
     public function reset(): void
     {
         $this->ways = null;
         $this->attributeRows = null;
+        $this->colours = null;
     }
 
     public function normalize(array $filters): array
@@ -67,12 +72,21 @@ class CatalogFacetBuilder
         if (isset($filters['min_price'], $filters['max_price']) && (float) $filters['min_price'] > (float) $filters['max_price']) {
             [$filters['min_price'], $filters['max_price']] = [$filters['max_price'], $filters['min_price']];
         }
-        $allowed = $this->scopedAttributes($filters['category'] ?? '')->pluck('key')->flip();
-        // An address made before «Да» and «Нет» were one row each still names «no (unbuffered)»: it ticks «Нет».
+        $rows = $this->scopedAttributes($filters['category'] ?? '');
+        $allowed = $rows->pluck('key')->flip();
+        $numbers = $rows->where('data_type', 'number')->pluck('default_unit', 'key');
+        // An address made before «Да», «Нет» and numbers were one row each still names «no (unbuffered)» or
+        // «16 gb ddr5»: it ticks «Нет» and «16 GB» (`FilterableAttributes::chosen()`).
         $filters['attributes'] = collect($filters['attributes'] ?? [])
             ->filter(fn ($values, $key) => $allowed->has($key) && is_array($values) && $values !== [])
-            ->map(fn (array $values) => array_values(array_unique(array_map(fn (mixed $value): mixed => is_string($value) ? YesNo::cell($value) : $value, $values))))
+            ->map(fn (array $values, int|string $key) => array_values(array_unique(array_map(fn (mixed $value): mixed => is_string($value)
+                ? FilterableAttributes::chosen($value, $numbers->has($key) ? 'number' : null, $numbers[$key] ?? null) : $value, $values))))
             ->all();
+        // «Luna Grey» of an address made before the colours were plain ones ticks «Gray».
+        if (! empty($filters['colors'])) {
+            $filters['colors'] = array_values(array_unique(array_merge(...array_map(fn (mixed $value): array => PlainColour::rows((string) $value),
+                array_values((array) $filters['colors'])))));
+        }
 
         return $filters;
     }
@@ -99,25 +113,26 @@ class CatalogFacetBuilder
         $kind = FilterableAttributes::ofKinds($this->ways()->holding($chosen));
         $form = collect($kind ?? [])->flip();
 
-        $columns = collect(self::COLUMNS)->map(function (array $column, string $key) use ($filters, $total, $category, $offered, $categoryProducts): ?array {
+        $columns = collect(self::COLUMNS)->map(function (array $column, string $key) use ($filters, $total, $category, $categoryProducts): ?array {
             // What the category holds, whatever else is ticked: a section does not come and go with the other filters.
             $choices = DB::query()->fromSub($this->optionRows($key, ['category' => $category]), 'choices');
             $values = (clone $choices)->select('value')->distinct()->orderBy('value')->pluck('value')
                 ->map(fn ($value): string => (string) $value);
-            $rows = $values->map(fn (string $value): object => (object) ['normalized_value' => $value, 'option_label' => $value]);
+            $rows = $values->map(fn (string $value): object => (object) ['normalized_value' => $value]);
             $carriers = (clone $choices)->distinct()->count('product_id');
-            // A list the shop keeps (brands, states) is never free text; the colour is written by hand.
-            $shown = $column['kept_list']
-                ? ($filters[$key] ?? []) !== [] || FilterableAttributes::narrows($rows, $carriers, $categoryProducts)
-                : $offered($filters[$key] ?? [], $rows, $carriers);
-            if (! $shown) {
+            // Lists the shop keeps itself: brands, states, plain colours. The colours no word of which is known are free
+            // text: a dozen of them, each on a product of its own, list the products again. A ticked section stays.
+            $free = $rows->filter(fn (object $row): bool => $key === 'colors' && PlainColour::option($row->normalized_value) === null);
+            if (($filters[$key] ?? []) === [] && (! FilterableAttributes::narrows($rows, $carriers, $categoryProducts)
+                || FilterableAttributes::namesSingleProducts($free, $carriers))) {
                 return null;
             }
-            // A colour and a brand's country are words typed for a card or a brand: each option
+            // A brand's country and a colour that names no plain one are words typed for a brand or a card: each option
             // carries its translations, as a characteristic's options do.
             $translations = $this->columnTranslations($key);
-            $options = $this->columnOrder($values, $column['order'] ?? [])
-                ->map(fn (string $value): array => ['label' => $value, 'value' => $value, 'translations' => $translations[$value] ?? []]);
+            $options = $this->columnOrder($values, $key === 'colors' ? PlainColour::order() : $column['order'] ?? [])
+                ->map(fn (string $value): array => self::plain($key, $value)
+                    ?? ['label' => $value, 'value' => $value, 'translations' => $translations[$value] ?? []]);
 
             return ['key' => $key, 'label' => $column['label'], 'leading' => $column['leading'],
                 'options' => $this->counts($key, $options, $filters, $total)];
@@ -137,12 +152,17 @@ class CatalogFacetBuilder
             ->filter(fn (Collection $rows, string $key): bool => $offered($filters['attributes'][$key] ?? [], $rows, $productsWith[$key] ?? 0,
                 $kind === null || $form->has($key)))
             ->map(function (Collection $rows, string $key) use ($filters, $total, $groups, $labelTranslations, $valueTranslations, $form): array {
-                // «Да» and «Нет» are named by their words in every language, never by the first row's
-                // translation: that one may carry its card's note.
+                // «Да» and «Нет» are named by their words in every language and a number by its cell as each language
+                // writes it (decision of 2026-12-17), never by the first row's translation: that one may carry its card's
+                // note. In any other value the numbers are written as the visitor's language writes them.
+                $own = $rows->first()->default_unit;
                 $options = $this->optionOrder($rows)
                     ->map(fn (object $row): array => ['label' => $row->option_label, 'value' => (string) $row->normalized_value,
-                        'translations' => ($answer = YesNo::ofKey($row->normalized_value)) !== null ? YesNo::translations($answer)
-                            : $valueTranslations[$key][(string) $row->normalized_value] ?? []])->values();
+                        'translations' => match (true) {
+                            ($answer = YesNo::ofKey($row->normalized_value)) !== null => YesNo::translations($answer),
+                            $row->number !== null => Measure::labels((string) $row->normalized_value, $own),
+                            default => LocalNumbers::flat($valueTranslations[$key][(string) $row->normalized_value] ?? null, $row->option_label),
+                        }])->values();
 
                 return [
                     'key' => $key, 'label' => $rows->first()->label,
@@ -180,13 +200,10 @@ class CatalogFacetBuilder
     /** @return array<string, int> distinct visible products carrying each filterable attribute */
     private function productsPerAttribute(string $category): array
     {
-        $categoryIds = $category === '' ? null : $this->treeIds($category);
-
-        return $this->effectiveAttributes()
-            ->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->when($categoryIds !== null, fn (QueryBuilder $query) => $query->whereIn('products.category_id', $categoryIds))
+        return $this->carried(categories: $category === '' ? null : $this->treeIds($category))
+            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'carried.attribute_definition_id')
             ->groupBy('attribute_definitions.key')
-            ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT product_variants.product_id) as products')
+            ->selectRaw('attribute_definitions.key as attribute_key, COUNT(DISTINCT carried.product_id) as products')
             ->pluck('products', 'attribute_key')->map(fn ($count): int => (int) $count)->all();
     }
 
@@ -311,19 +328,24 @@ class CatalogFacetBuilder
 
     private function scopedAttributes(string $category): Collection
     {
-        $rows = $this->attributeRows ??= $this->effectiveAttributes()
-            ->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->select(['products.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
-                'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value'])
-            ->selectRaw('MIN(attribute_values.value) as option_label, MIN(attribute_values.numeric_value) as numeric_value')
-            ->groupBy('products.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
-                'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id', 'attribute_values.normalized_value')
+        $rows = $this->attributeRows ??= $this->carried()
+            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'carried.attribute_definition_id')
+            ->select(['carried.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
+                'attribute_definitions.default_unit', 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id',
+                'carried.normalized_value'])
+            ->selectRaw('MIN(carried.value) as option_label, MIN(carried.numeric_value) as numeric_value')
+            ->groupBy('carried.category_id', 'attribute_definitions.key', 'attribute_definitions.label', 'attribute_definitions.data_type',
+                'attribute_definitions.default_unit', 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id',
+                'carried.normalized_value')
             ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get()
-            // An answer's row is named by its word, never by the first spelling found: «Yes; five RGB zones»
-            // would name «Да» after one card's note and read as a sentence to the rule of what is worth a filter.
+            // An answer's row is named by its word and a number's by its cell, never by the first spelling found:
+            // «Yes; five RGB zones» would name «Да» after one card's note and read as a sentence to the rule of what is
+            // worth a filter, «16 GB DDR5 (2 × 8 GB)» would name every card's «16 GB».
             ->each(function (object $row): void {
                 if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
                     $row->option_label = YesNo::word($answer, CatalogLocales::CONTENT_SOURCE);
+                } elseif ($row->data_type === 'number' && $row->numeric_value !== null) {
+                    $row->option_label = Measure::label((string) $row->normalized_value, CatalogLocales::CONTENT_SOURCE, $row->default_unit);
                 }
             });
         if ($category === '') {
@@ -345,26 +367,37 @@ class CatalogFacetBuilder
         return $root === null ? [] : $this->ways()->treeIds($root);
     }
 
-    private function effectiveAttributes(): QueryBuilder
+    /**
+     * What the offers the storefront shows carry: a line for every offer and characteristic - the offer's own value, or its
+     * product's where it has none. A hidden sold-out offer brings no option of its own.
+     *
+     * Two plain joins (decision of 2026-12-22). One that asked for «its own or its product's» at once was no equality a
+     * database finds by an index: for every offer of a kind it went through the values of the whole shop, and the page of
+     * the kind grew slower as the square of the catalog.
+     *
+     * @param  string|null  $key  this characteristic only
+     * @param  list<int>|null  $categories  the products of these categories only
+     */
+    private function carried(?string $key = null, ?array $categories = null): QueryBuilder
     {
-        return DB::table('attribute_values')
-            ->join('product_variants', fn (JoinClause $join) => $join
-                ->on('product_variants.id', '=', 'attribute_values.product_variant_id')
-                ->orOn(fn (JoinClause $inherited) => $inherited
-                    ->on('product_variants.product_id', '=', 'attribute_values.product_id')
-                    ->whereNull('attribute_values.product_variant_id')))
-            ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
-            // Characteristics of the offers the storefront shows: a hidden sold-out offer brings no option of its own.
+        $lines = fn (string $of, string $by): QueryBuilder => DB::table('attribute_values')
+            ->join('product_variants', 'product_variants.'.$of, '=', 'attribute_values.'.$by)
+            ->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->whereIn('attribute_values.attribute_definition_id', AttributeDefinition::query()->where('is_filterable', true)
+                ->whereNotIn('key', self::REPEATING_A_COLUMN)->when($key !== null, fn (Builder $one): Builder => $one->where('key', $key))->select('id'))
             ->whereIn('product_variants.id', ProductVariant::query()->offered()->select('id'))
-            ->where('attribute_definitions.is_filterable', true)
-            ->whereNotIn('attribute_definitions.key', self::REPEATING_A_COLUMN)
+            ->whereIn('products.id', Product::query()->visibleInCatalog()->select('id'))
+            ->when($categories !== null, fn (QueryBuilder $query) => $query->whereIn('products.category_id', $categories))
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
-            ->whereIn('product_variants.product_id', Product::query()->visibleInCatalog()->select('id'))
-            ->where(fn (QueryBuilder $effective) => $effective->whereNotNull('attribute_values.product_variant_id')
-                ->orWhereNotExists(fn (QueryBuilder $override) => $override
-                    ->selectRaw('1')->from('attribute_values as variant_override')
-                    ->whereColumn('variant_override.product_variant_id', 'product_variants.id')
-                    ->whereColumn('variant_override.attribute_definition_id', 'attribute_values.attribute_definition_id')));
+            ->select(['products.category_id', 'product_variants.product_id', 'product_variants.id as variant_id', 'attribute_values.attribute_definition_id',
+                'attribute_values.normalized_value', 'attribute_values.value', 'attribute_values.numeric_value']);
+        $inherited = $lines('product_id', 'product_id')->whereNull('attribute_values.product_variant_id')
+            ->whereNotExists(fn (QueryBuilder $override) => $override
+                ->selectRaw('1')->from('attribute_values as variant_override')
+                ->whereColumn('variant_override.product_variant_id', 'product_variants.id')
+                ->whereColumn('variant_override.attribute_definition_id', 'attribute_values.attribute_definition_id'));
+
+        return DB::query()->fromSub($lines('id', 'product_variant_id')->unionAll($inherited), 'carried');
     }
 
     private function products(array $filters): Builder
@@ -386,9 +419,12 @@ class CatalogFacetBuilder
     private function optionRows(string $key, array $filters, bool $attribute = false): QueryBuilder
     {
         if ($attribute) {
-            return $this->effectiveAttributes()->where('attribute_definitions.key', $key)
-                ->whereIn('product_variants.id', $this->variants($filters)->select('product_variants.id'))
-                ->select(['product_variants.product_id', 'attribute_values.normalized_value as value'])->distinct();
+            return $this->carried($key)->whereIn('carried.variant_id', $this->variants($filters)->select('product_variants.id'))
+                ->select(['carried.product_id', 'carried.normalized_value as value'])->distinct();
+        }
+        if ($key === 'colors') {
+            return $this->variants($filters)->joinSub($this->colourRows(), 'colour_rows', 'colour_rows.written', '=', 'product_variants.color')
+                ->select(['product_variants.product_id', 'colour_rows.colour as value'])->toBase();
         }
         if (isset(self::VARIANT_COLUMNS[$key])) {
             $column = self::VARIANT_COLUMNS[$key];
@@ -409,6 +445,33 @@ class CatalogFacetBuilder
     }
 
     /**
+     * The colours as written beside the rows of the filter they stand under (`PlainColour`), as a table to join: «White
+     * and black» is two lines. Built in portions: a database takes no more than a few hundred united selects.
+     */
+    private function colourRows(): QueryBuilder
+    {
+        $this->colours ??= PlainColour::written();
+        $lines = [];
+        foreach ($this->colours as $written => $rows) {
+            foreach ($rows as $row) {
+                $lines[] = DB::query()->selectRaw('? as written, ? as colour', [(string) $written, $row]);
+            }
+        }
+        $united = fn (array $queries): QueryBuilder => array_reduce(array_slice($queries, 1), fn (QueryBuilder $all, QueryBuilder $next): QueryBuilder => $all->unionAll($next), $queries[0]);
+        // A shop without a colour still needs the two columns, and no line.
+        $lines = $lines ?: [DB::query()->selectRaw("'' as written, '' as colour")];
+
+        return $united(array_map(fn (array $portion): QueryBuilder => DB::query()->fromSub($united($portion), 'portion')->select(['written', 'colour']),
+            array_chunk($lines, 200)));
+    }
+
+    /** @return array{label: string, value: string, translations: array<string, string>, dot: string}|null the option of a plain colour */
+    private static function plain(string $key, string $value): ?array
+    {
+        return $key === 'colors' ? PlainColour::option($value) : null;
+    }
+
+    /**
      * Count the actual checkbox toggle, including OR within a group.
      * Aggregate by value in SQL; adding more options does not add more queries.
      */
@@ -417,7 +480,7 @@ class CatalogFacetBuilder
         $selected = array_values(array_unique($attribute ? ($filters['attributes'][$key] ?? []) : ($filters[$key] ?? [])));
         foreach ($selected as $value) {
             if (! $options->contains(fn (array $option) => $option['value'] === $value)) {
-                $options->push(['label' => $value, 'value' => $value]);
+                $options->push(self::plain($key, (string) $value) ?? ['label' => $value, 'value' => $value]);
             }
         }
         if ($options->isEmpty()) {

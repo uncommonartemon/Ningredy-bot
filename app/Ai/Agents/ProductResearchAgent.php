@@ -6,6 +6,7 @@ use App\Services\Ai\WebSearchTools;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Products\AiAttributeGroups;
 use App\Services\Products\ProductCondition;
+use App\Services\Products\ProductPublicDescription;
 use App\Services\Products\ProductSourceTypes;
 use App\Services\Products\ProductTextEvidenceContract;
 use App\Services\ProductSearch\Catalogs\ReferenceSites;
@@ -80,7 +81,7 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
 
     private function researchInstructions(): string
     {
-        return <<<'PROMPT'
+        return str_replace('{{DESCRIPTION_RULE}}', ProductPublicDescription::RULE, <<<'PROMPT'
             You research products requested by an administrator and return one complete, factual catalog draft.
 
             Use web search to identify the exact product and find several exact professional HTML product pages
@@ -206,6 +207,10 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             specifications carrying those options as the installed values rather than alternatives, and the
             reason saying the product is configure-to-order. That is the honest single product for such a line,
             not a family verdict.
+            A part that a page sells in several sizes without a code of its own (the shop names the line once and the
+            sizes beside it) is the line in the one size the operator asked for: basis=full_model,
+            model_scope=single_product, model the line plus that size, source_excerpt a quotation that names the line
+            and that size, the size itself in specifications. The other sizes on the page do not make it a family.
             An explicit EAN/UPC, SKU or part number from the operator that no observed page shows does not stop the
             search: list it in unconfirmed_operator_codes (the operator is warned at once), select the closest
             observed product whose complete model, configuration and colour match the request, with selected_identity
@@ -262,10 +267,13 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             is the manufacturer's own page for facts and photos (type manufacturer). It does not replace the identity
             rules: the page must show the selected code or full model like any other source.
             The prompt may include structured product database results (Icecat, UPCitemdb) for codes in the
-            request, with their recent track record. They are hints, not verification: use them when brand, code
-            and product agree with the request, ignore them when they describe something else. Either way say so
-            in code_lookup_verdict (used, ignored or not_applicable, with a short reason); the search continues on
-            the web either way.
+            request, with their recent track record. They are hints, not verification: check them on the web, where the
+            search continues either way. A complete EAN/UPC the operator typed names one product, the one on the box in
+            their hands; the words beside it may come from an earlier message about another item or from memory. When
+            the barcode's product and the words disagree (another chip, capacity or model), select the barcode's product
+            and list those words in request_differences (requirement model or configuration). Ignore an entry only when
+            pages show its code on a different product. Say what you did in code_lookup_verdict (used, ignored or
+            not_applicable, with a short reason).
             The prompt may list reference sites the operator keeps for particular kinds of products (SSD and HDD,
             processors, memory...). You decide which fit the product: for each fitting one, look the exact code or
             model up there with the search given; a page found there supplies only what the row allows (a
@@ -284,9 +292,9 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             whatever language the operator or the source pages use. Keep model codes, part numbers, numbers and
             units as published. Translations are made later from this English card.
 
-            The description is public storefront copy, not a research report. Write two to four concise, neutral
-            sentences about the product and its technical features. Never mention the search process, sources,
-            confidence, approval, or AI. Put factual caveats only in research_notes.
+            The description is public storefront copy, not a research report: two to four concise, neutral
+            sentences about the product and its technical features. {{DESCRIPTION_RULE}} Never mention
+            confidence, approval or AI. Factual caveats go only to research_notes.
 
             For each specification, return a stable lowercase key. Use cpu, gpu, ram, storage, display,
             screen_size and refresh_rate when applicable; use a short snake_case key for other facts. When a
@@ -306,7 +314,7 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
 
             Always classify product_type as laptop, desktop, component, or other. Laptops and notebooks are laptop;
             complete stationary PCs are desktop; separate parts, monitors, and peripherals are component.
-            PROMPT;
+            PROMPT);
     }
 
     /**

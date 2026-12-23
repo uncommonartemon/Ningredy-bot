@@ -11,6 +11,7 @@ use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\ProductFilter;
 use App\Models\Sale;
 use App\Models\StockUnit;
+use App\Services\Catalog\BooksFile;
 use App\Services\Catalog\Sales;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -259,25 +260,7 @@ class SaleResource extends Resource
     public static function downloadAction(): Action
     {
         return Action::make('download')->label(__('Скачать CSV'))->icon(Heroicon::OutlinedArrowDownTray)->color('gray')
-            ->action(fn (): StreamedResponse => response()->streamDownload(function (): void {
-                $out = fopen('php://output', 'w');
-                fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, ['sale', 'sold_at', 'buyer', 'buyer_contact', 'payment', 'document', 'unit', 'product', 'serial_number',
-                    'purchase_price', 'sold_price', 'profit', 'currency', 'note'], ';');
-                Sale::query()->with('units')->orderBy('id')->chunk(200, function ($sales) use ($out): void {
-                    foreach ($sales as $sale) {
-                        foreach ($sale->units as $unit) {
-                            fputcsv($out, [$sale->code, $sale->sold_at?->format('Y-m-d H:i'), $sale->buyer_name, $sale->buyer_contact,
-                                $sale->payment_method, $sale->document, $unit->code, $unit->product_title, $unit->serial_number,
-                                $unit->purchase_price, $unit->sold_price,
-                                $unit->purchase_price === null || $unit->sold_price === null ? null
-                                    : number_format((float) $unit->sold_price - (float) $unit->purchase_price, 2, '.', ''),
-                                $sale->currency ?? $unit->currency, $sale->note], ';');
-                        }
-                    }
-                });
-                fclose($out);
-            }, 'sales-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']));
+            ->action(fn (): StreamedResponse => (new BooksFile(BooksFile::SALES))->download());
     }
 
     public static function getPages(): array

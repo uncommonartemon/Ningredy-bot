@@ -17,6 +17,7 @@ use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Ai\ProductSearchTimeBudget;
 use App\Services\Ai\StreamingProductResearch;
 use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\RepeatedColumns;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductSourcePriority;
 use App\Services\Products\ProductSourceTypes;
@@ -102,6 +103,14 @@ class AddProductSpecifications implements Tool
             }
             // A fact named another way than the product's characteristic is still that characteristic.
             $fact['key'] = app(AttributeDictionary::class)->find($fact['key'], $fact['name'])?->key ?? $fact['key'];
+            // The condition, the colour and the brand are the shop's own columns (decision of 2026-12-19): a fact that says
+            // otherwise is not written, and the reason is the bot's to say.
+            $repeats = RepeatedColumns::refusal($fact['key'], (string) $fact['value'], $configuration === null ? $product->id : null, $configuration?->id);
+            if ($repeats !== null) {
+                $rejected[] = ['name' => $fact['name'], 'value' => $fact['value'], 'reason' => $repeats];
+
+                continue;
+            }
             $current = $existing[$fact['key']] ?? null;
             // A correction is about a value the product has. Under a key it does not have
             // the new value would sit beside the wrong one as a second characteristic.

@@ -14,6 +14,7 @@ use App\Models\ProductDraft;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Products\ProductDraftWorkflow;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -148,7 +149,10 @@ class AttributeKeeperTest extends TestCase
         $this->assertSame(['cooling_noise', 'cooling_fan_count'], array_column($review['groups'], 'key'));
         $page->setActionData(['merges' => [0], 'groups' => [0]])
             ->callMountedAction()
-            ->assertHasNoActionErrors();
+            ->assertHasNoActionErrors()
+            // Each thing done is on a line of its own.
+            ->assertNotified(Notification::make()->success()->title('Словарь обновлён')
+                ->body('fans → cooling_fan_count: перенесено значений: 0, совпало с уже записанными: 0.<br>Поставлено в группы: 1.'));
 
         $this->assertDatabaseMissing('attribute_definitions', ['key' => 'fans']);
         $this->assertSame('Cooling', AttributeDefinition::query()->where('key', 'cooling_noise')->sole()->group?->name);

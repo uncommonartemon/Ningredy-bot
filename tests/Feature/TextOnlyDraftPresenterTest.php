@@ -107,7 +107,7 @@ class TextOnlyDraftPresenterTest extends TestCase
         $this->budget(true);
         $draft->telegramUpdate->update(['status' => 'delivering', 'processed_at' => null]);
         Cache::put("draft-gallery-continue:{$draft->id}:queued", true, 2100);
-        app(DraftTelegramPresenter::class)->sendReview(app(TelegramClient::class), '456', $draft);
+        app(DraftTelegramPresenter::class)->sendReview(app(TelegramClient::class), '456', $draft, searchMayGoOn: true);
         Http::assertNothingSent();
         Queue::assertNothingPushed();
         $this->assertSame('processing', $draft->telegramUpdate->fresh()->status);
@@ -119,12 +119,38 @@ class TextOnlyDraftPresenterTest extends TestCase
         $this->budget(true);
         ContinueDraftGallerySearch::dispatch($draft->id, '456', $draft->telegram_update_id, $draft->telegram_update_id)->afterCommit();
         $presenter = app(DraftTelegramPresenter::class);
-        $presenter->sendReview(app(TelegramClient::class), '456', $draft);
-        $presenter->sendReview(app(TelegramClient::class), '456', $draft);
+        $presenter->sendReview(app(TelegramClient::class), '456', $draft, searchMayGoOn: true);
+        $presenter->sendReview(app(TelegramClient::class), '456', $draft, searchMayGoOn: true);
         Http::assertNothingSent();
         Queue::assertPushed(ContinueDraftGallerySearch::class, 1);
         $this->assertTrue(Cache::has("draft-gallery-continue:{$draft->id}:queued"));
         $this->assertSame('processing', $draft->telegramUpdate->fresh()->status);
+    }
+
+    /** Only the answer to the search itself waits for a search that goes on; asked for, the card is shown (2026-12-22). */
+    public function test_a_card_somebody_asks_for_is_shown_and_its_search_is_not_started_again(): void
+    {
+        $draft = $this->draft('exhausted');
+        $this->budget(true);
+
+        app(DraftTelegramPresenter::class)->sendReview(app(TelegramClient::class), '456', $draft);
+
+        Http::assertSent(fn (Request $request): bool => str_contains((string) $request['text'], 'Информация собрана; фото не найдены.')
+            && str_contains((string) $request['text'], 'Поиск фото можно продолжить.'));
+        Queue::assertNothingPushed();
+        $this->assertSame(['completed', true], [$draft->telegramUpdate->fresh()->status, $draft->telegramUpdate->fresh()->processed_at !== null]);
+    }
+
+    public function test_a_continuation_that_broke_down_shows_the_card_instead_of_starting_itself_again(): void
+    {
+        $draft = $this->draft('exhausted');
+        $this->budget(true);
+
+        (new ContinueDraftGallerySearch($draft->id, '456', $draft->telegram_update_id, $draft->telegram_update_id))
+            ->failed(new \RuntimeException('The browser went away.'));
+
+        Http::assertSent(fn (Request $request): bool => str_contains((string) $request['text'], 'Информация собрана; фото не найдены.'));
+        Queue::assertNothingPushed();
     }
 
     public function test_a_card_sent_without_a_footnote_still_says_what_the_request_cost_and_took(): void
