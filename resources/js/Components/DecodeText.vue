@@ -7,7 +7,9 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 // around it never wraps or jumps while it settles (letters, unlike tabular digits, differ
 // in width). Screen readers get the plain text; a visitor who asked for less motion sees
 // it at once.
-const props = defineProps({ text: { type: [String, Number], default: '' }, duration: { type: Number, default: 520 }, delay: { type: Number, default: 0 } });
+const props = defineProps({ text: { type: [String, Number], default: '' }, duration: { type: Number, default: 520 }, delay: { type: Number, default: 0 },
+    // A value further down the page waits, plain, until its scene comes into view.
+    ready: { type: Boolean, default: true } });
 const shown = ref(String(props.text ?? ''));
 const DIGITS = '0123456789';
 const LETTERS = 'ABCDEFGHJKLMNPRSTUVXYZ';
@@ -27,7 +29,7 @@ const run = () => {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
     const target = String(props.text ?? '');
-    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !target) {
+    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !target || !props.ready) {
         shown.value = target;
         return;
     }
@@ -46,7 +48,7 @@ const run = () => {
 };
 
 onMounted(run);
-watch(() => props.text, run);
+watch(() => [props.text, props.ready], run);
 onBeforeUnmount(() => { cancelAnimationFrame(frame); clearTimeout(timer); });
 </script>
 
