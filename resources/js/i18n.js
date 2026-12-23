@@ -52,6 +52,7 @@ const messages = {
         },
         home: {
             link: 'Home', title: 'Restored and new laptops and parts',
+            question: ['What do', 'you need?'], factInStock: 'in stock', factPrices: 'prices from', showAll: 'Show all', options: 'Products of the chosen kind',
             words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
             lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
             manifesto: 'Ningready restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
@@ -64,6 +65,14 @@ const messages = {
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
             arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
             showcase: 'The shop’s picks', catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
+        },
+        product: {
+            back: 'Back to catalog', details: 'Product details', specifications: 'Specifications', description: 'About this product',
+            model: 'Model', category: 'Category', type: 'Type', country: 'Brand country', color: 'Color', condition: 'Condition',
+            warranty: 'Warranty', months: 'months', variant: 'Option', offer: 'Price and purchase', highlights: 'At a glance', allSpecs: 'All specifications',
+            otherSpecs: 'Other', onPage: 'On this page', skip: 'Skip to product information', choose: 'Choose one', inReach: 'Price and cart', fullName: 'Full name',
+            stockCount: 'In stock: {n} pcs', stockOther: '{state} · {n} pcs', stockLast: 'Last one in stock', soldOut: 'This product is out of stock.', similar: 'Similar products: {kind}',
+            vat: { with: 'incl. VAT', without: 'excl. VAT' },
         },
         contact: {
             title: 'Contacts', phone: 'Phone', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Address', hours: 'Opening hours',
@@ -175,6 +184,7 @@ const messages = {
         },
         home: {
             link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
+            question: ['Co', 'potřebujete?'], factInStock: 'skladem', factPrices: 'ceny od', showAll: 'Zobrazit vše', options: 'Produkty z vybrané kategorie',
             words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
             lead: 'Repasované i nové notebooky a komponenty za ceny, které se vyplatí porovnat. Stačí nahlédnout do katalogu.',
             manifesto: 'Ningready repasuje notebooky a prodává nové za ceny, jaké jinde najdete jen těžko. Každý kus prověřujeme do posledního detailu, až po part number. Nemusíte nám věřit na slovo – otevřete katalog a porovnejte sami.',
@@ -187,6 +197,14 @@ const messages = {
             emptyBench: 'Katalog právě plníme. Nové produkty se tu objeví hned po přidání.',
             arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
             showcase: 'Náš výběr', catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
+        },
+        product: {
+            back: 'Zpět do katalogu', details: 'Údaje o produktu', specifications: 'Specifikace', description: 'O produktu',
+            model: 'Model', category: 'Kategorie', type: 'Typ', country: 'Země značky', color: 'Barva', condition: 'Stav',
+            warranty: 'Záruka', months: 'měs.', variant: 'Varianta', offer: 'Cena a nákup', highlights: 'To nejdůležitější', allSpecs: 'Všechny specifikace',
+            otherSpecs: 'Ostatní', onPage: 'Na této stránce', skip: 'Přejít k informacím o produktu', choose: 'Vyberte si', inReach: 'Cena a košík', fullName: 'Celý název',
+            stockCount: 'Skladem {n} ks', stockOther: '{state} · {n} ks', stockLast: 'Skladem poslední kus', soldOut: 'Toto zboží není skladem.', similar: 'Podobné zboží: {kind}',
+            vat: { with: 's DPH', without: 'bez DPH' },
         },
         contact: {
             title: 'Kontakty', phone: 'Telefon', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Adresa', hours: 'Otevírací doba',
@@ -298,6 +316,7 @@ const messages = {
         },
         home: {
             link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
+            question: ['Що вам', 'потрібно?'], factInStock: 'у наявності', factPrices: 'ціни від', showAll: 'Показати всі', options: 'Товари з вибраної категорії',
             words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
             lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
             manifesto: 'Ningready відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
@@ -310,6 +329,14 @@ const messages = {
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
             showcase: 'Вибір магазину', catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
+        },
+        product: {
+            back: 'До каталогу', details: 'Дані товару', specifications: 'Характеристики', description: 'Про товар',
+            model: 'Модель', category: 'Категорія', type: 'Тип', country: 'Країна бренду', color: 'Колір', condition: 'Стан',
+            warranty: 'Гарантія', months: 'міс.', variant: 'Варіант', offer: 'Ціна й купівля', highlights: 'Коротко про головне', allSpecs: 'Усі характеристики',
+            otherSpecs: 'Інше', onPage: 'На цій сторінці', skip: 'До інформації про товар', choose: 'Оберіть', inReach: 'Ціна та кошик', fullName: 'Повна назва',
+            stockCount: 'У наявності {n} шт.', stockOther: '{state} · {n} шт.', stockLast: 'У наявності останній', soldOut: 'Цього товару немає в наявності.', similar: 'Схожі товари: {kind}',
+            vat: { with: 'з ПДВ', without: 'без ПДВ' },
         },
         contact: {
             title: 'Контакти', phone: 'Телефон', email: 'Пошта', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Адреса', hours: 'Години роботи',
@@ -459,6 +486,21 @@ const translatedText = (translations, field) => {
     return null;
 };
 
+// A sentence the shop wrote for its buyers, by language: read as a name is.
+const shopText = (texts) => pickName(texts);
+
+// The stock mark beside a price says how many there are (decision of 2026-12-23). Goods to order or to ask about say
+// their state and the number; without a number, or when there is nothing to buy, the state stands alone.
+const stockLine = (status, quantity) => {
+    const count = Number(quantity);
+    const state = t(`stock.${status || 'unknown'}`);
+    if (! (count > 0) || status === 'out_of_stock') return state;
+    if (status === 'in_stock' && count === 1) return t('product.stockLast');
+
+    return t(status === 'in_stock' ? 'product.stockCount' : 'product.stockOther')
+        .replace('{state}', state).replace('{n}', new Intl.NumberFormat(localeTag.value).format(count));
+};
+
 const attributeLabel = (attribute) => attributeName(attribute?.key, attribute?.label_translations, attribute?.label);
 
 const attributeValue = (attribute) => translatedValue(attribute?.translations) || attribute?.value;
@@ -503,5 +545,5 @@ export { configureCatalogLocales };
 export const useI18n = () => ({
     locale, localeTag, setLocale, t, productCount, moreCount, shownOf, categoryName, storefrontLocales,
     contentLocale, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, facetLabel, facetOptionLabel,
-    photoNoticeLines, variantText, countryName,
+    photoNoticeLines, variantText, countryName, shopText, stockLine,
 });

@@ -237,9 +237,10 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .product-visual__placeholder svg { width: 50px; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .65; }
 /* The condition of a product, one mark wherever it is drawn (decision of 2026-12-23). New is the ordinary case and stays
    quiet; anything else - used, opened, refurbished - is written in full light inside a ring, no colour of its own. The
-   ring lies within the mark, so it reads on the light plate of a photo as well as on a dark panel. */
+   ring lies within the mark, so it reads on the light plate of a photo as well as on a dark panel. It is an
+   outline: two inset shadows, one over the other, let a second hairline through at the round corners. */
 .condition-mark { display: inline-block; max-width: 100%; padding: 4px 9px; border-radius: 6px; color: #b9b9c6; background: #2a2a34; font-size: 13px; line-height: 1.45; }
-.condition-mark:not(.condition-mark--new, .condition-mark--unknown) { color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 2px #2a2a34, inset 0 0 0 3px currentColor; }
+.condition-mark:not(.condition-mark--new, .condition-mark--unknown) { color: var(--text); font-weight: 600; outline: 1px solid; outline-offset: -3px; }
 .product-card__media .condition-mark { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px); }
 .product-card__body { display: flex; flex-direction: column; flex: 1; gap: 13px; min-width: 0; padding: 16px; }
 .product-card__meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 9px; }

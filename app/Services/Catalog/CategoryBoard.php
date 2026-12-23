@@ -58,6 +58,17 @@ final class CategoryBoard
     }
 
     /**
+     * The visible products behind every entry of the board, in the board's order.
+     *
+     * @return array<string, list<int>> the kind's address => its products
+     */
+    public function products(): array
+    {
+        return $this->kinds($this->ways->withProducts(null))
+            ->mapWithKeys(fn (array $entry): array => [(string) $entry['category']->slug => $this->productsOf($entry['category'])])->all();
+    }
+
+    /**
      * The visible products under a category, the kinds under it included.
      *
      * @return list<int>

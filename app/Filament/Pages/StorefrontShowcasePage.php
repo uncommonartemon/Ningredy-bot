@@ -5,10 +5,13 @@ namespace App\Filament\Pages;
 use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
 use App\Models\Product;
+use App\Services\Catalog\BuyerNotes;
 use App\Services\Catalog\CatalogPortion;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\ShopContacts;
 use App\Services\Catalog\StorefrontShowcase;
+use App\Services\Products\CatalogLocales;
+use App\Services\Products\ProductCondition;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -26,6 +29,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -51,7 +55,13 @@ class StorefrontShowcasePage extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill(['products' => array_map('strval', StorefrontShowcase::ids()), 'portion' => CatalogPortion::size(), 'contacts' => $this->contactsState()]);
+        $this->fillForm();
+    }
+
+    private function fillForm(): void
+    {
+        $this->form->fill(['products' => array_map('strval', StorefrontShowcase::ids()), 'portion' => CatalogPortion::size(),
+            'buyer' => BuyerNotes::get(), 'contacts' => $this->contactsState()]);
     }
 
     /** The contacts as the form holds them: every weekday has its row, open or not. */
@@ -84,6 +94,16 @@ class StorefrontShowcasePage extends Page implements HasForms
                     ->integer()->minValue(CatalogPortion::MIN)->maxValue(CatalogPortion::MAX)->required()
                     ->helperText(__('Столько товаров каталог показывает сразу и столько же добавляет каждый раз. Две порции добавляются сами при прокрутке, дальше — по кнопке «Показать ещё».')),
             ]),
+            // What only the shop knows and a buyer asks beside the price (decision of 2026-12-23): the page shows what is filled.
+            Section::make(__('Покупателю'))
+                ->description(__('Что страница товара говорит рядом с ценой. Сайт показывает заполненное; пустого на странице нет. Если на одном из языков пусто, покупатель видит текст на основном языке сайта.'))
+                ->statePath('buyer')->schema([
+                    Select::make('vat')->label(__('НДС в ценах'))->options(['with' => __('Цены с НДС'), 'without' => __('Цены без НДС')])
+                        ->placeholder(__('Не указано'))->helperText(__('Маленькая строка под ценой.')),
+                    Fieldset::make(__('Что значит состояние товара'))->columns(['default' => 1, 'lg' => 2])->schema(collect(ProductCondition::options())
+                        ->flatMap(fn (string $name, string $condition): array => $this->inEachLanguage("conditions.{$condition}", $name))->values()->all()),
+                    Fieldset::make(__('Доставка и получение'))->columns(['default' => 1, 'lg' => 2])->schema($this->inEachLanguage('delivery')),
+                ]),
             // How a visitor reaches the shop (decision of 2026-11-29): the site shows what is filled.
             Section::make(__('Контакты магазина'))
                 ->description(__('Сайт показывает заполненное: контакты внизу каждой страницы и способы написать или позвонить под ценой товара. Пока здесь пусто, на сайте нет способа связаться с магазином.'))
@@ -109,6 +129,17 @@ class StorefrontShowcasePage extends Page implements HasForms
         ])->statePath('data');
     }
 
+    /**
+     * One short text in every language the site is offered in.
+     *
+     * @return list<TextInput>
+     */
+    private function inEachLanguage(string $path, ?string $name = null): array
+    {
+        return array_map(fn (string $locale): TextInput => TextInput::make("{$path}.{$locale}")
+            ->label(implode(' · ', array_filter([$name, CatalogLocales::STOREFRONT_OPTIONS[$locale]])))->maxLength(BuyerNotes::LENGTH), CatalogLocales::storefrontLocales());
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -125,16 +156,19 @@ class StorefrontShowcasePage extends Page implements HasForms
     {
         $data = $this->form->getState();
         try {
-            ShopContacts::save(array_intersect_key((array) ($data['contacts'] ?? []), array_flip(ShopContacts::FIELDS)));
-            CatalogPortion::save($data['portion'] ?? null);
-            $saved = StorefrontShowcase::save((array) ($data['products'] ?? []));
+            DB::transaction(function () use ($data): void {
+                ShopContacts::save(array_intersect_key((array) ($data['contacts'] ?? []), array_flip(ShopContacts::FIELDS)));
+                BuyerNotes::save(array_intersect_key((array) ($data['buyer'] ?? []), array_flip(BuyerNotes::FIELDS)));
+                CatalogPortion::save($data['portion'] ?? null);
+                StorefrontShowcase::save((array) ($data['products'] ?? []));
+            });
         } catch (InvalidArgumentException $exception) {
             // A value that is not what its field holds: nothing of it is saved, and the page says which.
             Notification::make()->title(__('Не сохранено'))->body($exception->getMessage())->danger()->send();
 
             return;
         }
-        $this->form->fill(['products' => array_map('strval', $saved), 'portion' => CatalogPortion::size(), 'contacts' => $this->contactsState()]);
+        $this->fillForm();
 
         Notification::make()->title(__('Витрина сохранена'))->success()->send();
     }
