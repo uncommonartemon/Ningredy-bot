@@ -90,6 +90,17 @@ class CategoryStandard
     }
 
     /**
+     * The keys of the form that applies to a category, in the order the admin's table has them, for the storefront. What
+     * only names an item, as a part number does, is no fact to choose by: the page has its own place for codes.
+     *
+     * @return list<string>
+     */
+    public function formKeys(?Category $category): array
+    {
+        return array_values(array_diff($this->form($category)->pluck('key')->all(), self::IDENTIFIERS));
+    }
+
+    /**
      * How many products of the category (and the kinds under it) carry each characteristic.
      *
      * @return array{total: int, filled: array<int, int>, brand: int, model: int}
