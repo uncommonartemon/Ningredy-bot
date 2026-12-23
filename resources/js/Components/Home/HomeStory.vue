@@ -66,6 +66,8 @@ const tape = computed(() => {
 });
 const number = (value) => new Intl.NumberFormat(localeTag.value).format(value);
 const padded = (value) => String(value).padStart(2, '0');
+// How long the price of an open row is, in its own characters; «from» before it is small and takes about two of them.
+const priceLength = (product) => formatPrice(product.price, product.currency).length + (priceFrom(product) ? 2 : 0);
 const updated = computed(() => (props.stats.updated_at
     ? new Intl.DateTimeFormat(localeTag.value, { day: 'numeric', month: 'long' }).format(new Date(props.stats.updated_at))
     : null));
@@ -461,7 +463,7 @@ onBeforeUnmount(() => {
                                     <span v-if="specs[index].length" class="hero__pane-specs">
                                         <span v-for="spec in specs[index]" :key="spec.key"><span class="sr-only">{{ spec.name }}: </span>{{ spec.value }}</span>
                                     </span>
-                                    <em class="hero__pane-price"><small v-if="priceFrom(product)" class="price-from">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</em>
+                                    <em class="hero__pane-price" :style="{ '--price-length': priceLength(product) }"><small v-if="priceFrom(product)" class="price-from">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</em>
                                     <svg class="hero__pane-go" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
                                 </span>
                             </Link>
