@@ -1535,5 +1535,14 @@
     "Штук в наличии нет: на сайт он вернётся сам, когда они придут.": "No items in stock: it returns to the site by itself when they arrive.",
     "Без штук в наличии: :count — на сайт вернутся сами, когда придут штуки.": "Without items in stock: :count. They return to the site by themselves when items arrive.",
     "Не на сайте: нет ни цены, ни наличия. Укажите цену конфигурации, и товар появится на сайте, когда будет в наличии.": "Not on the site: no price and out of stock. Enter a variant's price and the product appears on the site once it is in stock.",
-    "Не на сайте: конфигурация с ценой выключена и не в наличии. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте, когда она будет в наличии.": "Not on the site: the priced variant is switched off and out of stock. Switch it on («Active» in the additional variant details) and the product appears on the site once the variant is in stock."
+    "Не на сайте: конфигурация с ценой выключена и не в наличии. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте, когда она будет в наличии.": "Not on the site: the priced variant is switched off and out of stock. Switch it on («Active» in the additional variant details) and the product appears on the site once the variant is in stock.",
+    "Покупателю": "For the buyer",
+    "Что страница товара говорит рядом с ценой. Сайт показывает заполненное; пустого на странице нет. Если на одном из языков пусто, покупатель видит текст на основном языке сайта.": "What a product page says beside the price. The site shows what is filled in; what is empty is not on the page. When one of the languages is empty, the buyer sees the text in the site's main language.",
+    "НДС в ценах": "VAT in prices",
+    "Цены с НДС": "Prices include VAT",
+    "Цены без НДС": "Prices exclude VAT",
+    "Не указано": "Not stated",
+    "Маленькая строка под ценой.": "A small line under the price.",
+    "Что значит состояние товара": "What the condition means",
+    "Доставка и получение": "Delivery and collection"
 }

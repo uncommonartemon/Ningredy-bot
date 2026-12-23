@@ -1535,5 +1535,14 @@
     "Штук в наличии нет: на сайт он вернётся сам, когда они придут.": "Skladem není žádný kus: na web se vrátí sám, až přijdou.",
     "Без штук в наличии: :count — на сайт вернутся сами, когда придут штуки.": "Bez kusů skladem: :count. Na web se vrátí samy, až kusy přijdou.",
     "Не на сайте: нет ни цены, ни наличия. Укажите цену конфигурации, и товар появится на сайте, когда будет в наличии.": "Není na webu: bez ceny a není skladem. Zadejte cenu konfigurace a produkt se na webu objeví, až bude skladem.",
-    "Не на сайте: конфигурация с ценой выключена и не в наличии. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте, когда она будет в наличии.": "Není na webu: konfigurace s cenou je vypnutá a není skladem. Zapněte ji („Aktivní“ v dalších údajích konfigurace) a produkt se na webu objeví, až bude skladem."
+    "Не на сайте: конфигурация с ценой выключена и не в наличии. Включите её («Активен» в дополнительных данных конфигурации), и товар появится на сайте, когда она будет в наличии.": "Není na webu: konfigurace s cenou je vypnutá a není skladem. Zapněte ji („Aktivní“ v dalších údajích konfigurace) a produkt se na webu objeví, až bude skladem.",
+    "Покупателю": "Pro zákazníka",
+    "Что страница товара говорит рядом с ценой. Сайт показывает заполненное; пустого на странице нет. Если на одном из языков пусто, покупатель видит текст на основном языке сайта.": "Co stránka produktu říká vedle ceny. Web ukazuje, co je vyplněné; prázdné na stránce není. Když v některém jazyce text chybí, zákazník vidí text v hlavním jazyce webu.",
+    "НДС в ценах": "DPH v cenách",
+    "Цены с НДС": "Ceny s DPH",
+    "Цены без НДС": "Ceny bez DPH",
+    "Не указано": "Neuvedeno",
+    "Маленькая строка под ценой.": "Malý řádek pod cenou.",
+    "Что значит состояние товара": "Co znamená stav zboží",
+    "Доставка и получение": "Doprava a vyzvednutí"
 }

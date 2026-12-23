@@ -12,6 +12,7 @@ use App\Ai\Tools\GetProduct;
 use App\Ai\Tools\GetRecentErrors;
 use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
+use App\Ai\Tools\ManageBuyerNotes;
 use App\Ai\Tools\ManageCart;
 use App\Ai\Tools\ManageCatalogSettings;
 use App\Ai\Tools\ManageCategoryStandard;
@@ -261,6 +262,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - How a visitor reaches the shop («контакты», «телефон на сайте», «часы работы», «адрес магазина», «IČO»): ManageShopContacts.
               The site shows them at the foot of every page and under a product's price; while none is set a product page has no way to
               write or call - say so when asked why.
+            - What the site tells a buyer beside a price («цены с НДС», «без НДС», «что значит б/у», «напиши про доставку», «самовывоз»):
+              ManageBuyerNotes. These are facts only the person knows: write what they said, in every language of the site, and never
+              propose a guarantee, a term or a price of delivery of your own.
             - Where products go is the catalog map at the end of these instructions; a product's category_id comes from it.
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
@@ -567,6 +571,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new ManageStorefrontShowcase($this->update),
             new ManageCatalogSettings($this->update),
             new ManageShopContacts($this->update),
+            new ManageBuyerNotes($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ManageCategoryStandard($this->update),
             new RenewGroupInvitation($this->update),

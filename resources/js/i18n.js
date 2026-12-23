@@ -14,8 +14,12 @@ const messages = {
         priceRange: 'Price range', priceOutsideRange: 'The entered limit is outside the available prices. Its exact value is kept.',
         noPricedProducts: 'No listed prices for this selection.', clearPrice: 'Clear price',
         condition: { new: 'New', used: 'Used', refurbished: 'Refurbished', open_box: 'Open box', unknown: 'Condition unspecified' },
-        notFound: { title: 'Page not found', lead: 'This address leads nowhere: the product may have been sold or taken off sale. Search the catalog or go back to the start.', search: 'Search' },
-        pageTitle: 'Electronics catalog', catalog: 'Electronics catalog', search: 'Search products…',
+        header: {
+            search: 'Search a model or code', searchHint: 'Press / to search', clearSearch: 'Clear the search',
+            searchAll: 'Show all results', searchNone: 'Nothing found. Try a shorter model name or a code.', searching: 'Searching…', wholeCatalog: 'The whole catalog',
+        },
+        notFound: { title: 'Page not found', lead: 'This address leads nowhere: the product may have been sold or taken off sale. Try the search above or choose what you need.' },
+        pageTitle: 'Electronics catalog', catalog: 'Electronics catalog',
         filters: 'Filters', filtersActive: 'active', selectedOptions: 'selected', reset: 'Reset', resetFilters: 'Reset filters',
         category: 'Category', price: 'Price', from: 'from', to: 'to', apply: 'Apply', sorting: 'Sorting',
         sortNewest: 'Newest', sortPriceAsc: 'Cheapest', sortPriceDesc: 'Most expensive', sortTitle: 'By title',
@@ -48,6 +52,7 @@ const messages = {
         },
         home: {
             link: 'Home', title: 'Restored and new laptops and parts',
+            question: ['What do', 'you need?'], factInStock: 'in stock', factPrices: 'prices from', showAll: 'Show all', options: 'Products of the chosen kind',
             words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
             lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
             manifesto: 'Ningready restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
@@ -56,12 +61,18 @@ const messages = {
                 new: { word: 'New', text: 'New models at prices worth comparing with any shop.', link: 'See the new' },
                 parts: { word: 'Parts', text: 'SSDs, memory, processors and more: every item with its exact code and specifications.', link: 'See the parts' },
             },
-            searchPlaceholder: 'Model, code or part number', searchHint: 'Press / to search', searchAll: 'Show all results',
-            searchNone: 'Nothing found. Try a shorter model name or a code.', searching: 'Searching…',
             statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
             arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
             showcase: 'The shop’s picks', catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
+        },
+        product: {
+            back: 'Back to catalog', details: 'Product details', specifications: 'Specifications', description: 'About this product',
+            model: 'Model', category: 'Category', type: 'Type', country: 'Brand country', color: 'Color', condition: 'Condition',
+            warranty: 'Warranty', months: 'months', variant: 'Option', offer: 'Price and purchase', highlights: 'At a glance', allSpecs: 'All specifications',
+            otherSpecs: 'Other', onPage: 'On this page', skip: 'Skip to product information', choose: 'Choose one', inReach: 'Price and cart', fullName: 'Full name',
+            stockCount: 'In stock: {n} pcs', stockOther: '{state} · {n} pcs', stockLast: 'Last one in stock', soldOut: 'This product is out of stock.', similar: 'Similar products: {kind}',
+            vat: { with: 'incl. VAT', without: 'excl. VAT' },
         },
         contact: {
             title: 'Contacts', phone: 'Phone', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Address', hours: 'Opening hours',
@@ -101,10 +112,13 @@ const messages = {
         priceRange: 'Cenové rozpětí', priceOutsideRange: 'Zadaný limit je mimo dostupné ceny. Jeho přesná hodnota zůstává zachována.',
         noPricedProducts: 'Pro tento výběr nejsou uvedeny ceny.', clearPrice: 'Vymazat cenu',
         condition: { new: 'Nové', used: 'Použité', refurbished: 'Repasované', open_box: 'Rozbalené', unknown: 'Stav neuveden' },
-        notFound: { title: 'Stránka nenalezena', lead: 'Tato adresa nikam nevede: produkt mohl být prodán nebo stažen z prodeje. Vyhledejte ho v katalogu nebo se vraťte na úvod.', search: 'Hledat' },
+        header: {
+            search: 'Hledat model nebo kód', searchHint: 'Stiskněte / pro hledání', clearSearch: 'Smazat hledání',
+            searchAll: 'Zobrazit všechny výsledky', searchNone: 'Nic nenalezeno. Zkuste kratší název modelu nebo kód.', searching: 'Hledám…', wholeCatalog: 'Celý katalog',
+        },
+        notFound: { title: 'Stránka nenalezena', lead: 'Tato adresa nikam nevede: produkt mohl být prodán nebo stažen z prodeje. Zkuste hledání nahoře nebo si vyberte, co potřebujete.' },
         pageTitle: 'Katalog elektroniky',
         catalog: 'Katalog elektroniky',
-        search: 'Hledat produkty…',
         filters: 'Filtry',
         filtersActive: 'aktivní',
         selectedOptions: 'vybráno',
@@ -170,6 +184,7 @@ const messages = {
         },
         home: {
             link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
+            question: ['Co', 'potřebujete?'], factInStock: 'skladem', factPrices: 'ceny od', showAll: 'Zobrazit vše', options: 'Produkty z vybrané kategorie',
             words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
             lead: 'Repasované i nové notebooky a komponenty za ceny, které se vyplatí porovnat. Stačí nahlédnout do katalogu.',
             manifesto: 'Ningready repasuje notebooky a prodává nové za ceny, jaké jinde najdete jen těžko. Každý kus prověřujeme do posledního detailu, až po part number. Nemusíte nám věřit na slovo – otevřete katalog a porovnejte sami.',
@@ -178,12 +193,18 @@ const messages = {
                 new: { word: 'Nové', text: 'Nové modely za ceny, které snesou srovnání s kterýmkoli obchodem.', link: 'Zobrazit nové' },
                 parts: { word: 'Komponenty', text: 'SSD, paměti, procesory a další – každá položka s přesným kódem a parametry.', link: 'Zobrazit komponenty' },
             },
-            searchPlaceholder: 'Model, kód nebo part number', searchHint: 'Stiskněte / pro hledání', searchAll: 'Zobrazit všechny výsledky',
-            searchNone: 'Nic nenalezeno. Zkuste kratší název modelu nebo kód.', searching: 'Hledám…',
             statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
             emptyBench: 'Katalog právě plníme. Nové produkty se tu objeví hned po přidání.',
             arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
             showcase: 'Náš výběr', catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
+        },
+        product: {
+            back: 'Zpět do katalogu', details: 'Údaje o produktu', specifications: 'Specifikace', description: 'O produktu',
+            model: 'Model', category: 'Kategorie', type: 'Typ', country: 'Země značky', color: 'Barva', condition: 'Stav',
+            warranty: 'Záruka', months: 'měs.', variant: 'Varianta', offer: 'Cena a nákup', highlights: 'To nejdůležitější', allSpecs: 'Všechny specifikace',
+            otherSpecs: 'Ostatní', onPage: 'Na této stránce', skip: 'Přejít k informacím o produktu', choose: 'Vyberte si', inReach: 'Cena a košík', fullName: 'Celý název',
+            stockCount: 'Skladem {n} ks', stockOther: '{state} · {n} ks', stockLast: 'Skladem poslední kus', soldOut: 'Toto zboží není skladem.', similar: 'Podobné zboží: {kind}',
+            vat: { with: 's DPH', without: 'bez DPH' },
         },
         contact: {
             title: 'Kontakty', phone: 'Telefon', email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Adresa', hours: 'Otevírací doba',
@@ -223,10 +244,13 @@ const messages = {
         priceRange: 'Діапазон ціни', priceOutsideRange: 'Введена межа поза доступними цінами. Її точне значення збережено.',
         noPricedProducts: 'Для цього вибору ціни не вказано.', clearPrice: 'Скинути ціну',
         condition: { new: 'Новий', used: 'Вживаний', refurbished: 'Відновлений', open_box: 'Відкрита упаковка', unknown: 'Стан не вказаний' },
-        notFound: { title: 'Сторінку не знайдено', lead: 'Ця адреса нікуди не веде: товар могли продати або зняти з продажу. Пошукайте його в каталозі або поверніться на головну.', search: 'Шукати' },
+        header: {
+            search: 'Пошук моделі або коду', searchHint: 'Натисніть / для пошуку', clearSearch: 'Очистити пошук',
+            searchAll: 'Показати всі результати', searchNone: 'Нічого не знайдено. Спробуйте коротшу назву моделі або код.', searching: 'Шукаю…', wholeCatalog: 'Увесь каталог',
+        },
+        notFound: { title: 'Сторінку не знайдено', lead: 'Ця адреса нікуди не веде: товар могли продати або зняти з продажу. Спробуйте пошук угорі або виберіть, що вам потрібно.' },
         pageTitle: 'Каталог техніки',
         catalog: 'Каталог техніки',
-        search: 'Пошук товарів…',
         filters: 'Фільтри',
         filtersActive: 'активні',
         selectedOptions: 'вибрано',
@@ -292,6 +316,7 @@ const messages = {
         },
         home: {
             link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
+            question: ['Що вам', 'потрібно?'], factInStock: 'у наявності', factPrices: 'ціни від', showAll: 'Показати всі', options: 'Товари з вибраної категорії',
             words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
             lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
             manifesto: 'Ningready відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
@@ -300,12 +325,18 @@ const messages = {
                 new: { word: 'Нові', text: 'Нові моделі за цінами, які варто порівняти з будь-яким магазином.', link: 'Дивитися нові' },
                 parts: { word: 'Деталі', text: 'SSD, пам’ять, процесори й інше — кожна позиція з точним кодом і характеристиками.', link: 'Дивитися деталі' },
             },
-            searchPlaceholder: 'Модель, код або парт-номер', searchHint: 'Натисніть / для пошуку', searchAll: 'Показати всі результати',
-            searchNone: 'Нічого не знайдено. Спробуйте коротшу назву моделі або код.', searching: 'Шукаю…',
             statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
             showcase: 'Вибір магазину', catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
+        },
+        product: {
+            back: 'До каталогу', details: 'Дані товару', specifications: 'Характеристики', description: 'Про товар',
+            model: 'Модель', category: 'Категорія', type: 'Тип', country: 'Країна бренду', color: 'Колір', condition: 'Стан',
+            warranty: 'Гарантія', months: 'міс.', variant: 'Варіант', offer: 'Ціна й купівля', highlights: 'Коротко про головне', allSpecs: 'Усі характеристики',
+            otherSpecs: 'Інше', onPage: 'На цій сторінці', skip: 'До інформації про товар', choose: 'Оберіть', inReach: 'Ціна та кошик', fullName: 'Повна назва',
+            stockCount: 'У наявності {n} шт.', stockOther: '{state} · {n} шт.', stockLast: 'У наявності останній', soldOut: 'Цього товару немає в наявності.', similar: 'Схожі товари: {kind}',
+            vat: { with: 'з ПДВ', without: 'без ПДВ' },
         },
         contact: {
             title: 'Контакти', phone: 'Телефон', email: 'Пошта', telegram: 'Telegram', whatsapp: 'WhatsApp', address: 'Адреса', hours: 'Години роботи',
@@ -455,6 +486,21 @@ const translatedText = (translations, field) => {
     return null;
 };
 
+// A sentence the shop wrote for its buyers, by language: read as a name is.
+const shopText = (texts) => pickName(texts);
+
+// The stock mark beside a price says how many there are (decision of 2026-12-23). Goods to order or to ask about say
+// their state and the number; without a number, or when there is nothing to buy, the state stands alone.
+const stockLine = (status, quantity) => {
+    const count = Number(quantity);
+    const state = t(`stock.${status || 'unknown'}`);
+    if (! (count > 0) || status === 'out_of_stock') return state;
+    if (status === 'in_stock' && count === 1) return t('product.stockLast');
+
+    return t(status === 'in_stock' ? 'product.stockCount' : 'product.stockOther')
+        .replace('{state}', state).replace('{n}', new Intl.NumberFormat(localeTag.value).format(count));
+};
+
 const attributeLabel = (attribute) => attributeName(attribute?.key, attribute?.label_translations, attribute?.label);
 
 const attributeValue = (attribute) => translatedValue(attribute?.translations) || attribute?.value;
@@ -499,5 +545,5 @@ export { configureCatalogLocales };
 export const useI18n = () => ({
     locale, localeTag, setLocale, t, productCount, moreCount, shownOf, categoryName, storefrontLocales,
     contentLocale, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, facetLabel, facetOptionLabel,
-    photoNoticeLines, variantText, countryName,
+    photoNoticeLines, variantText, countryName, shopText, stockLine,
 });

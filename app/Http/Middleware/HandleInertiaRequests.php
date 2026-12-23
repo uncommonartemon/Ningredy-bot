@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Catalog\Carts;
+use App\Services\Catalog\CategoryBoard;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\ShopContacts;
 use App\Services\Products\CatalogLocales;
@@ -29,6 +30,9 @@ class HandleInertiaRequests extends Middleware
                 'storefront' => CatalogLocales::storefrontLocales(),
                 'content' => array_keys(CatalogLocales::contentTranslations()),
             ],
+            // The kinds of goods for the header's menu (decision of 2026-12-23). A partial reload of the catalog's list
+            // does not ask for it.
+            'board' => fn (): array => CategoryBoard::forHeader(),
             // How a visitor reaches the shop; null while the shop has set nothing.
             'shop' => fn (): ?array => ShopContacts::forStorefront(),
             // The signed-in customer, for the account link and the mark on their own prices.

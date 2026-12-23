@@ -98,13 +98,14 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertStringContainsString(url("/products/{$shown->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$waiting->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$zero->slug}"), $sitemap);
-        // The start page: its screen, its row of new products, its ways, categories and figures.
+        // The start page: its screen, its row of new products, its ways, kinds with their options, and figures.
         $home = $this->props('/');
         $this->assertSame([$shown->id, $part->id], array_column($home['screen'], 'id'));
         $this->assertSame([$part->id, $shown->id], array_column($home['arrivals'], 'id'));
         $this->assertSame([['new', 2], ['parts', 1]], array_map(fn (array $way): array => [$way['key'], $way['count']], $home['ways']));
         $this->assertEqualsCanonicalizing([['laptops', 1], ['components', 1]],
-            array_map(fn (array $category): array => [$category['slug'], $category['count']], $home['categories']));
+            array_map(fn (array $category): array => [$category['slug'], $category['count']], $home['board']['kinds']));
+        $this->assertEquals([[$shown->id], [$part->id]], [array_column($home['picks']['laptops'], 'id'), array_column($home['picks']['components'], 'id')]);
         $this->assertSame([2, 2, ['price' => 990.0, 'currency' => 'CZK']], [$home['stats']['products'], $home['stats']['in_stock'], $home['stats']['lowest']]);
 
         // Nothing was taken off sale: a price named, it is everywhere at once.

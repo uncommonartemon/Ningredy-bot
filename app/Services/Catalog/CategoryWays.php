@@ -121,6 +121,22 @@ final class CategoryWays
     }
 
     /**
+     * The same choice for what a search found, without the shelf that holds all of it (decision of 2026-12-23): beside
+     * its own kind it looked like a second group of goods, and opened the very list the visitor was reading. What stands
+     * straight on the shelf is in that list.
+     *
+     * @return Collection<int, array{category: Category, count: int}>
+     */
+    public function narrowing(?Category $parent): Collection
+    {
+        $choice = $this->choice($parent);
+        $found = $parent === null ? (int) $this->filed->sum() : $this->count($parent);
+        $narrower = $choice->reject(fn (array $entry): bool => $entry['count'] === $found)->values();
+
+        return $narrower->isEmpty() ? $choice : $narrower;
+    }
+
+    /**
      * The path from the top category down to this one, itself last.
      *
      * @return Collection<int, Category>
@@ -165,8 +181,8 @@ final class CategoryWays
         return $category->parent_id === null ? null : $this->categories->firstWhere('id', (int) $category->parent_id);
     }
 
-    /** @return Collection<int, array{category: Category, count: int}> the categories under the parent that hold products */
-    private function withProducts(?Category $parent): Collection
+    /** @return Collection<int, array{category: Category, count: int}> the categories under the parent (the top ones for null) that hold products */
+    public function withProducts(?Category $parent): Collection
     {
         $level = $parent === null ? $this->categories->whereNull('parent_id') : $this->categories->where('parent_id', $parent->id);
 

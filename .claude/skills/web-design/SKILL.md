@@ -56,7 +56,8 @@ capitals only.
    explains a change of state — a filter applied, a portion joined, a card coming
    into view, a card opened.
    The start page is the exception by decision of 2026-11-25: it is a scene the
-   visitor's scroll drives (see "The start page" below).
+   visitor's scroll drives (see "The start page" below). Its first screen moves by itself until the visitor's first
+   sign, to show that its tiles are things to press (decision of 2026-12-23).
 6. **Empty states carry the same weight as full ones.** A catalog with no
    matches still shows structure, not a bare sentence.
 
@@ -81,13 +82,20 @@ browser's **View Transitions API** for anything that crosses a page boundary.
 
 ### The start page's scroll scene
 
-The start page is the one place where the scroll is the clock (decisions of 2026-11-25 and
+Below its first screen the start page is the one place where the scroll is the clock (decisions of 2026-11-25 and
 2026-11-28). Its rules replace the durations above there:
 
 - Everything behind the content lives on one canvas and is tied to the scroll: the line
   laptop, registration marks far behind it, and parts in flight. Depth is said three ways at
   once: pace (far is slower than the page, near is faster), size and line weight (near is
   larger and heavier), and strength (near is fainter). Nothing there runs by itself.
+- Every line of the drawing is a stroke of its own with a flat end (decision of 2026-12-23): browsers hand a lone line
+  to the graphics card as a rectangle and cut a path of many lines into triangles first, which took three times longer
+  than the rest of the page. What changes on every frame of the scroll is moved directly (a `transform` on the element
+  itself, no custom property others inherit) and lives in a small component, never in the state of the whole page;
+  what is out of sight stands still.
+- What is read or pressed is fully lit while it still stands in the lower quarter of the window, and a card beyond the
+  screen's edge is never dim (`resources/js/homeLight.js`).
 - A layer is added to `resources/js/depthField.js` as data (the flight plan), not as a new
   animation: a part has a place in the scroll, a place across the screen and a depth.
 - A mouse wheel gets a gliding scroll (Lenis); a finger keeps the browser's own. With the
@@ -112,10 +120,17 @@ on `<html data-page-transition>` by `resources/js/navigationTransitions.js`. Do 
 live pages for this (a Vue `<Transition>` around the page): each page owns the scroll, its
 ScrollTriggers and the glide, and two of them at once fight over one window.
 
-The header is captured apart (`view-transition-name: store-header`) and stays in place; the
-mark under the current link (`store-nav-mark`) is carried between links by the browser.
+The header is captured apart (`view-transition-name: store-header`) and stays in place.
 
 ### The header
+
+The way around the site is one button and one search (decision of 2026-12-23): `CatalogMenu.vue`
+unfolds every kind of goods, `StoreSearch.vue` is the storefront's only search. No page puts a
+search or a list of links of its own beside them. Their left edge is the products' left edge: the
+width of the filter rail is the page's own (`--rail`, `--rail-gap`), and both the header and the
+catalog's layout read it. What hangs from the header (the menu's sheet, the answers of the search)
+is placed against the bar, so nothing between them and the bar may keep a transform: an entrance
+animation clears its own.
 
 `StoreMasthead.vue` is on every storefront page. It comes in once per tab (GSAP timeline,
 `sessionStorage`), then follows the scroll by the rule in `resources/js/headerScroll.js`:
@@ -144,10 +159,25 @@ ends or the next navigation will find two elements claiming one name.
   the contacts. It follows the header's own rule (`headerScroll.js`): the header and the bar
   are never on screen for the same reason. A new fixed element on that page joins the rule
   instead of bringing scroll logic of its own.
-- Home: a single strong statement above the fold, then proof (real products,
-  real counts), then entry points into the catalog. No carousel of banners.
-- Grid: cards are equal height with the photo in a fixed 4:3 box; text never
-  pushes the image out of alignment between neighbours.
+- The product's page (decision of 2026-12-23): condition, stock and price stand together, on a phone under the name and
+  above the photo, on a wide window in one panel with the button. `Components/BuyBar.vue` keeps the price and the
+  cart's button in reach: at the foot of a narrow window whenever the button is off the screen, the first screen
+  included, and under the photos of a wide window once the price has gone up as well (`barInReach` in `goneAbove.js`). Its place is kept, so nothing moves; it shares it with the note about the photos. A condition other than
+  «new» wears `.condition-mark` with a light outline and full text, never a colour. A phone cuts the name at three
+  lines, and a cut name has a button that opens it (`Components/ProductName.vue`).
+- Home: what the shop has, as things to press, above the fold (decision of 2026-12-23); then the statement and the
+  proof (real products, real counts). No carousel of banners.
+- Grid: cards are equal height with the photo in a box of one shape (lower on a phone, so a card
+  and its price fit one screen); text never pushes the image out of alignment between neighbours.
+  Facts are compared across cards (decision of 2026-12-23): four places, one line each, right above
+  the price; equal facts of a kind stand in the same place (`resources/js/cardFacts.js`), an unknown
+  one leaves its place empty, and the name is cut before the value. The list is the view for
+  comparing: the column of names is as wide as the longest name of the kind, the facts stand two in a row
+  only where the values have room beside it, else one under another; on a phone, compact rows with the
+  values in two lines at most and a button of words alone.
+- The condition is one mark everywhere, `.condition-mark` with `.condition-mark--{condition}`
+  (decision of 2026-12-23): «new» quiet, anything else in full light inside a ring, no new colour.
+  Its look is in `app.css` alone; a page's own file only says where the mark stands and how tight it is.
 
 ## Checklist before calling a screen done
 
@@ -166,11 +196,27 @@ Decision of 2026-11-27: its one job is to open the catalog, and the hook is the 
 and counts on it are the catalog's own (`StorefrontHome`), every way in opens the catalog
 already filtered to exactly what it counted, and it promises nothing the shop did not decide.
 
-- The scroll is the clock. Scenes are GSAP ScrollTrigger timelines with `scrub`; the only
+- The first screen does not rely on the scroll (decision of 2026-12-23; `Components/Home/FirstScreen.vue`,
+  `resources/css/first-screen.css`): a question, a board of every kind the shop has (`CategoryBoard`) and last the whole
+  catalog, and a window with three real products of the kind that is on (`picks`: the cheapest, the middle, the dearest).
+  It is exactly as high as the window leaves. The rules of the grid are in `resources/js/boardGrid.js` (no hole for any
+  number of kinds), those of the light in `resources/js/boardGuide.js`; both are tested.
+- One kind is always on. A mint plate - the board once more, ink on mint, cut by one `clip-path` - walks from tile to
+  tile until the visitor's first sign, then belongs to the pointer or the focus. Mint marks only what is on: the tile and
+  the head of the window. Nothing moves away from under a pointer, and a link never changes where it leads: another kind
+  brings links of its own. Only `transform`, `opacity` and `clip-path` move there, and at rest nothing runs.
+- The kinds are drawn there as flat paper cut-outs (`resources/js/kindActors.js`): cut corners, four papers, no lines.
+  Each acts itself out when the light is on it, starts from "no transform" and is over before the light walks on. A
+  new kind joins in the same hand; until then it is a box.
+- On a phone the first screen is the question and all the kinds in two columns; the window is left out.
+- The rest of the page (`Components/Home/HomeStory.vue`, `home.css`) is fetched after the first screen has been drawn.
+  What only it needs - ScrollTrigger, Lenis, the line models - is imported there and nowhere above it. Its scroll is
+  counted from `lead`, the scroll at which its first scene stands under the header; the drawing comes up with the scene.
+- Below the first screen the scroll is the clock. Scenes are GSAP ScrollTrigger timelines with `scrub`; the only
   things that move by themselves are the entrance, the row of brands (which takes its speed
   and direction from the scroll) and the product row while a pointer rests near its edge.
-- One drawing runs behind everything: the line laptop (`resources/js/laptopWire.js`,
-  `Components/Home/LaptopWire.vue`). The page owns its pose and ties it to the scroll.
+- One drawing runs behind everything below the first screen: the line laptop (`resources/js/laptopWire.js`,
+  `Components/Home/LaptopWire.vue`). `HomeStory.vue` owns its pose and ties it to the scroll.
   It is plain canvas; do not add a 3D library for it.
 - No scene holds the page in place (decision of 2026-11-27): every section is scrolled past
   like any other, so each scene below is measured where it stands. The row of new products is
@@ -179,11 +225,11 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   in its outer eighth, reached by the keyboard and by previous/next buttons. Should a pinned
   scene ever come back, create it before the scenes below it, or they fire early.
 - Poster type is huge (10-25vw), capitals, one family. Each line is shrunk until it fits its
-  box (`fitPoster` in `Pages/Home.vue`): Ukrainian and Czech words are longer than English
+  box (`fitPoster` in `Components/Home/HomeStory.vue`): Ukrainian and Czech words are longer than English
   ones. Outline text filling with colour as it crosses the screen is the page's one repeated
   device; do not add a second.
 - Photos still sit on a light plate and nothing is laid over them.
-- The first screen's showcase is the screen of the line laptop (decision of 2026-12-05, in place
+- The showcase of the first scene below is the screen of the line laptop (decision of 2026-12-05, in place
   of the three plates of 2026-11-30 and their lean of 2026-12-02). One light plate holds the
   shop's three products, a row each, and is laid onto the drawn screen by a projective
   `matrix3d()` computed from the screen's four corners in the frame the canvas draws them
@@ -193,7 +239,7 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   must be drawn at the size it is seen at, not scaled from a small picture).
 - The price is what the screen is for, and every row has one: a product without a price is not
   on the storefront at all (decision of 2026-12-19, which replaces "priced first" of 2026-12-11).
-- The laptop stands where its screen fills the room the words of the first screen leave
+- The laptop stands where its screen fills the room the words of its scene leave
   (`standFor` in `Components/Home/LaptopWire.vue`): the lit screen never touches the words, the
   frame is a line and may pass behind them. It stands again when a line changes its width.
 - One row of the screen is open: large photo, whose product it is and in what condition, its name
@@ -206,7 +252,7 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   row that changed size under a finger would send the press to its neighbour.
 - Where there is no room beside the words (a window under 1000px wide or 620px high) the same
   plate stands flat in the flow under them. The rule is written twice, in `home.css` and in
-  `Pages/Home.vue` ("roomy"): change both.
+  `HomeStory.vue` ("roomy"): change both.
 - The drawing is in true perspective (decision of 2026-12-05): the front edge is nearer and
   larger. A scene that turns the laptop begins where the one before it ends; two scenes writing
   the same value of the pose at once hand the laptop over with a jerk.
@@ -219,10 +265,11 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   field of at least 76px on each side (tape left, rail right) and the header keeps the edge it
   has on other pages. A new fixed element beside the page needs a field of its own the same
   way; it does not sit on the text.
-- The three lines of the first screen keep the whole height of their letters (`line-height`
-  above 1): a tail of one line must not meet a caron of the next. Check Czech and Ukrainian.- The catalog is one press away: a fixed «Catalog» button appears once the first screen is
+- The three lines of the scene with the laptop keep the whole height of their letters (`line-height`
+  above 1): a tail of one line must not meet a caron of the next. Check Czech and Ukrainian.
+- The catalog is one press away: a fixed «Catalog» button appears once the scene with the laptop, which has a button of its own, is
   gone and leaves when the last link is on screen (a bar across the bottom on a phone).
-- Categories are shown by icons, not photos: one set of line icons on a 24-unit grid
+- In menus and lists categories are shown by icons, not photos: one set of line icons on a 24-unit grid
   (`resources/js/categoryIcons.js`, `Components/CategoryIcon.vue`). A new icon joins that
   set in the same hand: one stroke, round joins, no fill. Do not mix in another icon style.
 - `prefers-reduced-motion` gets a still page: no scrub, no running row, and the product row

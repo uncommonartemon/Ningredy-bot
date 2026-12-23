@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductMedia;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
+use App\Services\Catalog\BuyerNotes;
+use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\LocalNumbers;
 use App\Services\Catalog\OfferPhotos;
@@ -13,6 +16,7 @@ use App\Services\Catalog\ProductCardPayload;
 use App\Services\Catalog\SaidOnce;
 use App\Services\Catalog\StorefrontHead;
 use App\Services\Products\PhotoSourceNotice;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -113,6 +117,17 @@ class ProductController extends Controller
                     'id', 'title', 'url', 'domain', 'source_type', 'retrieved_at',
                 ])->values(),
             ],
+            // Which characteristics matter for this kind of thing and in what order (decision of 2026-12-23): the ones chosen
+            // for the product's card, then the form of its category, its own or the nearest parent's.
+            'facts' => [
+                'card' => array_values((array) ($product->card_attribute_keys ?? [])),
+                'form' => app(CategoryStandard::class)->formKeys($product->category),
+            ],
+            // What the shop itself says about VAT, conditions and delivery; empty until it says it.
+            'buyer' => BuyerNotes::forStorefront(),
+            // Whether «similar goods» in stock would open on anything: asked only for a product somebody cannot buy, and
+            // such a page exists only for one shown without units on purpose (`show_sold_out`, decision of 2026-12-23).
+            'similar' => $product->variants->contains(fn (ProductVariant $variant): bool => ! $variant->isSellable()) && $this->hasSimilarInStock($product),
         ];
         // The offer the page opens with - the requested one, else the main one, else the cheapest, as Show.vue selects
         // it - at its ordinary price, with its first photo and the characteristics its card shows: a link preview and a
@@ -146,6 +161,14 @@ class ProductController extends Controller
                 ? $pricing['regular_price'] : ($variant->compare_at_price !== null ? (float) $variant->compare_at_price : null),
             'own_price' => $pricing['regular_price'] !== null,
         ];
+    }
+
+    /** Another product of the same kind that the catalog shows as in stock. */
+    private function hasSimilarInStock(Product $product): bool
+    {
+        return $product->category !== null && Product::query()->visibleInCatalog()->whereKeyNot($product->id)
+            ->whereIn('category_id', Category::treeIdsBySlug($product->category->slug))
+            ->whereHas('variants', fn (Builder $variant): Builder => $variant->sellable()->where('stock_status', ProductVariant::IN_STOCK))->exists();
     }
 
     private function attributes($attributes): array

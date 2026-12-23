@@ -34,11 +34,14 @@
 .cart-add--gone .cart-add__button { border-color: var(--line); color: var(--muted); background: transparent; cursor: default; }
 .cart-add__note { color: #e4c48f; font-size: 13px; line-height: 1.35; }
 .cart-add--page { margin-top: 22px; }
-.cart-add--page .cart-add__button { justify-content: center; gap: 10px; min-height: 52px; padding: 12px 22px; border-color: var(--text); border-radius: 12px; color: var(--bg); background: var(--text); font-size: 15px; }
-.cart-add--page .cart-add__button:hover:not(:disabled) { border-color: #fff; color: var(--bg); background: #fff; }
-.cart-add--page.cart-add--in .cart-add__button { border-color: var(--line-bright); color: var(--text); background: transparent; }
-.cart-add--page.cart-add--in .cart-add__button:hover:not(:disabled) { border-color: var(--line-bright); color: var(--text); background: var(--panel-soft); }
-.cart-add--page.cart-add--gone .cart-add__button { border-color: var(--line); color: var(--muted); background: transparent; }
+:is(.cart-add--page, .cart-add--bar) .cart-add__button { justify-content: center; gap: 10px; min-height: 52px; padding: 12px 22px; border-color: var(--text); border-radius: 12px; color: var(--bg); background: var(--text); font-size: 15px; }
+:is(.cart-add--page, .cart-add--bar) .cart-add__button:hover:not(:disabled) { border-color: #fff; color: var(--bg); background: #fff; }
+:is(.cart-add--page, .cart-add--bar).cart-add--in .cart-add__button { border-color: var(--line-bright); color: var(--text); background: transparent; }
+:is(.cart-add--page, .cart-add--bar).cart-add--in .cart-add__button:hover:not(:disabled) { border-color: var(--line-bright); color: var(--text); background: var(--panel-soft); }
+:is(.cart-add--page, .cart-add--bar).cart-add--gone .cart-add__button { border-color: var(--line); color: var(--muted); background: transparent; }
+/* The same button in the line that keeps the price in reach: lower, and as wide as its words. */
+.cart-add--bar .cart-add__button { min-height: 46px; padding: 10px 18px; border-radius: 10px; white-space: nowrap; }
+.cart-add--bar .cart-add__note { max-width: 24ch; }
 
 /* A card is one link - its name, stretched over the card - with the cart's button above it. */
 .product-card { position: relative; }

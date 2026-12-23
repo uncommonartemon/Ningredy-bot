@@ -336,6 +336,58 @@ class SoldOutLeavesTheSiteTest extends TestCase
         $this->assertEqualsCanonicalizing([$variant->id, $asked->id], array_column($this->props("/products/{$product->slug}")['product']['variants'], 'id'));
     }
 
+    public function test_the_header_the_first_screen_and_the_filters_count_a_product_only_while_it_has_units(): void
+    {
+        $components = Category::query()->where('slug', 'components')->value('id');
+        $variants = [];
+        foreach (['ssd' => [500, 900], 'ram' => [700]] as $slug => $prices) {
+            $kind = Category::query()->updateOrCreate(['slug' => $slug], ['name' => $slug, 'parent_id' => $components, 'is_active' => true]);
+            foreach ($prices as $price) {
+                $variant = $this->variant(quantity: 1, title: "Kestrel {$slug} {$price}", product: ['category_id' => $kind->id]);
+                $variant->update(['price' => $price, 'condition' => $price === 500 ? 'new' : 'used']);
+                $variant->product->media()->create(['type' => 'image', 'disk' => 'public', 'path' => "products/kestrel-{$price}/1.webp", 'verification_status' => 'verified']);
+                $variants[$price] = $variant;
+            }
+        }
+        $id = fn (int $price): int => $variants[$price]->product_id;
+        $seen = function (): array {
+            $this->app->forgetScopedInstances();
+            $home = $this->props('/');
+            $found = $this->props('/catalog?search=kestrel')['facets'];
+            // A ticked section stays; an option counts what the list would hold once it is pressed.
+            $conditions = collect($this->props('/catalog?condition[]=used')['facets']['columns'])->firstWhere('key', 'condition');
+
+            return [
+                'all' => $home['board']['products'],
+                'kinds' => array_map(fn (array $kind): array => [$kind['count'], $kind['lowest']['price']], array_column($home['board']['kinds'], null, 'slug')),
+                'picks' => array_map(fn (array $cards): array => array_column($cards, 'id'), $home['picks']),
+                'found' => array_column($found['tiles'], 'count', 'slug'),
+                'conditions' => array_filter(array_column($conditions['options'], 'count', 'value')),
+            ];
+        };
+        $whole = $seen();
+        ksort($whole['kinds']);
+        $this->assertSame([3, ['components' => [3, 500.0], 'ram' => [1, 700.0], 'ssd' => [2, 500.0]]], [$whole['all'], $whole['kinds']]);
+        $this->assertSame([[$id(500), $id(900)], [$id(700)], [$id(500), $id(700), $id(900)]], [$whole['picks']['ssd'], $whole['picks']['ram'], $whole['picks']['components']]);
+        $this->assertEquals([['ssd' => 2, 'ram' => 1], ['new' => 3, 'used' => 3]], [$whole['found'], $whole['conditions']]);
+
+        // The cheapest drive and the only memory are sold: neither the counts, the lowest price nor the window keep them.
+        foreach ([500, 700] as $price) {
+            app(StockUnits::class)->sell($variants[$price]->stockUnits()->sole());
+        }
+        $left = $seen();
+        $this->assertSame([1, ['ssd' => [1, 900.0]], ['ssd' => [$id(900)]]], [$left['all'], $left['kinds'], $left['picks']]);
+        $this->assertSame([['ssd' => 1], ['used' => 1]], [array_intersect_key($left['found'], ['ssd' => 1, 'ram' => 1]), $left['conditions']]);
+
+        // Units arrive, and everything is as it was.
+        foreach ([500, 700] as $price) {
+            app(StockUnits::class)->receive($variants[$price]->fresh(), 1);
+        }
+        $back = $seen();
+        ksort($back['kinds']);
+        $this->assertSame($whole, $back);
+    }
+
     public function test_a_cart_keeps_the_line_of_a_sold_out_product_greyed_and_without_a_link(): void
     {
         $variant = $this->variant(quantity: 1);

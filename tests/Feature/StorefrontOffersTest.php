@@ -262,7 +262,7 @@ class StorefrontOffersTest extends TestCase
 
         // The start page's figures are the catalog's: the hidden offer is neither the lowest price nor a way in.
         $this->assertSame(990.0, (float) $home['stats']['lowest']['price']);
-        $this->assertSame(990.0, (float) collect($home['categories'])->firstWhere('slug', 'components')['lowest']['price']);
+        $this->assertSame(990.0, (float) collect($home['board']['kinds'])->firstWhere('slug', 'components')['lowest']['price']);
         foreach ($home['ways'] as $way) {
             $this->assertStringNotContainsString('refurbished', urldecode($way['href']));
             $this->assertSame($way['count'], $this->props($way['href'])['products']['total']);

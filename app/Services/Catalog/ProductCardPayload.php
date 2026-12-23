@@ -136,7 +136,7 @@ class ProductCardPayload
     }
 
     /** The first photo the offer shows (OfferPhotos); the caller loads `media` through `OfferPhotos::shown()`. */
-    private function imageUrl(Product $product, ?ProductVariant $variant): ?string
+    public function imageUrl(Product $product, ?ProductVariant $variant): ?string
     {
         $photos = $product->relationLoaded('media') ? $product->media : OfferPhotos::shown($product->media())->get();
         $media = OfferPhotos::of($photos, OfferPhotos::source($photos, $variant))->first();

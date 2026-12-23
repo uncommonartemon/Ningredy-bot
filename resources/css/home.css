@@ -1,22 +1,18 @@
-/* The start page: a scene tied to the scroll. It lives inside .catalog-page and deepens its
-   charcoal so the line drawing behind and the light photo plate in front both stand out. */
+/* The start page below its first screen: a scene tied to the scroll, on the ground first-screen.css sets. It is fetched
+   after the first screen, so nothing that screen needs is here. */
 
-.home-page {
-    --bg: #0b0c10; --panel: #13141a; --panel-solid: #13141a; --panel-soft: #1b1c25; --line: #2a2c3b;
-    --plate: #f1f1ee; --ink: #101116;
-    --poster: 'Sofia Sans Extra Condensed', 'Manrope Variable', sans-serif;
-    --gutter: max(24px, calc((100vw - 1460px) / 2));
-    overflow-x: clip;
-}
-.home-page > * { position: relative; z-index: 1; }
-.home-page > .laptop-wire { position: fixed; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.home-page svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
-.home-page img { mix-blend-mode: multiply; }
+.home-story { --gutter: max(24px, calc((100vw - 1460px) / 2)); position: relative; z-index: 1; }
+.home-story > * { position: relative; z-index: 1; }
+.home-story > .laptop-wire { position: fixed; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* While the first screen fills the window, what is fixed behind this part is not drawn. */
+.home-story--away > :is(.laptop-wire, .home-tape, .home-rail) { visibility: hidden; }
+.home-story svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.home-story img { mix-blend-mode: multiply; }
 /* A focused element is scrolled clear of the fixed catalog button. */
 html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
-/* Poster type: the three lines, the ways, the category index and the last link. */
-.hero__words, .way__word, .index__name, .brands__row a, .outro__link, .gallery__head h2, .gallery__more span, .hero__cta-label, .home-dock span {
+/* Poster type: the three lines, the ways and the last link. */
+.hero__words, .way__word, .brands__row a, .outro__link, .gallery__head h2, .gallery__more span, .hero__cta-label, .home-dock span {
     font-family: var(--poster); font-weight: 800; text-transform: uppercase; letter-spacing: -.012em;
 }
 .home-label { margin: 0 0 22px; color: var(--muted); font: 600 14px/1.4 'Manrope Variable', sans-serif; }
@@ -81,7 +77,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 .hero__foot { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: end; margin-top: auto; padding-top: 24px; }
 .hero__copy p { max-width: 52ch; margin: 0 0 18px; color: #c9cddb; font-size: 17px; line-height: 1.5; }
-.hero__actions { display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 12px; align-items: stretch; }
+.hero__actions { display: grid; justify-items: start; }
 /* The loudest thing after the words: the one way in, with the catalog's own numbers on it. */
 .hero__cta {
     display: grid; align-content: center; gap: 3px; min-height: 60px; padding: 10px 24px 10px 26px; border-radius: 14px;
@@ -98,28 +94,6 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__stats dt { color: var(--muted); font-size: 13px; }
 .hero__stats dd { margin: 2px 0 0; font: 800 30px/1.1 var(--poster); font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 
-.home-search { position: relative; z-index: 20; }
-.home-search__field {
-    display: flex; align-items: center; gap: 14px; min-height: 60px; height: 100%; padding: 0 12px 0 18px;
-    border: 1px solid #3a3d50; border-radius: 14px; background: #13141ad9; backdrop-filter: blur(10px); transition: border-color .18s;
-}
-.home-search__field:focus-within { border-color: var(--accent); }
-.home-search__field svg { width: 22px; flex-shrink: 0; stroke: var(--muted); stroke-width: 1.7; }
-.home-search__field input { flex: 1; min-width: 0; padding: 14px 0; border: 0; outline: none !important; color: var(--text); background: transparent; font-size: 16px; }
-.home-search__field input::placeholder { color: var(--muted); }
-.home-search__field input::-webkit-search-cancel-button { display: none; }
-.home-search__field kbd { display: grid; place-items: center; min-width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: 600 13px/1 'Manrope Variable', sans-serif; }
-.home-search__results { position: absolute; right: 0; bottom: calc(100% + 8px); left: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 24px 60px #00000099; }
-.home-search__note { margin: 0; padding: 16px 18px; color: var(--muted); }
-.home-search__item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border-bottom: 1px solid var(--line); }
-.home-search__item.active { background: var(--panel-soft); }
-.home-search__thumb { position: relative; height: 46px; overflow: hidden; border-radius: 8px; background: var(--plate); }
-.home-search__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 4px; }
-.home-search__name { display: grid; min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.home-search__name small { color: var(--muted); font-size: 13px; }
-.home-search__item strong { font: 700 15px/1.2 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-search__all { width: 100%; min-height: 46px; border: 0; color: var(--accent); background: none; font-size: 13px; font-weight: 700; }
-.home-search__all:hover { background: var(--panel-soft); }
 
 /* What the shop is, lit word by word as the page moves. */
 .manifesto { display: grid; min-height: 100svh; padding: 12vh 0; align-items: center; }
@@ -200,27 +174,6 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .gallery__bar button svg { width: 18px; }
 .gallery--empty { display: grid; min-height: 40svh; margin: 0; place-items: center; color: var(--muted); text-align: center; }
 
-/* Categories as an index set in poster type, each with the lowest price under it. */
-.index { padding: 14vh 0 10vh; }
-.index__row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 24px; padding: clamp(10px, 1.6vh, 20px) 0; border-top: 1px solid var(--line); }
-.index__row:last-of-type { border-bottom: 1px solid var(--line); }
-.index__name { font-size: clamp(54px, 10vw, 180px); line-height: .9; white-space: nowrap; transition: color .25s, transform .45s cubic-bezier(.2, .7, .2, 1); }
-.index__name sup { margin-left: .22em; color: var(--muted); font: 600 clamp(13px, 1.1vw, 18px)/1 'Manrope Variable', sans-serif; letter-spacing: 0; vertical-align: top; position: relative; top: .5em; font-variant-numeric: tabular-nums; }
-.index__price { color: var(--muted); font: 800 clamp(22px, 2.4vw, 40px)/1 var(--poster); font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; transition: color .25s; }
-.index__arrow { width: clamp(30px, 3.4vw, 60px); color: var(--muted); transition: transform .35s cubic-bezier(.2, .7, .2, 1), color .25s; }
-.index__row:is(:hover, :focus-visible) .index__name { color: var(--accent); transform: translateX(1.4vw); }
-.index__row:is(:hover, :focus-visible) .index__price { color: var(--text); }
-.index__row:is(:hover, :focus-visible) .index__arrow { color: var(--accent); transform: translateX(10px); }
-/* The category's icon is drawn in the same line as the laptop behind the page; pointing at
-   the row draws it again. */
-/* The stroke is set in the icon's own units (the page scales the icon about four times), not
-   with a non-scaling stroke: that would measure the dashes of the drawing-in on the screen. */
-.home-page .category-icon { width: clamp(44px, 6.4vw, 116px); height: auto; aspect-ratio: 1; color: var(--muted); stroke-width: .42; stroke-linecap: round; stroke-linejoin: round; transition: color .25s; }
-.category-icon path { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.index__row:is(:hover, :focus-visible) .category-icon { color: var(--accent); }
-.index__row:is(:hover, :focus-visible) .category-icon path { animation: icon-draw .7s cubic-bezier(.3, .6, .2, 1) both; }
-@keyframes icon-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-
 /* Brands: two lines running against each other, pushed by the scroll. */
 .brands { margin: 0 calc(-1 * var(--gutter)); padding: 4vh 0 12vh; overflow: hidden; }
 .brands .home-label { padding: 0 var(--gutter); }
@@ -247,24 +200,24 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 /* The catalog one press away: a button in the corner once the first screen is gone, until the
    last link is on screen. Hidden, it is out of the way of the pointer, the keyboard and readers. */
-.home-page > .home-dock {
+.home-story > .home-dock {
     position: fixed; z-index: 40; right: max(20px, calc(var(--gutter) - 4px)); bottom: max(20px, env(safe-area-inset-bottom));
     display: inline-flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 20px 8px 24px; border-radius: 999px;
     color: var(--ink) !important; background: var(--accent); box-shadow: 0 16px 44px #00000080;
     visibility: hidden; opacity: 0; transform: translateY(24px);
     transition: opacity .22s ease-out, transform .26s cubic-bezier(.2, .7, .2, 1), visibility 0s linear .26s;
 }
-.home-page > .home-dock--shown { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.home-story > .home-dock--shown { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
 .home-dock span { font-size: 26px; line-height: 1; padding-top: .06em; }
 .home-dock svg { width: 20px; stroke-width: 2.2; transition: transform .25s; }
 .home-dock:hover svg { transform: translateX(4px); }
-.home-page > .home-dock:focus-visible { outline-color: var(--text); }
+.home-story > .home-dock:focus-visible { outline-color: var(--text); }
 
 /* The tape down the left field of the page: what the catalog holds, set on its side and running
    against the scroll. It has the field to itself - the page's text begins to the right of it - and
    it grows with the field: a wide screen gets large letters, not a thin strip beside a void. It
    fades out under the header and at the bottom of the screen. */
-.home-page > .home-tape {
+.home-story > .home-tape {
     --band: calc(var(--gutter) - 18px);
     position: fixed; z-index: 0; top: 0; bottom: 0; left: 0; width: var(--band); overflow: hidden; pointer-events: none;
     -webkit-mask-image: linear-gradient(to bottom, transparent 84px, #000 220px, #000 calc(100% - 150px), transparent 100%);
@@ -278,7 +231,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .home-tape__item b { margin-top: .5em; font-weight: 800; color: rgba(244, 247, 251, .2); -webkit-text-stroke: 0; }
 
 /* The rail beside the page: a tick where each section begins and a mark that follows the scroll. */
-.home-page > .home-rail {
+.home-story > .home-rail {
     --rail: 36vh;
     position: fixed; z-index: 2; top: 50%; right: max(6px, calc(var(--gutter) - 34px)); display: grid; justify-items: center; gap: 14px;
     translate: 0 -50%; color: var(--muted); pointer-events: none;
@@ -288,7 +241,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .home-rail__track { position: relative; width: 9px; height: var(--rail); border-left: 1px solid var(--line); }
 .home-rail__track i { position: absolute; left: 0; width: 5px; height: 1px; background: #4a4d60; transition: background-color .25s, width .25s; }
 .home-rail__track i.passed { width: 9px; background: var(--text); }
-.home-rail__track b { position: absolute; top: -2px; left: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); transform: translateY(calc(var(--at, 0) * var(--rail))); }
+.home-rail__track b { position: absolute; top: -2px; left: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
 
 /* The glide under a mouse wheel owns the scroll's easing; the browser's own must stay out of it. */
 html.lenis, html.lenis body { height: auto; }
@@ -296,14 +249,13 @@ html.lenis.lenis-smooth { scroll-behavior: auto !important; }
 html.lenis.lenis-stopped { overflow: clip; }
 
 /* Where the tape and the rail are shown, each has a field of its own beside the page: the fields
-   are never narrower than they need. The header keeps the edge it has on every other page. */
+   are never narrower than they need. The header and the first screen keep the edge they have on every other page. */
 @media (min-width: 1100px) {
-    .home-page { --edge: max(24px, calc((100vw - 1460px) / 2)); --gutter: max(76px, calc((100vw - 1460px) / 2)); padding-inline: var(--gutter); }
-    .home-page > .store-header { margin-inline: calc(var(--edge) - var(--gutter)); }
+    .home-story { --edge: max(24px, calc((100vw - 1460px) / 2)); --gutter: max(76px, calc((100vw - 1460px) / 2)); padding-inline: calc(var(--gutter) - var(--edge)); }
 }
 /* A roomy window: the words keep to the left and the showcase leaves the page's flow for the
    laptop's screen. The page gives the plate its size and lays it onto the screen as it is drawn
-   (resources/js/heroScreen.js; Pages/Home.vue asks for the same window by the name "roomy");
+   (resources/js/heroScreen.js; Components/Home/HomeStory.vue asks for the same window by the name "roomy");
    until it has, the plate is not shown. Its rows share the screen's height, and the open one
    takes most of it. */
 @media (min-width: 1000px) and (min-height: 620px) {
@@ -319,8 +271,7 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__screen { position: absolute; }
 }
 @media (max-width: 1099px) {
-    .home-page > .home-rail, .home-page > .home-tape { display: none; }
-    .hero__actions { grid-template-columns: minmax(0, 1fr); }
+    .home-story > .home-rail, .home-story > .home-tape { display: none; }
     .hero__cta { justify-self: start; }
 }
 @media (max-width: 899px) {
@@ -330,7 +281,6 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__cta { justify-self: stretch; min-height: 68px; }
     .hero__stats { justify-content: flex-start; }
     .hero__stats div:first-child { padding-left: 0; border-left: 0; }
-    .home-search__results { top: calc(100% + 8px); bottom: auto; }
     .manifesto { min-height: 0; padding: 14vh 0; }
     .way__word { font-size: 23vw; }
     .way__body { grid-template-columns: minmax(0, 1fr) auto; }
@@ -340,27 +290,19 @@ html.lenis.lenis-stopped { overflow: clip; }
     .gallery__head { width: 74vw; }
     .gallery__item { width: 74vw; max-width: 340px; }
     .gallery__bar { display: none; }
-    .index__row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; }
-    .home-page .category-icon { stroke-width: .75; }
-    .index__arrow { display: none; }
 }
 @media (max-width: 600px) {
     .hero__copy p { font-size: 15px; }
     .hero__stats div { padding: 0 14px; }
     .hero__stats dd { font-size: 24px; }
-    .home-search__field kbd { display: none; }
-    .home-search__item { grid-template-columns: 52px minmax(0, 1fr); }
-    .home-search__item strong { grid-column: 2; }
-    .index__price { font-size: 20px; }
     /* On a phone the way to the catalog is a bar across the bottom. */
-    .home-page > .home-dock { right: 0; bottom: 0; left: 0; justify-content: center; min-height: 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #00000066; }
+    .home-story > .home-dock { right: 0; bottom: 0; left: 0; justify-content: center; min-height: 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #00000066; }
 }
 /* A still page for visitors who asked for less motion: nothing is filled, run or moved by itself. */
 @media (prefers-reduced-motion: reduce) {
     .brands__row { flex-wrap: wrap; width: auto; padding: 0 var(--gutter); gap: 8px 32px; }
     .brands__line[aria-hidden='true'], .brands__row a[aria-hidden='true'] { display: none; }
-    .hero__pane, .hero__pane-photo, .hero__pane-go, .hero__cta, .gallery__photo img, .gallery__progress i, .index__name, .index__arrow { transition: none; }
+    .hero__pane, .hero__pane-photo, .hero__pane-go, .hero__cta, .gallery__photo img, .gallery__progress i { transition: none; }
     .hero__pane-body > * { animation: none; }
-    .index__row:is(:hover, :focus-visible) .category-icon path { animation: none; }
-    .home-page > .home-dock, .home-page > .home-dock--shown { transform: none; transition: none; }
+    .home-story > .home-dock, .home-story > .home-dock--shown { transform: none; transition: none; }
 }
