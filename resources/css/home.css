@@ -64,7 +64,9 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__pane--specs.is-open .hero__pane-title { -webkit-line-clamp: 2; }
 .hero__pane.is-open .hero__pane-specs { display: flex; flex-flow: column wrap; align-content: flex-start; align-self: stretch; min-width: 0; min-height: 0; overflow: hidden; contain: size; color: #5c5f6e; font: 600 clamp(13px, 2.4cqw, 15px)/1.4 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; }
 .hero__pane-specs > span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hero__pane.is-open .hero__pane-price { align-self: end; font-size: clamp(36px, 12cqw, 84px); line-height: .9; }
+/* A long price is set smaller, so that it ends before the arrow. Its room is the row without the photo, the gaps and
+   the arrow; its width in ems follows from its characters (--price-length, HomeStory.vue): the poster face has narrow spaces. */
+.hero__pane.is-open .hero__pane-price { align-self: end; font-size: clamp(18px, min(12cqw, min(41cqw, 55cqw - 60px) / (var(--price-length, 9) * .47 - .87)), 84px); line-height: .9; }
 .hero__pane.is-open .hero__pane-go { display: block; align-self: end; justify-self: end; margin-bottom: .6cqw; }
 .hero__pane.is-open > a:hover .hero__pane-go { transform: translateX(4px); }
 /* What a row says is read in again when the row opens or shuts, so its text never jumps into place. */

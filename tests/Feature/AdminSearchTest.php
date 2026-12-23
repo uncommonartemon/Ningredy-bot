@@ -122,7 +122,7 @@ class AdminSearchTest extends TestCase
             ->assertSee('Оперативная память: 16 GB');
         // A search that the row answers by itself adds no line.
         Livewire::test(ListProducts::class)->searchTable('thinkpad')->assertCanSeeTableRecords([$thinkpad])->assertDontSee('Серийный номер');
-        $this->assertSame('Название, код, единица (U-642), серийный номер, характеристика', Livewire::test(ListProducts::class)->instance()->getTable()->getSearchPlaceholder());
+        $this->assertSame('Название, код, U-642…', Livewire::test(ListProducts::class)->instance()->getTable()->getSearchPlaceholder());
 
         // The search above every page: the same words, the same product, with what it is beside its name.
         $results = ProductResource::getGlobalSearchResults('pf4xk21a');

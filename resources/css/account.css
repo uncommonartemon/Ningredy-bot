@@ -5,6 +5,13 @@
 /* A panel that carries everything the shop sells: all of it in sight, nothing folded. */
 .account-panel--wide { width: min(100%, 780px); }
 .account-panel.account-panel--wide .category-tiles__grid { --tile-rows: 12; }
+/* The names are whole as well: a kind is chosen here by its name, and there are no products below to keep near. */
+.account-panel--wide .category-tile__name { display: block; overflow: visible; }
+@media (max-width: 600px) {
+    /* As in the header's menu, the name takes the room of the number, which the screen reader still says. */
+    .account-panel--wide .category-tile { grid-template-columns: 24px minmax(0, 1fr); }
+    .account-panel--wide .category-tile__count { display: none; }
+}
 .account-panel__eyebrow { margin: 0 0 8px; color: var(--muted); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
 .account-panel h1 { margin: 0 0 8px; font: 600 clamp(26px, 3vw, 32px)/1.15 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
 .account-panel__lead { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
