@@ -15,13 +15,15 @@
 /* The header every storefront page shares (decision of 2026-11-30): the wordmark, the way around
    the site, how to reach the shop, the language. It stays at the top of the screen; its place in
    the page keeps one height, so nothing below moves when the bar itself gets lower. */
-/* The header's height is the page's: what stands below the header on the screen (the catalog's filter rail) keeps clear of it. */
-.catalog-page { --header: 78px; }
+/* The header's height is the page's: what stands below the header on the screen (the catalog's filter rail) keeps clear of it.
+   So is the rail's width: the wordmark stands over the catalog's filters, and the menu with the search begins exactly where
+   the products begin (decision of 2026-12-23). */
+.catalog-page { --header: 78px; --rail: 240px; --rail-gap: 24px; }
 .catalog-page > .store-header {
     position: sticky; z-index: 60; top: 0; height: var(--header); pointer-events: none; view-transition-name: store-header;
 }
 .store-header__bar {
-    position: relative; display: flex; align-items: center; gap: clamp(18px, 3vw, 48px); height: var(--header);
+    position: relative; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) auto; column-gap: var(--rail-gap); align-items: center; height: var(--header);
     pointer-events: auto; transition: height .32s cubic-bezier(.2, .7, .2, 1); will-change: transform;
 }
 /* Once the page has moved the bar is lower and has a ground of its own, from edge to edge of the screen. */
@@ -40,7 +42,7 @@
 .store-header--compact .store-header__progress { opacity: 1; }
 
 /* The wordmark: NING in outline, READY solid, and the light that says the shop is ready. */
-.store-header__brand { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.store-header__brand { display: inline-flex; align-items: center; justify-self: start; gap: 10px; }
 .store-header__led { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px rgba(82, 246, 218, .6); }
 .store-header__led--busy { animation: store-header-busy .55s ease-in-out infinite alternate; }
 @keyframes store-header-busy { to { opacity: .25; } }
@@ -54,11 +56,68 @@
 .store-header__ready { position: relative; display: inline-flex; margin-left: .04em; }
 .store-header__fill { position: absolute; inset: 0; display: inline-flex; color: var(--text); }
 
-.store-header__nav { display: flex; flex: 1; gap: clamp(16px, 2vw, 28px); min-width: 0; font-size: 14px; }
-.store-header__nav a { position: relative; padding: 12px 0; color: var(--muted); white-space: nowrap; transition: color .18s; }
-.store-header__nav a:hover, .store-header__nav a[aria-current='page'] { color: var(--text); }
-/* The mark under the current page; between two pages the browser carries it from one link to the other. */
-.store-header__mark { position: absolute; right: 0; bottom: 5px; left: 0; height: 2px; background: var(--text); view-transition-name: store-nav-mark; }
+/* The way around: everything the shop sells behind one button, and the search. */
+.store-header__ways { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.catalog-menu { flex-shrink: 0; }
+.catalog-menu__button {
+    display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px 0 14px; border: 1px solid var(--line); border-radius: 11px;
+    background: var(--panel); font-size: 14px; font-weight: 700; line-height: 1; white-space: nowrap; transition: border-color .18s, background-color .18s, color .18s;
+}
+.catalog-menu__button:hover { border-color: #5d5d74; }
+.catalog-menu__button svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.catalog-menu__button path { transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
+.catalog-page .catalog-menu__button--open { border-color: var(--accent); color: #101116; background: var(--accent); }
+/* The sheet hangs from the bar, from the button to the edge of the page. */
+.catalog-menu__sheet {
+    position: absolute; top: calc(100% + 8px); right: 0; left: calc(var(--rail) + var(--rail-gap)); max-height: calc(100svh - var(--header) - 24px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-solid); box-shadow: 0 26px 70px #000000a6;
+}
+/* Under the header, over everything else. */
+.catalog-veil { position: fixed; z-index: 59; inset: 0; background: #0a0a0ea6; }
+.catalog-veil-enter-active, .catalog-veil-leave-active { transition: opacity .2s; }
+.catalog-veil-enter-from, .catalog-veil-leave-to { opacity: 0; }
+.catalog-menu-enter-active { transition: clip-path .26s cubic-bezier(.2, .7, .2, 1), opacity .16s; }
+.catalog-menu-leave-active { transition: opacity .12s; }
+.catalog-menu-enter-from { clip-path: inset(0 0 100% 0 round 16px); opacity: 0; }
+.catalog-menu-enter-to { clip-path: inset(0 0 0 0 round 16px); }
+.catalog-menu-leave-to { opacity: 0; }
+.catalog-menu__kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.catalog-menu__kinds > li { display: flex; min-width: 0; }
+.catalog-menu__kind {
+    display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; align-content: center; column-gap: 12px; row-gap: 2px;
+    width: 100%; min-height: 64px; padding: 9px 14px 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.3; transition: background-color .15s;
+}
+.catalog-menu__kind:is(:hover, :focus-visible) { background: var(--panel-soft); }
+.catalog-menu__kind .category-icon { grid-row: 1 / -1; width: 32px; height: 32px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
+.catalog-menu__kind:is(:hover, :focus-visible) .category-icon { stroke: var(--accent); }
+.catalog-menu__name { font-weight: 700; overflow-wrap: anywhere; }
+.catalog-menu__name:nth-last-child(2) { grid-row: 1 / -1; }
+.catalog-menu__count { grid-row: 1 / -1; grid-column: 3; color: var(--muted); font: 500 14px/1 var(--display); font-variant-numeric: tabular-nums; }
+.catalog-menu__from { grid-column: 2; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* The search: the same field on every page. */
+.store-search { position: relative; display: flex; align-items: center; flex: 0 1 560px; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); transition: border-color .18s; }
+.store-search:hover { border-color: #5d5d74; }
+.store-search:focus-within { border-color: var(--accent); }
+.store-search__field { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; padding: 0 0 0 14px; cursor: text; }
+.store-search svg { width: 20px; flex-shrink: 0; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; }
+.store-search input { flex: 1; min-width: 0; height: 42px; padding: 0; border: 0; outline: none !important; color: var(--text); background: transparent; font-size: 15px; text-overflow: ellipsis; }
+.store-search input::placeholder { color: var(--muted); opacity: 1; }
+.store-search input::-webkit-search-cancel-button { display: none; }
+.store-search__key { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; margin: 0 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: 600 13px/1 'Manrope Variable', sans-serif; }
+.store-search__clear { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; padding: 0; border: 0; background: none; }
+.store-search__clear:hover svg { stroke: var(--text); }
+.store-search__results { position: absolute; z-index: 2; top: calc(100% + 8px); right: -1px; left: -1px; max-height: calc(100svh - var(--header) - 24px); overflow: hidden auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 26px 70px #000000a6; }
+.store-search__note { margin: 0; padding: 16px 18px; color: var(--muted); }
+.store-search__item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 9px 16px 9px 9px; border-bottom: 1px solid var(--line); }
+.store-search__item.active { background: var(--panel-soft); }
+.store-search__thumb { position: relative; height: 46px; overflow: hidden; border-radius: 8px; background: #f1f1ee; }
+.store-search__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 4px; mix-blend-mode: multiply; }
+.store-search__name { display: grid; min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.store-search__name small { color: var(--muted); font-size: 13px; }
+.store-search__item strong { font-size: 15px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.store-search__all { width: 100%; min-height: 46px; border: 0; color: var(--accent); background: none; font-size: 14px; font-weight: 700; }
+.store-search__all:hover { background: var(--panel-soft); }
 
 .store-header__side { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
 .store-header__contact { font: 600 14px/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; transition: color .18s; }
@@ -66,23 +125,42 @@
 /* The start page has no line under the open header: its first screen begins at once. */
 .home-page .store-header:not(.store-header--compact) .store-header__line { opacity: 0; }
 
+@media (max-width: 1200px) {
+    .catalog-page { --rail: 220px; --rail-gap: 20px; }
+}
+/* No rail beside the page: the wordmark takes its own width. */
 @media (max-width: 900px) {
     .store-header__contact { display: none; }
+    .store-header__bar { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .catalog-menu__sheet { left: 0; }
 }
+/* A phone: the wordmark, the language and the cart above, the menu and the search under them, as wide as the page. */
 @media (max-width: 600px) {
-    .catalog-page { --header: 70px; }
-    .store-header__bar { gap: 14px; }
-    .store-header__word { font-size: 27px; }
-    .store-header--compact .store-header__word { font-size: 23px; }
-    /* The wordmark is the way home on a phone. */
-    .store-header__nav { justify-content: flex-end; }
-    .store-header__nav a:first-child { display: none; }
-}
-/* The narrowest phones: the wordmark, the catalog, the language and the cart stand in one row. */
-@media (max-width: 400px) {
-    .store-header__bar, .store-header__side { gap: 10px; }
+    .catalog-page { --header: 118px; }
+    .store-header__bar { grid-template: 'brand side' 56px 'ways ways' 50px / minmax(0, 1fr) auto; align-content: center; column-gap: 12px; }
+    .store-header__brand { grid-area: brand; }
+    .store-header__side { grid-area: side; gap: 10px; }
+    .store-header__ways { grid-area: ways; gap: 8px; }
+    .store-header__word { font-size: 29px; }
+    .store-header--compact .store-header__bar { height: 112px; }
+    .store-header--compact .store-header__word { font-size: 25px; }
+    .store-search { position: static; flex: 1; }
+    .store-search__key { display: none; }
+    .store-search__field { gap: 8px; padding-left: 11px; }
+    .store-search input { font-size: 16px; }
+    .store-search__results { top: 100%; right: 0; left: 0; }
+    .store-search__item { grid-template-columns: 52px minmax(0, 1fr); }
+    .store-search__item strong { grid-column: 2; }
+    .catalog-menu__button { padding: 0 12px 0 10px; gap: 7px; }
+    .catalog-menu__sheet { top: 100%; max-height: calc(100svh - var(--header)); padding: 6px; }
+    .catalog-menu__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* The name takes the room of the number, which the screen reader still says. */
+    .catalog-menu__kind { grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; min-height: 60px; padding: 8px 4px 8px 9px; }
+    .catalog-menu__count { display: contents; }
+    .catalog-menu__count > [aria-hidden] { display: none; }
+    .catalog-menu__kind .category-icon { width: 26px; height: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .store-header__bar, .store-header__bar::before, .store-header__word, .store-header__line, .store-header__progress { transition: none; }
+    .store-header__bar, .store-header__bar::before, .store-header__word, .store-header__line, .store-header__progress, .catalog-menu-enter-active, .catalog-menu-leave-active { transition: none; }
     .store-header__led--busy { animation: none; }
 }

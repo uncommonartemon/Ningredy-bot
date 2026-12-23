@@ -81,7 +81,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 
 .hero__foot { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: end; margin-top: auto; padding-top: 24px; }
 .hero__copy p { max-width: 52ch; margin: 0 0 18px; color: #c9cddb; font-size: 17px; line-height: 1.5; }
-.hero__actions { display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 12px; align-items: stretch; }
+.hero__actions { display: grid; justify-items: start; }
 /* The loudest thing after the words: the one way in, with the catalog's own numbers on it. */
 .hero__cta {
     display: grid; align-content: center; gap: 3px; min-height: 60px; padding: 10px 24px 10px 26px; border-radius: 14px;
@@ -98,28 +98,6 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__stats dt { color: var(--muted); font-size: 13px; }
 .hero__stats dd { margin: 2px 0 0; font: 800 30px/1.1 var(--poster); font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 
-.home-search { position: relative; z-index: 20; }
-.home-search__field {
-    display: flex; align-items: center; gap: 14px; min-height: 60px; height: 100%; padding: 0 12px 0 18px;
-    border: 1px solid #3a3d50; border-radius: 14px; background: #13141ad9; backdrop-filter: blur(10px); transition: border-color .18s;
-}
-.home-search__field:focus-within { border-color: var(--accent); }
-.home-search__field svg { width: 22px; flex-shrink: 0; stroke: var(--muted); stroke-width: 1.7; }
-.home-search__field input { flex: 1; min-width: 0; padding: 14px 0; border: 0; outline: none !important; color: var(--text); background: transparent; font-size: 16px; }
-.home-search__field input::placeholder { color: var(--muted); }
-.home-search__field input::-webkit-search-cancel-button { display: none; }
-.home-search__field kbd { display: grid; place-items: center; min-width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: 600 13px/1 'Manrope Variable', sans-serif; }
-.home-search__results { position: absolute; right: 0; bottom: calc(100% + 8px); left: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 24px 60px #00000099; }
-.home-search__note { margin: 0; padding: 16px 18px; color: var(--muted); }
-.home-search__item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border-bottom: 1px solid var(--line); }
-.home-search__item.active { background: var(--panel-soft); }
-.home-search__thumb { position: relative; height: 46px; overflow: hidden; border-radius: 8px; background: var(--plate); }
-.home-search__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 4px; }
-.home-search__name { display: grid; min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.home-search__name small { color: var(--muted); font-size: 13px; }
-.home-search__item strong { font: 700 15px/1.2 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-search__all { width: 100%; min-height: 46px; border: 0; color: var(--accent); background: none; font-size: 13px; font-weight: 700; }
-.home-search__all:hover { background: var(--panel-soft); }
 
 /* What the shop is, lit word by word as the page moves. */
 .manifesto { display: grid; min-height: 100svh; padding: 12vh 0; align-items: center; }
@@ -320,7 +298,6 @@ html.lenis.lenis-stopped { overflow: clip; }
 }
 @media (max-width: 1099px) {
     .home-page > .home-rail, .home-page > .home-tape { display: none; }
-    .hero__actions { grid-template-columns: minmax(0, 1fr); }
     .hero__cta { justify-self: start; }
 }
 @media (max-width: 899px) {
@@ -330,7 +307,6 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__cta { justify-self: stretch; min-height: 68px; }
     .hero__stats { justify-content: flex-start; }
     .hero__stats div:first-child { padding-left: 0; border-left: 0; }
-    .home-search__results { top: calc(100% + 8px); bottom: auto; }
     .manifesto { min-height: 0; padding: 14vh 0; }
     .way__word { font-size: 23vw; }
     .way__body { grid-template-columns: minmax(0, 1fr) auto; }
@@ -348,9 +324,6 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__copy p { font-size: 15px; }
     .hero__stats div { padding: 0 14px; }
     .hero__stats dd { font-size: 24px; }
-    .home-search__field kbd { display: none; }
-    .home-search__item { grid-template-columns: 52px minmax(0, 1fr); }
-    .home-search__item strong { grid-column: 2; }
     .index__price { font-size: 20px; }
     /* On a phone the way to the catalog is a bar across the bottom. */
     .home-page > .home-dock { right: 0; bottom: 0; left: 0; justify-content: center; min-height: 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #00000066; }

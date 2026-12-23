@@ -29,6 +29,8 @@ const normalizedFilters = () => {
     for (const facet of props.facets.attributes) state.attributes[facet.key] ??= [];
     return state;
 };
+// Every filter of the page with nothing ticked in it.
+const noAttributes = () => Object.fromEntries(props.facets.attributes.map((facet) => [facet.key, []]));
 const form = reactive(normalizedFilters());
 // Tiles or a list: the visitor's choice (resources/js/catalogView.js). The same cards take the other shape behind a short
 // fade. Made anew for each shape, the list was gone for a moment and the page jumped to its top (decision of 2026-12-23).
@@ -126,16 +128,25 @@ const query = () => Object.fromEntries(Object.entries(form).flatMap(([key, value
     if (Array.isArray(value)) return value.length ? [[key, [...value]]] : [];
     return hasValue(value) ? [[key, value]] : [];
 }));
-const applyFilters = () => {
+const load = ({ typed = false } = {}) => {
     clearTimeout(searchTimer);
     searchPending.value = false;
     requestError.value = '';
     const currentRequest = ++requestId;
     loading.value = true;
     settled.value = false;
+    // The search stands in the header of every page, so its words are asked of the whole shop (decision of 2026-12-23): a
+    // category, and what was ticked inside it, stay on the page left behind, and the way back opens that page again.
+    const leaving = typed && form.category !== '' && form.search.trim() !== '';
+    if (leaving) {
+        syncing = true;
+        Object.assign(form, defaults(), { search: form.search, sort: form.sort, attributes: noAttributes() });
+        syncing = false;
+    }
     router.get('/catalog', query(), {
-        // Another choice of filters is another list: it starts again and does not join the one shown.
-        preserveState: true, preserveScroll: true, replace: true, only: ['products', 'filters', 'facets'], reset: ['products'],
+        // Another choice of filters is another list: it starts again and does not join the one shown. Whoever typed in the
+        // header may be anywhere on the page: the answer is read from its top.
+        preserveState: true, preserveScroll: !typed, replace: !leaving, only: ['products', 'filters', 'facets'], reset: ['products'],
         onError: () => {
             if (requestId !== currentRequest) return;
             requestError.value = t('filterError');
@@ -148,6 +159,8 @@ const applyFilters = () => {
         onFinish: () => { if (requestId === currentRequest) loading.value = false; },
     });
 };
+const applyFilters = () => load();
+const applySearch = () => load({ typed: true });
 const changeFilters = (callback) => {
     syncing = true;
     clearTimeout(searchTimer);
@@ -158,8 +171,7 @@ const changeFilters = (callback) => {
 };
 // Resetting clears what was chosen on this page; the category and the sorting stay.
 const resetFilters = () => changeFilters(() => {
-    const attributes = Object.fromEntries(props.facets.attributes.map((facet) => [facet.key, []]));
-    Object.assign(form, defaults(), { category: form.category, sort: form.sort, attributes });
+    Object.assign(form, defaults(), { category: form.category, sort: form.sort, attributes: noAttributes() });
 });
 const removeFilter = (chip) => changeFilters(() => {
     if (chip.attribute) form.attributes[chip.attribute] = form.attributes[chip.attribute].filter((value) => value !== chip.value);
@@ -173,7 +185,8 @@ watch(() => form.search, () => {
     if (syncing) return;
     clearTimeout(searchTimer);
     searchPending.value = true;
-    searchTimer = setTimeout(applyFilters, 350);
+    // A cleared field is a finished thought; words are waited for.
+    searchTimer = setTimeout(applySearch, form.search ? 350 : 0);
 }, { flush: 'sync' });
 watch(() => [props.filters, props.facets], () => {
     syncing = true;
@@ -191,7 +204,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
     <Head :title="heading" />
     <main class="catalog-page">
         <a class="skip-link" href="#catalog-results">{{ t('skipToProducts') }}</a>
-        <StoreMasthead />
+        <StoreMasthead v-model:search="form.search" @search="applySearch" />
         <nav class="catalog-breadcrumbs" :aria-label="t('breadcrumbs')">
             <ol>
                 <li><Link href="/">{{ t('home.link') }}</Link></li>
@@ -206,10 +219,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
         <div class="catalog-layout">
             <CatalogFilters v-model="form" :facets="facets" :mobile-open="mobileFiltersOpen" :has-active="hasActiveFilters" :total="products.total" :busy="facetsBusy" @apply="applyFilters" @reset="resetFilters" @close="mobileFiltersOpen = false" />
             <div class="catalog-main">
-                <div class="catalog-heading">
-                    <h1>{{ heading }}</h1>
-                    <label class="catalog-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg><span class="sr-only">{{ t('searchLabel') }}</span><input v-model="form.search" type="search" :placeholder="t('search')" maxlength="120" @keydown.enter.prevent="applyFilters" /></label>
-                </div>
+                <h1 class="catalog-heading">{{ heading }}</h1>
                 <div v-if="hasActiveFilters" class="active-filters" role="group" :aria-label="t('selectedFilters')">
                     <div v-for="group in chipGroups" :key="group.key" class="chip-group">
                         <span class="chip-group__label">{{ group.label }}:</span>

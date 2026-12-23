@@ -9,7 +9,6 @@ import CategoryIcon from '../Components/CategoryIcon.vue';
 import DecodeText from '../Components/DecodeText.vue';
 import CatalogDock from '../Components/Home/CatalogDock.vue';
 import HomeRail from '../Components/Home/HomeRail.vue';
-import HomeSearch from '../Components/Home/HomeSearch.vue';
 import LaptopWire from '../Components/Home/LaptopWire.vue';
 import RowBar from '../Components/Home/RowBar.vue';
 import StoreContacts from '../Components/StoreContacts.vue';
@@ -441,7 +440,6 @@ onBeforeUnmount(() => {
                             <span class="hero__cta-label">{{ t('home.openCatalog') }}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></span>
                             <small v-if="catalogNote">{{ catalogNote }}</small>
                         </Link>
-                        <HomeSearch />
                     </div>
                 </div>
                 <dl class="hero__stats">

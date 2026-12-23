@@ -13,6 +13,8 @@ export const CATEGORY_ICONS = {
     cpu: ['M5.5 5.5h13v13h-13z', 'M9 9h6v6H9z', 'M8 3v2.5M12 3v2.5M16 3v2.5M8 18.5V21M12 18.5V21M16 18.5V21M3 8h2.5M3 12h2.5M3 16h2.5M18.5 8H21M18.5 12H21M18.5 16H21'],
     gpu: ['M3 5v14', 'M3 7h17.5v9.5H3', 'M8.5 9.2a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z', 'M15.5 9.2a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z', 'M6 16.5v2h7v-2'],
     monitor: ['M3.5 4.5h17V16h-17z', 'M12 16v3.5', 'M8 19.5h8'],
+    phone: ['M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5z', 'M10.5 5h3', 'M12 18.7h.01'],
+    tablet: ['M5.5 3h13A1.5 1.5 0 0 1 20 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5v-15A1.5 1.5 0 0 1 5.5 3z', 'M10 18.2h4'],
     motherboard: ['M4 4h16v16H4z', 'M7 7h5v5H7z', 'M15 7v6M17.5 7v6', 'M7 15.5h6M7 17.5h6', 'M16.8 16.5h.01'],
     psu: ['M3.5 6h17v12h-17z', 'M9.5 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', 'M9.5 12h.01', 'M15.5 10h3v4h-3z'],
     box: ['M4 8l8-4 8 4v8l-8 4-8-4z', 'M4 8l8 4 8-4', 'M12 12v8'],
@@ -21,7 +23,8 @@ export const CATEGORY_ICONS = {
 // A name as written in a category (`Laptops`, `other-tech`, `graphics_card`) to a key of the set.
 const SAME = { laptops: 'laptop', notebook: 'laptop', notebooks: 'laptop', desktop: 'computer', computers: 'computer', pc: 'computer',
     components: 'component', 'other-tech': 'devices', memory: 'ram', processor: 'cpu', processors: 'cpu', 'graphics-card': 'gpu',
-    'graphics-cards': 'gpu', display: 'monitor', monitors: 'monitor', motherboards: 'motherboard', 'power-supply': 'psu' };
+    'graphics-cards': 'gpu', display: 'monitor', monitors: 'monitor', phones: 'phone', 'mobile-phone': 'phone', 'mobile-phones': 'phone', smartphone: 'phone', smartphones: 'phone',
+    tablets: 'tablet', motherboards: 'motherboard', 'power-supply': 'psu' };
 
 /**
  * The first name of the chain the set can draw.
@@ -30,7 +33,8 @@ const SAME = { laptops: 'laptop', notebook: 'laptop', notebooks: 'laptop', deskt
  */
 export function categoryIcon(names = []) {
     for (const name of names) {
-        const key = String(name ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+        // An address that was already taken ends with a number (`monitors-2`): the kind is the same.
+        const key = String(name ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-\d+$/, '');
         if (CATEGORY_ICONS[key]) return key;
         if (SAME[key]) return SAME[key];
     }
