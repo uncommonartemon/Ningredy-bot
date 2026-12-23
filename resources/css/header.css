@@ -36,7 +36,7 @@
 .store-header__line { height: 1px; background: var(--line); transition: opacity .3s; }
 .store-header--compact .store-header__line { opacity: 0; }
 /* How far down the page the visitor is, drawn along the lower edge of the compact bar. */
-.store-header__progress { height: 2px; background: rgba(244, 247, 251, .55); transform: scaleX(var(--progress, 0)); opacity: 0; transition: opacity .3s; }
+.store-header__progress { height: 2px; background: rgba(244, 247, 251, .55); transform: scaleX(0); opacity: 0; transition: opacity .3s; }
 .store-header--compact .store-header__progress { opacity: 1; }
 
 /* The wordmark: NING in outline, READY solid, and the light that says the shop is ready. */

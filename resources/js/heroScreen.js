@@ -52,6 +52,8 @@ export function attachScreen(hero, wire, { stance, pinned, moved }) {
     };
 
     const place = (quad) => {
+        // Gone dark with the first screen, the plate is not moved any more; it is placed again in the frame it comes back.
+        if (plate.style.visibility === 'hidden') return;
         const points = pinned ? quad : quad.map(([x, y]) => [x - origin.left, y - origin.top]);
         const matrix = width ? quadMatrix(width, height, points) : null;
         // A screen seen from its edge or from behind shows nothing.
