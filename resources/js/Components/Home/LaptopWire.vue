@@ -18,6 +18,8 @@ const pose = {
     fade: 1, close: 0,
     // A small turn after the pointer, added on top of the scroll's pose.
     lookX: 0, lookY: 0,
+    // How far below its place the drawing stands, as a share of the window: it comes up with the scene it belongs to.
+    lift: 0,
 };
 // Where the page is scrolled, how long the scroll is, how strongly the depth shows (0 hides it),
 // and whether parts fly at all: on a still page only the marks are drawn.
@@ -27,6 +29,8 @@ let width = 0;
 let height = 0;
 let ratio = 1;
 let queued = false;
+// Nobody sees the canvas: what changed meanwhile is drawn when it comes back.
+let resting = false;
 let drawnIn = null;
 let observer;
 let follower;
@@ -87,7 +91,7 @@ const unit = (across, down) => Math.min(across, down * 1.5) * 0.17;
 const viewOf = (stance, across, down) => ({
     yaw: stance.yaw + (stance.lookX ?? 0) * 0.12, pitch: stance.pitch + (stance.lookY ?? 0) * 0.08,
     size: unit(across, down) * stance.scale,
-    cx: across * (0.5 + stance.x), cy: down * (0.54 + stance.y),
+    cx: across * (0.5 + stance.x), cy: down * (0.54 + stance.y + (stance.lift ?? 0)),
 });
 
 const drawLaptop = () => {
@@ -179,10 +183,15 @@ const standFor = (room, stance, keepClear = []) => {
 // Drawn in the frame that asked for it, once everything else that frame changes has changed: a frame later the
 // laptop would trail the page. Asked again after that, the drawing waits for the next frame: one drawing a frame.
 const render = () => {
-    if (queued) return;
+    if (queued || resting) return;
     queued = true;
     if (drawnIn !== null && drawnIn === frame()) requestAnimationFrame(draw);
     else queueMicrotask(draw);
+};
+
+const rest = (still) => {
+    resting = still;
+    render();
 };
 
 const resize = () => {
@@ -205,7 +214,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { observer?.disconnect(); context = undefined; });
 
-defineExpose({ pose, field, render, screenOf, standFor, follow: (callback) => { follower = callback; } });
+defineExpose({ pose, field, render, rest, screenOf, standFor, follow: (callback) => { follower = callback; } });
 </script>
 
 <template>
