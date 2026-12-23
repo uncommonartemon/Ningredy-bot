@@ -5,7 +5,10 @@ namespace App\Filament\Schemas;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Support\ActionErrors;
 use App\Filament\Support\ConfigurationOptions;
+use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SiteNotice;
 use App\Models\StockUnit;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -54,8 +57,11 @@ final class WriteOffAction
             ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::idOfRow($arguments, $component) !== null)
             ->modalHeading(fn (array $arguments, Repeater $component): string => __('Списать штуку :code', ['code' => $unit($arguments, $component)?->code]))
             ->schema(self::fields())
-            ->action(fn (array $data, array $arguments, Repeater $component) => self::done(
-                ($found = $unit($arguments, $component)) === null ? 0 : app(StockUnits::class)->writeOff($found, $data)));
+            ->action(function (array $data, array $arguments, Repeater $component) use ($unit): void {
+                $found = $unit($arguments, $component);
+                $site = SiteChange::ofUnits([$found?->id]);
+                self::done($found === null ? 0 : app(StockUnits::class)->writeOff($found, $data), $site);
+            });
     }
 
     /**
@@ -84,13 +90,14 @@ final class WriteOffAction
             ])
             ->fillForm(['quantity' => 1, 'unit_ids' => [], 'at' => now()->toDateString()])
             ->action(function (array $data, array $arguments, Repeater $component, mixed $livewire): void {
+                $site = SiteChange::ofLines([['variant_id' => SaleAction::idOfRow($arguments, $component)]]);
                 try {
                     $units = app(StockUnits::class)->writeOffSome(
                         ['variant_id' => SaleAction::idOfRow($arguments, $component), 'quantity' => $data['quantity'] ?? 1, 'unit_ids' => $data['unit_ids'] ?? []], $data);
                 } catch (ValidationException $exception) {
                     throw ActionErrors::under($livewire, $exception);
                 }
-                self::done($units->count());
+                self::done($units->count(), $site);
             });
     }
 
@@ -101,7 +108,10 @@ final class WriteOffAction
             ->visible(fn (StockUnit $record): bool => $record->status === StockUnit::IN_STOCK)
             ->modalHeading(fn (StockUnit $record): string => __('Списать штуку :code', ['code' => $record->code]))
             ->schema(self::fields())
-            ->action(fn (StockUnit $record, array $data) => self::done(app(StockUnits::class)->writeOff($record, $data)));
+            ->action(function (StockUnit $record, array $data): void {
+                $site = SiteChange::ofUnits([$record->id]);
+                self::done(app(StockUnits::class)->writeOff($record, $data), $site);
+            });
     }
 
     /** For the units ticked in a list of the stock; the ones that already left are passed by. */
@@ -110,7 +120,10 @@ final class WriteOffAction
         $action = self::window(BulkAction::make('writeOffUnits'))
             ->modalHeading(__('Списать отмеченные штуки'))
             ->schema(self::fields())
-            ->action(fn (Collection $records, array $data) => self::done(app(StockUnits::class)->writeOff($records, $data)));
+            ->action(function (Collection $records, array $data): void {
+                $site = SiteChange::ofUnits($records->modelKeys());
+                self::done(app(StockUnits::class)->writeOff($records, $data), $site);
+            });
         assert($action instanceof BulkAction);
 
         return $action->deselectRecordsAfterCompletion();
@@ -146,7 +159,8 @@ final class WriteOffAction
             ->modalSubmitActionLabel(__('Списать'));
     }
 
-    private static function done(int $written): void
+    /** How many left, and whether the site stopped showing their product with the last of them (decision of 2026-12-23). */
+    private static function done(int $written, SiteChange $site): void
     {
         if ($written === 0) {
             Notification::make()->warning()->title(__('Списывать нечего: этих штук нет в наличии.'))->send();
@@ -154,6 +168,7 @@ final class WriteOffAction
             return;
         }
         Notification::make()->success()->title(__('Списано: :count шт.', ['count' => $written]))
+            ->body(NoticeLines::body(SiteNotice::lines($site)))
             ->actions([Action::make('open')->label(__('Открыть списанные'))->url(StockUnitResource::getUrl('index', ['tab' => StockUnit::WRITTEN_OFF]))])
             ->send();
     }

@@ -3,12 +3,17 @@
 namespace Tests\Feature;
 
 use App\Ai\Agents\ServerAssistantAgent;
+use App\Ai\Tools\ManageBuyerNotes;
 use App\Ai\Tools\ManageBuyoutSite;
 use App\Filament\Pages\BuyoutSettingsPage;
 use App\Filament\Resources\BuyoutRequests\BuyoutRequestResource;
 use App\Filament\Resources\BuyoutRequests\Pages\ListBuyoutRequests;
 use App\Filament\Resources\BuyoutRequests\Pages\ViewBuyoutRequest;
+use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Models\BuyoutRequest;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Buyout\BuyoutPhotos;
@@ -17,6 +22,7 @@ use App\Services\DatabaseOperator\DatabaseOperatorService;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\GlobalSearch\GlobalSearchResult;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,6 +59,29 @@ class BuyoutRequestsAdminTest extends TestCase
             array_map(fn ($tab): string => (string) $tab->getBadge(), $list->instance()->getCachedTabs()));
         $list->set('activeTab', 'all')->assertCanSeeTableRecords([$new, $offered])
             ->searchTable('V-000002')->assertCanSeeTableRecords([$offered])->assertCanNotSeeTableRecords([$new]);
+    }
+
+    /** The search above every page reads a unit's number and a request's number, and takes neither for the other. */
+    public function test_a_request_and_a_unit_are_each_found_by_their_own_number(): void
+    {
+        $request = $this->request(['phone' => '+420 777 000 111']);
+        $request->forceFill(['number' => 'V-000642'])->saveQuietly();
+        $product = Product::create(['category_id' => Category::query()->where('slug', 'ssd')->firstOrFail()->id, 'title' => 'Kingston NV2',
+            'product_type' => 'component', 'status' => 'published', 'is_active' => true]);
+        $variant = $product->variants()->create(['sku' => 'NV2', 'condition' => 'new', 'price' => 900, 'currency' => 'CZK', 'is_default' => true, 'is_active' => true]);
+        $unit = StockUnit::create(['product_variant_id' => $variant->id, 'product_title' => $product->title, 'status' => StockUnit::IN_STOCK]);
+        $unit->forceFill(['code' => 'U-000642'])->saveQuietly();
+        $found = fn (string $typed): array => [
+            StockUnitResource::getGlobalSearchResults($typed)->map(fn (GlobalSearchResult $result): string => (string) $result->title)->all(),
+            BuyoutRequestResource::getGlobalSearchResults($typed)->map(fn (GlobalSearchResult $result): string => (string) $result->title)->all(),
+        ];
+
+        $this->assertSame([[], ['V-000642']], $found('V-000642'));
+        foreach (['U-000642', 'u642', '№642'] as $typed) {
+            $this->assertSame([['U-000642'], []], $found($typed), $typed);
+        }
+        // Bare digits are both, each in its own group.
+        $this->assertSame([['U-000642'], ['V-000642']], $found('642'));
     }
 
     public function test_a_price_is_named_and_the_request_becomes_an_offer(): void
@@ -220,6 +249,11 @@ class BuyoutRequestsAdminTest extends TestCase
         foreach (['buyout_requests', 'ManageBuyoutSite', ...BuyoutRequest::STATUSES] as $word) {
             $this->assertStringContainsString($word, (string) $agent->instructions());
         }
+        // What the shop sells and what it buys are told apart by one instruction: neither side's words are lost beside the other's.
+        foreach (['V-000012', 'U-000642', 'show_sold_out', 'left_site', 'back_on_site', 'ManageBuyerNotes'] as $word) {
+            $this->assertStringContainsString($word, (string) $agent->instructions());
+        }
+        $this->assertContains(ManageBuyerNotes::class, collect($agent->tools())->map(fn (object $tool): string => $tool::class)->all());
         $this->assertContains(ManageBuyoutSite::class, collect($agent->tools())->map(fn (object $tool): string => $tool::class)->all());
 
         $answer = json_decode((string) (new ManageBuyoutSite($update))->handle(new Request(['action' => 'set',

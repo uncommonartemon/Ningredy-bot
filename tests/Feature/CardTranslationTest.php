@@ -486,7 +486,7 @@ class CardTranslationTest extends TestCase
         $product = Product::query()->create([...['category_id' => $category->id, 'title' => 'Lenovo ThinkPad E14 laptop', 'slug' => 'lenovo-thinkpad-e14',
             'description' => 'Fast laptop for work.', 'product_type' => 'laptop', 'status' => 'published', 'is_active' => true,
             'published_at' => now(), 'translations' => $text], ...$overrides]);
-        $product->variants()->create(['name' => ProductVariant::DEFAULT_NAME, 'currency' => 'CZK', 'price' => 20000, 'is_default' => true,
+        $product->variants()->create(['quantity' => 1, 'name' => ProductVariant::DEFAULT_NAME, 'currency' => 'CZK', 'price' => 20000, 'is_default' => true,
             'is_active' => true, 'stock_status' => 'in_stock', 'translations' => $text]);
         $product->attributes()->create(['attribute_definition_id' => $definition->id, 'value' => 'Up to 16 GB',
             'translations' => ['cs' => 'Až 16 GB', 'uk' => 'До 16 ГБ']]);

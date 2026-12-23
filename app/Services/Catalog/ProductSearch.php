@@ -23,6 +23,10 @@ use Illuminate\Database\Eloquent\Collection;
  * looked at (decision of 2026-11-30). What is the same word however it is typed is `SearchWord`'s
  * answer (decision of 2026-12-22), here, on the storefront and in the admin's dictionaries.
  *
+ * A unit's number typed alone and with its mark, in any of its forms, finds the product the unit belongs to (decision of
+ * 2026-12-23, `UnitNumber`). Bare digits are not read so: a price, a capacity and a model are digits too. «#12» finds the
+ * product with the id 12 beside it: that is how the list and the bot write a product.
+ *
  * A product found by something the list does not show beside its name says by what: see reasons().
  */
 final class ProductSearch
@@ -38,11 +42,35 @@ final class ProductSearch
      */
     public function apply(Builder $products, string $text): Builder
     {
-        foreach (SearchWord::of($text) as $word) {
-            self::having($products, $word);
+        $words = function (Builder $query) use ($text): Builder {
+            foreach (SearchWord::of($text) as $word) {
+                self::having($query, $word);
+            }
+
+            return $query;
+        };
+        $number = UnitNumber::marked($text);
+        // «#12» is a product's id as well - the first column of the list, and how the bot names a product: the product
+        // with that id stands beside the unit's, and neither is shown for the other.
+        $meant = array_values(array_unique(array_filter([
+            self::ownerOf($number?->unit()),
+            $number?->productId === null ? null : Product::query()->whereKey($number->productId)->value('id'),
+        ])));
+        if ($meant === []) {
+            return $words($products);
         }
 
-        return $products;
+        // «U2» is a connector and «U2723» a monitor as well: what a letter begins keeps the words' own answer.
+        return $number->signed ? $products->whereKey($meant)
+            : $products->where(fn (Builder $any): Builder => $any->whereKey($meant)->orWhere(function (Builder $named) use ($words): void {
+                $words($named);
+            }));
+    }
+
+    /** The product a unit belongs to; none once the product is deleted. */
+    private static function ownerOf(?StockUnit $unit): ?int
+    {
+        return $unit?->variant?->product_id;
     }
 
     /**
@@ -106,8 +134,16 @@ final class ProductSearch
             ->where(fn (Builder $owner): Builder => $owner->whereIn('product_id', $products->modelKeys())->orWhereIn('product_variant_id', $variantIds))
             ->get(['id', 'attribute_definition_id', 'product_id', 'product_variant_id', 'value', 'normalized_value']);
 
+        $typed = UnitNumber::marked($text)?->unit();
+        $owner = self::ownerOf($typed);
+
         $reasons = [];
         foreach ($products as $product) {
+            if ($product->id === $owner) {
+                $reasons[$product->id] = __('Единица :code', ['code' => $typed->code]);
+
+                continue;
+            }
             $own = $product->variants->pluck('id')->all();
             $seen = collect([$product->title, $product->model, $product->brand?->name, $product->category?->name, $product->category?->slug,
                 ...($product->category?->translations->pluck('name')->all() ?? []), $product->variants->firstWhere('is_default', true)?->sku]);

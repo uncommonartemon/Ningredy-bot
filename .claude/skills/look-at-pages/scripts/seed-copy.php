@@ -91,7 +91,10 @@ $books = app(StockUnits::class);
 foreach ($catalog as $index => [$slug, $brandName, $title, $type, $price, $quantity, $condition]) {
     $brand = Brand::query()->firstOrCreate(['name' => $brandName], ['is_active' => true]);
     $product = Product::query()->create(['title' => $title, 'category_id' => Category::query()->where('slug', $slug)->value('id'),
-        'brand_id' => $brand->id, 'product_type' => $type, 'status' => 'published', 'is_active' => $index !== 8,
+        'brand_id' => $brand->id, 'product_type' => $type, 'status' => 'published', 'is_active' => $index !== 6,
+        // A sold-out product is not on the site (decision of 2026-12-23): the demo one is shown on purpose, to look at the exception,
+        // so it is not the one taken off sale above.
+        'show_sold_out' => $quantity === 0,
         'published_at' => now()->subDays(20 - $index), 'model' => explode(' ', $title, 2)[1]]);
     $variant = $product->variants()->create(['condition' => $condition, 'price' => $price, 'currency' => 'CZK', 'quantity' => $quantity + 2,
         'stock_status' => $quantity > 0 ? 'in_stock' : 'out_of_stock', 'sku' => strtoupper(substr(md5($title), 0, 8)), 'is_default' => true, 'is_active' => true,

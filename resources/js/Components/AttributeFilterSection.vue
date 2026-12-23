@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import FilterSection from './FilterSection.vue';
 import { useI18n } from '../i18n';
-import { foldedOptions } from '../filterOptions';
+import { foldedOptions, waitingOptions } from '../filterOptions';
 
 // One section of checkboxes: a characteristic, or a column filter (brand, colour, availability)
 // that brings its own title and option names.
@@ -18,8 +18,8 @@ const countHint = (count) => props.busy ? t('updatingFilters') : `${t('afterFilt
 // Which options a folded section shows is decided in filterOptions.js.
 const expanded = ref(false);
 const closed = computed(() => foldedOptions(props.facet.options, selected, unavailable));
-const shown = computed(() => (expanded.value ? props.facet.options : closed.value));
-const folded = computed(() => props.facet.options.length - closed.value.length);
+const folded = computed(() => waitingOptions(props.facet.options, closed.value, unavailable));
+const shown = computed(() => (expanded.value && folded.value > 0 ? props.facet.options : closed.value));
 </script>
 
 <template>

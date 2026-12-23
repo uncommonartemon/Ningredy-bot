@@ -13,6 +13,7 @@ use App\Services\Catalog\PlainColour;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Catalog\SearchWord;
 use App\Services\Catalog\TypedCodes;
+use App\Services\Catalog\UnitNumber;
 use App\Services\Products\ProductCondition;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,7 +70,7 @@ class SearchCatalog implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Search the complete local electronics catalog, including product attributes and variants. Use this before web research. Pass structured brand, type, CPU, GPU, RAM, color or price filters when the request contains them. Words are found however they are typed: in any language, case or ending, a size in any notation, a code with or without its hyphens and spaces. Results explicitly show whether a product is published and active, whether it is on sale (on_sale), and whether the public site shows it (shown_on_site, with not_shown_reason: not_published, off_sale, priced_variant_inactive - on sale, its configuration with a price is switched off - or no_price - on sale, no configuration has a price). active_only lists what the site shows. A product whose SKU, MPN, EAN or model code stands whole in the query is listed first with exact_code_match=true; one whose code is a part of a longer code of the query (a sticker line with a lot or serial) follows with code_part_match=true and the rest in extra_in_query; one whose code differs from the one typed only by signs that look alike (0 and O, 1 and I, 8 and B) with similar_code_match=true: the sticker was misread. One whose model name stands whole in the query has model_match=true: the same model, so compare its size, colour, version and condition with what was asked. words_not_found names words of the query that the card has nowhere: another size or version there means another item, a serial number, a batch or a date does not. When nothing fits, count is 0 and `nearest` names up to three cards, each with what it lacks (words of the query, or the name of a filter it fails) and with similar_code when its code is a sign or two away from the one typed (a slip, or the next size of the line): not what was asked, unless only marks of one piece, another spelling of the same name or a filter you guessed yourself is lacking. A product with several offers (configurations switched on, each of its own condition and price) lists each in `offers` with its condition, price (null: none, and the site does not offer it) and how many are in stock; with active_only, only those the site offers.';
+        return 'Search the complete local electronics catalog, including product attributes and variants. Use this before web research. Pass structured brand, type, CPU, GPU, RAM, color or price filters when the request contains them. Words are found however they are typed: in any language, case or ending, a size in any notation, a code with or without its hyphens and spaces. Results explicitly show whether a product is published and active, whether it is on sale (on_sale), and whether the public site shows it (shown_on_site, with not_shown_reason: not_published, off_sale, priced_variant_inactive - on sale, its configuration with a price is switched off -, no_price - on sale, no configuration has a price - or sold_out - on sale, nothing in stock to sell; it comes back to the site by itself when units come). active_only lists what the site shows, so a sold-out product is not in it: before calling an item missing from the catalog, search without active_only. A product whose SKU, MPN, EAN or model code stands whole in the query is listed first with exact_code_match=true; one whose code is a part of a longer code of the query (a sticker line with a lot or serial) follows with code_part_match=true and the rest in extra_in_query; one whose code differs from the one typed only by signs that look alike (0 and O, 1 and I, 8 and B) with similar_code_match=true: the sticker was misread. One whose model name stands whole in the query has model_match=true: the same model, so compare its size, colour, version and condition with what was asked. A query that is the number of a stock unit (U-000642, u642, №642) finds the product of that unit, with the number in matched_unit: it says nothing of the product\'s own name or model. «#12» is a product\'s id as well: the product with that id has matched_product_id, and when another one has matched_unit, ask which was meant. words_not_found names words of the query that the card has nowhere: another size or version there means another item, a serial number, a batch or a date does not. When nothing fits, count is 0 and `nearest` names up to three cards, each with what it lacks (words of the query, or the name of a filter it fails) and with similar_code when its code is a sign or two away from the one typed (a slip, or the next size of the line): not what was asked, unless only marks of one piece, another spelling of the same name or a filter you guessed yourself is lacking. A product with several offers (configurations switched on, each of its own condition and price) lists each in `offers` with its condition, price (null: none, and the site does not offer it) and how many are in stock; with active_only, only those the site offers.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -78,8 +79,15 @@ class SearchCatalog implements Tool
         $query = trim((string) ($input['query'] ?? ''));
         $limit = min(max((int) ($input['limit'] ?? 5), 1), 10);
         $filters = $this->filters($input, $query);
+        // A unit's number, however it is shortened, finds the product of the unit (decision of 2026-12-23). «#642» is the
+        // unit alone; «U2723» is a monitor's name as well, so there the unit's product only joins what the words find.
+        $number = UnitNumber::marked($query);
+        $owner = $number?->unit()?->variant?->product_id;
+        // «#12» is how the bot writes a product's id too: the product with that id is listed beside the unit's.
+        $byId = $number?->productId === null ? null : Product::query()->whereKey($number->productId)->value('id');
+        $query = ($owner !== null || $byId !== null) && $number->signed ? $number->code : $query;
         [$words, $telling, $said] = $this->asked($query, $filters);
-        $having = array_map(fn (SearchWord $word): array => array_flip(self::having($word, $filters['active_only'])), $words);
+        $having = array_map(fn (SearchWord $word): array => array_flip(array_filter([...self::having($word, $filters['active_only']), $owner, $byId])), $words);
         $lacks = fn (int $id, array $of): array => array_values(array_map(fn (int $at): string => $words[$at]->typed,
             array_filter($of, fn (int $at): bool => ! isset($having[$at][$id]))));
 
@@ -110,6 +118,9 @@ class SearchCatalog implements Tool
             // A code is the item itself, and a sticker says much beside it; a model is made in several sizes.
             ($codes[$product->id]['by'] ?? null) === 'code' ? [] : $lacks($product->id, array_values(array_filter($rest,
                 fn (int $at): bool => preg_match(self::LOOSE, mb_strtolower($words[$at]->typed)) !== 1)))))->all();
+        // A card that is here for its unit says so, or it would pass for one whose name has the word.
+        $rows = array_map(fn (array $row): array => [...$row, ...($row['id'] === $owner ? ['matched_unit' => $number->code] : []),
+            ...($row['id'] === $byId ? ['matched_product_id' => $byId] : [])], $rows);
 
         return json_encode([
             'count' => count($rows),
@@ -228,8 +239,8 @@ class SearchCatalog implements Tool
         $color = $filters['color'];
         $plain = $color !== '' && PlainColour::isPlain($color) ? PlainColour::under(PlainColour::rows($color)) : [];
         $variant->when($filters['condition'] !== null, fn (Builder $q): Builder => $q->where('condition', $filters['condition']))
-            // What the site offers: an active configuration with a price (decision of 2026-12-19).
-            ->when($filters['active_only'], fn (Builder $q): Builder => $q->available()->priced())
+            // What the site offers: an active configuration with a price and something to sell (decisions of 2026-12-19 and 2026-12-23).
+            ->when($filters['active_only'], fn (Builder $q): Builder => $q->offered())
             ->when($color !== '', fn (Builder $q): Builder => $q->where(fn (Builder $named): Builder => $named->where('color', 'like', '%'.addcslashes($color, '%_\\').'%')
                 ->when($plain !== [], fn (Builder $either): Builder => $either->orWhereIn('color', $plain))))
             ->when($filters['price_min'] !== null, fn (Builder $q): Builder => $q->where('price', '>=', $filters['price_min']))
@@ -311,7 +322,7 @@ class SearchCatalog implements Tool
     private static function codes(bool $activeOnly): iterable
     {
         $variants = ProductVariant::query()
-            ->when($activeOnly, fn (Builder $variant): Builder => $variant->available()->priced()->whereHas('product', fn (Builder $product): Builder => $product->visibleInCatalog()))
+            ->when($activeOnly, fn (Builder $variant): Builder => $variant->offered()->whereHas('product', fn (Builder $product): Builder => $product->visibleInCatalog()))
             ->orderBy('id')->toBase()->get(['id', 'product_id', ...ProductSearch::CODES]);
         foreach ($variants as $variant) {
             foreach (ProductSearch::CODES as $kind) {
@@ -397,9 +408,10 @@ class SearchCatalog implements Tool
     {
         // Its configurations as the site offers them when active_only asks for what the site shows; the other filters are
         // not applied to a product listed for its code.
+        $offered = $match !== null && $filters['active_only'] ? ProductVariant::offeredAmong($product->variants)->modelKeys() : null;
         $variants = $product->variants->sortBy([['is_default', 'desc'], ['id', 'asc']])
             ->filter(fn (ProductVariant $variant): bool => $match === null || $match['by'] === 'name' ? in_array($variant->id, $offers, true)
-                : ! $filters['active_only'] || ($variant->is_active && $variant->isPriced()))->values();
+                : $offered === null || in_array($variant->id, $offered, true))->values();
         $variant = ($match === null ? null : $variants->firstWhere('id', $match['variant_id'])) ?? $variants->first();
         // The configuration's own characteristics, and those of the product a word of the query names: a card has many.
         $shown = $product->attributes->whereNull('product_variant_id')
@@ -429,7 +441,7 @@ class SearchCatalog implements Tool
             // on_sale false = taken off sale: the card sleeps until the same product comes in again.
             // shown_on_site false = the site does not show it, not_shown_reason says why: no_price is a
             // product on sale that waits for a price (decision of 2026-12-19), priced_variant_inactive one on
-            // sale whose configuration with a price is switched off.
+            // sale whose configuration with a price is switched off, sold_out one with nothing to sell (2026-12-23).
             ...$product->siteState(),
             'in_stock' => (int) $variants->sum('quantity'),
             'variant_id' => $variant?->id,

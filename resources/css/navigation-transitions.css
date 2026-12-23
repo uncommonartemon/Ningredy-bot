@@ -3,8 +3,7 @@
    dims while the new one rises over it like a sheet. Going back, the sheet slides down off the
    page that lay under it, and that page comes forward again. The browser holds the two pictures
    (View Transitions); nothing of the old page keeps running under the new one. The header is
-   captured apart and stays where it is; the mark under the current link (store-nav-mark) is
-   carried from one link to the other by the browser. */
+   captured apart and stays where it is. */
 html[data-page-transition='results'] .products-stage { view-transition-name: catalog-results; }
 
 ::view-transition-group(root) { animation-duration: 640ms; }
@@ -17,8 +16,6 @@ html[data-page-transition='back']::view-transition-new(root) { z-index: 1; anima
 ::view-transition-group(store-header) { animation-duration: 640ms; }
 ::view-transition-old(store-header) { display: none; }
 ::view-transition-new(store-header) { animation: none; }
-::view-transition-group(store-nav-mark) { animation-duration: 480ms; animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
-::view-transition-old(store-nav-mark), ::view-transition-new(store-nav-mark) { height: 100%; }
 
 /* A change inside the catalog - filters, sorting, another category - moves the results only. */
 html[data-page-transition='results']::view-transition-old(root) { display: none; }

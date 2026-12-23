@@ -4,13 +4,17 @@ namespace App\Filament\Resources\Sales\Pages;
 
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Support\FindsUnitByNumber;
 use App\Models\Sale;
+use App\Models\StockUnit;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListSales extends ListRecords
 {
+    use FindsUnitByNumber;
+
     protected static string $resource = SaleResource::class;
 
     public function getSubheading(): ?string
@@ -33,6 +37,17 @@ class ListSales extends ListRecords
             'unpriced' => Tab::make(__('Без закупки'))->badge($unpriced)->badgeColor(fn (): string => $unpriced() > 0 ? 'warning' : 'gray')
                 ->modifyQueryUsing(fn (Builder $query) => $query->withoutPurchase()),
         ];
+    }
+
+    /** A sale is found by any of the units that went in it. */
+    protected function rowOfUnit(StockUnit $unit): ?int
+    {
+        return $unit->sale_id;
+    }
+
+    protected function tabOfUnit(StockUnit $unit): string
+    {
+        return 'all';
     }
 
     protected function getHeaderActions(): array

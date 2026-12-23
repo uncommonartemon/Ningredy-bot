@@ -44,9 +44,6 @@ class CatalogFacetBuilder
      */
     private const array REPEATING_A_COLUMN = RepeatedColumns::KEYS;
 
-    /** Column filters a configuration carries itself, by the column that holds them. */
-    private const array VARIANT_COLUMNS = ['stock' => 'stock_status', 'condition' => 'condition'];
-
     /** As much of the typed text as the search reads; the field of the page takes no more. */
     public const int SEARCH_LENGTH = 120;
 
@@ -103,7 +100,7 @@ class CatalogFacetBuilder
         $filters = $this->query->withLookups($filters);
         $tiles = $search === '' ? $this->ways()->choice($chosen) : $this->ways()->counting($this->products(Arr::only($filters, ['search', CatalogFilterQuery::FOUND]))
             ->selectRaw('products.category_id, COUNT(*) as products')->groupBy('products.category_id')->toBase()->pluck('products', 'category_id')
-            ->map(fn (mixed $count): int => (int) $count))->choice($chosen);
+            ->map(fn (mixed $count): int => (int) $count))->narrowing($chosen);
         $categoryProducts = $this->products($this->normalize(['category' => $category]))->count();
         // A ticked filter stays where it can be unticked, whatever the rule says of it.
         $offered = fn (array $ticked, Collection $rows, int $carriers, bool $ofTheKind = true): bool => $ticked !== []
@@ -426,11 +423,13 @@ class CatalogFacetBuilder
             return $this->variants($filters)->joinSub($this->colourRows(), 'colour_rows', 'colour_rows.written', '=', 'product_variants.color')
                 ->select(['product_variants.product_id', 'colour_rows.colour as value'])->toBase();
         }
-        if (isset(self::VARIANT_COLUMNS[$key])) {
-            $column = self::VARIANT_COLUMNS[$key];
-
-            return $this->variants($filters)->whereNotNull($column)->where($column, '!=', '')
-                ->select(['product_id', $column.' as value'])->toBase();
+        if ($key === 'stock') {
+            // What the site says of each offer, as the filter compares it (`CatalogFilterQuery::variants()`).
+            return $this->variants($filters)->select('product_id')->selectRaw(ProductVariant::stockOnSiteSql().' as value')->toBase();
+        }
+        if ($key === 'condition') {
+            return $this->variants($filters)->whereNotNull('condition')->where('condition', '!=', '')
+                ->select(['product_id', 'condition as value'])->toBase();
         }
         $products = $this->products($filters);
         if (in_array($key, ['brands', 'countries'], true)) {

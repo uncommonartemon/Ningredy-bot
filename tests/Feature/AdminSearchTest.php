@@ -10,6 +10,7 @@ use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Resources\ReferenceSites\ReferenceSiteResource;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
 use App\Filament\Resources\StockUnits\StockUnitResource;
+use App\Filament\Resources\Suppliers\Pages\ManageSuppliers;
 use App\Filament\Support\SearchHint;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeGroup;
@@ -121,7 +122,7 @@ class AdminSearchTest extends TestCase
             ->assertSee('Оперативная память: 16 GB');
         // A search that the row answers by itself adds no line.
         Livewire::test(ListProducts::class)->searchTable('thinkpad')->assertCanSeeTableRecords([$thinkpad])->assertDontSee('Серийный номер');
-        $this->assertSame('Название, код, серийный номер, характеристика', Livewire::test(ListProducts::class)->instance()->getTable()->getSearchPlaceholder());
+        $this->assertSame('Название, код, единица (U-642), серийный номер, характеристика', Livewire::test(ListProducts::class)->instance()->getTable()->getSearchPlaceholder());
 
         // The search above every page: the same words, the same product, with what it is beside its name.
         $results = ProductResource::getGlobalSearchResults('pf4xk21a');
@@ -154,7 +155,8 @@ class AdminSearchTest extends TestCase
             $this->assertContains($unit->code, StockUnitResource::getGlobalSearchResults($words)->map(fn (GlobalSearchResult $result): string => (string) $result->title)->all(), $words);
         }
         $result = StockUnitResource::getGlobalSearchResults('pf4xk21a')->first();
-        $this->assertSame(['Товар' => 'Lenovo ThinkPad T14 Gen 3', 'Серийный номер' => 'PF4XK21A', 'Состояние' => 'Продана'], $result->details);
+        $this->assertSame(['Товар' => 'Lenovo ThinkPad T14 Gen 3', 'Серийный номер' => 'PF4XK21A', 'Состояние' => 'Продана',
+            'Продажа' => $unit->fresh()->sale->code.' · '.now()->format('d.m.Y')], $result->details);
         // The list opens on what is in stock; the sold unit is on the tab of all, and the link says so.
         parse_str((string) parse_url($result->url, PHP_URL_QUERY), $query);
         $this->assertSame(['tab' => 'all', 'search' => $unit->code], $query);
@@ -208,7 +210,10 @@ class AdminSearchTest extends TestCase
         // A list without a search of its own says the columns it searches, the first with its capital.
         $hint = SearchHint::of(Livewire::test(ListStockUnits::class)->instance()->getTable());
         $this->assertSame('Номер, товар, серийный номер…', $hint);
-        $this->assertSame($hint, Livewire::test(ListStockUnits::class)->instance()->getTable()->getSearchPlaceholder());
+        $suppliers = Livewire::test(ManageSuppliers::class)->instance()->getTable();
+        $this->assertSame(SearchHint::of($suppliers), $suppliers->getSearchPlaceholder());
+        // The list of units shows how a unit's number may be typed (decision of 2026-12-23).
+        $this->assertSame('Номер (U-642), товар, серийный номер…', Livewire::test(ListStockUnits::class)->instance()->getTable()->getSearchPlaceholder());
 
         // Kinds of records in the search above the page: what is looked for daily first, the bot's own lists last.
         $order = collect(Filament::getResources())->filter(fn (string $resource): bool => $resource::canGloballySearch())

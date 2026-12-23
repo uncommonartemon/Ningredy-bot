@@ -211,7 +211,8 @@ class StoreProductImagesTest extends TestCase
             'product_id' => $product->id,
             'fingerprint' => 'usage-test-variant',
             'name' => 'Default',
-            // Priced, so the site shows it and the post links its page (decision of 2026-12-19).
+            // Priced and in stock, so the site shows it and the post links its page (decisions of 2026-12-19 and 2026-12-23).
+            'quantity' => 1,
             'price' => 1990,
             'currency' => 'CZK',
             'is_default' => true,

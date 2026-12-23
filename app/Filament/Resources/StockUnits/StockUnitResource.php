@@ -12,11 +12,14 @@ use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Schemas\WriteOffAction;
 use App\Filament\Support\ProductFilter;
+use App\Filament\Support\SiteNotice;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Services\Catalog\BooksFile;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
+use App\Services\Catalog\UnitNumber;
 use App\Services\Products\ProductCondition;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -69,13 +72,40 @@ class StockUnitResource extends Resource
         return ['code', 'serial_number', 'product_title', 'supplier'];
     }
 
-    /** @return array<string, string> */
+    /** A unit's number in any of its forms, bare digits too, puts that unit first (decision of 2026-12-23). */
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    {
+        $number = UnitNumber::read($search);
+        $unit = $number?->unit();
+        if ($unit === null) {
+            parent::applyGlobalSearchAttributeConstraints($query, $search);
+
+            return;
+        }
+        UnitNumber::first($number->narrow($query, $unit->id, function (Builder $usual) use ($search): void {
+            parent::applyGlobalSearchAttributeConstraints($usual, $search);
+        }), $unit->id);
+    }
+
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        return parent::getGlobalSearchEloquentQuery()->with(['variant', 'sale']);
+    }
+
+    /**
+     * What a person holding the item wants to know: what it is, what it is sold as, and where it went.
+     *
+     * @return array<string, string>
+     */
     public static function getGlobalSearchResultDetails(Model $record): array
     {
         return array_filter([
             __('Товар') => $record->product_title,
+            __('Продаётся как') => self::soldAs($record),
             __('Серийный номер') => $record->serial_number,
             __('Состояние') => self::statuses()[$record->status] ?? null,
+            __('Продажа') => self::saleOf($record),
+            __('Списание') => self::writeOffOf($record),
         ], fn (?string $detail): bool => filled($detail));
     }
 
@@ -83,6 +113,17 @@ class StockUnitResource extends Resource
     public static function getGlobalSearchResultUrl(Model $record): ?string
     {
         return self::getUrl('index', ['tab' => 'all', 'search' => $record->code]);
+    }
+
+    /** @return list<Action> */
+    public static function getGlobalSearchResultActions(Model $record): array
+    {
+        $product = $record->variant?->product_id;
+
+        return $product === null ? [] : [
+            Action::make('openProduct')->label(__('Открыть товар'))->icon(Heroicon::OutlinedCube)->link()
+                ->url(ProductResource::getUrl('edit', ['record' => $product])),
+        ];
     }
 
     /** How many units in stock still lack a purchase price: what the books wait for. */
@@ -149,8 +190,7 @@ class StockUnitResource extends Resource
                 // 2026-12-19). The table runs wider than a screen of 1440 pixels already, so the price waits behind the
                 // columns' button.
                 TextColumn::make('offer_condition')->label(__('Продаётся как'))->placeholder('—')
-                    ->state(fn (StockUnit $record): ?string => $record->status === StockUnit::IN_STOCK
-                        ? (ProductCondition::options()[(string) $record->variant?->condition] ?? null) : null),
+                    ->state(self::soldAs(...)),
                 TextColumn::make('offer_price')->label(__('Цена'))->numeric(decimalPlaces: 2)->placeholder('—')->alignEnd()
                     ->state(fn (StockUnit $record): ?float => $record->status === StockUnit::IN_STOCK && $record->variant?->isPriced()
                         ? (float) $record->variant->price : null)
@@ -179,6 +219,7 @@ class StockUnitResource extends Resource
                 Group::make('product_title')->label(__('Товар'))->collapsible(),
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
             ])
+            ->searchPlaceholder(__('Номер (U-642), товар, серийный номер…'))
             ->filters([
                 ProductFilter::make(),
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
@@ -215,6 +256,25 @@ class StockUnitResource extends Resource
             })
             // An item written off says when and why under its badge (decision of 2026-12-12).
             ->description(fn (StockUnit $record): ?string => self::writeOffOf($record))->sortable();
+    }
+
+    /** The condition an item in stock is offered in; one that left is offered as nothing. */
+    public static function soldAs(StockUnit $record): ?string
+    {
+        return $record->status === StockUnit::IN_STOCK ? (ProductCondition::options()[(string) $record->variant?->condition] ?? null) : null;
+    }
+
+    /** «S-000012 · 12.12.2026»: the sale a unit went in and its day. */
+    public static function saleOf(StockUnit $unit): ?string
+    {
+        return $unit->status !== StockUnit::SOLD ? null
+            : (implode(' · ', array_filter([$unit->sale?->code, $unit->sold_at?->format('d.m.Y')])) ?: null);
+    }
+
+    /** Where a unit is, in one line: «Продана · S-000012 · 12.12.2026». */
+    public static function standingOf(StockUnit $unit): string
+    {
+        return implode(' · ', array_filter([self::statuses()[$unit->status] ?? $unit->status, self::soldAs($unit), self::saleOf($unit), self::writeOffOf($unit)]));
     }
 
     /** «12.12.2026 · не найдена при пересчёте»: the day and the reason of a write-off, as much as is known. */
@@ -254,7 +314,7 @@ class StockUnitResource extends Resource
                     ->action(fn (StockUnit $record) => app(StockUnits::class)->restore($record)),
                 // Nothing leaves the history by itself (decision of 2026-11-30), so a row that never was
                 // an item - a slip in the quantity - is taken out here, by hand.
-                DeleteAction::make()->label(__('Удалить запись'))
+                SiteNotice::on(DeleteAction::make(), fn (StockUnit $record): SiteChange => SiteChange::ofUnits([$record->id]))->label(__('Удалить запись'))
                     ->modalHeading(fn (StockUnit $record): string => __('Удалить запись :code?', ['code' => $record->code]))
                     ->modalDescription(__('Только для ошибки: такой штуки не было. Запись исчезнет из закупок и учёта; если она была в наличии, количество товара уменьшится на одну.')),
             ]),

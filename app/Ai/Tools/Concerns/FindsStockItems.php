@@ -4,6 +4,7 @@ namespace App\Ai\Tools\Concerns;
 
 use App\Models\ProductVariant;
 use App\Models\StockUnit;
+use App\Services\Catalog\UnitNumber;
 
 /**
  * What a person names in the chat when something happens to items - sold, written off, offered otherwise, come in: a
@@ -25,13 +26,21 @@ trait FindsStockItems
         }
         if (preg_match('/^(unit|variant|product)\s*:\s*(.+)$/iu', $ref, $exact) === 1) {
             return match (strtolower($exact[1])) {
-                'unit' => $this->units(trim($exact[2])),
+                // The prefix says what the digits are: «unit:642» is the unit U-000642.
+                'unit' => $this->units(trim($exact[2]), UnitNumber::read($exact[2])),
                 'variant' => $this->variants(ProductVariant::query()->whereKey((int) $exact[2])),
                 default => $this->ofProduct((int) $exact[2], $arriving),
             };
         }
-        $found = [...$this->units($ref), ...$this->variants(ProductVariant::query()->where(fn ($codes) => $codes
+        $number = UnitNumber::marked($ref);
+        $found = [...$this->units($ref, $number), ...$this->variants(ProductVariant::query()->where(fn ($codes) => $codes
             ->whereRaw('lower(sku) = ?', [mb_strtolower($ref)])->orWhereRaw('lower(mpn) = ?', [mb_strtolower($ref)])->orWhere('gtin', $ref)))];
+        // «#12» is how the bot writes a product's id, and a unit's number as well: whatever has it is named, and where both
+        // do the person is asked. Another item sold for the one meant is worse than a question.
+        if ($number?->productId !== null) {
+            $known = array_map(fn (array $one): ?int => $one[0] === 'variant' ? $one[1]->id : null, $found);
+            $found = [...$found, ...array_filter($this->ofProduct($number->productId, $arriving), fn (array $one): bool => ! in_array($one[1]->id, $known, true))];
+        }
         // A bare number that is no code of anything is a product's id.
         if ($found === [] && ctype_digit($ref)) {
             $found = $this->ofProduct((int) $ref, $arriving);
@@ -41,11 +50,10 @@ trait FindsStockItems
     }
 
     /** @return list<array{0: 'unit', 1: StockUnit}> */
-    private function units(string $ref): array
+    private function units(string $ref, ?UnitNumber $number): array
     {
-        $code = preg_match('/^u[-\s]?(\d+)$/iu', $ref, $number) === 1 ? 'U-'.str_pad($number[1], 6, '0', STR_PAD_LEFT) : null;
         $units = StockUnit::query()->with('variant.product')
-            ->where(fn ($either) => $either->when($code !== null, fn ($query) => $query->where('code', $code))
+            ->where(fn ($either) => $either->when($number !== null, fn ($query) => $query->where('code', $number->code))
                 // A serial number names a unit that is in stock: one sold long ago is not what is being sold now.
                 ->orWhere(fn ($serial) => $serial->whereRaw('lower(serial_number) = ?', [mb_strtolower($ref)])->where('status', StockUnit::IN_STOCK)))
             ->limit(10)->get();

@@ -151,7 +151,7 @@ class CatalogPortionTest extends TestCase
         return collect(range(1, $count))->map(function (int $number) use ($category): int {
             $product = Product::query()->create(['category_id' => $category, 'title' => sprintf('Laptop %02d', $number),
                 'slug' => "laptop-{$number}", 'product_type' => 'laptop', 'status' => 'published', 'is_active' => true, 'published_at' => now()]);
-            $product->variants()->create(['name' => 'Base', 'price' => 1000 + $number, 'currency' => 'CZK',
+            $product->variants()->create(['quantity' => 1, 'name' => 'Base', 'price' => 1000 + $number, 'currency' => 'CZK',
                 'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true]);
 
             return $product->id;

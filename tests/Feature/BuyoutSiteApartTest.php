@@ -2,20 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\BuyoutRequest;
 use App\Models\User;
 use App\Services\Buyout\BuyoutSite;
 use App\Services\Buyout\BuyoutStamp;
+use App\Services\Catalog\Carts;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RouteOfApp;
 use Illuminate\Routing\Router;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 use Mockery\MockInterface;
 use RuntimeException;
 use Tests\TestCase;
@@ -56,6 +62,44 @@ class BuyoutSiteApartTest extends TestCase
         $this->assertOwn404($this->post(self::HOST.'/api/telegram/webhook', ['update_id' => 1]), 'the webhook');
         $this->assertOwn404($this->get(self::HOST.'/catalog', ['X-Inertia' => 'true']), 'a visit of the shop\'s script');
         $this->assertOwn404($this->getJson(self::HOST.'/cart/state'), 'an answer to a script');
+    }
+
+    /**
+     * The pages of the shop carry more with every module - the kinds in the header, the cart, the signed-in customer - and
+     * none of it is read for a visitor of this domain: only the page's own settings are asked for, and no session begins.
+     */
+    public function test_nothing_of_the_shop_runs_for_a_request_to_the_buyout_host(): void
+    {
+        $read = [];
+        DB::listen(function (QueryExecuted $query) use (&$read): void {
+            $read[$query->sql] = true;
+        });
+        // By reference: an arrow function would keep the empty list it was made with.
+        $ofTheShop = function () use (&$read): array {
+            return array_values(array_filter(array_keys($read), fn (string $sql): bool => ! str_contains($sql, '"app_settings"')));
+        };
+        $asked = ['/', '/uk', '/en', '/robots.txt', '/sitemap.xml', '/index', '/hotovo/V-000001'];
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            if ($route->getDomain() === null && in_array('GET', $route->methods(), true)) {
+                $asked[] = '/'.ltrim((string) preg_replace('/\{[^}]+\}/', '1', $route->uri()), '/');
+            }
+        }
+        foreach (array_unique($asked) as $address) {
+            $this->get(self::HOST.$address);
+            $this->get(self::HOST.$address, ['X-Inertia' => 'true']);
+        }
+        $this->assertNotEmpty($read);
+        $this->assertSame([], $ofTheShop());
+        foreach ([StartSession::class, HandleInertiaRequests::class, Carts::class] as $part) {
+            $this->assertFalse(app()->resolved($part), $part);
+        }
+
+        // The same look at the shop's own host sees all of it, so the silence above means something.
+        $this->get('http://localhost/catalog')->assertOk()
+            ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->has('board.kinds')->has('board.products'));
+        $this->assertStringContainsString('"products"', implode("\n", $ofTheShop()));
+        $this->assertTrue(app()->resolved(StartSession::class));
+        $this->assertTrue(app()->resolved(HandleInertiaRequests::class));
     }
 
     public function test_the_page_s_own_addresses_answer_and_carry_nothing_of_the_shop(): void

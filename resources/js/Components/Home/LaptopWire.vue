@@ -18,6 +18,8 @@ const pose = {
     fade: 1, close: 0,
     // A small turn after the pointer, added on top of the scroll's pose.
     lookX: 0, lookY: 0,
+    // How far below its place the drawing stands, as a share of the window: it comes up with the scene it belongs to.
+    lift: 0,
 };
 // Where the page is scrolled, how long the scroll is, how strongly the depth shows (0 hides it),
 // and whether parts fly at all: on a still page only the marks are drawn.
@@ -27,6 +29,9 @@ let width = 0;
 let height = 0;
 let ratio = 1;
 let queued = false;
+// Nobody sees the canvas: what changed meanwhile is drawn when it comes back.
+let resting = false;
+let drawnIn = null;
 let observer;
 let follower;
 
@@ -36,6 +41,16 @@ const LINE = '214, 220, 236';
 const from = [0, 0, 0];
 const to = [0, 0, 0];
 
+// A line is a stroke of its own with a flat end (decision of 2026-12-23): browsers hand a lone line to the graphics
+// card as a plain rectangle, many hundreds at one go. A path of many lines, or a round end, is cut into triangles
+// first, and on a dense screen that took longer than the whole rest of the page. Measure before joining them again.
+const line = (x1, y1, x2, y2) => {
+    context.beginPath();
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+    context.stroke();
+};
+
 const drawMarks = () => {
     const { marks } = gridMarks(field.scroll, width / ratio, height / ratio);
     const arm = 3.5 * ratio;
@@ -43,16 +58,12 @@ const drawMarks = () => {
     const dx = -pose.lookX * 8 * ratio;
     const dy = -pose.lookY * 6 * ratio;
     context.strokeStyle = `rgba(${LINE}, ${(0.13 * field.power).toFixed(3)})`;
-    context.beginPath();
     for (const [x, y] of marks) {
         const cx = x * ratio + dx;
         const cy = y * ratio + dy;
-        context.moveTo(cx - arm, cy);
-        context.lineTo(cx + arm, cy);
-        context.moveTo(cx, cy - arm);
-        context.lineTo(cx, cy + arm);
+        line(cx - arm, cy, cx + arm, cy);
+        line(cx, cy - arm, cx, cy + arm);
     }
-    context.stroke();
 };
 
 const drawPart = (part) => {
@@ -66,14 +77,11 @@ const drawPart = (part) => {
     // A nearer part is drawn with a heavier line, as a nearer thing is.
     context.lineWidth = ratio * (part.depth > 1 ? 1.5 : 1);
     const see = projector(view);
-    context.beginPath();
     for (const [a, b] of part.segments) {
         see(a, from);
         see(b, to);
-        context.moveTo(from[0], from[1]);
-        context.lineTo(to[0], to[1]);
+        line(from[0], from[1], to[0], to[1]);
     }
-    context.stroke();
 };
 
 // Pixels per unit of the laptop's own space at its centre, for a drawing surface of that size.
@@ -83,7 +91,7 @@ const unit = (across, down) => Math.min(across, down * 1.5) * 0.17;
 const viewOf = (stance, across, down) => ({
     yaw: stance.yaw + (stance.lookX ?? 0) * 0.12, pitch: stance.pitch + (stance.lookY ?? 0) * 0.08,
     size: unit(across, down) * stance.scale,
-    cx: across * (0.5 + stance.x), cy: down * (0.54 + stance.y),
+    cx: across * (0.5 + stance.x), cy: down * (0.54 + stance.y + (stance.lift ?? 0)),
 });
 
 const drawLaptop = () => {
@@ -92,8 +100,8 @@ const drawLaptop = () => {
     const view = viewOf(pose, width, height);
     const see = projector(view);
     const { segments, labels } = laptopLines(pose.open * (1 - pose.close), pose.explode);
-    // Lines of one tone and one strength (in hundredths) are stroked together: a few dozen strokes
-    // a frame rather than one for each of the drawing's lines.
+    // Lines of one tone and one strength (in hundredths) are drawn one after another: a few dozen
+    // changes of colour a frame rather than one for each of the drawing's lines.
     const strokes = { line: [], accent: [] };
     for (const segment of segments) {
         if (segment.alpha <= 0.02) continue;
@@ -108,12 +116,7 @@ const drawLaptop = () => {
         const color = tone === 'accent' ? ACCENT : LINE;
         strokes[tone].forEach((ends, level) => {
             context.strokeStyle = `rgba(${color}, ${(level / 100).toFixed(2)})`;
-            context.beginPath();
-            for (let index = 0; index < ends.length; index += 4) {
-                context.moveTo(ends[index], ends[index + 1]);
-                context.lineTo(ends[index + 2], ends[index + 3]);
-            }
-            context.stroke();
+            for (let index = 0; index < ends.length; index += 4) line(ends[index], ends[index + 1], ends[index + 2], ends[index + 3]);
         });
     }
     // On a narrow screen the drawing lies under the page's own text: its part names would be
@@ -129,12 +132,16 @@ const drawLaptop = () => {
     }
 };
 
+// The browser's own number for the frame it is preparing: the same for everything that runs in one frame.
+const frame = () => document.timeline?.currentTime ?? null;
+
 const draw = () => {
     queued = false;
     if (!context) return;
+    drawnIn = frame();
     context.clearRect(0, 0, width, height);
     context.lineWidth = ratio;
-    context.lineCap = 'round';
+    context.lineCap = 'butt';
     const parts = field.power > 0.01 && field.parts ? partsInView(field.scroll, field.max, width / ratio, height / ratio) : [];
     // Back to front: the marks, what flies behind the laptop, the laptop, what flies before it.
     if (field.power > 0.01) drawMarks();
@@ -173,10 +180,18 @@ const standFor = (room, stance, keepClear = []) => {
     return stand ? { x: stand.cx / across - 0.5, y: stand.cy / down - 0.54, scale: stand.size / unit(across, down) } : null;
 };
 
+// Drawn in the frame that asked for it, once everything else that frame changes has changed: a frame later the
+// laptop would trail the page. Asked again after that, the drawing waits for the next frame: one drawing a frame.
 const render = () => {
-    if (queued) return;
+    if (queued || resting) return;
     queued = true;
-    requestAnimationFrame(draw);
+    if (drawnIn !== null && drawnIn === frame()) requestAnimationFrame(draw);
+    else queueMicrotask(draw);
+};
+
+const rest = (still) => {
+    resting = still;
+    render();
 };
 
 const resize = () => {
@@ -199,7 +214,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { observer?.disconnect(); context = undefined; });
 
-defineExpose({ pose, field, render, screenOf, standFor, follow: (callback) => { follower = callback; } });
+defineExpose({ pose, field, render, rest, screenOf, standFor, follow: (callback) => { follower = callback; } });
 </script>
 
 <template>

@@ -10,8 +10,8 @@ use InvalidArgumentException;
 /**
  * The products the shop puts on its start page, in its own order (admin «Настройки → Витрина»,
  * or from the chat). The first three stand on the laptop's screen at the top of the page; all of
- * them lead the row of new products. A product deleted later simply drops out of the list; one
- * taken off sale or without a photo stays chosen but is skipped by the page until it is shown again.
+ * them lead the row of new products. A product deleted later simply drops out of the list; one taken
+ * off sale, sold out or without a photo stays chosen but is skipped by the page until it is shown again.
  */
 final class StorefrontShowcase
 {

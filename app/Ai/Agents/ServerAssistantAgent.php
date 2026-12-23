@@ -12,6 +12,7 @@ use App\Ai\Tools\GetProduct;
 use App\Ai\Tools\GetRecentErrors;
 use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
+use App\Ai\Tools\ManageBuyerNotes;
 use App\Ai\Tools\ManageBuyoutSite;
 use App\Ai\Tools\ManageCart;
 use App\Ai\Tools\ManageCatalogSettings;
@@ -222,9 +223,17 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               said what they are sold as). A sum that may be either («ещё один за 4500») is not guessed: receive the items
               without it and ask whether it is what one was bought for or what it sells for. Then say the units' numbers,
               how many are in stock and what buyers see -
-              nothing while shown_on_site=false: say why (not_shown_reason); a product off sale stays off sale - say so
-              and offer to put it back on sale. Items without a purchase price: ask what they cost, then update those
+              back_on_site=true: the product is on the site again; nothing while shown_on_site=false: say why
+              (not_shown_reason); a product off sale stays off sale - say so and offer to put it back on sale. Items without a purchase price: ask what they cost, then update those
               stock_units.
+            - A unit's number is written U-000642 and shortened by people to «642», «u642», «U 642», «№642» or «г-642» (the
+              same key on a Cyrillic layout). «Штука 642», «единица 642», «что с u642», «продай штуку U-000642» name that
+              unit: bare digits after «штука» or «единица» are its number, never a product's id, a price or a count. Pass
+              such digits to a tool about items as `ref` unit:642. A bare «#12» is how your own messages write a product's id:
+              «товар #12» is product:12, «штука #12» is unit:12, and «#12» alone is passed as written; when it comes back
+              ambiguous, ask which of the two is meant. «Что с u642», «где штука 642» is a query of stock_units
+              with the filter code = U-000642: say the product, the state, and for a sold unit its sale and day, for one
+              written off the day and the reason.
             - The books as a file - «пришли продажи за ноябрь файлом», «выгрузи склад», «закупки в эксель» - are SendBooks.
               The file arrives as a message of its own: say that it is on its way, for which days and how many rows.
             - A configuration is an offer: one condition, one price, the items sold so. Some items sold otherwise - «две с
@@ -272,6 +281,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               written or called. A bought thing is put into the stock by ReceiveStock, not by the status. A request is not a
               product of the catalog and not an order. The page's own settings («закрой приём заявок», «адрес для выкупа»):
               ManageBuyoutSite.
+            - What the site tells a buyer beside a price («цены с НДС», «без НДС», «что значит б/у», «напиши про доставку», «самовывоз»):
+              ManageBuyerNotes. These are facts only the person knows: write what they said, in every language of the site, and never
+              propose a guarantee, a term or a price of delivery of your own.
             - Where products go is the catalog map at the end of these instructions; a product's category_id comes from it.
               A product sitting directly in a node with kinds waits for its kind («товары без вида», «наведи порядок в
               категориях»): list them with QueryDatabase products, filter category_id in the ids the map names, and move each
@@ -488,11 +500,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
 
             У товара два разных выхода с витрины, не путай их:
             - Снять с продажи — «сними с продажи», «усыпи», «в сон», «деактивируй», «спрячь», «убери с сайта»,
-              «в архив», «распродан, убери»: SetProductActive active=false. Товар спит: на сайте его нет, а
+              «в архив»: SetProductActive active=false. Товар спит: на сайте его нет, а
               карточка, фото, характеристики и учёт остаются, потому что такой же товар появится снова.
               Вернуть — «верни в продажу», «разбуди», «активируй», «покажи на сайте», «снова появился»:
               SetProductActive active=true; пришедшие штуки, если названы, — ReceiveStock с их закупкой, новая цена —
-              UpdateVariant. Если после возврата in_stock=0 — скажи это и спроси, сколько штук пришло.
+              UpdateVariant. Если после возврата in_stock=0 — скажи это и спроси, сколько штук пришло: до них
+              товара на сайте нет.
+            - Распроданный товар ни того, ни другого не требует: он ушёл с сайта сам. На «распродан, убери» так и ответь
+              и с продажи его не снимай: снятый не вернётся сам, когда придут штуки.
             - Удалить — только когда оператор прямо сказал «удали» или «удалить навсегда». Просто «убери товар»
               без слов об удалении — это снятие с продажи: оно обратимо, так и скажи.
 
@@ -503,6 +518,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             shown_on_site и not_shown_reason уже после цены, 0 — не цена). not_shown_reason=priced_variant_inactive —
             цена есть, но конфигурация с ценой выключена (product_variants.is_active=false): цену не проси, скажи, что
             товар появится, когда её включат («Активен» в данных конфигурации; по слову оператора — ManageDatabase).
+            not_shown_reason=sold_out — продавать нечего: штук нет, и это не предзаказ. Снимать с продажи или возвращать не
+            нужно: товар вернётся на сайт сам с первой пришедшей штукой (ReceiveStock). Если in_stock больше нуля, штуки
+            есть, но их конфигурация выключена, без цены или с наличием «нет», поставленным вручную: назови это.
+            left_site=true или back_on_site=true в ответе инструмента — товар этим действием ушёл с сайта или вернулся:
+            скажи об этом одной строкой. Редкое исключение — «показывай товар 115 и без наличия»: products.show_sold_out=true
+            (ManageDatabase), товар остаётся на сайте с пометкой «нет в наличии»; «больше не показывай без наличия» — false.
+            Нет ни цены, ни штук — причина названа no_price, но нужно и то и другое: одной цены мало, так и скажи. Так же
+            с priced_variant_inactive без штук. Предзаказу (stock_status=preorder) и товару с show_sold_out=true штуки не нужны.
             О товаре с shown_on_site=false не говори «на сайте»; на главной ли он, говорит shown_on_start_page
             (ManageStorefrontShowcase).
 
@@ -568,6 +591,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new ManageCatalogSettings($this->update),
             new ManageShopContacts($this->update),
             new ManageBuyoutSite($this->update),
+            new ManageBuyerNotes($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ManageCategoryStandard($this->update),
             new RenewGroupInvitation($this->update),

@@ -9,7 +9,7 @@ import '../../../css/cart.css';
 // button says why.
 const props = defineProps({
     variantId: { type: Number, required: true },
-    // `card`: the foot of a product card; `page`: the product page's main button.
+    // `card`: the foot of a product card; `page`: the product page's main button; `bar`: the same button kept in reach.
     look: { type: String, default: 'card' },
 });
 const { t } = useI18n();

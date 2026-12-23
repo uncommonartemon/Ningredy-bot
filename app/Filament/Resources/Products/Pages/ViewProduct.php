@@ -16,7 +16,8 @@ class ViewProduct extends ViewRecord
         return [
             Action::make('openCatalog')->label(__('Открыть на сайте'))->icon('heroicon-o-arrow-top-right-on-square')
                 ->url(fn (): string => route('products.show', $this->record), true)
-                // Only a page the site shows: one without a price answers «not found» (decision of 2026-12-19).
+                // Only a page the site shows: one without a price or without units answers «not found» (decisions of
+                // 2026-12-19 and 2026-12-23).
                 ->visible(fn (): bool => $this->record->isShownOnSite()),
             EditAction::make(),
         ];

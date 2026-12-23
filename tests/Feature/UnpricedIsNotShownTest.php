@@ -98,13 +98,14 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertStringContainsString(url("/products/{$shown->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$waiting->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$zero->slug}"), $sitemap);
-        // The start page: its screen, its row of new products, its ways, categories and figures.
+        // The start page: its screen, its row of new products, its ways, kinds with their options, and figures.
         $home = $this->props('/');
         $this->assertSame([$shown->id, $part->id], array_column($home['screen'], 'id'));
         $this->assertSame([$part->id, $shown->id], array_column($home['arrivals'], 'id'));
         $this->assertSame([['new', 2], ['parts', 1]], array_map(fn (array $way): array => [$way['key'], $way['count']], $home['ways']));
         $this->assertEqualsCanonicalizing([['laptops', 1], ['components', 1]],
-            array_map(fn (array $category): array => [$category['slug'], $category['count']], $home['categories']));
+            array_map(fn (array $category): array => [$category['slug'], $category['count']], $home['board']['kinds']));
+        $this->assertEquals([[$shown->id], [$part->id]], [array_column($home['picks']['laptops'], 'id'), array_column($home['picks']['components'], 'id')]);
         $this->assertSame([2, 2, ['price' => 990.0, 'currency' => 'CZK']], [$home['stats']['products'], $home['stats']['in_stock'], $home['stats']['lowest']]);
 
         // Nothing was taken off sale: a price named, it is everywhere at once.
@@ -125,7 +126,7 @@ class UnpricedIsNotShownTest extends TestCase
         // The main configuration, new and in stock, has no price; the used one has.
         $product = $this->product('HP ProBook 450', 'laptops', null);
         $base = $product->variants()->sole();
-        $used = $product->variants()->create(['condition' => 'used', 'price' => 15000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
+        $used = $product->variants()->create(['quantity' => 1, 'condition' => 'used', 'price' => 15000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
 
         $this->assertSame([$used->id], array_column($this->props("/products/{$product->slug}")['product']['variants'], 'id'));
         $this->assertNull($this->props("/products/{$product->slug}?variant={$base->id}")['product']['selected_variant_id']);
@@ -147,12 +148,16 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertStringContainsString('15 000 CZK · В наличии', $cards->caption($product, condition: 'used'));
     }
 
-    public function test_a_sold_out_offer_with_a_price_stands_for_the_product_beside_one_in_stock_without_a_price(): void
+    public function test_a_sold_out_offer_with_a_price_stands_for_a_product_shown_on_purpose_beside_one_in_stock_without_a_price(): void
     {
         $product = $this->product('MSI Vector 17', 'laptops', null);
         $sold = $product->variants()->create(['condition' => 'used', 'price' => 9000, 'currency' => 'CZK', 'stock_status' => 'out_of_stock', 'is_active' => true]);
 
-        // The site shows the product by the only offer it has: sold out. What is in stock has no price, so it is no offer.
+        // Units without a price are nothing to sell, so the product is not on the site (decision of 2026-12-23).
+        $this->assertSame(Product::SOLD_OUT, $product->notShownReason());
+        $this->get("/products/{$product->slug}")->assertNotFound();
+        $product->update(['show_sold_out' => true]);
+        // Shown on purpose, it is shown by the only offer it has: sold out. What is in stock has no price, so it is no offer.
         $this->assertSame([$sold->id], array_column($this->props("/products/{$product->slug}")['product']['variants'], 'id'));
         $card = collect($this->props('/catalog')['products']['data'])->firstWhere('id', $product->id);
         $this->assertSame([$sold->id, 'out_of_stock'], [$card['variant_id'], $card['stock_status']]);
@@ -181,6 +186,7 @@ class UnpricedIsNotShownTest extends TestCase
     public function test_a_groups_price_that_is_no_price_is_none_and_the_group_sees_and_pays_the_ordinary_one(): void
     {
         $offer = $this->product('ThinkPad T14', 'laptops', 1000)->variants()->sole();
+        $offer->update(['quantity' => 2]);
         $group = CustomerGroup::query()->create(['name' => 'Wholesale']);
         // A row of zero, as the form and the chat could write it before: zero is no price, a group's own included.
         CustomerGroupPrice::query()->create(['customer_group_id' => $group->id, 'product_variant_id' => $offer->id, 'price' => 0]);
@@ -221,7 +227,7 @@ class UnpricedIsNotShownTest extends TestCase
         // The name holds the code; the code itself is on a second configuration that is no offer.
         $product = $this->product('Lenovo ThinkPad T14G3X', 'laptops', 15000, 'Lenovo');
         $product->variants()->sole()->update(['sku' => 'USED-1']);
-        $sibling = $product->variants()->create(['condition' => 'used', 'mpn' => 'T14G3X', 'price' => null, 'currency' => 'CZK',
+        $sibling = $product->variants()->create(['quantity' => 1, 'condition' => 'used', 'mpn' => 'T14G3X', 'price' => null, 'currency' => 'CZK',
             'stock_status' => 'in_stock', 'is_active' => true]);
 
         foreach ([null, 0, 0.004] as $price) {
@@ -255,6 +261,7 @@ class UnpricedIsNotShownTest extends TestCase
         // ones, nor does one in stock keep a sold-out one with a price from standing for it.
         $soldOut = $this->product('Latitude 9450', 'laptops', 1000);
         $inStock = $this->product('Latitude 7350', 'laptops', 1000);
+        Product::query()->whereKey([$soldOut->id, $inStock->id])->update(['show_sold_out' => true]);
         ProductVariant::query()->whereIn('product_id', [$soldOut->id, $inStock->id])->update(['price' => 0.004]);
         ProductVariant::query()->where('product_id', $soldOut->id)->update(['stock_status' => 'out_of_stock']);
         foreach ([$soldOut, $inStock] as $product) {
@@ -326,26 +333,31 @@ class UnpricedIsNotShownTest extends TestCase
         $switched->variants()->update(['is_active' => false]);
         $asleep = $this->product('Sleeping laptop', 'laptops', 9990, active: false);
         $asleepUnpriced = $this->product('Sleeping without a price', 'laptops', null, active: false);
+        $soldOut = $this->product('Sold-out laptop', 'laptops', 9990);
+        $soldOut->variants()->sole()->update(['quantity' => 0]);
 
         // The list's badge is short, named as the tab is, so the columns after it stay in sight; its hint says it whole.
         $list = Livewire::test(ListProducts::class)
             ->assertTableColumnFormattedStateSet('visibility', 'На сайте', $shown)
+            ->assertTableColumnFormattedStateSet('visibility', 'Нет в наличии', $soldOut)
             ->assertTableColumnFormattedStateSet('visibility', 'Без цены', $waiting)
             ->assertTableColumnFormattedStateSet('visibility', 'Без цены', $zero)
             ->assertTableColumnFormattedStateSet('visibility', 'Вариант выключен', $switched)
             ->assertTableColumnFormattedStateSet('visibility', 'Снят с продажи', $asleep)
             ->assertTableColumnFormattedStateSet('visibility', 'Снят с продажи', $asleepUnpriced);
+        $this->assertSame('Не на сайте: нет в наличии', $this->hint($list, $soldOut));
         $this->assertSame(['Не на сайте: нет цены', 'Не на сайте: нет цены', 'Не на сайте: конфигурация с ценой выключена', null, null],
             array_map(fn (Product $product): ?string => $this->hint($list, $product), [$waiting, $zero, $switched, $shown, $asleep]));
-        // Sorted as the badge reads: on the site, waiting for a price, its priced configuration switched off, taken off sale.
-        $list->sortTable('visibility')->assertCanSeeTableRecords([$shown, $waiting, $switched, $asleep], inOrder: true);
-        $list->sortTable('visibility', 'desc')->assertCanSeeTableRecords([$asleep, $switched, $waiting, $shown], inOrder: true);
+        // Sorted as the badge reads: on the site, sold out, waiting for a price, its priced configuration switched off, taken off sale.
+        $list->sortTable('visibility')->assertCanSeeTableRecords([$shown, $soldOut, $waiting, $switched, $asleep], inOrder: true);
+        $list->sortTable('visibility', 'desc')->assertCanSeeTableRecords([$asleep, $switched, $waiting, $soldOut, $shown], inOrder: true);
         // «На сайте» is what the site shows; «Без цены» what is on sale and waits for a price, with its count.
         $tabs = $list->instance()->getTabs();
         $this->assertSame(2, (int) $tabs['unpriced']->getBadge());
         $this->assertTrue($tabs['unpriced']->isVisible());
         $list->set('activeTab', 'visible')->assertCanSeeTableRecords([$shown])
-            ->assertCanNotSeeTableRecords([$waiting, $zero, $switched, $asleep, $asleepUnpriced]);
+            ->assertCanNotSeeTableRecords([$waiting, $zero, $switched, $asleep, $asleepUnpriced, $soldOut]);
+        $list->set('activeTab', 'sold_out')->assertCanSeeTableRecords([$soldOut])->assertCanNotSeeTableRecords([$shown, $waiting, $switched]);
         $list->set('activeTab', 'unpriced')->assertCanSeeTableRecords([$waiting, $zero])
             ->assertCanNotSeeTableRecords([$shown, $switched, $asleep, $asleepUnpriced]);
         // The filter «Без цены» finds every product without a price, taken off sale or not.
@@ -371,10 +383,14 @@ class UnpricedIsNotShownTest extends TestCase
         Livewire::test(ViewProduct::class, ['record' => $switched->id])->assertSee('Не на сайте: конфигурация с ценой выключена');
         // The dashboard's first card counts what the site shows, and on one line says how many wait for a price: the
         // words «ждут цены: N» do not break inside. The showcase page names the reasons it skips one for.
+        // With both to tell - for want of a price, for want of units - how many were added gives way: one line.
+        Livewire::test(CatalogStats::class)->assertSee("ждут\u{00A0}цены:\u{00A0}2 · нет\u{00A0}в\u{00A0}наличии:\u{00A0}1")
+            ->assertDontSee('За '.DashboardNumbers::DAYS.' дней: ');
+        $soldOut->variants()->sole()->update(['quantity' => 1]);
         Livewire::test(CatalogStats::class)->assertSee('Товары на сайте')
             ->assertSee('За '.DashboardNumbers::DAYS.' дней: ')->assertSee("ждут\u{00A0}цены:\u{00A0}2")->assertDontSee('Добавлено за');
         Livewire::test(StorefrontShowcasePage::class)
-            ->assertSee('Товар, снятый с продажи, без цены, с выключенной конфигурацией с ценой или без фото, на сайте пропускается.');
+            ->assertSee('Товар, снятый с продажи, без цены, без штук в наличии, с выключенной конфигурацией с ценой или без фото, на сайте пропускается.');
 
         // Priced, they leave the tab, and the tab goes once none waits; the card says what it said before.
         $waiting->variants()->update(['price' => 18990]);
@@ -434,7 +450,12 @@ class UnpricedIsNotShownTest extends TestCase
         $note = app(CatalogTelegramNavigation::class)->saleNote($switched);
         $this->assertStringContainsString('конфигурация с ценой выключена', $note);
         $this->assertStringNotContainsString('назовите цену', $note);
-        $this->assertStringEndsWith('В наличии 0 шт. — напишите, сколько штук пришло и цену, если она изменилась.', $note);
+        $this->assertStringEndsWith('— и он появится. В наличии: 1 шт.', $note);
+        // Without units the switch alone is not enough (decision of 2026-12-23), and the note does not promise it is.
+        $switched->variants()->sole()->update(['quantity' => 0]);
+        $this->assertStringEndsWith('— и он появится, когда будет в наличии. В наличии 0 шт. — напишите, сколько штук пришло и цену, если она изменилась.',
+            app(CatalogTelegramNavigation::class)->saleNote($switched));
+        $switched->variants()->sole()->update(['quantity' => 1]);
         $this->assertStringContainsString('назовите цену', app(CatalogTelegramNavigation::class)->saleNote($waiting));
 
         // The tools: on sale, not on the site, and why.
@@ -477,9 +498,10 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertSame("✅ Товар #{$shown->id} добавлен в каталог и активен.", ProductCardPresenter::published($shown));
         // Back on sale is not yet on the site. Nothing in stock: how many came is asked; the price was asked a sentence
         // before, and one with a price is asked whether its price changed.
-        $this->assertStringEndsWith('Цены у него нет, поэтому на сайте он не показывается: назовите цену — и он появится.'
+        ProductVariant::query()->whereIn('product_id', [$waiting->id, $shown->id])->get()->each->update(['quantity' => 0]);
+        $this->assertStringEndsWith('Цены у него нет, поэтому на сайте он не показывается: назовите цену — и он появится, когда будет в наличии.'
             .' В наличии 0 шт. — напишите, сколько штук пришло.', app(CatalogTelegramNavigation::class)->saleNote($waiting));
-        $this->assertStringEndsWith('снова в продаже. В наличии 0 шт. — напишите, сколько штук пришло и цену, если она изменилась.',
+        $this->assertStringEndsWith('снова в продаже. На сайте он появится сам, когда придут штуки. В наличии 0 шт. — напишите, сколько штук пришло и цену, если она изменилась.',
             app(CatalogTelegramNavigation::class)->saleNote($shown));
         // A card never published is not «taken off sale»: it says what it is.
         $unpublished = $this->product('Latitude 5340', 'laptops', 15990);
@@ -489,7 +511,7 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertStringNotContainsString('Снят с продажи', $caption);
         $this->assertStringNotContainsString('/products/', $caption);
 
-        $waiting->variants()->update(['price' => 18990]);
+        $waiting->variants()->sole()->update(['price' => 18990, 'quantity' => 1]);
         $this->assertStringContainsString("https://shop.example/products/{$waiting->slug}", $cards->caption($waiting));
         $this->assertStringNotContainsString(ProductCardPresenter::NO_PRICE_LINE, $cards->caption($waiting));
     }
@@ -745,7 +767,7 @@ class UnpricedIsNotShownTest extends TestCase
             'brand_id' => $brand === null ? null : Brand::query()->firstOrCreate(['slug' => str($brand)->slug()->toString()], ['name' => $brand])->id,
             'category_id' => Category::query()->where('slug', $category)->value('id'), 'product_type' => $category === 'laptops' ? 'laptop' : 'component',
             'status' => 'published', 'is_active' => $active, 'published_at' => now()->addMinutes(++$minute)]);
-        $product->variants()->create(['name' => 'Base', 'condition' => 'new', 'price' => $price, 'currency' => 'CZK',
+        $product->variants()->create(['quantity' => 1, 'name' => 'Base', 'condition' => 'new', 'price' => $price, 'currency' => 'CZK',
             'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true]);
         $product->media()->create(['type' => 'image', 'disk' => 'public', 'path' => "products/{$slug}/1.webp",
             'verification_status' => 'verified', 'is_primary' => true]);

@@ -5,9 +5,14 @@ namespace Tests\Feature;
 use App\Models\AppSetting;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\Customer;
+use App\Models\CustomerGroup;
+use App\Models\CustomerGroupPrice;
 use App\Models\Product;
+use App\Services\Catalog\StorefrontHome;
 use App\Services\Catalog\StorefrontShowcase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -20,7 +25,9 @@ class StorefrontHomeTest extends TestCase
         $lenovo = Brand::query()->create(['name' => 'Lenovo', 'slug' => 'lenovo']);
         $asus = Brand::query()->create(['name' => 'ASUS', 'slug' => 'asus']);
         $laptop = $this->product('ThinkPad E14', 'laptops', $lenovo, 24990, 'laptop', photo: true);
-        $this->product('Zenbook 14', 'laptops', $asus, 31990, 'laptop', stock: 'out_of_stock');
+        $this->product('Zenbook 14', 'laptops', $asus, 31990, 'laptop', stock: 'preorder');
+        // Sold out: not on the site until units come (decision of 2026-12-23).
+        $this->product('Sold-out laptop', 'laptops', $lenovo, 1990, 'laptop', stock: 'out_of_stock', photo: true);
         $this->product('Samsung 990 Pro', 'components', null, 3490, 'component', photo: true);
         // Taken off sale: it sleeps, so the start page does not count or show it.
         $this->product('Sleeping laptop', 'laptops', $lenovo, 990, 'laptop', active: false, photo: true);
@@ -36,13 +43,15 @@ class StorefrontHomeTest extends TestCase
             // The lowest price the visitor can open: the sleeping one is not on the site.
             ->where('stats.lowest', ['price' => 3490, 'currency' => 'CZK'])
             ->missing('stats.brands')
-            ->where('categories.0.slug', 'laptops')
-            ->where('categories.0.count', 2)
-            ->where('categories.0.lowest', ['price' => 24990, 'currency' => 'CZK'])
+            // The kinds of goods are the board every page carries; the page has no list of its own beside it.
+            ->missing('categories')
+            ->where('board.kinds.0.slug', 'laptops')
+            ->where('board.kinds.0.count', 2)
+            ->where('board.kinds.0.lowest', ['price' => 24990, 'currency' => 'CZK'])
             // A category names its icon: its own, then its address.
-            ->where('categories.0.icons', ['laptop', 'laptops'])
-            ->where('categories.1.slug', 'components')
-            ->where('categories.1.lowest', ['price' => 3490, 'currency' => 'CZK'])
+            ->where('board.kinds.0.icons', ['laptop', 'laptops'])
+            ->where('board.kinds.1.slug', 'components')
+            ->where('board.kinds.1.lowest', ['price' => 3490, 'currency' => 'CZK'])
             ->where('brands', [['name' => 'ASUS', 'count' => 1], ['name' => 'Lenovo', 'count' => 1]])
             // Fewer than six priced products give no price ranges rather than thin ones.
             ->where('budgets', null)
@@ -94,7 +103,7 @@ class StorefrontHomeTest extends TestCase
         $this->product('ThinkPad X1', 'laptops', null, 0, 'laptop', photo: true);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', [])->where('arrivals', [])->where('ways', [])->where('categories', [])
+            ->where('screen', [])->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
             ->where('stats.products', 0)->where('stats.lowest', null)
             ->etc());
     }
@@ -114,7 +123,7 @@ class StorefrontHomeTest extends TestCase
 
         // The price of a product may stand on a configuration that is not its first one: the screen shows that one.
         $second = $this->product('Vivobook priced by its second configuration', 'laptops', null, null, 'laptop', photo: true);
-        $priced = $second->variants()->create(['name' => '16 GB', 'price' => 15990, 'currency' => 'CZK', 'condition' => 'new',
+        $priced = $second->variants()->create(['quantity' => 1, 'name' => '16 GB', 'price' => 15990, 'currency' => 'CZK', 'condition' => 'new',
             'stock_status' => 'in_stock', 'is_active' => true]);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -144,9 +153,9 @@ class StorefrontHomeTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('stats.lowest', null)
-            ->where('categories.0.lowest', null)
+            ->where('board.kinds.0.lowest', null)
             // A slice in one currency keeps its price.
-            ->where('categories.1.lowest', ['price' => 890, 'currency' => 'CZK'])
+            ->where('board.kinds.1.lowest', ['price' => 890, 'currency' => 'CZK'])
             ->etc());
     }
 
@@ -217,39 +226,116 @@ class StorefrontHomeTest extends TestCase
             ->etc());
     }
 
-    public function test_a_shop_with_one_top_category_is_shown_by_the_kinds_under_it(): void
+    public function test_every_kind_of_the_board_brings_its_cheapest_its_middle_and_its_dearest_product(): void
     {
-        // One row of categories is no choice: the page lists the level that offers one.
-        $components = Category::query()->where('slug', 'components')->value('id');
-        foreach (['ssd' => 31, 'ram' => 32] as $slug => $order) {
-            Category::query()->updateOrCreate(['slug' => $slug], ['name' => strtoupper($slug), 'parent_id' => $components, 'sort_order' => $order, 'is_active' => true]);
+        $this->partsWithKinds();
+        $drives = [];
+        foreach ([2990, 990, 7990, 1990, 1490] as $price) {
+            $drives[$price] = $this->product("Drive for {$price}", 'ssd', null, $price, 'component', photo: true)->id;
         }
-        $this->product('Samsung 990 Pro', 'ssd', null, 3490, 'component', photo: true);
-        $this->product('Kingston Fury 16GB', 'ram', null, 1290, 'component');
+        // None of these is a row of the window: without a photo, off sale, without a price.
+        $this->product('Drive without a photo', 'ssd', null, 90, 'component');
+        $this->product('Sleeping drive', 'ssd', null, 80, 'component', active: false, photo: true);
+        $this->product('Drive without a price', 'ssd', null, null, 'component', photo: true);
+        // Two products are two rows and one is one row: nothing is shown twice within a kind.
+        $modules = [$this->product('Module 8 GB', 'ram', null, 500, 'component', photo: true)->id, $this->product('Module 16 GB', 'ram', null, 9000, 'component', photo: true)->id];
+        $laptop = $this->product('ThinkPad E14', 'laptops', null, 24990, 'laptop', photo: true)->id;
+        // A kind whose products have no photos is named and has nothing to show.
+        $this->product('Watch', 'other-tech', null, 3990, 'other');
 
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('categories', 2)
-            ->where('categories.0.slug', 'ssd')->where('categories.0.count', 1)
-            ->where('categories.1.slug', 'ram')
-            // A kind without an icon of its own is found by its address, then by its parent.
-            ->where('categories.1.icons', fn ($icons) => array_slice(collect($icons)->all(), -3) === ['ram', 'component', 'components'])
-            ->etc());
+        $props = $this->get('/')->assertOk()->viewData('page')['props'];
+        $picks = array_map(fn (array $cards): array => array_column($cards, 'id'), $props['picks']);
 
-        // A product filed straight under the top category would be lost from such a list:
-        // the category stays and its kinds follow it, and its lowest price counts them too.
-        $this->product('Odd part', 'components', null, 500, 'component');
+        $this->assertEqualsCanonicalizing(array_column($props['board']['kinds'], 'slug'), array_keys($picks));
+        $this->assertSame([$drives[990], $drives[1990], $drives[7990]], $picks['ssd']);
+        $this->assertSame($modules, $picks['ram']);
+        $this->assertSame([$laptop], $picks['laptops']);
+        $this->assertSame([], $picks['other-tech']);
+        // The shelf over the kinds shows the products of all of them: seven, the fourth by price in the middle.
+        $this->assertSame([$modules[0], $drives[1990], $modules[1]], $picks['components']);
+        // A row carries what the window shows and nothing else.
+        $this->assertSame(['id', 'url', 'title', 'translations', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image'],
+            array_keys($props['picks']['ssd'][0]));
+        $this->assertSame('/storage/products/drive-for-990/1.webp', $props['picks']['ssd'][0]['image']);
+    }
 
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('categories', 3)->where('categories.0.slug', 'components')->where('categories.0.count', 3)
-            ->where('categories.0.lowest', ['price' => 500, 'currency' => 'CZK'])
-            ->where('categories.1.slug', 'ssd')->where('categories.1.lowest', ['price' => 3490, 'currency' => 'CZK'])
-            ->where('categories.2.slug', 'ram')->etc());
+    public function test_a_product_with_several_offers_stands_in_its_kind_by_the_price_the_catalog_sorts_by(): void
+    {
+        $several = $this->product('ThinkPad with two offers', 'laptops', null, 30000, 'laptop', photo: true);
+        // Each offer has a unit: without one it is not on the site (decision of 2026-12-23, «What is not in stock is not on the site»).
+        $several->variants()->create(['quantity' => 1, 'name' => 'Used', 'price' => 9000, 'currency' => 'CZK', 'condition' => 'used', 'stock_status' => 'in_stock', 'is_active' => true]);
+        $middle = $this->product('ThinkPad E14', 'laptops', null, 12000, 'laptop', photo: true);
+        $dearest = $this->product('ThinkPad X1', 'laptops', null, 20000, 'laptop', photo: true);
+
+        $picks = $this->get('/')->assertOk()->viewData('page')['props']['picks']['laptops'];
+
+        $this->assertSame([$several->id, $middle->id, $dearest->id], array_column($picks, 'id'));
+        $this->assertSame([9000.0, true], [$picks[0]['price'], $picks[0]['price_from']]);
+        $sorted = $this->get('/catalog?category=laptops&sort=price_asc')->viewData('page')['props']['products']['data'];
+        $this->assertSame(array_column($sorted, 'id'), array_column($picks, 'id'));
+    }
+
+    public function test_the_three_of_a_kind_are_chosen_among_the_products_whose_own_offer_has_a_photo(): void
+    {
+        // Photos of the white configuration do not show the black one that is sold for less (OfferPhotos): such a card has
+        // no picture. The window takes the cheapest, the middle and the dearest of the others, not what is left of three.
+        foreach ([1000, 3500, 4000, 9000] as $price) {
+            $laptop = $this->product("Laptop in two colours for {$price}", 'laptops', null, $price, 'laptop');
+            $laptop->variants()->update(['color' => 'black']);
+            $white = $laptop->variants()->create(['quantity' => 1, 'name' => 'White', 'color' => 'white', 'price' => $price + 500, 'currency' => 'CZK',
+                'condition' => 'new', 'stock_status' => 'in_stock', 'is_active' => true]);
+            $laptop->media()->create(['product_variant_id' => $white->id, 'type' => 'image', 'disk' => 'public',
+                'path' => "products/white-{$price}/1.webp", 'verification_status' => 'verified']);
+        }
+        foreach ([2000, 3000, 5000, 6000] as $price) {
+            $this->product("Laptop for {$price}", 'laptops', null, $price, 'laptop', photo: true);
+        }
+
+        $picks = $this->get('/')->assertOk()->viewData('page')['props']['picks']['laptops'];
+
+        $this->assertSame(['Laptop for 2000', 'Laptop for 3000', 'Laptop for 6000'], array_column($picks, 'title'));
+    }
+
+    public function test_a_customer_of_a_group_sees_their_own_price_among_the_kinds(): void
+    {
+        $laptop = $this->product('ThinkPad E14', 'laptops', null, 24990, 'laptop', photo: true);
+        $this->product('ThinkPad X1', 'laptops', null, 30000, 'laptop', photo: true);
+        $group = CustomerGroup::query()->create(['name' => 'Partners', 'is_active' => true]);
+        CustomerGroupPrice::query()->create(['customer_group_id' => $group->id, 'product_variant_id' => $laptop->variants()->value('id'), 'price' => 21000]);
+        $customer = Customer::query()->create(['name' => 'Partner', 'email' => 'partner@example.test', 'password' => 'secret-password', 'customer_group_id' => $group->id, 'is_active' => true]);
+
+        $own = $this->actingAs($customer, 'customer')->get('/')->assertOk()->viewData('page')['props']['picks']['laptops'];
+
+        $this->assertSame([[21000.0, true], [30000.0, false]], array_map(fn (array $card): array => [$card['price'], $card['own_price']], $own));
+    }
+
+    public function test_the_products_of_the_kinds_are_read_together_however_many_kinds_there_are(): void
+    {
+        $this->product('ThinkPad E14', 'laptops', null, 24990, 'laptop', photo: true);
+        $count = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            app(StorefrontHome::class)->payload();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $few = $count();
+
+        $this->partsWithKinds();
+        foreach (['ssd', 'ram', 'other-tech', 'components'] as $kind) {
+            foreach ([1000, 2000, 3000, 4000] as $price) {
+                $this->product("{$kind} for {$price}", $kind, null, $price, 'component', photo: true);
+            }
+        }
+
+        $this->assertSame($few, $count());
     }
 
     public function test_an_empty_catalog_gives_an_empty_start_page_not_an_error(): void
     {
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Home')->where('screen', [])->where('arrivals', [])->where('ways', [])->where('categories', [])
+            ->component('Home')->where('screen', [])->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
             ->where('stats.products', 0)->where('stats.lowest', null)->where('stats.updated_at', null)->etc());
     }
 
@@ -274,6 +360,15 @@ class StorefrontHomeTest extends TestCase
         $this->getJson('/search/suggest')->assertUnprocessable();
     }
 
+    /** The shelf of parts with two kinds on it. */
+    private function partsWithKinds(): void
+    {
+        $components = Category::query()->where('slug', 'components')->value('id');
+        foreach (['ssd' => 31, 'ram' => 32] as $slug => $order) {
+            Category::query()->updateOrCreate(['slug' => $slug], ['name' => strtoupper($slug), 'parent_id' => $components, 'sort_order' => $order, 'is_active' => true]);
+        }
+    }
+
     private function product(string $title, string $category, ?Brand $brand, ?int $price, string $type,
         string $stock = 'in_stock', bool $active = true, bool $photo = false, string $condition = 'new', string $currency = 'CZK'): Product
     {
@@ -284,7 +379,7 @@ class StorefrontHomeTest extends TestCase
             'brand_id' => $brand?->id, 'title' => $title, 'slug' => $slug, 'product_type' => $type,
             'status' => 'published', 'is_active' => $active, 'published_at' => now()->addMinutes(++$minute),
         ]);
-        $product->variants()->create(['name' => 'Base', 'price' => $price, 'currency' => $currency, 'condition' => $condition,
+        $product->variants()->create(['quantity' => $stock === 'in_stock' ? 1 : 0, 'name' => 'Base', 'price' => $price, 'currency' => $currency, 'condition' => $condition,
             'stock_status' => $stock, 'is_default' => true, 'is_active' => true]);
         if ($photo) {
             $product->media()->create(['type' => 'image', 'disk' => 'public', 'path' => "products/{$slug}/1.webp",

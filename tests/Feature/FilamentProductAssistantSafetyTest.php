@@ -441,7 +441,7 @@ class FilamentProductAssistantSafetyTest extends TestCase
         $product->variants()->update(['price' => 1000]);
         Product::query()->create(['title' => 'Another laptop', 'category_id' => $product->category_id,
             'product_type' => 'laptop', 'status' => 'published', 'is_active' => true])
-            ->variants()->create(['condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
+            ->variants()->create(['quantity' => 1, 'condition' => 'new', 'price' => 1000, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
         // A characteristic the assistant proposed is on the card, and no filter until the shop puts it into the
         // form of the kind (decision of 2026-12-17).
         $catalog = $this->get('/catalog')->assertOk()->viewData('page')['props'];

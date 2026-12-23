@@ -5,9 +5,12 @@ namespace App\Filament\Schemas;
 use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Support\ActionErrors;
 use App\Filament\Support\ConfigurationOptions;
+use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SiteNotice;
 use App\Filament\Support\SupplierSelect;
 use App\Models\ProductVariant;
 use App\Models\StockUnit;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -160,7 +163,7 @@ final class PurchaseAction
             ->modalSubmitActionLabel(__('Записать закупку'))
             ->schema([
                 ...($withProduct ? [Select::make('variant_id')->label(__('Товар'))->required()->searchable()->columnSpanFull()
-                    ->searchPrompt(__('Название, код, номер или серийный номер штуки'))
+                    ->searchPrompt(__('Название, код, номер (U-642) или серийный номер штуки'))
                     ->getSearchResultsUsing(fn (string $search): array => ConfigurationOptions::search($search))
                     ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))] : []),
                 TextInput::make('quantity')->label(__('Сколько штук'))->integer()->minValue(1)->maxValue(1000)->default(1)->required(),
@@ -176,14 +179,17 @@ final class PurchaseAction
             if ($variant === null) {
                 throw ValidationException::withMessages(['variant_id' => __('Выберите товар.')]);
             }
+            $site = SiteChange::ofProducts([$variant->product_id]);
             $units = app(StockUnits::class)->receive($variant, (int) ($data['quantity'] ?? 0), $data);
         } catch (ValidationException $exception) {
             throw ActionErrors::under($livewire, $exception);
         }
         Notification::make()->success()
             ->title(__('Закупка записана: :count шт.', ['count' => $units->count()]))
-            ->body(implode(' · ', array_filter([$variant->product?->title, is_numeric($data['purchase_price'] ?? null)
-                ? __('по :price', ['price' => Number::format((float) $data['purchase_price'], locale: app()->getLocale()).' '.$variant->currency]) : null])))
+            ->body(NoticeLines::body([implode(' · ', array_filter([$variant->product?->title, is_numeric($data['purchase_price'] ?? null)
+                ? __('по :price', ['price' => Number::format((float) $data['purchase_price'], locale: app()->getLocale()).' '.$variant->currency]) : null])),
+                // The first unit brought the product back to the site (decision of 2026-12-23).
+                ...SiteNotice::lines($site)]))
             ->actions([Action::make('open')->label(__('Открыть закупки'))->url(PurchaseResource::getUrl('index'))])
             ->send();
     }
