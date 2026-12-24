@@ -212,9 +212,8 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .catalog-cards-leave-active { transition: opacity .15s ease; }
 .catalog-cards-leave-to { opacity: 0; }
 .catalog-cards-move { transition: transform .3s ease; }
-.catalog-view-enter-active, .catalog-view-leave-active { transition: opacity .18s ease, transform .18s ease; }
-.catalog-view-enter-from { opacity: 0; transform: translateY(7px); }
-.catalog-view-leave-to { opacity: 0; transform: translateY(-5px); }
+/* The cards go out for the moment they change their shape between tiles and the list. */
+.products-grid--switching { opacity: 0; transition-duration: .12s; }
 .product-card-link { min-width: 0; color: inherit; text-decoration: none; border-radius: 14px; }
 .product-card { display: flex; flex-direction: column; min-width: 0; height: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); transition: border-color .18s, box-shadow .18s; }
 .product-card-link:hover .product-card { border-color: #659889; box-shadow: 0 6px 20px #00000020; }
@@ -388,6 +387,5 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; transition-delay: 0ms !important; }
-    .catalog-view-enter-from, .catalog-view-leave-to { transform: none; }
     .product-card-link:is(:hover, :focus-visible) .product-card__cta svg { transform: none; }
 }
