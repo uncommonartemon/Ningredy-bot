@@ -14,8 +14,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $t['meta']['title'] }}{{ $site['name'] === $t['brand'] ? '' : ' – '.$site['name'] }}</title>
     <meta name="description" content="{{ $t['meta']['description'] }}">
-    <meta name="theme-color" content="#f6f4ee">
-    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#0e1330">
+    <meta name="color-scheme" content="dark">
     <link rel="icon" href="{{ $head['icon'] }}" type="image/svg+xml">
     @unless ($head['index'])
     <meta name="robots" content="noindex, nofollow">
@@ -110,7 +110,7 @@
 
     {{-- One label of three: the form, the thank-you in its place, or a line that nothing is taken now. --}}
     <section class="kraft" id="formular" tabindex="-1">
-        <div class="wrap">
+        <div class="parcel">
             @if ($closed && $sent === null)
             <section class="label label-closed" data-state="closed" data-closed>
                 <div class="cell">
