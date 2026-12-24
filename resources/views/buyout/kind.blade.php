@@ -73,13 +73,12 @@
                 @foreach ($stepSays as $step => $said)
                 <li>
                     <h3>{{ $t['how']['steps'][$step]['title'] }}</h3>
-                    @if ($said !== [])
+                    {{-- A step the settings say nothing of says its own sentence: a bare title over an empty column reads as something left out. --}}
                     <ul class="facts">
-                        @foreach ($said as $fact)
+                        @foreach ($said !== [] ? $said : [$t['how']['steps'][$step]['text']] as $fact)
                         <li>{{ $fact }}</li>
                         @endforeach
                     </ul>
-                    @endif
                 </li>
                 @endforeach
             </ol>
