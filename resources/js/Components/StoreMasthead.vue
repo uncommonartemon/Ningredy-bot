@@ -32,9 +32,9 @@ const head = BRAND.head.toUpperCase().split('');
 const tail = BRAND.tail.toUpperCase().split('');
 const root = ref(null);
 const bar = ref(null);
+const passed = ref(null);
 const compact = ref(false);
 const busy = ref(false);
-let frame = 0;
 let state = { y: 0, travel: 0, hidden: false };
 let still = false;
 let stops = [];
@@ -47,16 +47,17 @@ const move = (hidden) => {
     if (still) gsap.set(bar.value, { yPercent: hidden ? -100 : 0 });
     else gsap.to(bar.value, { yPercent: hidden ? -100 : 0, duration: hidden ? 0.4 : 0.55, ease: hidden ? 'power3.in' : 'power3.out', overwrite: true });
 };
+// Runs on the scroll event itself, which comes once a frame and before anything of that frame is written: asked later,
+// where the page stands would have to be measured anew. The line is moved directly, not through a property every part
+// of the header would inherit (decision of 2026-12-23).
 const follow = () => {
-    frame = 0;
     if (!root.value) return;
     const next = nextHeaderState(state, window.scrollY, document.documentElement.scrollHeight - window.innerHeight);
     if (next.hidden !== state.hidden) move(next.hidden);
     compact.value = next.compact;
-    root.value.style.setProperty('--progress', next.progress.toFixed(4));
+    passed.value.style.transform = `scaleX(${next.progress.toFixed(4)})`;
     state = next;
 };
-const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow); };
 // Whoever walks the page with a keyboard finds the header where it is.
 const onFocus = () => {
     if (!state.hidden) return;
@@ -90,7 +91,7 @@ onMounted(() => {
     still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     state = { y: window.scrollY, travel: 0, hidden: false };
     follow();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', follow, { passive: true });
     element.addEventListener('focusin', onFocus);
     // The light blinks while the next page is on its way.
     stops = [router.on('start', () => { busy.value = true; }), router.on('finish', () => { busy.value = false; })];
@@ -107,9 +108,8 @@ onMounted(() => {
         .from(find('.store-header__side > *'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, 0.6);
 });
 onBeforeUnmount(() => {
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', follow);
     root.value?.removeEventListener('focusin', onFocus);
-    cancelAnimationFrame(frame);
     stops.forEach((stop) => stop());
     gsap.killTweensOf(bar.value);
 });
@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
                 </a>
             </div>
             <i class="store-header__line" aria-hidden="true"></i>
-            <i class="store-header__progress" aria-hidden="true"></i>
+            <i ref="passed" class="store-header__progress" aria-hidden="true"></i>
         </div>
         <CartPanel />
         <span class="sr-only" role="status">{{ cart.state.said }}</span>

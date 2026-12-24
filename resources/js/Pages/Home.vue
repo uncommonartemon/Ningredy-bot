@@ -3,18 +3,21 @@ import { Head, Link } from '@inertiajs/vue3';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AccountLink from '../Components/AccountLink.vue';
 import CategoryIcon from '../Components/CategoryIcon.vue';
 import DecodeText from '../Components/DecodeText.vue';
+import CatalogDock from '../Components/Home/CatalogDock.vue';
+import HomeRail from '../Components/Home/HomeRail.vue';
 import HomeSearch from '../Components/Home/HomeSearch.vue';
 import LaptopWire from '../Components/Home/LaptopWire.vue';
+import RowBar from '../Components/Home/RowBar.vue';
 import StoreContacts from '../Components/StoreContacts.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
 import { cardAttributes } from '../attributeGroups';
-import { railState } from '../depthField';
 import { attachScreen, inspectRow } from '../heroScreen';
 import { dragRow } from '../dragRow';
+import { LIGHT, cardsOnScreen } from '../homeLight';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
 import '../../css/home.css';
@@ -44,10 +47,11 @@ const { formatPrice, priceFrom, cardPrice } = usePrice();
 const root = ref(null);
 const wire = ref(null);
 const track = ref(null);
+// What changes while the page is scrolled is drawn by parts of its own (decision of 2026-12-23): the rail beside the
+// page, the line under the row of products, the fixed button. Kept here, each change would draw the whole page again.
 const dock = ref(null);
-// The rail beside the page: a tick where each section begins and a mark that follows the scroll.
-const railLine = ref(null);
-const rail = reactive({ ticks: [], index: 0 });
+const rail = ref(null);
+const rowBar = ref(null);
 // The tape down the left edge: what the catalog holds, set on its side and running against the
 // scroll (decision of 2026-11-30). It is written out twice, so the run has no end.
 const tapeRun = ref(null);
@@ -103,25 +107,8 @@ const budgetLabel = (range) => {
 };
 const budgetQuery = (range) => Object.fromEntries([['min_price', range.min], ['max_price', range.max]].filter(([, value]) => value !== null));
 
-// The row of new products: where it stands, for the previous and next buttons.
-const row = reactive({ start: true, end: true, progress: 0 });
+// The row of new products, moved by a finger, a mouse and the buttons under it.
 let slider;
-
-// The way to the catalog stays one press away once the first screen is gone, until the last link shows.
-const heroGone = ref(false);
-const endReached = ref(false);
-const dockShown = computed(() => heroGone.value && !endReached.value);
-let watcher;
-// A focused element is never left under the fixed button: the page moves it clear.
-const keepClear = (event) => {
-    const button = dock.value?.$el;
-    if (!dockShown.value || !button || button.contains(event.target)) return;
-    const focused = event.target.getBoundingClientRect();
-    const covered = button.getBoundingClientRect();
-    if (focused.right > covered.left - 8 && focused.left < covered.right + 8 && focused.bottom > covered.top - 8 && focused.top < covered.bottom + 8) {
-        window.scrollBy({ top: focused.bottom - covered.top + 24, behavior: 'instant' });
-    }
-};
 
 // Poster lines are set as large as their rule allows and shrink until they fit their box: the
 // Ukrainian and Czech words are longer than the English ones. The three first-screen lines keep
@@ -189,14 +176,8 @@ onMounted(async () => {
     document.fonts?.ready.then(refit);
     window.addEventListener('resize', onResize);
 
-    if (track.value) slider = dragRow(track.value, { reduced, onScroll: (state) => Object.assign(row, state) });
-
-    watcher = new IntersectionObserver((entries) => entries.forEach((entry) => {
-        if (entry.target.classList.contains('hero')) heroGone.value = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-        else endReached.value = entry.isIntersecting || entry.boundingClientRect.top < 0;
-    }));
-    [find('.hero'), find('.outro__link')].filter(Boolean).forEach((element) => watcher.observe(element));
-    document.addEventListener('focusin', keepClear);
+    if (track.value) slider = dragRow(track.value, { reduced, onScroll: (state) => rowBar.value?.show(state) });
+    dock.value.between(find('.hero'), find('.outro__link'));
 
     media = gsap.matchMedia(scope);
     // "roomy" is a window with room beside the words for the laptop's screen (the same rule as in home.css).
@@ -239,7 +220,8 @@ onMounted(async () => {
             glide = new Lenis({ lerp: 0.12 });
             glide.on('scroll', ScrollTrigger.update);
             glideTick = (time) => glide.raf(time * 1000);
-            gsap.ticker.add(glideTick);
+            // First in the frame: the page moves before anything on it is written, so moving it measures nothing anew.
+            gsap.ticker.add(glideTick, false, true);
             gsap.ticker.lagSmoothing(0);
         }
         // The glide already eases the scroll; easing each scene again on top of it would smear them.
@@ -264,27 +246,29 @@ onMounted(async () => {
         // passed like any other, so each one below is measured where it stands.
         // The depth follows the scroll over the whole page: the parts in flight, the marks behind
         // them, the rail beside the page, and a slight lean of the poster words with the scroll's speed.
-        let tops = [];
         let tapeLoop = 0;
         const runTape = () => {
             if (tapeRun.value && tapeLoop > 0) tapeRun.value.style.transform = `translate3d(0, ${(((field.scroll * 0.5) % tapeLoop) - tapeLoop).toFixed(1)}px, 0)`;
         };
         const measure = () => {
             field.max = Math.max(1, ScrollTrigger.maxScroll(window));
-            tops = gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY);
-            Object.assign(rail, railState(tops, field.max, window.scrollY));
+            rail.value?.measure(gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY), field.max, window.scrollY);
             tapeLoop = tapeRun.value ? tapeRun.value.scrollHeight / 2 : 0;
             runTape();
         };
-        const lean = gsap.quickTo(gsap.utils.toArray('.way__word, .gallery__head h2, .outro__link > span', scope), 'skewY', { duration: 0.6, ease: 'power3.out' });
-        const settle = () => lean(0);
+        // Only the words on the screen lean; one that leaves it straightens up.
+        const leaning = gsap.utils.toArray('.way__word, .gallery__head h2, .outro__link > span', scope).map((word) => {
+            const lean = gsap.quickTo(word, 'skewY', { duration: 0.6, ease: 'power3.out' });
+            const straighten = () => lean(0);
+            return { lean, seen: ScrollTrigger.create({ trigger: word, start: 'top bottom', end: 'bottom top', onLeave: straighten, onLeaveBack: straighten }) };
+        });
+        const leanAll = (angle) => leaning.forEach(({ lean, seen }) => { if (seen.isActive) lean(angle); });
+        const settle = () => leanAll(0);
         ScrollTrigger.create({ start: 0, end: 'max',
             onUpdate: (self) => {
                 field.scroll = self.scroll();
-                const { index } = railState(tops, field.max, field.scroll);
-                if (index !== rail.index) rail.index = index;
-                railLine.value?.style.setProperty('--at', (field.scroll / field.max).toFixed(4));
-                lean(gsap.utils.clamp(-1.6, 1.6, self.getVelocity() / -900));
+                rail.value?.follow(field.scroll);
+                leanAll(gsap.utils.clamp(-1.6, 1.6, self.getVelocity() / -900));
                 runTape();
                 render();
             } });
@@ -333,22 +317,25 @@ onMounted(async () => {
             scrollTrigger: { trigger: '.manifesto', start: 'top 72%', end: 'bottom 58%', scrub: true } });
 
         gsap.utils.toArray('.way', scope).forEach((way, index) => {
-            gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: way, start: 'top 88%', end: 'top 28%', scrub: scrub(0.5) } })
+            gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: way, start: 'top 88%', end: 'top 52%', scrub: scrub(0.5) } })
                 .fromTo(way.querySelector('.way__fill'), { clipPath: 'inset(-20% 100% -20% 0)' }, { clipPath: 'inset(-20% 0% -20% 0)' }, 0)
-                .fromTo(way.querySelector('.way__word'), { xPercent: (index % 2 ? 1 : -1) * (wide ? 5 : 2) }, { xPercent: 0 }, 0)
-                .fromTo(way.querySelector('.way__body'), { autoAlpha: 0.12, y: 26 }, { autoAlpha: 1, y: 0 }, 0.35);
+                .fromTo(way.querySelector('.way__word'), { xPercent: (index % 2 ? 1 : -1) * (wide ? 5 : 2) }, { xPercent: 0 }, 0);
+            // What the way says, costs and leads to is lit by its own place, not by its word's (resources/js/homeLight.js).
+            const body = way.querySelector('.way__body');
+            gsap.fromTo(body, { autoAlpha: 0.12, y: 26 }, { autoAlpha: 1, y: 0, ease: 'none', scrollTrigger: { trigger: body, ...LIGHT, scrub: scrub(0.25) } });
         });
 
         // The newest products come up one after another as their row arrives: each card grows
         // from its foot, so the row never needs more room than it has.
-        if (find('.gallery__item')) {
-            gsap.timeline({ scrollTrigger: { trigger: '.gallery', start: 'top 92%', end: 'top 34%', scrub: scrub(0.6) } })
-                .fromTo('.gallery__item', { scale: 0.86, autoAlpha: 0.2, transformOrigin: '50% 100%' }, { scale: 1, autoAlpha: 1, ease: 'none', stagger: 0.14 }, 0);
+        const arriving = track.value ? cardsOnScreen(gsap.utils.toArray('.gallery__item', scope), track.value.clientWidth) : [];
+        if (arriving.length) {
+            gsap.fromTo(arriving, { scale: 0.9, autoAlpha: 0.3, transformOrigin: '50% 100%' },
+                { scale: 1, autoAlpha: 1, ease: 'none', stagger: { amount: 0.5 }, scrollTrigger: { trigger: track.value, ...LIGHT, scrub: scrub(0.25) } });
         }
 
         gsap.utils.toArray('.index__row', scope).forEach((row, index) => {
             gsap.fromTo(row, { xPercent: index % 2 ? 7 : 3, autoAlpha: 0.2 }, { xPercent: 0, autoAlpha: 1, ease: 'none',
-                scrollTrigger: { trigger: row, start: 'top 96%', end: 'top 62%', scrub: scrub(0.5) } });
+                scrollTrigger: { trigger: row, ...LIGHT, scrub: scrub(0.25) } });
             // The category's icon is drawn as its row comes in, by the same scroll.
             const strokes = row.querySelectorAll('.category-icon path');
             if (strokes.length) {
@@ -359,9 +346,12 @@ onMounted(async () => {
 
         // The brands run by themselves and take their speed and direction from the scroll.
         const rows = gsap.utils.toArray('.brands__row', scope);
-        const runs = rows.map((line, index) => gsap.fromTo(line, { xPercent: index % 2 ? -50 : 0 }, { xPercent: index % 2 ? 0 : -50, duration: 46, ease: 'none', repeat: -1 }));
+        // They stand still while nobody sees them: a row that ran out of sight kept the whole page drawing itself, even
+        // left alone at its top. Each starts deep in its loop, so a scroll back up never runs it to its beginning.
+        const runs = rows.map((line, index) => gsap.fromTo(line, { xPercent: index % 2 ? -50 : 0 }, { xPercent: index % 2 ? 0 : -50, duration: 46, ease: 'none', repeat: -1, paused: true }).totalTime(46 * 100));
         if (runs.length) {
             ScrollTrigger.create({ trigger: '.brands', start: 'top bottom', end: 'bottom top',
+                onToggle: (self) => runs.forEach((run) => run.paused(!self.isActive)),
                 onUpdate: (self) => {
                     const speed = gsap.utils.clamp(-7, 7, self.getVelocity() / 240);
                     const pace = (Math.abs(speed) < 1 ? 1 : Math.abs(speed)) * (self.direction < 0 ? -1 : 1);
@@ -405,9 +395,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     window.removeEventListener('load', ScrollTrigger.refresh);
     window.removeEventListener('resize', onResize);
-    document.removeEventListener('focusin', keepClear);
     clearTimeout(resized);
-    watcher?.disconnect();
     slider?.stop();
     media?.revert();
 });
@@ -497,11 +485,7 @@ onBeforeUnmount(() => {
                 </Link>
                 <Link href="/catalog" class="gallery__more"><span>{{ t('home.catalogWord') }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg><small>{{ productCount(stats.products) }}</small></Link>
             </div>
-            <div v-if="!(row.start && row.end)" class="gallery__bar">
-                <span class="gallery__progress" aria-hidden="true"><i :style="{ transform: `scaleX(${Math.max(0.04, row.progress)})` }"></i></span>
-                <button type="button" :aria-label="t('home.previous')" :disabled="row.start" @click="slider?.page(-1)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H4m5-5-5 5 5 5" /></svg></button>
-                <button type="button" :aria-label="t('home.next')" :disabled="row.end" @click="slider?.page(1)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></button>
-            </div>
+            <RowBar ref="rowBar" @page="slider?.page($event)" />
         </section>
         <section v-else class="gallery gallery--empty"><p>{{ t('home.emptyBench') }}</p></section>
 
@@ -543,12 +527,7 @@ onBeforeUnmount(() => {
             <div ref="tapeRun" class="home-tape__run"><span v-for="(item, index) in tape" :key="index" class="home-tape__item">{{ item.title }}<b>{{ item.price }}</b></span></div>
         </div>
 
-        <aside v-if="rail.ticks.length > 2" ref="railLine" class="home-rail" aria-hidden="true">            <span class="home-rail__count">{{ padded(rail.index + 1) }}<i>/</i>{{ padded(rail.ticks.length) }}</span>
-            <span class="home-rail__track"><i v-for="(tick, index) in rail.ticks" :key="index" :class="{ passed: index <= rail.index }" :style="{ top: `${tick * 100}%` }"></i><b></b></span>
-        </aside>
-
-        <Link ref="dock" href="/catalog" :class="['home-dock', { 'home-dock--shown': dockShown }]" :aria-hidden="dockShown ? undefined : 'true'" :tabindex="dockShown ? undefined : -1">
-            <span>{{ t('home.catalogWord') }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
-        </Link>
+        <HomeRail ref="rail" />
+        <CatalogDock ref="dock" />
     </main>
 </template>

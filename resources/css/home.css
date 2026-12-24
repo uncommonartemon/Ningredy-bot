@@ -288,7 +288,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .home-rail__track { position: relative; width: 9px; height: var(--rail); border-left: 1px solid var(--line); }
 .home-rail__track i { position: absolute; left: 0; width: 5px; height: 1px; background: #4a4d60; transition: background-color .25s, width .25s; }
 .home-rail__track i.passed { width: 9px; background: var(--text); }
-.home-rail__track b { position: absolute; top: -2px; left: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); transform: translateY(calc(var(--at, 0) * var(--rail))); }
+.home-rail__track b { position: absolute; top: -2px; left: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
 
 /* The glide under a mouse wheel owns the scroll's easing; the browser's own must stay out of it. */
 html.lenis, html.lenis body { height: auto; }
