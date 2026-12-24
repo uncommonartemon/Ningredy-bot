@@ -159,6 +159,12 @@ ends or the next navigation will find two elements claiming one name.
   the contacts. It follows the header's own rule (`headerScroll.js`): the header and the bar
   are never on screen for the same reason. A new fixed element on that page joins the rule
   instead of bringing scroll logic of its own.
+- The product's page (decision of 2026-12-23): condition, stock and price stand together, on a phone under the name and
+  above the photo, on a wide window in one panel with the button. `Components/BuyBar.vue` keeps the price and the
+  cart's button in reach: at the foot of a narrow window whenever the button is off the screen, the first screen
+  included, and under the photos of a wide window once the price has gone up as well (`barInReach` in `goneAbove.js`). Its place is kept, so nothing moves; it shares it with the note about the photos. A condition other than
+  «new» wears `.condition-mark` with a light outline and full text, never a colour. A phone cuts the name at three
+  lines, and a cut name has a button that opens it (`Components/ProductName.vue`).
 - Home: what the shop has, as things to press, above the fold (decision of 2026-12-23); then the statement and the
   proof (real products, real counts). No carousel of banners.
 - Grid: cards are equal height with the photo in a fixed 4:3 box; text never

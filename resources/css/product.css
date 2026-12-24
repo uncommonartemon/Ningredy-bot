@@ -7,20 +7,29 @@
 .product-show__breadcrumb button:hover > span { transform: translateX(-3px); }
 .product-show__breadcrumb a:hover { color: var(--accent); }
 .product-show__breadcrumb-model { overflow-wrap: anywhere; }
-.product-show__layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: 'gallery intro' 'gallery information'; align-items: start; column-gap: clamp(28px, 4.5vw, 74px); row-gap: 24px; max-width: 1360px; margin: 8px auto 64px; }
+.product-show__layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: 'gallery intro' 'gallery pricing' 'gallery information'; align-items: start; column-gap: clamp(28px, 4.5vw, 74px); max-width: 1360px; margin: 8px auto 64px; }
 .product-show__intro { grid-area: intro; }
 .product-show__eyebrow { margin: 0 0 13px; color: var(--accent); font-size: 13px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
 .product-show h1 { margin: 0; font: 550 clamp(28px, 2.65vw, 40px)/1.14 var(--display); letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
-.product-show__badges { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; font-size: 13px; }
-.product-show__badges .stock { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
-.product-show__condition { padding: 4px 10px; border-radius: 6px; background: var(--panel-soft); color: #dbdbe4; }
-.product-show__color { color: var(--muted); }
+.product-show__name-more { display: none; }
+/* The panel of the price in two parts (decision of 2026-12-23): in what condition it is, how many there are and what it
+   costs; then what to do about it. They stand as one panel, and on a narrow window the photo stands between them. */
+.product-show__pricing { grid-area: pricing; min-width: 0; margin-top: 24px; padding: 20px 24px 0; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--panel); }
+.product-show__state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; margin-bottom: 18px; }
+.product-show__condition { margin: 0; color: var(--muted); font-size: 14px; }
+.product-show__means { flex-basis: 100%; margin: 0; color: #c9c9d6; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.product-show__state .stock { gap: 7px; font-size: 14px; }
+/* The condition's mark: «new» is quiet, everything else carries a light outline and full text - told apart at a glance
+   and without a colour of its own. */
+.condition-mark { display: inline-block; margin-left: 4px; padding: 3px 10px; border: 1px solid transparent; border-radius: 6px; color: #dbdbe4; background: var(--panel-soft); font-size: 13px; line-height: 1.45; white-space: nowrap; }
+.condition-mark:not(.condition-mark--new) { border-color: #a9a9ba; color: var(--text); background: transparent; font-weight: 650; }
 .product-show__information { grid-area: information; min-width: 0; }
 .product-show__information:focus, .product-show__section:focus { outline: none; }
-.product-show__offer { padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
-.product-show__price > span, .product-show__configuration > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.product-show__offer { padding: 2px 24px 24px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; background: var(--panel); }
+.product-show__price > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
 .product-show__price > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 .product-show__price strong { color: var(--accent); font: 600 clamp(27px, 2.7vw, 36px)/1.15 var(--display); letter-spacing: -.04em; }
+.product-show__price small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 .product-show__price del { color: var(--muted); font-size: 14px; }
 /* The offers of one model (decision of 2026-12-14), a row each: what tells it apart on the left; how many are left
    and its price on the right, in columns every row shares, so the prices line up. One line on a wide screen. */
@@ -44,10 +53,13 @@
 .product-show__variant-picker label.active .product-show__variant-price { color: inherit; }
 .product-show__variant-check { grid-column: 4; opacity: 0; }
 .product-show__variant-picker label.active .product-show__variant-check { opacity: 1; }
-.product-show__configuration { margin-top: 22px; }
-.product-show__configuration strong { font-size: 14px; font-weight: 550; }
 .product-show__offer-meta { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .product-show__offer-meta b { margin-left: 5px; color: #d4d4de; font-weight: 500; }
+/* In the button's place when there is nothing to buy: the plain words, and the way to what there is. */
+.product-show__sold-out { display: grid; gap: 2px; margin: 18px 0 0; color: #dbdbe4; }
+.product-show__sold-out a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--accent); font-weight: 650; }
+.product-show__sold-out a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.product-show__delivery { margin: 14px 0 0; color: #c9c9d6; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .product-show__highlights { padding: 28px 0; }
 .product-show__section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
 .product-show__section-heading h2 { margin: 0; font: 550 21px/1.25 var(--display); letter-spacing: -.025em; }
@@ -58,19 +70,17 @@
 .product-show dd { margin: 6px 0 0; color: #ededf3; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .product-show dd small { font-size: inherit; }
 .product-show__highlights dl > div { padding-left: 13px; border-left: 2px solid var(--line); }
-/* The ways to write or call about this product: the first is the one a visitor is offered first.
-   It is a plain light button, not the accent: the price above it already is. */
-.product-show__contact { display: grid; gap: 12px; padding: 22px 0 6px; }
+/* The ways to write or call about this product, under the button they are the other choice to (decision of 2026-12-23):
+   outlines, because the panel has one main button already. */
+.product-show__contact { display: grid; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 .product-show__contact p { margin: 0; color: #c9c9d6; font-size: 14px; }
-.product-show__contact-links { display: flex; flex-wrap: wrap; gap: 10px; }
-.product-show__contact-links a { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 20px; border: 1px solid var(--line); border-radius: 12px; font-weight: 700; transition: border-color .2s, background-color .2s; }
-.product-show__contact-links a:hover { border-color: var(--line-bright); }
-.product-show__contact-links a.primary { border-color: var(--text); color: var(--bg); background: var(--text); }
-.product-show__contact-links a.primary:hover { border-color: #fff; background: #fff; }
+.product-show__contact-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.product-show__contact-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid #444454; border-radius: 10px; font-size: 14px; font-weight: 650; transition: border-color .2s, background-color .2s; }
+.product-show__contact-links a:hover { border-color: var(--line-bright); background: var(--panel-soft); }
 /* The line above the jumps between sections never sits on the frame of the block before it. */
-.product-show__offer + .product-show__section-nav, .product-show__contact + .product-show__section-nav { margin-top: 24px; }
+.product-show__offer + .product-show__section-nav { margin-top: 24px; }
 .product-show__section-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.product-show__section-nav button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 42px; border: 1px solid var(--line); border-radius: 8px; color: #c9c9d6; background: var(--panel); font-size: 13px; }
+.product-show__section-nav button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; color: #c9c9d6; background: var(--panel); font-size: 13px; }
 .product-show__section-nav button span { color: var(--accent); }
 .product-show__section-nav button:hover { color: var(--text); border-color: #79798d; }
 .product-show__section { padding: 30px 0; scroll-margin-top: 28px; }
@@ -89,7 +99,7 @@
 .product-show__specs dd { margin: 0; font-size: 13px; }
 
 .product-show__gallery { grid-area: gallery; position: sticky; top: 24px; align-self: start; min-width: 0; }
-.product-gallery__frame { position: relative; height: min(580px, calc(100svh - 200px)); min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: #f4f4f6; overflow: hidden; }
+.product-gallery__frame { position: relative; height: min(580px, calc(100svh - 256px)); min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: #f4f4f6; overflow: hidden; }
 .product-gallery__swiper { position: absolute; inset: 0; width: 100%; height: 100%; }
 .product-gallery__image { position: absolute; inset: 0; width: 100%; height: 100%; padding: clamp(14px, 2.2vw, 34px); border: 0; background: #f4f4f6; cursor: zoom-in !important; }
 .product-gallery__image img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; -webkit-user-drag: none; user-select: none; }
@@ -99,7 +109,13 @@
 .product-gallery__expand svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .product-gallery__controls { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 16px 0 13px; }
 .product-gallery__caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px; font-size: 13px; }
-.product-gallery__notice { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+/* Under the photos: the note about them and, while the price is off the screen, the line with the price and the button.
+   Both lie in one place that is always as tall as the taller, so nothing moves when the line comes. */
+.product-gallery__foot { display: grid; align-items: start; margin-top: 14px; }
+.product-gallery__foot > * { grid-area: 1 / 1; min-width: 0; }
+.product-gallery__notice { transition: opacity .2s; }
+.product-lightbox .product-gallery__notice { margin-top: 14px; }
+.product-gallery__notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .product-gallery__notice p { margin: 0; }
 .product-gallery__notice p + p { margin-top: 4px; }
 .product-gallery__count { color: var(--accent); font-family: var(--display); font-variant-numeric: tabular-nums; font-size: 13px; }
@@ -130,27 +146,66 @@
 .product-lightbox__controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .product-lightbox__controls button { display: flex; gap: 14px; align-items: center; min-height: 44px; padding: 10px 14px; border: 1px solid #424251; border-radius: 8px; color: #80ffdb; background: #1d1d25; }
 .product-lightbox button:hover:not(:disabled) { border-color: #80ffdb; }
+.buy-bar { z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; padding: 11px 11px 11px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); opacity: 0; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
+.buy-bar--shown { opacity: 1; visibility: visible; transition: opacity .26s ease, transform .42s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
+.buy-bar__what { display: grid; justify-items: start; gap: 4px; margin: 0; }
+.buy-bar__what strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.buy-bar__what .condition-mark { margin: 0; padding: 0 7px; }
+.buy-bar__price { color: var(--text); font: 600 20px/1.2 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+@media (min-width: 901px) and (min-height: 501px) { .product-gallery__foot:has(.buy-bar--shown) .product-gallery__notice { opacity: 0; } }
+/* No room beside the text: the bar at the foot of the window, in the manner of the catalog's. The page keeps a place for
+   it at its very end, and what the keyboard reaches stops above it. The same windows are named in goneAbove.js
+   (NARROW_BAR): there the bar is shown whenever the button is off the screen. */
+@media (max-width: 900px), (max-height: 500px) {
+    .buy-bar { position: fixed; z-index: 55; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; grid-template-columns: minmax(0, 1fr) auto; max-width: 656px; margin: 0 auto; padding: 8px 8px 8px 18px; box-shadow: 0 14px 40px #00000073; transform: translateY(18px); }
+    .buy-bar--shown { transform: none; }
+    .buy-bar__what { display: none; }
+    .product-show:has(.buy-bar) { padding-bottom: 96px; }
+    .product-show:has(.buy-bar) :is(a, button) { scroll-margin-bottom: 92px; }
+}
 @media (min-width: 901px) and (max-height: 500px) { .product-show__gallery { position: static; } }
-@media (max-width: 1100px) { .product-show__layout { column-gap: 28px; } .product-show__offer { padding: 20px; } }
+@media (max-width: 1100px) { .product-show__layout { column-gap: 28px; } .product-show__pricing { padding: 20px 20px 0; } .product-show__offer { padding: 2px 20px 20px; } }
 @media (max-width: 900px) {
-    .product-show__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: 'intro' 'gallery' 'information'; max-width: 680px; gap: 28px; }
+    .product-show__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: 'intro' 'pricing' 'gallery' 'information'; max-width: 680px; }
+    .product-show__pricing { margin: 20px 0 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); border-radius: 14px; }
+    .product-show__information { margin-top: 20px; }
+    /* The price's panel stands above the photo; under it the button and what belongs to it need no frame of their own. */
+    .product-show__offer { padding: 0; border: 0; background: none; }
+    .product-show__offer > :first-child, .product-show__buy:first-child > * { margin-top: 0; }
+    .product-show__offer-meta:first-child { padding-top: 0; border-top: 0; }
+    .product-gallery__foot:not(:has(.product-gallery__notice)) { margin-top: 0; }
+    /* A finger's targets. */
+    .product-gallery__arrows button { width: 44px; height: 44px; }
+    .product-show__section-heading button { min-height: 44px; }
+    .product-show__breadcrumb button { min-height: 44px; }
+    .product-show__breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
     .product-show__gallery { position: static; }
-    .product-gallery__frame { height: auto; min-height: 0; aspect-ratio: 1.3; }
+    .product-gallery__frame { height: auto; min-height: 0; aspect-ratio: 1.55; }
     .product-show h1 { font-size: clamp(28px, 5vw, 38px); }
 }
 @media (max-width: 600px) {
     .product-show__breadcrumb { min-height: 65px; gap: 10px; padding: 14px 0; font-size: 13px; }
     .product-show__breadcrumb-model { display: none; }
     .product-show__breadcrumb > span:has(+ .product-show__breadcrumb-model) { display: none; }
-    .product-show__layout { gap: 22px; margin-top: 4px; margin-bottom: 32px; }
+    .product-show__layout { margin-top: 0; margin-bottom: 32px; }
+    /* At most three lines on a phone; a screen reader still reads the whole name, and a button under a cut one opens it.
+       The button is a line of text with a finger's target around it: there is nothing else to press beside it. */
+    .product-show h1 { display: -webkit-box; overflow: hidden; font-size: 24px; line-height: 1.2; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    .product-show h1.product-show__name--open { display: block; }
+    .product-show__name-more { position: relative; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 0; border: 0; color: #c9c9d6; background: none; font-size: 13px; line-height: 20px; }
+    .product-show__name-more::after { position: absolute; inset: -12px -14px; content: ''; }
+    .product-show__name-more span { color: var(--accent); }
+    .product-show__name-more[aria-expanded='true'] span { transform: rotate(180deg); }
+    .product-show__pricing { margin: 14px 0 16px; padding: 14px 16px; }
+    .product-show__state { margin-bottom: 10px; }
+    .product-show__price > span { display: none; }
+    .product-show__price > div { gap: 4px 12px; }
     .product-show__eyebrow { font-size: 13px; margin-bottom: 10px; }
-    .product-show__badges { margin-top: 15px; gap: 10px; }
     .product-gallery__frame { border-radius: 14px; }
     .product-gallery__image { padding: 12px; }
-    .product-gallery__expand { right: 10px; bottom: 10px; width: 40px; height: 40px; }
+    .product-gallery__expand { right: 10px; bottom: 10px; }
     .product-gallery__thumbs button { flex-basis: 65px; height: 54px; }
     .product-gallery__hint { display: none; }
-    .product-show__offer { padding: 20px 18px; border-radius: 12px; }
     .product-show__price strong { font-size: 30px; }
     /* A narrow row keeps the price at its top right, with how many are left under it. */
     .product-show__variant-picker { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -161,8 +216,9 @@
     .product-show__variant-check { grid-column: 3; grid-row: 1 / span 2; }
     .product-show__highlights { padding: 26px 0; }
     .product-show__highlights dl { gap: 18px 16px; }
+    .product-show__highlights dl > :nth-child(n + 7) { display: none; }
     .product-show__highlights dd { font-size: 13px; }
-    .product-show__section-heading { flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .product-show__section-heading { flex-wrap: wrap; gap: 0 8px; margin-bottom: 12px; }
     .product-show__section-heading h2 { font-size: 20px; }
     .product-show__section-nav { gap: 6px; }
     .product-show__section-nav button { gap: 8px; padding: 9px 10px; font-size: 13px; }

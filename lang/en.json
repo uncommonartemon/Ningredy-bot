@@ -1520,5 +1520,14 @@
     "ошибка базы данных": "a database error",
     "не хватило времени": "ran out of time",
     "работа прервалась": "the work was interrupted",
-    " · с :date $:input вход / $:output выход": " · from :date $:input input / $:output output"
+    " · с :date $:input вход / $:output выход": " · from :date $:input input / $:output output",
+    "Покупателю": "For the buyer",
+    "Что страница товара говорит рядом с ценой. Сайт показывает заполненное; пустого на странице нет. Если на одном из языков пусто, покупатель видит текст на основном языке сайта.": "What a product page says beside the price. The site shows what is filled in; what is empty is not on the page. When one of the languages is empty, the buyer sees the text in the site's main language.",
+    "НДС в ценах": "VAT in prices",
+    "Цены с НДС": "Prices include VAT",
+    "Цены без НДС": "Prices exclude VAT",
+    "Не указано": "Not stated",
+    "Маленькая строка под ценой.": "A small line under the price.",
+    "Что значит состояние товара": "What the condition means",
+    "Доставка и получение": "Delivery and collection"
 }
