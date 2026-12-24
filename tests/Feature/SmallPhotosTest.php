@@ -262,13 +262,20 @@ class SmallPhotosTest extends TestCase
         $disk = Storage::disk('public');
         $disk->put('products/1/original.txt', 'stays');
         $disk->makeDirectory('small/480');
-        if (! @symlink($disk->path('products'), $disk->path('small/480/out'))) {
+        $link = $disk->path('small/480/out');
+        if (! @symlink($disk->path('products'), $link)) {
             $this->markTestSkipped('No links can be made here.');
         }
 
-        $this->artisan('catalog:small-photos')->assertSuccessful();
+        try {
+            $this->artisan('catalog:small-photos')->assertSuccessful();
 
-        $disk->assertExists('products/1/original.txt');
+            $disk->assertExists('products/1/original.txt');
+        } finally {
+            // The link is taken away here: left behind, the next test's faked disk cannot be emptied or listed on
+            // Windows, where a link to a folder is removed as a folder.
+            @unlink($link) || @rmdir($link);
+        }
     }
 
     public function test_the_command_draws_the_missing_copies_when_asked(): void
