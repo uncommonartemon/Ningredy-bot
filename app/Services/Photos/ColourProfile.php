@@ -2,6 +2,8 @@
 
 namespace App\Services\Photos;
 
+use Throwable;
+
 /**
  * The colour profile a photo carries beside its pixels. GD reads the numbers, drops the profile and writes none, and a
  * browser takes a picture without one for sRGB: a photo in another space - Display P3 from a phone, Adobe RGB from a
@@ -61,11 +63,14 @@ final class ColourProfile
                 IMAGETYPE_AVIF => self::ofAvif($handle),
                 default => null,
             };
+
+            return $profile !== null && ! self::isSrgb($profile);
+        } catch (Throwable) {
+            // A file is whatever was uploaded. One that cannot be read here keeps its original and breaks no page.
+            return true;
         } finally {
             fclose($handle);
         }
-
-        return $profile !== null && ! self::isSrgb($profile);
     }
 
     /**
@@ -133,11 +138,13 @@ final class ColourProfile
                 $chunk = (string) fread($handle, min($length, self::PROFILE_BYTES));
                 $profile = self::inflated(substr($chunk, (int) strpos($chunk, "\0") + 2));
             }
-            $said = in_array($name, ['cICP', 'cHRM', 'gAMA'], true) ? (string) fread($handle, min($length, 32)) : '';
+            // An empty chunk is a broken one, and says nothing that is believed.
+            $said = in_array($name, ['cICP', 'sRGB', 'cHRM', 'gAMA'], true) && $length > 0 ? (string) fread($handle, min($length, 32)) : '';
             if ($name === 'cICP' && ! self::numbersSaySrgb(ord($said[0] ?? "\0"), ord($said[1] ?? "\0"))) {
                 return '';
             }
-            $named = $named || $name === 'sRGB';
+            // One byte, how the colours are to be fitted, nought to three: a browser drops the word when it is anything else.
+            $named = $named || ($name === 'sRGB' && $length === 1 && ord($said) <= 3);
             $apart = $apart || ($name === 'cHRM' && ! self::isNear($said, self::SRGB_WRITTEN_OUT))
                 || ($name === 'gAMA' && ! self::isNear($said, [self::SRGB_POWER]));
             fseek($handle, $next);
@@ -162,10 +169,13 @@ final class ColourProfile
         return true;
     }
 
-    /** BT.709 primaries, which are those of sRGB, and a curve browsers draw as that of sRGB; 2 is «not said». */
+    /**
+     * BT.709 primaries, which are those of sRGB, and the curve of sRGB itself; 2 is «not said». The curve of television
+     * (1, 6) is not that of sRGB: a browser draws such a picture a little darker than its copy.
+     */
     private static function numbersSaySrgb(int $primaries, int $curve): bool
     {
-        return in_array($primaries, [1, 2], true) && in_array($curve, [1, 2, 6, 13], true);
+        return in_array($primaries, [1, 2], true) && in_array($curve, [2, 13], true);
     }
 
     /** @param  resource  $handle */

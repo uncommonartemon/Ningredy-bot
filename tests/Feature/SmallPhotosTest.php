@@ -115,6 +115,22 @@ class SmallPhotosTest extends TestCase
         $this->assertSame([480, 600], array_column($set, 'width'));
         $this->get($set[0]['url'])->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->assertSame([480, 960], array_slice(getimagesize($disk->path(substr($set[0]['url'], strlen('/storage/')))), 0, 2));
+
+        // A PNG says the same in a chunk of its own, in either order of bytes, and a browser obeys it.
+        foreach (["MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0", "II\x2A\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0"] as $at => $written) {
+            $this->store("products/1/side{$at}.png", 1200, 600);
+            $disk->put("products/1/side{$at}.png", substr_replace($disk->get("products/1/side{$at}.png"), pack('N', strlen($written)).'eXIf'.$written.pack('N', crc32('eXIf'.$written)), 33, 0));
+            $set = app(SmallPhotos::class)->set('public', "products/1/side{$at}.png");
+            $this->assertSame([480, 600], array_column($set, 'width'));
+            $this->get($set[0]['url'])->assertOk()->assertHeader('Content-Type', 'image/png');
+            $this->assertSame([480, 960], array_slice(getimagesize($disk->path(substr($set[0]['url'], strlen('/storage/')))), 0, 2));
+        }
+        // A chunk that says nothing, or is cut short, turns nothing.
+        foreach (['', 'MM', "MM\0\x2A\0\0\0\x08\0\x09"] as $written) {
+            $disk->put('products/1/side0.png', substr_replace($disk->get('products/1/side1.png'), pack('N', strlen($written)).'eXIf'.$written.pack('N', crc32('eXIf'.$written)), 33, 12 + 26));
+            app()->forgetScopedInstances();
+            $this->assertSame([480, 960, 1200], array_column(app(SmallPhotos::class)->set('public', 'products/1/side0.png'), 'width'), bin2hex($written));
+        }
     }
 
     public function test_a_name_with_spaces_and_commas_has_an_address_a_set_of_widths_can_carry(): void
@@ -337,6 +353,14 @@ class SmallPhotosTest extends TestCase
             // The word outweighs what is written out beside it.
             'the word sRGB' => [$chunk('sRGB', "\0").$power.$wide, true],
             'a chunk cut short' => [substr($chunk('cHRM', pack('N8', 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000)), 0, 20), false],
+            // A browser draws the curve of television a little darker than that of sRGB.
+            'numbers with the curve of television' => [$chunk('cICP', "\x01\x01\x00\x01"), false],
+            // A broken chunk is read as one that says nothing believed, and breaks no page.
+            'empty numbers' => [$chunk('cICP', ''), false],
+            'an empty power' => [$chunk('gAMA', ''), false],
+            'empty colours' => [$chunk('cHRM', ''), false],
+            'a word sRGB a browser drops' => [$chunk('sRGB', "\x09").$power.$wide, false],
+            'an empty word sRGB' => [$chunk('sRGB', '').$power.$wide, false],
         ] as $case => [$said, $drawn]) {
             // Right behind the head of the file (the signature and IHDR), before the picture.
             $disk->put('products/1/photo.png', substr_replace($bytes, $said, 33, 0));
@@ -404,6 +428,7 @@ class SmallPhotosTest extends TestCase
         foreach ([
             'nothing said' => [$box('ispe', str_repeat("\0", 12)), false],
             'sRGB numbers' => [$box('colr', 'nclx'.pack('nnnC', 1, 13, 6, 128)), false],
+            'numbers with the curve of television' => [$box('colr', 'nclx'.pack('nnnC', 1, 1, 1, 0)), true],
             'numbers of Display P3' => [$box('colr', 'nclx'.pack('nnnC', 12, 13, 6, 128)), true],
             'numbers of a brighter curve' => [$box('colr', 'nclx'.pack('nnnC', 1, 16, 6, 128)), true],
             'an sRGB profile' => [$box('colr', 'prof'.$this->profile('sRGB built-in', 'mluc', 'sRGB')), false],

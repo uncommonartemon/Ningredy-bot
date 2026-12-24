@@ -40,7 +40,7 @@ final class WorkerMemory
         self::raise($to);
         $reached = min(self::limit(), self::bytes($to));
         if ((string) ini_get('memory_limit') !== $before) {
-            ini_set('memory_limit', $before);
+            @ini_set('memory_limit', $before);
         }
 
         return $reached;
