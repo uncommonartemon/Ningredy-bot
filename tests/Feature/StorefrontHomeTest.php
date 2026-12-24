@@ -24,7 +24,7 @@ class StorefrontHomeTest extends TestCase
     {
         $lenovo = Brand::query()->create(['name' => 'Lenovo', 'slug' => 'lenovo']);
         $asus = Brand::query()->create(['name' => 'ASUS', 'slug' => 'asus']);
-        $laptop = $this->product('ThinkPad E14', 'laptops', $lenovo, 24990, 'laptop', photo: true);
+        $this->product('ThinkPad E14', 'laptops', $lenovo, 24990, 'laptop', photo: true);
         $this->product('Zenbook 14', 'laptops', $asus, 31990, 'laptop', stock: 'preorder');
         // Sold out: not on the site until units come (decision of 2026-12-23).
         $this->product('Sold-out laptop', 'laptops', $lenovo, 1990, 'laptop', stock: 'out_of_stock', photo: true);
@@ -34,9 +34,8 @@ class StorefrontHomeTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Home')
-            // With nothing chosen in the admin, a laptop with a photo leads the screen even when a component is newer.
-            ->where('screen.0.id', $laptop->id)
-            ->has('screen', 2)
+            // Nothing is laid onto the drawn laptop any more (decision of 2026-12-24).
+            ->missing('screen')
             ->has('arrivals', 3)
             ->where('stats.products', 3)
             ->where('stats.in_stock', 2)
@@ -103,46 +102,36 @@ class StorefrontHomeTest extends TestCase
         $this->product('ThinkPad X1', 'laptops', null, 0, 'laptop', photo: true);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', [])->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
+            ->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
             ->where('stats.products', 0)->where('stats.lowest', null)
             ->etc());
     }
 
-    public function test_the_screen_and_the_row_leave_out_a_product_without_a_price(): void
+    public function test_the_whole_catalog_shows_no_product_without_a_price(): void
     {
         $older = $this->product('ThinkPad E14', 'laptops', null, 24990, 'laptop', photo: true);
         $part = $this->product('Samsung 990 Pro', 'components', null, 3490, 'component', photo: true);
         // The newest laptop has no price yet: the site does not show it (decision of 2026-12-19).
         $unpriced = $this->product('Latitude without a price', 'laptops', null, null, 'laptop', photo: true);
 
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$older->id, $part->id])
-            // The row of new products is the catalog's own order and keeps it.
-            ->where('arrivals', fn ($arrivals) => collect($arrivals)->pluck('id')->all() === [$part->id, $older->id])
-            ->etc());
+        $this->assertSame([$part->id, $older->id], $this->windowOfTheWholeCatalog());
 
-        // The price of a product may stand on a configuration that is not its first one: the screen shows that one.
+        // The price of a product may stand on a configuration that is not its first one: the window shows that one.
         $second = $this->product('Vivobook priced by its second configuration', 'laptops', null, null, 'laptop', photo: true);
         $priced = $second->variants()->create(['quantity' => 1, 'name' => '16 GB', 'price' => 15990, 'currency' => 'CZK', 'condition' => 'new',
             'stock_status' => 'in_stock', 'is_active' => true]);
 
+        $this->assertSame([$second->id, $part->id, $older->id], $this->windowOfTheWholeCatalog());
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$second->id, $older->id, $part->id])
-            ->where('screen.0.price', 15990)
-            ->where('screen.0.variant_id', $priced->id)
+            ->where('arrivals.0.price', 15990)
+            ->where('arrivals.0.variant_id', $priced->id)
             ->etc());
 
         // Chosen by the shop, it is still skipped while it has no price, as one without a photo is; priced, it leads.
         StorefrontShowcase::save([$unpriced->id]);
-
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$second->id, $older->id, $part->id])
-            ->etc());
+        $this->assertSame([$second->id, $part->id, $older->id], $this->windowOfTheWholeCatalog());
         $unpriced->variants()->update(['price' => 21990]);
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$unpriced->id, $second->id, $older->id])
-            ->where('screen.0.price', 21990)
-            ->etc());
+        $this->assertSame([$unpriced->id, $second->id, $part->id], $this->windowOfTheWholeCatalog());
     }
 
     public function test_prices_in_more_than_one_currency_give_no_lowest_price(): void
@@ -159,7 +148,7 @@ class StorefrontHomeTest extends TestCase
             ->etc());
     }
 
-    public function test_the_showcase_leads_the_screen_and_the_row_in_the_shops_order(): void
+    public function test_the_first_screen_shows_the_shops_showcase_for_the_whole_catalog(): void
     {
         $newest = [];
         foreach (range(1, 4) as $number) {
@@ -176,12 +165,27 @@ class StorefrontHomeTest extends TestCase
         // A deleted product drops out of the list by itself; the sleeping and photo-less ones stay chosen.
         $this->assertSame([$part->id, $asleep->id, $photoless->id, $first->id], StorefrontShowcase::ids());
 
+        // Chosen first, in the shop's order, whatever is newer; then the newest; nothing twice.
+        $this->assertSame([$part->id, $first->id, $newest[3]->id], $this->windowOfTheWholeCatalog());
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            // Chosen and shown first, in order; then the newest laptops with photos; nothing twice.
-            ->where('screen', fn ($screen) => collect($screen)->pluck('id')->all() === [$part->id, $first->id, $newest[3]->id])
+            // The rest of the list follows; one without a photo comes last, chosen or not.
             ->where('arrivals', fn ($arrivals) => collect($arrivals)->pluck('id')->all()
-                === [$part->id, $first->id, $photoless->id, $newest[3]->id, $newest[2]->id, $newest[1]->id])
+                === [$part->id, $first->id, $newest[3]->id, $newest[2]->id, $newest[1]->id, $photoless->id])
             ->etc());
+
+        // Three of its own fill the window, and another order of theirs is the order shown.
+        StorefrontShowcase::save([$newest[1]->id, $photoless->id, $part->id, $first->id, $newest[2]->id]);
+        $this->assertSame([$newest[1]->id, $part->id, $first->id], $this->windowOfTheWholeCatalog());
+    }
+
+    public function test_the_whole_catalog_shows_products_with_photos_however_many_newer_ones_have_none(): void
+    {
+        $pictured = array_map(fn (int $number): int => $this->product("Laptop with a photo {$number}", 'laptops', null, 10000 + $number, 'laptop', photo: true)->id, [1, 2, 3]);
+        foreach (range(1, 14) as $number) {
+            $this->product("Newer without a photo {$number}", 'laptops', null, 20000 + $number, 'laptop');
+        }
+
+        $this->assertSame(array_reverse($pictured), $this->windowOfTheWholeCatalog());
     }
 
     public function test_the_showcase_takes_at_most_twelve_existing_products(): void
@@ -335,7 +339,7 @@ class StorefrontHomeTest extends TestCase
     public function test_an_empty_catalog_gives_an_empty_start_page_not_an_error(): void
     {
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Home')->where('screen', [])->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
+            ->component('Home')->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
             ->where('stats.products', 0)->where('stats.lowest', null)->where('stats.updated_at', null)->etc());
     }
 
@@ -358,6 +362,19 @@ class StorefrontHomeTest extends TestCase
 
         $this->getJson('/search/suggest?q=t')->assertOk()->assertExactJson(['items' => [], 'total' => 0]);
         $this->getJson('/search/suggest')->assertUnprocessable();
+    }
+
+    /**
+     * The products the first screen shows for its tile «the whole catalog»: of what the page is given, the first three with
+     * a photo (`FirstScreen.vue`).
+     *
+     * @return list<int>
+     */
+    private function windowOfTheWholeCatalog(): array
+    {
+        $arrivals = $this->get('/')->assertOk()->viewData('page')['props']['arrivals'];
+
+        return collect($arrivals)->filter(fn (array $card): bool => filled($card['image']))->take(3)->pluck('id')->values()->all();
     }
 
     /** The shelf of parts with two kinds on it. */

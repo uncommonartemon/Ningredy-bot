@@ -171,6 +171,8 @@ class BuyoutPageTest extends TestCase
         $this->assertStringContainsString('data-scene="monitor"', $page);
         $this->assertSame(3, substr_count($page, $this->dictionary('cs')['what']['off'].'</small>'));
         $this->assertSame(['notebook', 'phone', 'tablet', 'computer', 'component'], BuyoutSite::forPage()['kinds_on']);
+        // the outlines the first screen draws on its laptop are those of the kinds that are bought
+        $this->assertStringContainsString('data-kinds="notebook phone tablet computer component"', $page);
     }
 
     public function test_past_purchases_show_from_three_on(): void

@@ -3,10 +3,13 @@
 # (+110), z up, the deck's top at 0, where the closed lid rests on it.
 #
 # scripts/models-to-lines.mjs turns every named part into lines; the start page takes the laptop
-# apart by the first word of the name: lid__*, deck__*, board__*, bottom__*. A relief thinner than
-# the converter's weld (0.25 mm) is drawn as one outline: that is how a key cap, the screen in its
-# frame or a vent slot is one line and not two.
+# apart part by part (resources/js/laptopWire.js says when each one leaves and how far it goes). The
+# first word of a name says where a part belongs: lid__*, deck__*, board__*, bottom__*. A relief
+# thinner than the converter's weld (0.25 mm) is drawn as one outline: that is how a key cap, the
+# screen in its frame or a vent slot is one line and not two. A strip 0.15 mm square is one line.
 units("mm")
+
+s = 0.15
 
 W = 320
 D = 220
@@ -27,12 +30,25 @@ lid__hinges = union([cyl(4.5, 35, segs=8, axis=x, at=p) for p in _barrel])
 # sides, 8 at the top (the free edge) and 20 at the chin above the hinge.
 lid__screen = box(300, 187.5, t, at=(0, -102 + 187.5 / 2, t / 2))
 lid__camera = cyl(1.6, t, segs=8, at=(0, -106, t / 2))
+# Two strokes of light across the glass: they say at a glance that this is a screen.
+lid__glint = union([box(gl, s, s) | rot(0, 0, 52) | move(gx, gy, s / 2) for (gx, gy, gl) in [(72, -44, 78), (88, -44, 46)]])
+# The display itself, a module of its own behind the glass: its frame, the strip of electronics along
+# the hinge with its chips, and the cable to the board.
+lid__panel = union([
+  box(304, 194, 2.4, at=(0, -8.2, 2.2)),
+  box(210, 9, 1, at=(0, 82, 3.8)),
+  union([box(14, 5, 0.8, at=(-75 + 50 * i, 82, 4.6)) for i in range(4)]),
+  box(20, 12, t, at=(-46, 92, 3.4))])
 
 # --- The deck: the top case with the keyboard, 9 mm thick down to the bottom plate.
 _notch = [(-120, HY, 0), (120, HY, 0)]
 deck__case = box(W, D, 9, z0=-9)
   | bevel(vertical, R, segs=3)
   | cut(box(36.6, 11, 4), at=_notch)
+
+# The hinges' leaves, screwed to the deck from below: each a plate with three screws.
+deck__hinges = union([union([box(34, 17, t, at=(hx, 90, -3.6 + t / 2)), box(12, 9, t, at=(hx, 101, -3.6 + t / 2)),
+  cyl(2, 0.8, segs=6, at=(hx - 11, 87, -3.8)), cyl(2, 0.8, segs=6, at=(hx, 87, -3.8)), cyl(2, 0.8, segs=6, at=(hx + 11, 87, -3.8))]) for hx in [-120, 120]])
 
 # The keyboard: an ISO layout 15 units wide, a unit 18.6 mm, caps 3 mm apart, rows from the back.
 u = 18.6
@@ -84,20 +100,25 @@ board__ssd = union([
   cyl(2.6, 1.2, segs=10, at=(_ssd_x, 88, -4.2)),
   union([box(3.4, 0.8, t, at=(_ssd_x, 88, -3.6 + t / 2)), box(0.8, 3.4, t, at=(_ssd_x, 88, -3.6 + t / 2))])])
 
-# A SO-DIMM memory module lying in its slot: the module with its key notch and the side notches
-# the latches hold, four chips, the slot and its two latches.
+# Two SO-DIMM memory modules lying in their slots, one behind the other: each with its key notch and
+# the side notches the latches hold, four chips, the slot and its two latches.
 _ram_x = -40
-board__ram = union([
-  box(69.6, 30, t, at=(_ram_x, 53, -3.9)) | cut(box(2, 7, 2, at=(_ram_x + 6, 38, -3.9))) | cut(cyl(2, 2, segs=8), at=[(_ram_x - 34.8, 58, -3.9), (_ram_x + 34.8, 58, -3.9)]),
-  union([box(10, 12, 1, at=(_ram_x - 25.5 + 17 * i, 56, -3.3)) for i in range(4)]),
-  box(74, 6, 3, at=(_ram_x, 36, -4.5)),
-  box(3, 10, 3, at=(_ram_x - 37.3, 57, -4.5)),
-  box(3, 10, 3, at=(_ram_x + 37.3, 57, -4.5))])
+def sodimm(y) = union([
+  box(69.6, 30, t, at=(_ram_x, y + 17, -3.9)) | cut(box(2, 7, 2, at=(_ram_x + 6, y + 2, -3.9))) | cut(cyl(2, 2, segs=8), at=[(_ram_x - 34.8, y + 22, -3.9), (_ram_x + 34.8, y + 22, -3.9)]),
+  union([box(10, 12, 1, at=(_ram_x - 25.5 + 17 * i, y + 20, -3.3)) for i in range(4)])])
+board__ram = sodimm(2)
+board__ram2 = sodimm(39)
+board__slots = union([union([box(74, 5, 3, at=(_ram_x, y, -4.5)), box(2.4, 9, 3, at=(_ram_x - 37.6, y + 21, -4.5)), box(2.4, 9, 3, at=(_ram_x + 37.6, y + 21, -4.5))]) for y in [1, 38]])
+
+# The wireless card, an M.2 2230 beside the drive: the card, its shield and its two aerial sockets.
+board__wifi = union([
+  box(22, 30, t, at=(-91, 25, -4.7)), box(16, 15, 1, at=(-91, 24, -4.1)),
+  cyl(1.4, 1, segs=8, at=(-96, 36.5, -4.1)), cyl(1.4, 1, segs=8, at=(-86, 36.5, -4.1)),
+  box(25, 5, 3, at=(-91, 8.5, -4.5))])
 
 # The processor: the package and its die, under the cooler's copper plate.
 board__cpu = union([box(46, 28, 1.2, at=(35, 50, -5.4)), box(18, 12, 0.6, at=(35, 50, -4.5))])
-# The cooler: the copper plate held by four sprung arms, and two flat heat pipes to the fins
-# at the fan's outlet.
+# The cooler: the copper plate held by four sprung arms.
 def strip(x1, y1, x2, y2, w, z) = box(sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)), w, t)
   | rot(0, 0, deg(atan2(y2 - y1, x2 - x1)))
   | move((x1 + x2) / 2, (y1 + y2) / 2, z + t / 2)
@@ -105,31 +126,37 @@ _arms = [(sx, sy) for (sx, sy) in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
 board__cooler = union([
   box(40, 34, 1.5, at=(35, 50, -3.45)),
   union([strip(35 + 16 * sx, 50 + 13 * sy, 35 + 29 * sx, 50 + 24 * sy, 5, -2.7) for (sx, sy) in _arms]),
-  union([cyl(2.6, t, segs=10, at=(35 + 29 * sx, 50 + 24 * sy, -2.7 + t / 2)) for (sx, sy) in _arms]),
-  sweep([(-3, -0.1), (3, -0.1), (3, 0.1), (-3, 0.1)], bezier([(44, 54, -2.6), (76, 54, -2.6), (62, 96, -2.6), (140, 96, -2.6)], segs=6)),
-  sweep([(-3, -0.1), (3, -0.1), (3, 0.1), (-3, 0.1)], bezier([(44, 46, -2.6), (84, 46, -2.6), (70, 89.5, -2.6), (140, 89.5, -2.6)], segs=6)),
-  box(56, 11, 3.8, at=(113, 95.5, -4.6))])
+  union([cyl(2.6, t, segs=10, at=(35 + 29 * sx, 50 + 24 * sy, -2.7 + t / 2)) for (sx, sy) in _arms])])
+# Two flat heat pipes from the plate to the stack of fins at the fan's outlet.
+board__pipes = union([
+  sweep([(-3, -1), (3, -1), (3, 1), (-3, 1)], bezier([(22, 55, -2.6), (76, 55, -2.6), (62, 97, -2.6), (140, 97, -2.6)], segs=10)),
+  sweep([(-3, -1), (3, -1), (3, 1), (-3, 1)], bezier([(22, 46, -2.6), (84, 46, -2.6), (70, 89, -2.6), (140, 89, -2.6)], segs=10))])
+board__fins = union([box(56, 13, 3.6, at=(113, 94.5, -5.4)), union([box(s, 13, s, at=(89 + 4 * i, 94.5, -3.6 + s / 2)) for i in range(13)])])
 
 # The fan: a blower's housing with the intake ring in its top, and inside it the impeller, a hub
-# and eleven curved blades, each a strip 0.15 mm square and so one curved line. The impeller is a
-# part of its own: inside a solid housing it would vanish.
+# and thirteen curved blades, each a strip 0.15 mm square and so one curved line. The impeller is a
+# part of its own: inside a solid housing it would vanish, and taken apart it turns with the scroll.
 FX = 110
 FY = 58
-s = 0.15
 board__fan = union([cyl(31, 6, segs=20, at=(FX, FY, -4)), box(56, 31, 6, at=(FX + 3, FY + 15.5, -4))])
   | cut(cyl(20, 1, segs=20, at=(FX, FY, -1 - t + 0.5)))
 def blade(a) = sweep([(-s / 2, -s / 2), (s / 2, -s / 2), (s / 2, s / 2), (-s / 2, s / 2)], bezier([(FX + 9 * cos(a), FY + 9 * sin(a), -2), (FX + 14.5 * cos(a + 0.12), FY + 14.5 * sin(a + 0.12), -2), (FX + 19 * cos(a + 0.5), FY + 19 * sin(a + 0.5), -2)], segs=4))
-board__impeller = union([cyl(8, 4, segs=12, at=(FX, FY, -3.5))] + [blade(2 * pi * i / 11) for i in range(11)])
+board__impeller = union([cyl(8, 4, segs=12, at=(FX, FY, -3.5))] + [blade(2 * pi * i / 13) for i in range(13)])
 
 # The battery: four flat cells on a tray, and its lead to the board.
 board__battery = union([
-  box(276, 80, t, at=(0, -63, -8.5 - t / 2)),
-  union([box(63, 74, 5, at=(-103.5 + 69 * i, -63, -6)) for i in range(4)]),
+  box(236, 80, t, at=(0, -63, -8.5 - t / 2)),
+  union([box(54, 74, 5, at=(-87 + 58 * i, -63, -6)) for i in range(4)]),
   box(12, 22, t, at=(0, -15, -3.5 + t / 2)),
   box(16, 5, 2, at=(0, -3, -5))])
+# A speaker either side of it: the box and its long membrane.
+board__speakers = union([union([box(24, 72, 5, at=(px, -64, -6)) | bevel(vertical, 4, segs=1),
+  box(12, 40, t, at=(px, -68, -3.5 + t / 2)) | bevel(vertical, 5, segs=2), cyl(2, t, segs=8, at=(px, -36, -3.5 + t / 2))]) for px in [-136, 136]])
 
 # --- The bottom plate: feet, the fan's vents and the screws that hold it.
 bottom__plate = box(W, D, 2, z0=-11) | bevel(vertical, R, segs=3)
 bottom__feet = union([union([box(233, 7, 1.5, at=(0, fy, -11.75)), cyl(3.5, 1.5, segs=12, at=(-116.5, fy, -11.75)), cyl(3.5, 1.5, segs=12, at=(116.5, fy, -11.75))]) for fy in [-95, 95]])
 bottom__vents = union([box(2.4, 18, t, at=(92 + 5.2 * (i % 8), 41 + 24 * (i // 8), -11 + t / 2)) for i in range(16)])
-bottom__screws = union([cyl(2.4, t, segs=6, at=(sx, sy, -11 + t / 2)) for (sx, sy) in [(-148, -98), (148, -98), (-148, 98), (148, 98), (-60, -102), (60, -102), (-60, 102), (60, 102), (0, 28)]])
+# The screws stand in the plate from below: a flat head with its slot and a shank that is one line.
+_screws = [(-148, -98), (148, -98), (-148, 98), (148, 98), (-60, -102), (60, -102), (-60, 102), (60, 102), (0, 28)]
+bottom__screws = union([union([cyl(3.4, t, segs=8, at=(sx, sy, -11.2)), box(4, 0.8, t, at=(sx, sy, -11.4)), box(s, s, 9, at=(sx, sy, -6.8))]) for (sx, sy) in _screws])

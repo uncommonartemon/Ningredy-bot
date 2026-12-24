@@ -7,15 +7,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CatalogDock from './CatalogDock.vue';
 import HomeRail from './HomeRail.vue';
 import LaptopWire from './LaptopWire.vue';
-import RowBar from './RowBar.vue';
 import AccountLink from '../AccountLink.vue';
 import DecodeText from '../DecodeText.vue';
 import StoreContacts from '../StoreContacts.vue';
-import { cardAttributes } from '../../attributeGroups';
-import { attachScreen, inspectRow } from '../../heroScreen';
-import { dragRow } from '../../dragRow';
-import { LIGHT, cardsOnScreen } from '../../homeLight';
+import { LIGHT } from '../../homeLight';
 import { useI18n } from '../../i18n';
+import { fitIn } from '../../laptopWire';
+import { OPEN, showPlaces, standAt } from '../../laptopShow';
 import { usePrice } from '../../price';
 import '../../../css/home.css';
 
@@ -26,13 +24,12 @@ import '../../../css/home.css';
 // Around the laptop the page has depth (decision of 2026-11-28): registration marks far behind,
 // loose parts in flight at their own pace, a rail beside the page that follows the scroll, and a
 // scroll that glides under a mouse wheel. All of it is tied to the scroll; nothing runs by itself.
-// The laptop's screen is the shop's showcase (decision of 2026-12-05): lit, with the three products
-// the shop chose, laid onto the drawing so it opens with the lid and leaves with the scroll.
+// The laptop is a background and its coming apart is what there is to watch (decision of 2026-12-24): nothing of the page is
+// laid onto it, and two stretches of the page are left to it alone (resources/js/laptopShow.js).
 // Until 2026-12-23 this was the whole page. Now a screen of things to press stands above it (FirstScreen.vue), and this
 // part is fetched and drawn after it. Its scroll is counted from `lead`, the scroll at which its own first scene stands
 // where it stood when it was the top of the page: under the header.
 const props = defineProps({
-    screen: { type: Array, required: true },
     arrivals: { type: Array, required: true },
     ways: { type: Array, required: true },
     brands: { type: Array, required: true },
@@ -40,20 +37,18 @@ const props = defineProps({
     stats: { type: Object, required: true },
 });
 const emit = defineEmits(['drawn']);
-const { t, locale, localeTag, categoryName, productCount, translatedText, attributeLabel, attributeValue, attributeUnit } = useI18n();
-const { formatPrice, priceFrom, cardPrice } = usePrice();
+const { t, locale, localeTag, productCount, translatedText } = useI18n();
+const { formatPrice, cardPrice } = usePrice();
 const root = ref(null);
 // What is fixed to the window - the drawing, the tape, the rail - is not drawn while the first screen fills it.
 const away = ref(true);
 // The numbers of the first scene are read in when it comes into view.
 const entered = ref(false);
 const wire = ref(null);
-const track = ref(null);
 // What changes while the page is scrolled is drawn by parts of its own (decision of 2026-12-23): the rail beside the
-// page, the line under the row of products, the fixed button. Kept here, each change would draw the whole page again.
+// page, the fixed button. Kept here, each change would draw the whole page again.
 const dock = ref(null);
 const rail = ref(null);
-const rowBar = ref(null);
 // The tape down the left edge: what the catalog holds, set on its side and running against the
 // scroll (decision of 2026-11-30). It is written out twice, so the run has no end.
 const tapeRun = ref(null);
@@ -65,38 +60,15 @@ const tape = computed(() => {
     return [...once, ...once];
 });
 const number = (value) => new Intl.NumberFormat(localeTag.value).format(value);
-const padded = (value) => String(value).padStart(2, '0');
-// How long the price of an open row is, in its own characters; «from» before it is small and takes about two of them.
-const priceLength = (product) => formatPrice(product.price, product.currency).length + (priceFrom(product) ? 2 : 0);
 const updated = computed(() => (props.stats.updated_at
     ? new Intl.DateTimeFormat(localeTag.value, { day: 'numeric', month: 'long' }).format(new Date(props.stats.updated_at))
     : null));
 const titleOf = (item) => translatedText(item.translations, 'title') || item.title;
-// What a product on the screen is, in a line: whose it is and in what condition.
-const kindOf = (product) => [product.brand || categoryName(product.category), t(`condition.${product.condition}`, '')].filter(Boolean).join(' · ');
-// What the open row says under the name (decision of 2026-12-11): the characteristics the product's
-// catalog card shows, in the card's order. A row of the screen has room for the values only; the
-// name of each is still there for a reader of the screen.
-const specs = computed(() => props.screen.map((product) => cardAttributes(product.attributes || [], product.card_keys || []).slice(0, 4)
-    .map((attribute) => ({ key: attribute.key, name: attributeLabel(attribute), value: [attributeValue(attribute), attributeUnit(attribute)].filter(Boolean).join(' ') }))
-    .filter((spec) => spec.value)));
-// The showcase: which product's row is open. A mouse pointing at a row opens it, and so does
-// reaching it with the keyboard; a touch goes straight to the product, because a row that
-// changed size under a finger would send the press to its neighbour.
-const plate = ref(null);
-const opened = ref(0);
-const openRow = (index, event) => {
-    if (opened.value === index) return;
-    if (event.type === 'pointerenter' ? event.pointerType !== 'mouse' : !event.target.matches?.(':focus-visible')) return;
-    opened.value = index;
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) inspectRow(plate.value, event.currentTarget);
-};
 const catalogUrl = (query) => `/catalog?${new URLSearchParams(query)}`;
 // "from 390 Kč" wherever the catalog has prices; nothing at all where it has none.
 const fromPrice = (lowest) => (lowest ? `${t('from')} ${formatPrice(lowest.price, lowest.currency)}` : null);
 const words = computed(() => t('home.words', []));
 const manifesto = computed(() => t('home.manifesto').split(' '));
-const arrivalWords = computed(() => t('home.arrivals').split(' '));
 const catalogNote = computed(() => (props.stats.products
     ? [productCount(props.stats.products), fromPrice(props.stats.lowest)].filter(Boolean).join(' · ')
     : null));
@@ -110,9 +82,6 @@ const budgetLabel = (range) => {
     return `${formatPrice(range.min, currency)} – ${formatPrice(range.max, currency)}`;
 };
 const budgetQuery = (range) => Object.fromEntries([['min_price', range.min], ['max_price', range.max]].filter(([, value]) => value !== null));
-
-// The row of new products, moved by a finger, a mouse and the buttons under it.
-let slider;
 
 // Poster lines are set as large as their rule allows and shrink until they fit their box: the
 // Ukrainian and Czech words are longer than the English ones. The three first-screen lines keep
@@ -130,15 +99,13 @@ const fitPoster = () => {
     if (!scope) return;
     const words = scope.querySelector('.hero__words');
     if (words) fitLines([...words.querySelectorAll('.hero__word-inner')], words.clientWidth, words);
-    const head = scope.querySelector('.gallery__head h2');
-    if (head) fitLines([...head.querySelectorAll('.gallery__head-line')], head.parentElement.clientWidth, head);
     scope.querySelectorAll('.way').forEach((way) => fitLines([way.querySelector('.way__outline')], way.clientWidth, way.querySelector('.way__word')));
     const outro = scope.querySelector('.outro__link');
     if (outro) fitLines([outro], scope.querySelector('.outro').clientWidth);
 };
 let fittedWidth = 0;
 let fittedHeight = 0;
-// Set while the laptop stands by the first screen's words: asks it to stand by them again.
+// On a still page: stands the laptop in its room again. With motion the scenes measure it with everything else.
 let restand;
 // ScrollTrigger keeps asking for frames from the moment it is registered, so a still page, which has no scene for it,
 // does not register it.
@@ -153,7 +120,6 @@ const refit = async () => {
     fitPoster();
     restand?.();
     remeasure();
-    slider?.measure();
 };
 watch(locale, refit);
 let resized;
@@ -179,8 +145,29 @@ const findLead = () => {
     lead = root.value.getBoundingClientRect().top + window.scrollY - header;
 };
 const liftAt = (scroll) => (lead - scroll) / window.innerHeight;
-// The showcase is fixed to the window, so a browser cannot scroll to it: whoever reaches it by the keyboard is taken there.
-const bringScene = () => { if (window.scrollY < lead - 1) window.scrollTo({ top: lead, behavior: 'instant' }); };
+// Where the page leaves the laptop room, in the window's pixels: by the first scene's words once that scene stands under the
+// header, beside the text about the shop, and on its own stretch of the page. On a narrow window the first scene keeps a
+// place for it under the words (`.hero__room`), and the text has nothing beside it. The first scene is measured by its
+// layout, not by where its lines and its foot stand at the moment: the scroll has moved those.
+const roomsOf = (wide) => {
+    const find = (selector) => root.value.querySelector(selector);
+    const [across, down, page] = [document.documentElement.clientWidth, window.innerHeight, find('.hero').getBoundingClientRect()];
+    const space = (left, top, right, bottom) => ({ left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) });
+    const margin = down * 0.045;
+    const alone = space(wide ? page.left : 8, header + margin, wide ? page.right : across - 8, down - margin);
+    if (!wide) {
+        const slot = find('.hero__room');
+        return { rest: space(page.left, header + slot.offsetTop, page.right, header + slot.offsetTop + slot.offsetHeight), beside: alone, stage: alone };
+    }
+    const words = page.left + Math.max(...[...root.value.querySelectorAll('.hero__word-inner')].map((line) => line.offsetWidth));
+
+    return {
+        // The frame of the lid is a line and may pass behind the ends of the words.
+        rest: space(words - across * 0.06, header + margin * 0.5, page.right, header + find('.hero__foot').offsetTop + margin),
+        beside: space(find('.manifesto p').getBoundingClientRect().right - across * 0.02, header + margin, page.right, down - margin),
+        stage: alone,
+    };
+};
 onMounted(async () => {
     emit('drawn');
     await nextTick();
@@ -191,14 +178,12 @@ onMounted(async () => {
     const field = wire.value.field;
     const render = wire.value.render;
     const find = (selector) => scope.querySelector(selector);
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     fitPoster();
     fittedWidth = window.innerWidth;
     fittedHeight = window.innerHeight;
     document.fonts?.ready.then(refit);
     window.addEventListener('resize', onResize);
 
-    if (track.value) slider = dragRow(track.value, { reduced, onScroll: (state) => rowBar.value?.show(state) });
     dock.value.between(find('.hero'), find('.outro__link'));
     threshold = new IntersectionObserver(([entry]) => {
         away.value = !entry.isIntersecting;
@@ -207,32 +192,23 @@ onMounted(async () => {
     threshold.observe(scope);
 
     media = gsap.matchMedia(scope);
-    // "roomy" is a window with room beside the words for the laptop's screen (the same rule as in home.css).
-    media.add({ motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)', mouse: '(hover: hover) and (pointer: fine)', roomy: '(min-width: 1000px) and (min-height: 620px)' }, (context) => {
-        const { motion, wide, mouse, roomy } = context.conditions;
-        const lit = roomy && plate.value ? find('.hero') : null;
-        // The laptop at rest on the first screen: how far its lid is open, how it is turned and
-        // where it stands. Carrying the showcase it faces the page more squarely, and it stands
-        // where its screen fills the room the words leave (resources/js/heroScreen.js).
-        const stance = lit ? { open: 104, yaw: -0.5, pitch: 0.32 } : { open: 106, yaw: -0.62, pitch: 0.36 };
-        const rest = wide ? { x: 0.2, y: -0.03, scale: 1.3 } : { x: 0, y: -0.2, scale: 0.9 };
-        // The plate stays with the drawing while the page is scrolled; on a still page it leaves with the first screen.
-        const stage = lit ? attachScreen(lit, wire.value, { stance, top: () => header, pinned: motion, moved: () => restand?.() }) : null;
-        const stand = () => Object.assign(rest, stage?.stand());
-        stand();
-        Object.assign(pose, { open: stance.open, close: 0, explode: 0, yaw: stance.yaw, pitch: stance.pitch, alpha: 1, fade: 1, lift: liftAt(window.scrollY), lookX: 0, lookY: 0, ...rest });
+    // `any` is always true: a page where nothing else is - a phone that asked for less motion - would not be set up at all.
+    media.add({ any: 'all', motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)', mouse: '(hover: hover) and (pointer: fine)' }, (context) => {
+        const { motion, wide, mouse } = context.conditions;
+        Object.assign(pose, { open: OPEN, close: 0, fade: 1, lift: liftAt(window.scrollY), lookX: 0, lookY: 0 });
         Object.assign(field, { scroll: 0, max: 1, power: 0, parts: true });
         if (!motion) {
-            // A still page: the laptop stands open and faint behind the first scene, on its marks; nothing flies,
-            // because nothing may follow the scroll. The laptop is part of the scene and passes with it.
+            // A still page: the laptop stands taken apart, a drawing in the first scene, on its marks; nothing flies, because
+            // nothing may follow the scroll. It is part of the scene and passes with it.
             entered.value = true;
-            pose.alpha = 0.45;
+            Object.assign(pose, { explode: 1, yaw: -0.42, pitch: 0.34, alpha: 0.9 });
             Object.assign(field, { power: 0.6, parts: false });
             restand = () => {
-                stand();
-                Object.assign(pose, rest);
+                findLead();
+                Object.assign(pose, fitIn(pose, roomsOf(wide).rest));
                 render();
             };
+            restand();
             const pass = () => {
                 findLead();
                 const lift = gsap.utils.clamp(-1.5, 1.5, liftAt(window.scrollY));
@@ -241,11 +217,9 @@ onMounted(async () => {
                 render();
             };
             window.addEventListener('scroll', pass, { passive: true });
-            render();
             return () => {
                 window.removeEventListener('scroll', pass);
                 restand = undefined;
-                stage?.detach();
             };
         }
 
@@ -274,14 +248,9 @@ onMounted(async () => {
         const entrance = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' }, onUpdate: render })
             .to(pose, { fade: 1, duration: 0.6 }, 0)
             .to(field, { power: 1, duration: 1.4, ease: 'power2.out' }, 0.2)
-            .to(pose, { open: stance.open, duration: 1.5, ease: 'power2.inOut' }, 0.05)
+            .to(pose, { open: OPEN, duration: 1.5, ease: 'power2.inOut' }, 0.05)
             .from('.hero__word-inner', { yPercent: 108, duration: 0.9, stagger: 0.1 }, 0.05)
             .from('.hero__foot > *', { autoAlpha: 0, y: 18, duration: 0.5, stagger: 0.08 }, 0.6);
-        // The screen comes on while the lid is still opening, and its rows are read in one after another.
-        if (stage) {
-            entrance.from('.hero__screen-face', { autoAlpha: 0, duration: 0.5, ease: 'power2.out' }, 0.85)
-                .from('.hero__pane', { autoAlpha: 0, y: 14, duration: 0.45, stagger: 0.07, clearProps: 'transform' }, 1);
-        } else if (plate.value) entrance.from('.hero__screen', { autoAlpha: 0, y: 24, duration: 0.7 }, 0.55);
 
         ScrollTrigger.create({ trigger: '.hero', start: 'top 72%', once: true, onEnter: () => { entered.value = true; entrance.play(); } });
 
@@ -293,17 +262,26 @@ onMounted(async () => {
         const runTape = () => {
             if (tapeRun.value && tapeLoop > 0) tapeRun.value.style.transform = `translate3d(0, ${(((field.scroll * 0.5) % tapeLoop) - tapeLoop).toFixed(1)}px, 0)`;
         };
+        // The laptop's places in the scroll, measured with the page: where it is follows from the scroll alone.
+        let places = [];
         const measure = () => {
             findLead();
+            const stretch = (selector) => {
+                const { top, bottom } = find(selector).getBoundingClientRect();
+                return { top: top + window.scrollY - lead, bottom: bottom + window.scrollY - lead };
+            };
             field.scroll = window.scrollY - lead;
             field.max = Math.max(1, ScrollTrigger.maxScroll(window) - lead);
             pose.lift = Math.max(0, liftAt(window.scrollY));
             rail.value?.measure(gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY - lead), field.max, Math.max(0, field.scroll));
             tapeLoop = tapeRun.value ? tapeRun.value.scrollHeight / 2 : 0;
+            places = showPlaces({ wide, header, height: window.innerHeight, max: field.max, manifesto: stretch('.manifesto'), stage: stretch('.stage--apart'), ways: stretch(find('.ways') ? '.ways' : '.stage--foot'), foot: stretch('.stage--foot'), outro: stretch('.outro'), rooms: roomsOf(wide) });
+            standAt(places, field.scroll, pose);
             runTape();
+            render();
         };
         // Only the words on the screen lean; one that leaves it straightens up.
-        const leaning = gsap.utils.toArray('.way__word, .gallery__head h2, .outro__link > span', scope).map((word) => {
+        const leaning = gsap.utils.toArray('.way__word, .outro__link > span', scope).map((word) => {
             const lean = gsap.quickTo(word, 'skewY', { duration: 0.6, ease: 'power3.out' });
             const straighten = () => lean(0);
             return { lean, seen: ScrollTrigger.create({ trigger: word, start: 'top bottom', end: 'bottom top', onLeave: straighten, onLeaveBack: straighten }) };
@@ -314,6 +292,7 @@ onMounted(async () => {
             onUpdate: (self) => {
                 field.scroll = self.scroll() - lead;
                 pose.lift = Math.max(0, liftAt(self.scroll()));
+                standAt(places, field.scroll, pose);
                 rail.value?.follow(Math.max(0, field.scroll));
                 leanAll(gsap.utils.clamp(-1.6, 1.6, self.getVelocity() / -900));
                 runTape();
@@ -323,45 +302,13 @@ onMounted(async () => {
         ScrollTrigger.addEventListener('scrollEnd', settle);
         measure();
 
-        // On a narrow screen the drawing lies under the text itself, so it is kept fainter there.
-        const dim = wide ? 1 : 0.6;
         const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: scrub(0.6) } })
             .to('.hero__word--0', { xPercent: -5 }, 0)
             .to('.hero__word--1', { xPercent: 6 }, 0)
             .to('.hero__word--2', { xPercent: -3 }, 0)
             .to('.hero__foot', { autoAlpha: 0, y: -50 }, 0);
-        // The screen goes dark first, on the laptop as it turns away.
-        if (stage) leaving.to('.hero__screen', { autoAlpha: 0, duration: 0.16 }, 0);
-
-        const turn = (trigger, start, end, from, to, endTrigger = trigger) => {
-            if (!find(trigger)) return;
-            gsap.fromTo(pose, from, { ...to, ease: 'none', immediateRender: false, onUpdate: render, scrollTrigger: { trigger, start, endTrigger, end, scrub: scrub(0.8) } });
-        };
-        const side = wide ? 0.27 : 0;
-        // The laptop leaves its place by the words for the middle of the page. Where it rests is
-        // measured, so its way from there is counted from the rest as it is now, and it is over
-        // exactly where the next scene takes the laptop: two scenes turning it at once would
-        // hand it over with a jerk.
-        const gone = { part: 0 };
-        const leave = () => {
-            const along = (from, to) => from + (to - from) * gone.part;
-            Object.assign(pose, { yaw: along(stance.yaw, -1.05), pitch: along(stance.pitch, 0.52), alpha: along(1, 0.5 * dim), x: along(rest.x, 0), y: along(rest.y, 0), scale: along(rest.scale, 1) });
-            render();
-        };
-        gsap.to(gone, { part: 1, ease: 'none', onUpdate: leave, scrollTrigger: { trigger: '.hero', start: 'top top', endTrigger: '.manifesto', end: 'top 50%', scrub: scrub(0.8) } });
-        restand = () => {
-            stand();
-            if (gone.part < 1) leave();
-        };
-        turn('.manifesto', 'top 50%', 'bottom 40%', { explode: 0, yaw: -1.05 }, { explode: 1, yaw: -0.25 });
-        turn('.ways', 'top 70%', 'bottom 30%', { yaw: -0.25, pitch: 0.52, alpha: 0.5 * dim }, { yaw: 0.85, pitch: 0.3, alpha: 0.3 * dim });
-        turn('.gallery', 'top 90%', 'top 20%', { alpha: 0.3 * dim }, { alpha: 0.05 });
-        // Past the brands the laptop steps aside, up to the place the last scene takes it from; without them it goes there at once.
-        const aside = { alpha: 0.32 * dim, x: side, yaw: 1.5 };
-        const unseen = { alpha: 0.05, x: 0, yaw: 0.85 };
-        turn('.brands', 'top 90%', 'top 95%', unseen, aside, '.outro');
-        turn('.outro', 'top 95%', 'bottom bottom', { explode: 1, close: 0, pitch: 0.3, scale: 1, ...(find('.brands') ? aside : unseen) },
-            { explode: 0, close: 1, x: 0, yaw: Math.PI * 2 - 0.62, pitch: 0.44, alpha: 0.75, scale: 1.25 });
+        // In a wide window the figures pass over the laptop: they are gone before they stand in the middle of it.
+        if (wide) leaving.to('.hero__stats', { autoAlpha: 0, duration: 0.18 }, 0.12);
 
         gsap.fromTo('.manifesto__word', { opacity: 0.14 }, { opacity: 1, stagger: 0.1, ease: 'none',
             scrollTrigger: { trigger: '.manifesto', start: 'top 72%', end: 'bottom 58%', scrub: true } });
@@ -374,14 +321,6 @@ onMounted(async () => {
             const body = way.querySelector('.way__body');
             gsap.fromTo(body, { autoAlpha: 0.12, y: 26 }, { autoAlpha: 1, y: 0, ease: 'none', scrollTrigger: { trigger: body, ...LIGHT, scrub: scrub(0.25) } });
         });
-
-        // The newest products come up one after another as their row arrives: each card grows
-        // from its foot, so the row never needs more room than it has.
-        const arriving = track.value ? cardsOnScreen(gsap.utils.toArray('.gallery__item', scope), track.value.clientWidth) : [];
-        if (arriving.length) {
-            gsap.fromTo(arriving, { scale: 0.9, autoAlpha: 0.3, transformOrigin: '50% 100%' },
-                { scale: 1, autoAlpha: 1, ease: 'none', stagger: { amount: 0.5 }, scrollTrigger: { trigger: track.value, ...LIGHT, scrub: scrub(0.25) } });
-        }
 
         // The brands run by themselves and take their speed and direction from the scroll.
         const rows = gsap.utils.toArray('.brands__row', scope);
@@ -404,7 +343,7 @@ onMounted(async () => {
         }
 
         // The pointer turns the whole scene a little, each layer by its distance: the marks, the
-        // parts and the laptop on the canvas, and with the laptop the showcase on its screen.
+        // parts and the laptop on the canvas.
         let look;
         if (wide && mouse) {
             look = (event) => {
@@ -418,8 +357,6 @@ onMounted(async () => {
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
-            restand = undefined;
-            stage?.detach();
             ScrollTrigger.removeEventListener('refresh', measure);
             ScrollTrigger.removeEventListener('scrollEnd', settle);
             if (glide) {
@@ -437,7 +374,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('resize', onResize);
     clearTimeout(resized);
     threshold?.disconnect();
-    slider?.stop();
     media?.revert();
 });
 </script>
@@ -446,32 +382,11 @@ onBeforeUnmount(() => {
     <div ref="root" :class="['home-story', { 'home-story--away': away }]">
         <LaptopWire ref="wire" />
 
-        <section :class="['hero', { 'hero--screen': screen.length }]">
+        <section class="hero">
             <h2 class="hero__words" :aria-label="t('home.headline')">
                 <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner">{{ word }}</span>{{ ' ' }}</span>
             </h2>
-            <div v-if="screen.length" ref="plate" class="hero__screen" @focusin="bringScene">
-                <div class="hero__screen-face">
-                    <ul class="hero__panes" :aria-label="t('home.showcase')">
-                        <li v-for="(product, index) in screen" :key="product.id" :class="['hero__pane', { 'is-open': index === opened, 'hero__pane--specs': specs[index].length }]" @pointerenter="openRow(index, $event)" @focusin="openRow(index, $event)">
-                            <Link :href="product.url" data-transition-scope>
-                                <span class="hero__pane-photo" data-transition-photo><img v-if="product.image" :src="product.image" alt="" decoding="async" /></span>
-                                <span class="hero__pane-body">
-                                    <span class="hero__pane-no" aria-hidden="true">{{ padded(index + 1) }}</span>
-                                    <span class="hero__pane-kind">{{ kindOf(product) }}</span>
-                                    <strong class="hero__pane-title">{{ titleOf(product) }}</strong>
-                                    <span v-if="specs[index].length" class="hero__pane-specs">
-                                        <span v-for="spec in specs[index]" :key="spec.key"><span class="sr-only">{{ spec.name }}: </span>{{ spec.value }}</span>
-                                    </span>
-                                    <em class="hero__pane-price" :style="{ '--price-length': priceLength(product) }"><small v-if="priceFrom(product)" class="price-from">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</em>
-                                    <svg class="hero__pane-go" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
-                                </span>
-                            </Link>
-                        </li>
-                    </ul>
-                    <i class="hero__screen-scan" aria-hidden="true"></i>
-                </div>
-            </div>
+            <div class="hero__room" aria-hidden="true"></div>
             <div class="hero__foot">
                 <div class="hero__copy">
                     <p>{{ t('home.lead') }}</p>
@@ -495,6 +410,9 @@ onBeforeUnmount(() => {
             <p :aria-label="t('home.manifesto')"><span v-for="(word, index) in manifesto" :key="index" class="manifesto__word" aria-hidden="true">{{ word }}</span></p>
         </section>
 
+        <!-- A stretch of the page that is the laptop's own: it stands here taken apart, with nothing over it. -->
+        <div class="stage stage--apart" aria-hidden="true"></div>
+
         <section v-if="ways.length" class="ways">
             <article v-for="way in ways" :key="way.key" :class="['way', `way--${way.key}`]">
                 <h2 class="way__word" :aria-label="way.word"><span class="way__outline" aria-hidden="true">{{ way.word }}</span><span class="way__fill" aria-hidden="true">{{ way.word }}</span></h2>
@@ -509,24 +427,6 @@ onBeforeUnmount(() => {
             </article>
         </section>
 
-        <section v-if="arrivals.length" class="gallery" :aria-label="t('home.arrivals')">
-            <div ref="track" class="gallery__track">
-                <header class="gallery__head">
-                    <h2><span v-for="(word, index) in arrivalWords" :key="index" class="gallery__head-line">{{ word }}</span></h2>
-                    <Link href="/catalog">{{ t('home.openCatalog') }}</Link>
-                </header>
-                <Link v-for="(product, index) in arrivals" :key="product.id" :href="product.url" class="gallery__item" data-transition-scope>
-                    <span class="gallery__photo" data-transition-photo><img v-if="product.image" :src="product.image" :alt="titleOf(product)" loading="lazy" decoding="async" /></span>
-                    <span class="gallery__meta"><span>{{ padded(index + 1) }}</span><span>{{ product.brand || categoryName(product.category) }}</span><span :class="`stock stock--${product.stock_status}`">{{ t(`stock.${product.stock_status}`, product.stock_status) }}</span></span>
-                    <strong class="gallery__title">{{ titleOf(product) }}</strong>
-                    <span class="gallery__price"><small v-if="priceFrom(product)" class="price-from">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</span>
-                </Link>
-                <Link href="/catalog" class="gallery__more"><span>{{ t('home.catalogWord') }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg><small>{{ productCount(stats.products) }}</small></Link>
-            </div>
-            <RowBar ref="rowBar" @page="slider?.page($event)" />
-        </section>
-        <section v-else class="gallery gallery--empty"><p>{{ t('home.emptyBench') }}</p></section>
-
         <section v-if="brands.length" class="brands" :aria-label="t('home.brands')">
             <h2 class="home-label">{{ t('home.brands') }}</h2>
             <div v-for="line in 2" :key="line" class="brands__line" :aria-hidden="line === 2 ? 'true' : undefined">
@@ -536,6 +436,9 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </section>
+
+        <!-- And another, where it goes back together. -->
+        <div class="stage stage--foot" aria-hidden="true"></div>
 
         <section class="outro">
             <ul v-if="budgets" class="outro__budgets" :aria-label="t('home.budgets')">

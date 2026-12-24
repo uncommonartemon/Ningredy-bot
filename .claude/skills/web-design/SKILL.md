@@ -203,6 +203,8 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   catalog, and a window with three real products of the kind that is on (`picks`: the cheapest, the middle, the dearest).
   It is exactly as high as the window leaves. The rules of the grid are in `resources/js/boardGrid.js` (no hole for any
   number of kinds), those of the light in `resources/js/boardGuide.js`; both are tested.
+  What answers a visitor is about twice as fast as the guide's own walk (`PACE.answer` and `PACE.walk` there,
+  decision of 2026-12-24): a new motion of the board takes its times from `PACE`, not from a number of its own.
 - One kind is always on. A mint plate - the board once more, ink on mint, cut by one `clip-path` - walks from tile to
   tile until the visitor's first sign, then belongs to the pointer or the focus. Mint marks only what is on: the tile and
   the head of the window. Nothing moves away from under a pointer, and a link never changes where it leads: another kind
@@ -215,46 +217,29 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   What only it needs - ScrollTrigger, Lenis, the line models - is imported there and nowhere above it. Its scroll is
   counted from `lead`, the scroll at which its first scene stands under the header; the drawing comes up with the scene.
 - Below the first screen the scroll is the clock. Scenes are GSAP ScrollTrigger timelines with `scrub`; the only
-  things that move by themselves are the entrance, the row of brands (which takes its speed
-  and direction from the scroll) and the product row while a pointer rests near its edge.
+  things that move by themselves are the entrance and the row of brands (which takes its speed
+  and direction from the scroll).
 - One drawing runs behind everything below the first screen: the line laptop (`resources/js/laptopWire.js`,
-  `Components/Home/LaptopWire.vue`). `HomeStory.vue` owns its pose and ties it to the scroll.
-  It is plain canvas; do not add a 3D library for it.
+  `Components/Home/LaptopWire.vue`). It is only a background, and its coming apart is the show (decision of
+  2026-12-24): nothing of the page is fitted onto it, it has no labels and takes no pointer. What it does at which
+  place of the scroll is one pure list (`resources/js/laptopShow.js`, tested): it opens beside the first words, comes
+  apart beside the manifesto, stands apart in a stretch of the page that is its own, stays faint behind the texts and
+  goes back together in another such stretch. Where words are read over it no line is stronger than a quarter
+  (`LIGHTS`), which keeps the smallest text at 4.5 to 1. Parts leave in an order in which none passes through its
+  neighbour; a new part joins that order and its test. `HomeStory.vue` measures the rooms and ties the list to the
+  scroll. It is plain canvas; do not add a 3D library for it.
 - No scene holds the page in place (decision of 2026-11-27): every section is scrolled past
-  like any other, so each scene below is measured where it stands. The row of new products is
-  an ordinary slider in the flow (`resources/js/dragRow.js`): swiped, dragged with the mouse
-  (a drag never opens a card, a click does), moved slowly toward a side while the pointer rests
-  in its outer eighth, reached by the keyboard and by previous/next buttons. Should a pinned
+  like any other, so each scene below is measured where it stands. The page has no row of products
+  (decision of 2026-12-24): what is new is shown in one place, the first screen's window for the whole catalog. Should a pinned
   scene ever come back, create it before the scenes below it, or they fire early.
 - Poster type is huge (10-25vw), capitals, one family. Each line is shrunk until it fits its
   box (`fitPoster` in `Components/Home/HomeStory.vue`): Ukrainian and Czech words are longer than English
   ones. Outline text filling with colour as it crosses the screen is the page's one repeated
   device; do not add a second.
 - Photos still sit on a light plate and nothing is laid over them.
-- The showcase of the first scene below is the screen of the line laptop (decision of 2026-12-05, in place
-  of the three plates of 2026-11-30 and their lean of 2026-12-02). One light plate holds the
-  shop's three products, a row each, and is laid onto the drawn screen by a projective
-  `matrix3d()` computed from the screen's four corners in the frame the canvas draws them
-  (`resources/js/screenStage.js`, tested; `resources/js/heroScreen.js`). It opens with the lid,
-  turns with the pointer and leaves with the scroll because it is the drawing's own screen: do
-  not animate the plate's transform apart from the drawing, and give it no `will-change` (it
-  must be drawn at the size it is seen at, not scaled from a small picture).
-- The price is what the screen is for, and every row has one: a product without a price is not
-  on the storefront at all (decision of 2026-12-19, which replaces "priced first" of 2026-12-11).
-- The laptop stands where its screen fills the room the words of its scene leave
-  (`standFor` in `Components/Home/LaptopWire.vue`): the lit screen never touches the words, the
-  frame is a line and may pass behind them. It stands again when a line changes its width.
-- One row of the screen is open: large photo, whose product it is and in what condition, its name
-  in two lines, the values its catalog card lists (decision of 2026-12-11), poster price. The
-  values come one a line, without their names, and only as many whole lines as the row has room
-  for; the list never makes a row taller (`contain: size`), so the plate keeps its size on a
-  phone. A mouse pointing at a row or the keyboard reaching it opens it; a 2px scan line
-  then passes once and the price counts itself again. The scan line is the only thing that ever
-  crosses a photo, and only for that one pass. A touch opens nothing and goes to the product: a
-  row that changed size under a finger would send the press to its neighbour.
-- Where there is no room beside the words (a window under 1000px wide or 620px high) the same
-  plate stands flat in the flow under them. The rule is written twice, in `home.css` and in
-  `HomeStory.vue` ("roomy"): change both.
+- The laptop's screen shows nothing of the shop (decision of 2026-12-24, in place of the showcase on the screen of
+  2026-12-05): no products and no plate laid onto the drawing. Do not bring one back; what the shop chose is shown on
+  the first screen.
 - The drawing is in true perspective (decision of 2026-12-05): the front edge is nearer and
   larger. A scene that turns the laptop begins where the one before it ends; two scenes writing
   the same value of the pose at once hand the laptop over with a jerk.
@@ -274,8 +259,8 @@ already filtered to exactly what it counted, and it promises nothing the shop di
 - In menus and lists categories are shown by icons, not photos: one set of line icons on a 24-unit grid
   (`resources/js/categoryIcons.js`, `Components/CategoryIcon.vue`). A new icon joins that
   set in the same hand: one stroke, round joins, no fill. Do not mix in another icon style.
-- `prefers-reduced-motion` gets a still page: no scrub, no running row, and the product row
-  moves only when dragged, swiped or reached by the keyboard (no glide, no edge movement).
+- `prefers-reduced-motion` gets a still page: no scrub, no running row; the laptop stands still, taken apart, in
+  the first scene and leaves with it.
 - All motion is set up inside `gsap.matchMedia` and reverted when the page is left.
 
 ## References

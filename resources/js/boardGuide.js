@@ -5,6 +5,24 @@
 /** How long the light stands on a tile before it walks on, in milliseconds. */
 export const STAND = 3000;
 
+/**
+ * How long everything takes that happens when the light goes to another tile, in seconds. The walk of the guide is calm,
+ * for nobody asked for it; a visitor who points at a tile is answered about twice as fast (decision of 2026-12-24): the
+ * plate stands on the tile and the window beside it has turned in a fifth of a second. The order is the same in both:
+ * the plate's leading edges, its trailing ones, then the window and the drawing.
+ *   lead   the plate's leading edges; follow and after: its trailing edges, and how much later they start
+ *   turn   the window's new sheet; pause: how much later it starts
+ *   act    how much later the drawing on the tile starts to act, and tempo: how fast it acts
+ *   back   the drawing left behind goes back to its rest
+ */
+export const PACE = {
+    walk: { lead: 0.34, follow: 0.36, after: 0.13, turn: 0.36, pause: 0, act: 0.3, tempo: 1, back: 0.2 },
+    answer: { lead: 0.14, follow: 0.15, after: 0.05, turn: 0.15, pause: 0.02, act: 0.12, tempo: 1.8, back: 0.1 },
+};
+
+/** The pace a guide goes at: calm until the visitor's first sign. */
+export const paceOf = (guide) => (guide.led ? PACE.answer : PACE.walk);
+
 /** @param {number[]} path the cells in the order the light visits them */
 export const startGuide = (path) => ({ path, on: path[0] ?? null, by: 1, led: false });
 

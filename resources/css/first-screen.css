@@ -83,12 +83,12 @@
 .window__sheet { position: absolute; inset: 0; display: grid; grid-template-rows: 52px minmax(0, 1fr); background: var(--bg); }
 .catalog-page .window__all { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 var(--pad); color: var(--ink); background: var(--accent); font-size: 15px; font-weight: 700; white-space: nowrap; }
 .window__all strong { flex: 1; overflow: hidden; padding-top: .08em; font: 800 28px/1 var(--poster); text-overflow: ellipsis; text-transform: uppercase; }
-.window__all svg { width: 20px; height: 14px; flex-shrink: 0; fill: currentColor; transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
+.window__all svg { width: 20px; height: 14px; flex-shrink: 0; fill: currentColor; transition: transform .12s cubic-bezier(.2, .7, .2, 1); }
 .window__all:hover svg { transform: translateX(4px); }
 .catalog-page .window__all:focus-visible { outline: 3px solid var(--ink); outline-offset: -7px; }
 .window__options { display: grid; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); }
 .window__options > li { min-height: 0; }
-.option { display: grid; height: 100%; grid-template-columns: 36% minmax(0, 1fr); background: var(--bg); transition: background-color .15s; }
+.option { display: grid; height: 100%; grid-template-columns: 36% minmax(0, 1fr); background: var(--bg); transition: background-color .08s; }
 .option:hover { background: var(--panel-soft); }
 .catalog-page .option:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; }
 .option__photo { min-height: 0; padding: 10px; background: var(--plate); }
@@ -97,9 +97,9 @@
 .option__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .option__price { font: 800 36px/.85 var(--poster); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .option__price small, .option__note { color: var(--muted); font: 600 13px/1.2 'Manrope Variable', sans-serif; }
-/* Another kind: its sheet is drawn over the old one from the side of the board. */
-.window-enter-active { z-index: 1; transition: clip-path .36s cubic-bezier(.2, .7, .2, 1); }
-.window-leave-active { transition: opacity .36s linear; }
+/* Another kind: its sheet is drawn over the old one from the side of the board, at the pace of the plate (--turn, boardGuide.js). */
+.window-enter-active { z-index: 1; transition: clip-path var(--turn) cubic-bezier(.2, .7, .2, 1); }
+.window-leave-active { transition: opacity var(--turn) linear; }
 .window-enter-from { clip-path: inset(0 0 0 100%); }
 .window-enter-to { clip-path: inset(0); }
 .window-leave-to { opacity: .99; }

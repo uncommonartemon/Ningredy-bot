@@ -51,6 +51,16 @@ p { text-wrap: pretty; font-kerning: none; } .lead { font-size: 19px; line-heigh
 /* what the screen throws on the room: one gradient, painted once */
 .art-laptop::before { content: ''; position: absolute; z-index: -1; inset: -22% -14% -14%; background: radial-gradient(closest-side, #26337a99, #1c265c4d 55%, #0e133000); pointer-events: none; }
 
+/* The opening: the words and the button are there from the first frame, faint, and rise into their places at once; the room gets its
+   light when the pen has closed the screen (.lit, set by line.js). `translate` and not `transform`: the button's press has that one. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .hero-words > * { animation: rise .32s cubic-bezier(.2, .7, .3, 1) backwards; } .hero-words > .lead { animation-delay: .06s; } .hero-words > .button { animation-delay: .12s; }
+  .art-laptop::before { opacity: 0; transition: opacity .7s; } .art-laptop.lit::before { opacity: 1; }
+}
+@keyframes rise { from { opacity: .3; translate: 0 18px; } }
+/* the small layer on the laptop's screen (screen.js) */
+.paper .glance { position: absolute; }
+
 .kinds { background: var(--navy); margin-top: 90px; padding: 110px 0 100px; } .kinds .lead { margin-top: 20px; max-width: 30em; color: #b8bfdd; }
 .kinds-head { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 56px; align-items: center; } .faulty { margin-top: 30px; font-size: 23px; line-height: 1.35; font-weight: 600; letter-spacing: -.01em; max-width: 21em; }
 .art-phone { height: 390px; }
