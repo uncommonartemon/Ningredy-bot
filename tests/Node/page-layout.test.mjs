@@ -38,7 +38,7 @@ const layout = (name, sheets, assertions) => test(name, async (t) => {
             const range = document.createRange();
             range.selectNodeContents(node);
             const [own, text] = [node.getBoundingClientRect(), range.getBoundingClientRect()];
-            return { left: own.left, right: own.right, width: own.width, height: own.height, textRight: text.right, textHeight: text.height, fontSize: Number.parseFloat(getComputedStyle(node).fontSize), roomFor: node.closest('.hero__screen')?.clientWidth };
+            return { left: own.left, right: own.right, width: own.width, height: own.height, textRight: text.right, textHeight: text.height };
         });
         await assertions(show, box);
     } finally {
@@ -69,22 +69,5 @@ layout('the not-found page names every kind whole on a phone', ['app', 'account'
         // Letters reach a little over their line; a line that is cut off is more than that.
         assert.ok(name.textHeight < name.height + 8, `tile ${place}: ${name.textHeight}px of text in ${name.height}px`);
         assert.ok(name.textRight <= name.right + 1, `tile ${place}: the text ends at ${name.textRight}, its place at ${name.right}`);
-    }
-});
-
-layout('the price of the open row of the showcase ends before its arrow', ['app', 'header', 'first-screen', 'home'], async (show, box) => {
-    for (const width of [320, 390, 768]) {
-        for (const price of ['990\u00a0Kč', '13\u00a0999\u00a0Kč', '13\u00a0999\u00a0CZK', '152\u00a0999\u00a0CZK']) {
-            await show(width, `<main class="catalog-page home-page"><div class="hero__screen"><ul class="hero__panes"><li class="hero__pane is-open"><a>
-                <span class="hero__pane-photo"></span><span class="hero__pane-body"><span class="hero__pane-no">01</span><strong class="hero__pane-title">Acer</strong>
-                <em class="hero__pane-price" style="--price-length: ${price.length}">${price}</em>
-                <svg class="hero__pane-go" viewBox="0 0 20 20"></svg></span></a></li></ul></div></main>`);
-            const [said, arrow] = [await box('.hero__pane-price'), await box('.hero__pane-go')];
-            assert.ok(said.textRight <= arrow.left, `${width}, ${price}: the price ends at ${said.textRight}, the arrow begins at ${arrow.left}`);
-            // A price that has the room keeps the full size: 12 hundredths of the screen's width.
-            if (price.startsWith('990') || (width === 768 && price.endsWith('Kč'))) {
-                assert.ok(Math.abs(said.fontSize - said.roomFor * .12) < .1, `${width}, ${price}: set at ${said.fontSize}px`);
-            }
-        }
     }
 });

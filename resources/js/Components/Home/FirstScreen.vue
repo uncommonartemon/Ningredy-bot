@@ -5,7 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import KindFace from './KindFace.vue';
 import KindWindow from './KindWindow.vue';
 import { boardSpans, walkPath } from '../../boardGrid';
-import { STAND, headsFor, nextGuide, plateMove, startGuide, walks } from '../../boardGuide';
+import { STAND, headsFor, nextGuide, paceOf, plateMove, startGuide, walks } from '../../boardGuide';
 import { useI18n } from '../../i18n';
 import { ACTORS, actorFor } from '../../kindActors';
 import { usePrice } from '../../price';
@@ -61,6 +61,8 @@ const guide = shallowRef(startGuide(path()));
 const focused = ref(null);
 // The window follows the light a moment later: a pointer that only passes over tiles does not turn its pages.
 const shown = ref(guide.value.on ?? 0);
+// Before the visitor's first sign everything goes at the guide's calm pace, after it at the pace of an answer.
+const pace = computed(() => paceOf(guide.value));
 const kindShown = computed(() => cells.value[shown.value] ?? cells.value.at(-1));
 
 let still = false;
@@ -102,8 +104,8 @@ const go = (cell) => {
     Object.assign(plate, start);
     lit = cell;
     const only = (sides) => Object.fromEntries(sides.map((side) => [side, place[side]]));
-    if (leading.length) gsap.to(plate, { ...only(leading), duration: 0.34, ease: 'power3.out', onUpdate: show });
-    if (trailing.length) gsap.to(plate, { ...only(trailing), duration: 0.36, delay: 0.13, ease: 'power3.inOut', onUpdate: show });
+    if (leading.length) gsap.to(plate, { ...only(leading), duration: pace.value.lead, ease: 'power3.out', onUpdate: show });
+    if (trailing.length) gsap.to(plate, { ...only(trailing), duration: pace.value.follow, delay: pace.value.after, ease: 'power3.inOut', onUpdate: show });
 };
 
 /* The actor: the drawing the light stands on. Whoever is left goes back to its place at once and in any case. */
@@ -119,7 +121,7 @@ const rest = () => {
     if (hidden.length) gsap.set(hidden, { opacity: 0 });
     gsap.to(parts, {
         x: 0, y: 0, yPercent: 0, scaleX: 1, scaleY: 1, rotation: (_, part) => Math.round(Number(gsap.getProperty(part, 'rotation')) / 360) * 360,
-        opacity: (_, part) => ('hide' in part.dataset ? 0 : 1), duration: 0.2, ease: 'power2.out',
+        opacity: (_, part) => ('hide' in part.dataset ? 0 : 1), duration: pace.value.back, ease: 'power2.out',
     });
 };
 const act = (cell) => {
@@ -130,7 +132,7 @@ const act = (cell) => {
     gsap.killTweensOf(parts);
     const named = Object.fromEntries(parts.map((part) => [part.dataset.p, part]));
     parts.forEach((part) => { if (part.dataset.at) gsap.set(part, { svgOrigin: part.dataset.at }); });
-    const timeline = gsap.timeline({ delay: 0.3 });
+    const timeline = gsap.timeline({ delay: pace.value.act }).timeScale(pace.value.tempo);
     const actor = ACTORS[cells.value[cell]?.actor];
     if (actor) actor.act(timeline, named);
     // The number of the whole catalog is counted up into its place, a digit after another.
@@ -150,7 +152,7 @@ watch(() => guide.value.on, (cell) => {
     act(cell);
     clearTimeout(turning);
     if (still) shown.value = cell;
-    else turning = setTimeout(() => { shown.value = cell; }, guide.value.led ? 80 : 0);
+    else turning = setTimeout(() => { shown.value = cell; }, pace.value.pause * 1000);
 });
 
 const point = (cell) => {
@@ -174,7 +176,7 @@ const follow = (event) => {
     held = undefined;
     const cell = cellOf(event.target);
     if (cell === null || cell === guide.value.on) return;
-    if (passing) held = setTimeout(() => point(cell), 140);
+    if (passing) held = setTimeout(() => point(cell), 80);
     else point(cell);
 };
 const leave = () => {
@@ -268,7 +270,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section ref="root" class="first" :style="{ '--longest': longest, '--figures': figures, '--digits': String(board.products).length }">
+    <section ref="root" class="first" :style="{ '--longest': longest, '--figures': figures, '--digits': String(board.products).length, '--turn': `${pace.turn}s` }">
         <div class="first__ask">
             <h1 class="first__question"><span v-for="(line, index) in question" :key="index" class="first__line"><span>{{ line }}</span>{{ ' ' }}</span></h1>
             <p v-if="stats.products" class="first__facts"><span v-for="fact in facts" :key="fact">{{ fact }}</span></p>

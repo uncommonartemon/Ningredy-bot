@@ -25,7 +25,7 @@ class ManageStorefrontShowcase implements Tool
     public function description(): Stringable|string
     {
         return 'The products the site\'s start page shows first («Витрина», «товары на главной»), at most '.StorefrontShowcase::LIMIT.', in order: '
-            .'the first three stand on the laptop\'s screen below the first screen of the start page, all of them lead the row of new products; one the site does not show '
+            .'the first three the site can show stand in the window of the start page\'s first screen for its tile «the whole catalog», the others stand in for those it skips; one the site does not show '
             .'(taken off sale, without a price, sold out, or with its configuration that has a price switched off) or without a photo is skipped by the start page until '
             .'it can be shown: each listed product says on_sale, shown_on_site and not_shown_reason as SearchCatalog does (whether the site shows the product '
             .'and why not: not_published, off_sale, priced_variant_inactive, no_price, sold_out), has_price (a price is there, on a configuration switched on or not), '

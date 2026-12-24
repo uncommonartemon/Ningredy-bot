@@ -12,15 +12,13 @@ use Illuminate\Support\Collection;
 
 /**
  * Everything the storefront's start page shows, read from the catalog as it is now: three products of
- * every kind for the first screen, the products on the laptop's screen and in the row of new ones (the
- * shop's showcase first), the ways into the catalog with their counts and lowest prices, and the
- * catalog's own numbers.
+ * every kind for the first screen, the products it shows for the whole catalog (the shop's showcase first,
+ * then what came last), the ways into the catalog with their counts and lowest prices, and the catalog's
+ * own numbers.
  * Nothing here is written by hand; an empty catalog gives empty lists, not invented ones.
  */
 class StorefrontHome
 {
-    private const ON_SCREEN = 3;
-
     private const ARRIVALS = 12;
 
     private const BRANDS = 16;
@@ -44,15 +42,13 @@ class StorefrontHome
                 'currency' => $variant->currency ?: 'CZK']);
         $ways = new CategoryWays(CategoryWays::activeCategories(), $visible->countBy('category_id'));
         $chosen = $this->chosen();
-        $withPhotos = fn (Builder $query): Builder => $query->whereHas('media', fn (Builder $media) => $this->catalogImages($media));
 
         return [
-            // On the laptop's screen under the page's first screen: the shop's choice first, then laptops
-            // with photos, newest first - the shop is mostly laptops and this screen is its face.
-            'screen' => $this->cardsOf($chosen->concat($withPhotos($this->cardQuery())->whereNotIn('id', $chosen->pluck('id'))
-                ->orderByRaw("CASE WHEN product_type = 'laptop' THEN 0 ELSE 1 END")
-                ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ON_SCREEN)->get())->take(self::ON_SCREEN)),
+            // The first three with a photo stand in the first screen's window for the whole catalog (decision of 2026-12-24):
+            // the shop's choice, then the newest. Those without a photo come last, so that the window is empty only
+            // when the shop has no photos; the tape beside the page names them all.
             'arrivals' => $this->cardsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
+                ->withExists(['media as pictured' => fn (Builder $media) => $this->catalogImages($media)])->orderByDesc('pictured')
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
             'ways' => $this->ways($visible, $configurations),
             'picks' => $this->picks((new CategoryBoard($ways, $visible, $configurations))->products(), $configurations),
@@ -90,7 +86,7 @@ class StorefrontHome
 
     /**
      * The showcase picked in the admin, in its order: only products the catalog shows and that
-     * have a photo, because a row of the screen or a card without its photo says nothing.
+     * have a photo, because a row of the first screen's window without its photo says nothing.
      *
      * @return Collection<int, Product>
      */
