@@ -1,6 +1,6 @@
 /* The one line of the page, drawn on a canvas as the page is scrolled: where it goes between the scenes of scenes.js, how much of
    it is due at a place of the page, and one redraw. The canvas is as large as the window and moves with the scroll; nothing runs at rest. */
-import { corners, curve, INK, pointsOf, SCENES, TAPE } from './scenes.js';
+import { CHALK, corners, curve, GLOW, INK, PLATE, pointsOf, SCENES, TAPE, TEXT } from './scenes.js';
 
 const root = document.documentElement; root.classList.add('js'); // first: the look with scripts is another one, and the line is laid by measured places
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
@@ -9,7 +9,7 @@ export const line = (() => {
   const host = $('#paper'); if (!host) return { sign() {}, unsign() {} };
   const canvas = host.appendChild(document.createElement('canvas')), g = canvas.getContext('2d'); const still = matchMedia('(prefers-reduced-motion: reduce)');
   const SPARE = 160; // the canvas is this much taller than the window at both ends, so a fast flick never shows its edge
-  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3;
+  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3, kraft = null, inkFrom = 0;
 
   const place = (e) => { const r = e.getBoundingClientRect(); return { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY, w: r.width, h: r.height }; };
 
@@ -64,7 +64,7 @@ export const line = (() => {
     // 6. it lands on the label and rules its frame, one field after another
     const label = $$('.label').find((e) => !e.hidden); const box = place(label), inset = 0; const lx = box.l + inset, rx = box.r - inset;
     if (wide) { const turn = Math.max(10, lx - 46); sweep(turn, (here()[1] + box.t) / 2 + 40, 0, 1, .5, .4); route([[turn, box.t], [lx + 20, box.t]], 40); } else route([[here()[0], map.r.b + 15], [W - 9, map.r.b + 15], [W - 9, box.t - 30], [lx, box.t - 30], [lx, box.t]], 16);
-    rides[0].push(total);
+    rides[0].push(total); kraft = place($('.parcel'));
     const parts = $$('.cell', label); let atLeft = true;
     parts.forEach((cell, i) => { const c = place(cell), top = c.t, foot = i === parts.length - 1 ? box.b : c.b; at(Math.min(top + 40, box.b)); const x0 = atLeft ? lx : rx, x1 = atLeft ? rx : lx; const split = cell.classList.contains('cell-two') && cell.children.length === 2 && wide ? place(cell.children[1]).l - 28 : 0; const last = i === parts.length - 1, r0 = i ? 0 : 4, r1 = last ? 4 : 0;
       const pts = [[...here(), 0]]; if (!i && !wide) pts[0][2] = 0; pts.push([x1, top, r0], [x1, foot, r1]); if (split) pts.push([split, foot, 0], [split, top, 0], [split, foot, 0]); pts.push([x0, foot, r1], [x0, top, r0]); if (!i) pts.push([x0 + (atLeft ? 20 : -20), top, 0], [x0, top, 0]); if (!last) pts.push([x0, foot, 0]);
@@ -75,7 +75,8 @@ export const line = (() => {
     const sign = $('.sign', label);
     if (sign) { const r = place(sign), cx = (f) => r.l + r.w * f, cy = (f) => r.t + r.h * f; route([[lx, box.b], [r.l - 10, box.b]], 0); sweep(cx(.12), cy(.5), .55, .83, .4, .3); route([[cx(.36), cy(.94)], [cx(.98), cy(.04)]], 6); stations[stations.length - 1][0] = frameEnd; }
 
-    wobble(); const N = X.length; bounds = []; for (let i = 0; i < N; i += 32) { let a = Infinity, b = -Infinity; for (let k = i; k <= Math.min(N - 1, i + 32); k++) { a = Math.min(a, Y[k]); b = Math.max(b, Y[k]); } bounds.push([i, a, b]); }
+    wobble(); const N = X.length; inkFrom = N - 1; for (let i = N - 1; i > 0 && Y[i] > kraft.t; i--) inkFrom = i; // from the parcel's edge on it runs on paper
+    bounds = []; for (let i = 0; i < N; i += 32) { let a = Infinity, b = -Infinity; for (let k = i; k <= Math.min(N - 1, i + 32); k++) { a = Math.min(a, Y[k]); b = Math.max(b, Y[k]); } bounds.push([i, a, b]); }
   }
   /* the hand: long strokes are cut into short ones and swayed by less than a pixel */
   function wobble() { const nx = [], ny = [], nl = []; const sway = (l) => Math.sin(l / 47) * .5 + Math.sin(l / 19 + 1.3) * .32 + Math.sin(l / 101 + 4) * .5;
@@ -86,14 +87,22 @@ export const line = (() => {
     for (let i = 1; i < stations.length; i++) if (y < stations[i][1]) { const [l0, y0] = stations[i - 1], [l1, y1] = stations[i]; return i === 1 ? l1 : l0 + (l1 - l0) * (y - y0) / (y1 - y0); } return stations.length ? stations[stations.length - 1][0] : 0; }
 
   function draw() {
-    const top = Math.max(0, scrollY - SPARE), view = canvas.height / dpr; canvas.style.transform = `translateY(${top}px)`; g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr); g.clearRect(0, top, W, view); const foot = top + view;
-    for (const f of fills) { if (f.from > shown || f.foot < top || f.top > foot) continue; g.globalAlpha = Math.min(1, (shown - f.from) / 160 + .001); g.fillStyle = f.colour; g.beginPath(); f.q.forEach((p, i) => (i ? g.lineTo(p[0] + f.dx, p[1] + f.dy) : g.moveTo(p[0] + f.dx, p[1] + f.dy))); g.fill(); } g.globalAlpha = 1;
-    for (const w of words) if (w.from < shown && w.y > top && w.y < foot + 40) { g.globalAlpha = Math.min(1, (shown - w.from) / 160); g.fillStyle = '#161b33'; g.font = `700 ${w.size}px Onest, sans-serif`; g.textAlign = 'center'; g.fillText(w.text, w.x, w.y); g.globalAlpha = 1; }
+    if (!kraft) return; const top = Math.max(0, scrollY - SPARE), view = canvas.height / dpr; canvas.style.transform = `translateY(${top}px)`; g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr); g.clearRect(0, top, W, view); const foot = top + view;
+    const flat = (dark) => { for (const f of fills) { if ((f.colour === PLATE) !== dark || f.from > shown || f.foot < top || f.top > foot) continue; g.globalAlpha = Math.min(1, (shown - f.from) / 160 + .001); g.fillStyle = f.colour; g.beginPath(); f.q.forEach((p, i) => (i ? g.lineTo(p[0] + f.dx, p[1] + f.dy) : g.moveTo(p[0] + f.dx, p[1] + f.dy))); g.fill(); } g.globalAlpha = 1; };
+    flat(false);
+    for (const w of words) if (w.from < shown && w.y > top && w.y < foot + 40) { g.globalAlpha = Math.min(1, (shown - w.from) / 160); g.fillStyle = TEXT; g.font = `700 ${w.size}px Onest, sans-serif`; g.textAlign = 'center'; g.fillText(w.text, w.x, w.y); g.globalAlpha = 1; }
     let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; L[m] <= shown ? a = m : b = m - 1; } const end = a;
-    g.strokeStyle = INK; g.lineWidth = thick; g.lineJoin = g.lineCap = 'round'; g.beginPath(); let pen = -1;
-    for (const [i, lo, hi] of bounds) { if (i > end) break; if (hi < top - 4 || lo > foot + 4) continue; if (pen !== i) g.moveTo(X[i], Y[i]); const z = Math.min(end, i + 32); for (let k = i + 1; k <= z; k++) g.lineTo(X[k], Y[k]); pen = z; }
-    let x = X[end], y = Y[end]; if (end < L.length - 1) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; if (pen !== end) g.moveTo(X[end], Y[end]); g.lineTo(x, y); } g.stroke();
-    if (!still.matches && x > -10) { const ride = rides[0] && shown > rides[0][0] && shown < rides[0][1]; if (ride) { const s = W >= 900 ? 11 : 8; g.fillStyle = TAPE; g.lineWidth = thick * .8; g.beginPath(); g.rect(x - s, y - s, s * 2, s * 2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x, y - s); g.lineTo(x, y + s); g.stroke(); } else { g.fillStyle = INK; g.beginPath(); g.arc(x, y, thick * 2, 0, 7); g.fill(); } }
+    let x = X[end], y = Y[end]; if (end < L.length - 1) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; }
+    const trace = (from, to) => { const path = new Path2D(); let pen = -1; for (const [i, lo, hi] of bounds) { const p = Math.max(i, from), z = Math.min(to, i + 32); if (p > to) break; if (z < p || hi < top - 12 || lo > foot + 12) continue; if (pen !== p) path.moveTo(X[p], Y[p]); for (let k = p + 1; k <= z; k++) path.lineTo(X[k], Y[k]); pen = z; } if (to === end) { if (pen !== end) path.moveTo(X[end], Y[end]); path.lineTo(x, y); } return path; };
+    const stroke = (path, colour, wide, how = 'source-over', faint = 1) => { g.globalCompositeOperation = how; g.globalAlpha = faint; g.strokeStyle = colour; g.lineWidth = wide; g.stroke(path); };
+    const dot = (colour, wide, how = 'source-over', faint = 1) => { g.globalCompositeOperation = how; g.globalAlpha = faint; g.fillStyle = colour; g.beginPath(); g.arc(x, y, wide, 0, 7); g.fill(); };
+    const pen = !still.matches && x > -10, ride = pen && rides[0] && shown > rides[0][0] && shown < rides[0][1], tip = pen && !ride, dark = end <= inkFrom; g.lineJoin = g.lineCap = 'round';
+    /* Ink where the canvas already holds a lit thing, chalk where it is still empty: the canvas itself tells the two apart, so
+       nothing is clipped or measured. The glow is two wide faint strokes under the chalk: a blur would cost every frame. */
+    if (top < kraft.t) { const path = trace(0, Math.min(end, inkFrom)), on = 'source-atop', under = 'destination-over'; stroke(path, INK, thick, on); if (tip && dark) dot(INK, thick * 2, on); stroke(path, CHALK, thick, under); if (tip && dark) { dot(CHALK, thick * 2, under); dot(CHALK, thick * 4.5, under, .22); } GLOW.forEach(([wide, faint]) => stroke(path, CHALK, thick * wide, under, faint)); g.globalCompositeOperation = under; flat(true); }
+    if (end > inkFrom && foot > kraft.t) { stroke(trace(inkFrom, end), INK, thick); if (tip) dot(INK, thick * 2); }
+    if (ride) { const s = W >= 900 ? 11 : 8, box = new Path2D(); box.rect(x - s, y - s, s * 2, s * 2); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = TAPE; g.fill(box); box.moveTo(x, y - s); box.lineTo(x, y + s); stroke(box, INK, thick * .8); }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
   let dpr = 1, asked = 0, last = 0, slow = true;
   function size() { dpr = Math.min(2, devicePixelRatio || 1); const w = Math.round(W * dpr), h = Math.round((innerHeight + SPARE * 2) * dpr); if (canvas.width !== w || canvas.height < h || canvas.height > h + 200 * dpr) { canvas.width = w; canvas.height = h; canvas.style.width = W + 'px'; canvas.style.height = h / dpr + 'px'; } }

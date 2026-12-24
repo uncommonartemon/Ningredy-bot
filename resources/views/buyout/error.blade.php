@@ -6,7 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $t['error'][$error]['title'] }}</title>
     <meta name="robots" content="noindex, nofollow">
-    <meta name="theme-color" content="#f6f4ee">
+    <meta name="theme-color" content="#0e1330">
+    <meta name="color-scheme" content="dark">
     <link rel="icon" href="{{ $icon }}" type="image/svg+xml">
     @vite('resources/buyout/app.js')
 </head>
