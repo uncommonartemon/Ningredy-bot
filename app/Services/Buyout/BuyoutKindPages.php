@@ -50,15 +50,44 @@ final class BuyoutKindPages
     }
 
     /**
+     * Where the form of a page is sent. When more is sent than PHP takes, every field is gone, and after a refusal the browser
+     * stands at this very address and not at the page's: so the address itself names the page and its language. It is made of
+     * the two alone and repeats nothing of the address asked for.
+     */
+    public static function sendTo(string $lang, ?string $key): string
+    {
+        return '/?'.http_build_query(array_filter(['lang' => $lang, 'page' => $key])).'#formular';
+    }
+
+    /**
+     * The address of the page that a form's address (sendTo) names, for whoever opens it instead of sending a form, or null
+     * for any other query. What else stands in the query is kept as it was written.
+     */
+    public static function plainOf(Request $request): ?string
+    {
+        $asked = array_filter(explode('&', (string) $request->server->get('QUERY_STRING')), fn (string $part): bool => $part !== '');
+        $rest = array_filter($asked, fn (string $part): bool => ! in_array(urldecode(explode('=', $part, 2)[0]), ['lang', 'page'], true));
+        if (count($rest) === count($asked)) {
+            return null;
+        }
+        $lang = $request->query('lang');
+
+        return self::path(in_array($lang, BuyoutSite::LANGUAGES, true) ? $lang : 'cs', self::listed($request->query('page')))
+            .($rest === [] ? '' : '?'.implode('&', $rest));
+    }
+
+    /**
      * The page a form was sent from, or null for the start page: the form names it, and it is believed only when it is in the
-     * list. When more was sent than PHP takes, every field is gone, and the page the browser came from tells it.
+     * list. With every field gone the address the form was sent to tells it, else the page the browser came from.
      */
     public static function of(Request $request): ?string
     {
         if ($request->request->count() > 0) {
-            $named = $request->input('page');
-
-            return is_string($named) && isset(self::PAGES[$named]) ? $named : null;
+            return self::listed($request->post('page'));
+        }
+        $named = self::listed($request->query('page'));
+        if ($named !== null) {
+            return $named;
         }
         $from = (string) parse_url((string) $request->headers->get('referer'), PHP_URL_PATH);
         foreach (self::keys() as $key) {
@@ -70,5 +99,10 @@ final class BuyoutKindPages
         }
 
         return null;
+    }
+
+    private static function listed(mixed $key): ?string
+    {
+        return is_string($key) && isset(self::PAGES[$key]) ? $key : null;
     }
 }
