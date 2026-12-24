@@ -86,6 +86,68 @@ class StorefrontHeadTest extends TestCase
         $this->get('/build/no-such-file.js')->assertNotFound()->assertDontSee('Errors/NotFound', false);
     }
 
+    public function test_a_product_page_asks_for_the_first_photo_of_its_gallery_with_the_page_itself(): void
+    {
+        $product = $this->product();
+        $this->photo($product, 'second.webp', 2);
+        $this->photo($product, 'first & main.webp', 1);
+
+        $response = $this->get("/products/{$product->slug}")->assertOk();
+        // The very string the gallery's first <img> is given: another spelling of it would be a second download.
+        $first = $response->viewData('page')['props']['product']['media'][0]['url'];
+        $this->assertSame("/storage/products/{$product->id}/first & main.webp", $first);
+        $this->assertSame([$first], $this->preloaded($response->getContent()));
+        // The photo is asked for early, not ahead of the scripts that draw the page: no priority on the line.
+        $this->assertStringNotContainsString('fetchpriority', $response->getContent());
+    }
+
+    public function test_the_photo_asked_for_with_the_page_is_that_of_the_offer_the_page_opens_with(): void
+    {
+        $product = $this->product();
+        $used = $product->variants()->create(['quantity' => 1, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'used', 'price' => 700,
+            'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true]);
+        $this->photo($product, 'shared.webp', 1);
+        $this->photo($product, 'scratch.webp', 2, $used->id);
+
+        // The main offer, though the other is cheaper; then the one the address asks for.
+        $this->assertSame(["/storage/products/{$product->id}/shared.webp"], $this->preloaded($this->get("/products/{$product->slug}")->getContent()));
+        $this->assertSame(["/storage/products/{$product->id}/scratch.webp"],
+            $this->preloaded($this->get("/products/{$product->slug}?variant={$used->id}")->getContent()));
+    }
+
+    public function test_a_page_with_no_photo_to_show_first_asks_for_none(): void
+    {
+        $bare = $this->product();
+        $this->assertSame([], $this->preloaded($this->get("/products/{$bare->slug}")->assertOk()->getContent()));
+
+        // The only photos are of another colour: the gallery is empty, and a photo it does not show is not loaded for nothing.
+        $product = $this->product();
+        $product->variants()->first()->update(['color' => 'Black']);
+        $silver = $product->variants()->create(['quantity' => 1, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'price' => 1100,
+            'color' => 'Silver', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true]);
+        $this->photo($product, 'silver.webp', 1, $silver->id);
+        $this->assertSame([], $this->preloaded($this->get("/products/{$product->slug}")->assertOk()->getContent()));
+
+        // Home, the catalog with that product's card in it, and the cart have no main photo.
+        foreach (['/', '/catalog', '/cart'] as $address) {
+            $this->assertSame([], $this->preloaded($this->get($address)->assertOk()->getContent()), $address);
+        }
+    }
+
+    /** @return list<string> the addresses of the pictures the page's head asks for ahead */
+    private function preloaded(string $html): array
+    {
+        preg_match_all('/<link rel="preload" as="image" href="([^"]*)"/', $html, $links);
+
+        return array_map(html_entity_decode(...), $links[1]);
+    }
+
+    private function photo(Product $product, string $name, int $order, ?int $variant = null): void
+    {
+        $product->media()->create(['product_variant_id' => $variant, 'type' => 'image', 'disk' => 'public', 'path' => "products/{$product->id}/{$name}",
+            'sort_order' => $order, 'is_primary' => $order === 1, 'verification_status' => 'manual']);
+    }
+
     private function product(array $attributes = []): Product
     {
         $category = Category::where('slug', 'laptops')->firstOrFail();

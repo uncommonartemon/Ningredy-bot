@@ -140,13 +140,15 @@ class ProductController extends Controller
         // shows: a link preview and a search result name the price the visitor then sees.
         $facts = SaidOnce::characteristics($having($opened), $product, $opened);
         $cover = OfferPhotos::of($product->media, $photosOf($opened))->first();
+        $cover = $cover ? $this->mediaUrl($cover) : null;
 
         return Inertia::render('Products/Show', $page)->withViewData('head', $head->product(
             $request, $product,
             // The photo of the offer the page opens with leads; the other photos follow, for the product's facts.
-            array_values(array_unique(array_filter([$cover ? $this->mediaUrl($cover) : null, ...$page['product']['media']->pluck('url')->all()]))),
+            array_values(array_unique(array_filter([$cover, ...$page['product']['media']->pluck('url')->all()]))),
             $opened?->price === null ? null : (float) $opened->price, $opened?->currency ?: 'CZK',
             ProductCardPayload::shown($facts, array_values((array) ($product->card_attribute_keys ?? []))),
+            $cover,
         ));
     }
 
