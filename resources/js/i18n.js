@@ -72,6 +72,7 @@ const messages = {
             warranty: 'Warranty', months: 'months', variant: 'Option', offer: 'Price and purchase', highlights: 'At a glance', allSpecs: 'All specifications',
             otherSpecs: 'Other', onPage: 'On this page', skip: 'Skip to product information', choose: 'Choose one', inReach: 'Price and cart', fullName: 'Full name',
             stockCount: 'In stock: {n} pcs', stockOther: '{state} · {n} pcs', stockLast: 'Last one in stock', soldOut: 'This product is out of stock.', similar: 'Similar products: {kind}',
+            more: 'More from the category: {kind}', wholeKind: 'The whole category',
             vat: { with: 'incl. VAT', without: 'excl. VAT' },
         },
         contact: {
@@ -204,6 +205,7 @@ const messages = {
             warranty: 'Záruka', months: 'měs.', variant: 'Varianta', offer: 'Cena a nákup', highlights: 'To nejdůležitější', allSpecs: 'Všechny specifikace',
             otherSpecs: 'Ostatní', onPage: 'Na této stránce', skip: 'Přejít k informacím o produktu', choose: 'Vyberte si', inReach: 'Cena a košík', fullName: 'Celý název',
             stockCount: 'Skladem {n} ks', stockOther: '{state} · {n} ks', stockLast: 'Skladem poslední kus', soldOut: 'Toto zboží není skladem.', similar: 'Podobné zboží: {kind}',
+            more: 'Další v kategorii {kind}', wholeKind: 'Celá kategorie',
             vat: { with: 's DPH', without: 'bez DPH' },
         },
         contact: {
@@ -336,6 +338,7 @@ const messages = {
             warranty: 'Гарантія', months: 'міс.', variant: 'Варіант', offer: 'Ціна й купівля', highlights: 'Коротко про головне', allSpecs: 'Усі характеристики',
             otherSpecs: 'Інше', onPage: 'На цій сторінці', skip: 'До інформації про товар', choose: 'Оберіть', inReach: 'Ціна та кошик', fullName: 'Повна назва',
             stockCount: 'У наявності {n} шт.', stockOther: '{state} · {n} шт.', stockLast: 'У наявності останній', soldOut: 'Цього товару немає в наявності.', similar: 'Схожі товари: {kind}',
+            more: 'Ще в категорії «{kind}»', wholeKind: 'Уся категорія',
             vat: { with: 'з ПДВ', without: 'без ПДВ' },
         },
         contact: {

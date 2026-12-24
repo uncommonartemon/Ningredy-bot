@@ -1,13 +1,12 @@
 <script setup>
 import { Head, InfiniteScroll, Link, router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import AccountLink from '../../Components/AccountLink.vue';
 import CatalogBar from '../../Components/CatalogBar.vue';
 import CatalogFilters from '../../Components/CatalogFilters.vue';
 import CatalogToolbar from '../../Components/CatalogToolbar.vue';
 import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
-import StoreContacts from '../../Components/StoreContacts.vue';
+import StoreFooter from '../../Components/StoreFooter.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import { factPlaces, nameLengths } from '../../cardFacts';
 import { pageHeading, stepBack } from '../../catalogTop';
@@ -285,8 +284,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
                 </section>
             </div>
         </div>
-        <StoreContacts />
-        <footer class="catalog-footer"><span>{{ t('catalog') }}</span><AccountLink /></footer>
+        <StoreFooter />
         <CatalogBar :shown="products.data.length" :total="products.total" :covered="mobileFiltersOpen" @leave="settled = true" />
     </main>
 </template>

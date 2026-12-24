@@ -67,8 +67,6 @@ const keys = (event) => {
             event.preventDefault(); first?.focus();
         }
     }
-    // The arrows turn the photos, not from the button of the cart below them.
-    if (event.target.closest?.('.buy-bar')) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         select(selected.value + (event.key === 'ArrowLeft' ? -1 : 1));
@@ -99,14 +97,10 @@ onBeforeUnmount(() => { if (isOpen.value) document.body.style.overflow = previou
         <div v-if="media.length > 1" ref="thumbnails" class="product-gallery__thumbs" :aria-label="labels.gallery">
             <button v-for="(image, index) in media" :key="image.id" type="button" :class="{ active: selected === index }" :aria-label="`${labels.photo} ${index + 1}`" :aria-pressed="selected === index" @click="select(index)"><img v-if="!failed.has(image.id)" :src="image.url" alt="" loading="lazy" @error="imageFailed(image.id)" /><span v-else>{{ index + 1 }}</span></button>
         </div>
-        <!-- What the page puts under the photos shares its place with the note about them, so neither moves the other. -->
-        <div v-if="current?.photo_notice || $slots.default" class="product-gallery__foot">
-            <aside v-if="current?.photo_notice" class="product-gallery__notice" aria-live="polite">
-                <p>{{ labels.notice }}<template v-if="current.photo_notice.source_model">: <strong>{{ current.photo_notice.source_model }}</strong></template>.</p>
-                <p v-for="line in noticeLines" :key="line">{{ line }}</p>
-            </aside>
-            <slot />
-        </div>
+        <aside v-if="current?.photo_notice" class="product-gallery__notice" aria-live="polite">
+            <p>{{ labels.notice }}<template v-if="current.photo_notice.source_model">: <strong>{{ current.photo_notice.source_model }}</strong></template>.</p>
+            <p v-for="line in noticeLines" :key="line">{{ line }}</p>
+        </aside>
         <dialog ref="dialog" class="product-lightbox" :aria-label="`${labels.gallery}: ${title}`" @close="afterClose" @keydown.stop="keys" @click="($event.target === dialog) && close()">
             <div class="product-lightbox__header"><div><span>{{ title }}</span><small>{{ labels.photo }} {{ selected + 1 }} / {{ media.length }}</small></div><button ref="closeButton" type="button" :aria-label="labels.close" @click="close">×</button></div>
             <div class="product-lightbox__image"><img v-if="current && !failed.has(current.id)" :src="current.url" :alt="current.alt || title" @error="imageFailed(current.id)" /><p v-else>{{ t('photoUnavailable') }}</p></div>

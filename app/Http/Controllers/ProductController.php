@@ -24,6 +24,9 @@ use Inertia\Response;
 
 class ProductController extends Controller
 {
+    /** How many other products of the kind the page offers under its own. */
+    private const int MORE = 4;
+
     public function __invoke(Product $product, Request $request, StorefrontHead $head): Response
     {
         // A product the storefront does not show - taken off sale, without a price, or without units - has no page
@@ -52,6 +55,9 @@ class ProductController extends Controller
         $own = $product->variants->mapWithKeys(fn (ProductVariant $variant): array => [$variant->id => $this->attributes($variant->attributes)])->all();
         // The characteristics the page has for an offer: the product's, and in place of any of them the offer's own.
         $having = fn (?ProductVariant $variant): array => array_values([...array_column($shared, null, 'key'), ...array_column($own[$variant?->id] ?? [], null, 'key')]);
+
+        // The offer the page opens with - the requested one, else the main one, else the cheapest, as Show.vue selects it.
+        $opened = $requested ?? $product->variants->firstWhere('is_default', true) ?? $product->variants->first();
 
         $page = [
             'product' => [
@@ -128,11 +134,10 @@ class ProductController extends Controller
             // Whether «similar goods» in stock would open on anything: asked only for a product somebody cannot buy, and
             // such a page exists only for one shown without units on purpose (`show_sold_out`, decision of 2026-12-23).
             'similar' => $product->variants->contains(fn (ProductVariant $variant): bool => ! $variant->isSellable()) && $this->hasSimilarInStock($product),
+            'more' => $this->more($product, (float) ($opened?->price ?? 0)),
         ];
-        // The offer the page opens with - the requested one, else the main one, else the cheapest, as Show.vue selects
-        // it - at its ordinary price, with its first photo and the characteristics its card shows: a link preview and a
-        // search result name the price the visitor then sees.
-        $opened = $requested ?? $product->variants->firstWhere('is_default', true) ?? $product->variants->first();
+        // The offer the page opens with, at its ordinary price, with its first photo and the characteristics its card
+        // shows: a link preview and a search result name the price the visitor then sees.
         $facts = SaidOnce::characteristics($having($opened), $product, $opened);
         $cover = OfferPhotos::of($product->media, $photosOf($opened))->first();
 
@@ -169,6 +174,28 @@ class ProductController extends Controller
         return $product->category !== null && Product::query()->visibleInCatalog()->whereKeyNot($product->id)
             ->whereIn('category_id', Category::treeIdsBySlug($product->category->slug))
             ->whereHas('variants', fn (Builder $variant): Builder => $variant->sellable()->where('stock_status', ProductVariant::IN_STOCK))->exists();
+    }
+
+    /**
+     * Other products of the same kind, the kinds under it included, as the catalog's own cards (decision of 2026-12-24):
+     * only those the storefront shows and that can be bought, the nearest first by the ordinary price their card shows.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function more(Product $product, float $price): array
+    {
+        if ($product->category === null) {
+            return [];
+        }
+        $cards = app(ProductCardPayload::class);
+
+        return Product::query()->visibleInCatalog()->whereKeyNot($product->id)
+            ->whereIn('category_id', Category::treeIdsBySlug($product->category->slug))
+            ->whereHas('variants', fn (Builder $variant): Builder => $variant->sellable())
+            ->withMin(['variants as catalog_price' => fn (Builder $variant): Builder => $variant->sellable()], 'price')
+            ->orderByRaw('ABS(catalog_price - ?)', [$price])->orderBy('id')->limit(self::MORE)
+            ->with(ProductCardPayload::relations())->get()
+            ->map(fn (Product $other): array => $cards->for($other, $other->variants->first()))->values()->all();
     }
 
     private function attributes($attributes): array

@@ -1,5 +1,6 @@
-/* Product detail shares the catalog palette. The document scrolls naturally;
-   the gallery stays beside the entire information column on larger screens. */
+/* Product detail shares the catalog palette. The document scrolls naturally. On a wide window the top of the page is the
+   photographs beside what decides the purchase, and the photographs stay in view while that part goes by; everything
+   after it takes the whole width of the page (decision of 2026-12-24). */
 .product-show { padding-bottom: 28px; }
 .product-show__breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 76px; padding: 18px 0; color: var(--muted); font-size: 13px; }
 .product-show__breadcrumb button { display: inline-flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; background: none; color: var(--text); }
@@ -7,7 +8,7 @@
 .product-show__breadcrumb button:hover > span { transform: translateX(-3px); }
 .product-show__breadcrumb a:hover { color: var(--accent); }
 .product-show__breadcrumb-model { overflow-wrap: anywhere; }
-.product-show__layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: 'gallery intro' 'gallery pricing' 'gallery information'; align-items: start; column-gap: clamp(28px, 4.5vw, 74px); max-width: 1360px; margin: 8px auto 64px; }
+.product-show__layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: 'gallery intro' 'gallery pricing' 'gallery information'; align-items: start; column-gap: clamp(28px, 4vw, 64px); margin: 8px 0 36px; }
 .product-show__intro { grid-area: intro; }
 .product-show__eyebrow { margin: 0 0 13px; color: var(--accent); font-size: 13px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
 .product-show h1 { margin: 0; font: 550 clamp(28px, 2.65vw, 40px)/1.14 var(--display); letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
@@ -24,11 +25,10 @@
 .product-show__information { grid-area: information; min-width: 0; }
 .product-show__information:focus, .product-show__section:focus { outline: none; }
 .product-show__offer { padding: 2px 24px 24px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; background: var(--panel); }
-.product-show__price > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
 .product-show__price > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
-.product-show__price strong { color: var(--accent); font: 600 clamp(27px, 2.7vw, 36px)/1.15 var(--display); letter-spacing: -.04em; }
+.product-show__price strong { color: var(--text); font: 650 clamp(34px, 3vw, 44px)/1.1 var(--display); letter-spacing: -.04em; }
 .product-show__price small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
-.product-show__price del { color: var(--muted); font-size: 14px; }
+.product-show__price del { color: var(--muted); font-size: 16px; }
 /* The offers of one model (decision of 2026-12-14), a row each: what tells it apart on the left; how many are left
    and its price on the right, in columns every row shares, so the prices line up. One line on a wide screen. */
 .product-show__variant-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 9px 12px; min-width: 0; margin: 24px 0 0; padding: 0; border: 0; }
@@ -58,48 +58,65 @@
 .product-show__sold-out a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--accent); font-weight: 650; }
 .product-show__sold-out a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .product-show__delivery { margin: 14px 0 0; color: #c9c9d6; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
-.product-show__highlights { padding: 28px 0; }
+.product-show__highlights { padding: 28px 0 0; }
 .product-show__section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
 .product-show__section-heading h2 { margin: 0; font: 550 21px/1.25 var(--display); letter-spacing: -.025em; }
-.product-show__section-heading button { flex-shrink: 0; border: 0; padding: 4px 0; color: var(--accent); background: none; font-size: 13px; }
-.product-show__section-heading button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.product-show__section-heading :is(button, a) { flex-shrink: 0; border: 0; padding: 4px 0; color: var(--accent); background: none; font-size: 13px; }
+.product-show__section-heading :is(button, a):hover { text-decoration: underline; text-underline-offset: 4px; }
 .product-show__highlights dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; margin: 0; }
 .product-show dt { color: var(--muted); font-size: 13px; }
 .product-show dd { margin: 6px 0 0; color: #ededf3; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .product-show dd small { font-size: inherit; }
 .product-show__highlights dl > div { padding-left: 13px; border-left: 2px solid var(--line); }
 /* The ways to write or call about this product, under the button they are the other choice to (decision of 2026-12-23):
-   outlines, because the panel has one main button already. */
-.product-show__contact { display: grid; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.product-show__contact p { margin: 0; color: #c9c9d6; font-size: 14px; }
-.product-show__contact-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.product-show__contact-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid #444454; border-radius: 10px; font-size: 14px; font-weight: 650; transition: border-color .2s, background-color .2s; }
-.product-show__contact-links a:hover { border-color: var(--line-bright); background: var(--panel-soft); }
-/* The line above the jumps between sections never sits on the frame of the block before it. */
-.product-show__offer + .product-show__section-nav { margin-top: 24px; }
-.product-show__section-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+   a quiet line of words, because the panel has one button (decision of 2026-12-24). */
+.product-show__contact { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 10px; color: var(--muted); font-size: 14px; }
+.product-show__contact p { margin: 0; }
+.product-show__contact-links { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.product-show__contact-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-hover); text-underline-offset: 5px; transition: text-decoration-color .2s; }
+.product-show__contact-links a:hover { text-decoration-color: var(--accent); }
+.product-show__section-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .product-show__section-nav button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; color: #c9c9d6; background: var(--panel); font-size: 13px; }
 .product-show__section-nav button span { color: var(--accent); }
 .product-show__section-nav button:hover { color: var(--text); border-color: #79798d; }
-.product-show__section { padding: 30px 0; scroll-margin-top: 28px; }
-.product-show__section + .product-show__section { border-top: 1px solid var(--line); }
-.product-show__description { color: #bdbdcc; font-size: 14px; line-height: 1.85; overflow-wrap: anywhere; }
+.product-show__section { min-width: 0; padding: 34px 0; scroll-margin-top: 28px; }
+.product-show__section + .product-show__section, .product-show__sections + .product-show__section { border-top: 1px solid var(--line); }
+/* What the product is, and beside it from 1024 px what it is called in codes; the whole list under both. */
+@media (min-width: 1024px) {
+    .product-show__sections--beside { display: grid; grid-template-areas: 'text codes' 'facts facts'; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+    .product-show__sections--beside #product-description { grid-area: text; }
+    .product-show__sections--beside #product-details { grid-area: codes; border-top: 0; }
+    .product-show__sections--beside #product-specifications { grid-area: facts; }
+    .product-show__sections:not(.product-show__sections--beside) #product-details dl { max-width: calc(50% - 16px); }
+}
+@media (min-width: 1700px) { .product-show__sections--beside { grid-template-areas: 'text text codes' 'facts facts facts'; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* About 72 characters of this face: its zero, which `ch` counts by, is wider than its letters. */
+.product-show__description { max-width: 66ch; color: #c9c9d6; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
 .product-show__description p { margin: 0 0 16px; white-space: pre-line; }
 .product-show__description p:last-child { margin: 0; }
 .product-show__attribute-count { padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 13px; }
 .product-show__specs { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.product-show__spec-group + .product-show__spec-group { margin-top: 24px; }
+/* The groups flow down two columns and, on a very wide window, three; a group is never cut between two. A list that is one
+   group has nothing to flow, so its rows do. */
+.product-show__spec-group { padding-bottom: 26px; break-inside: avoid; }
+.product-show__spec-group:last-child { padding-bottom: 0; }
+@media (min-width: 1024px) {
+    .product-show__spec-groups { columns: 2; column-gap: 32px; }
+    .product-show__spec-groups--single .product-show__spec-group { break-inside: auto; }
+    .product-show__spec-groups--single .product-show__specs > div { break-inside: avoid; }
+}
+@media (min-width: 1700px) { .product-show__spec-groups:not(.product-show__spec-groups--single, :not(:has(> :nth-child(3)))) { columns: 3; } }
 .product-show__spec-group h3 { margin: 0 0 12px; padding-left: 12px; border-left: 3px solid var(--accent); color: var(--text); font: 600 15px/1.5 var(--display); overflow-wrap: anywhere; }
-.product-show__specs > div { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 20px; padding: 13px 16px; }
+.product-show__specs > div { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 16px; padding: 13px 16px; }
 .product-show__specs > div:nth-child(odd) { background: var(--panel); }
 .product-show__specs > div + div { border-top: 1px solid rgba(48,48,70,.55); }
 .product-show__specs dt { line-height: 1.65; overflow-wrap: anywhere; }
 .product-show__specs dd { margin: 0; font-size: 13px; }
 
 .product-show__gallery { grid-area: gallery; position: sticky; top: 24px; align-self: start; min-width: 0; }
-.product-gallery__frame { position: relative; height: min(580px, calc(100svh - 256px)); min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: #f4f4f6; overflow: hidden; }
+.product-gallery__frame { position: relative; height: min(580px, calc(100svh - 210px)); min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: var(--plate); overflow: hidden; }
 .product-gallery__swiper { position: absolute; inset: 0; width: 100%; height: 100%; }
-.product-gallery__image { position: absolute; inset: 0; width: 100%; height: 100%; padding: clamp(14px, 2.2vw, 34px); border: 0; background: #f4f4f6; cursor: zoom-in !important; }
+.product-gallery__image { position: absolute; inset: 0; width: 100%; height: 100%; padding: clamp(14px, 2.2vw, 34px); border: 0; background: var(--plate); cursor: zoom-in !important; }
 .product-gallery__image img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; -webkit-user-drag: none; user-select: none; }
 .product-gallery__image:focus-visible { outline-offset: -6px !important; outline-color: #16694f !important; }
 .product-gallery__expand { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 11px; border: 1px solid #d4d4df; border-radius: 50%; color: #24242d; background: #ffffffed; transition: background .2s, transform .2s; }
@@ -107,13 +124,8 @@
 .product-gallery__expand svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .product-gallery__controls { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 16px 0 13px; }
 .product-gallery__caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px; font-size: 13px; }
-/* Under the photos: the note about them and, while the price is off the screen, the line with the price and the button.
-   Both lie in one place that is always as tall as the taller, so nothing moves when the line comes. */
-.product-gallery__foot { display: grid; align-items: start; margin-top: 14px; }
-.product-gallery__foot > * { grid-area: 1 / 1; min-width: 0; }
-.product-gallery__notice { transition: opacity .2s; }
-.product-lightbox .product-gallery__notice { margin-top: 14px; }
-.product-gallery__notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+/* Under the photos: the note about them. */
+.product-gallery__notice { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .product-gallery__notice p { margin: 0; }
 .product-gallery__notice p + p { margin-top: 4px; }
 .product-gallery__count { color: var(--accent); font-family: var(--display); font-variant-numeric: tabular-nums; font-size: 13px; }
@@ -124,7 +136,7 @@
 .product-gallery__arrows button:hover:not(:disabled) { border-color: var(--accent); background: #21302e; }
 .product-gallery button:disabled { cursor: default; opacity: .3; }
 .product-gallery__thumbs { position: relative; display: flex; gap: 9px; overflow-x: auto; padding: 4px 4px 10px; margin: -4px; scrollbar-width: thin; scrollbar-color: #4c4c60 transparent; }
-.product-gallery__thumbs button { flex: 0 0 76px; height: 62px; padding: 5px; border: 2px solid transparent; border-radius: 9px; background: #f4f4f6; color: #343441; transition: border-color .2s, opacity .2s; }
+.product-gallery__thumbs button { flex: 0 0 76px; height: 62px; padding: 5px; border: 2px solid transparent; border-radius: 9px; background: var(--plate); color: #343441; transition: border-color .2s, opacity .2s; }
 .product-gallery__thumbs button.active { border-color: var(--accent); box-shadow: 0 0 0 2px #16161b inset, 0 0 0 1px var(--accent); }
 .product-gallery__thumbs button:hover { border-color: #a1a1b2; }
 .product-gallery__thumbs img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; -webkit-user-drag: none; }
@@ -139,42 +151,38 @@
 .product-lightbox__header span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .product-lightbox__header small { display: block; margin-top: 4px; color: #aaaab9; font-size: 13px; }
 .product-lightbox__header button { flex-shrink: 0; width: 44px; height: 44px; border: 1px solid #424251; border-radius: 10px; background: #252530; color: #f5f5f7; font-size: 28px; }
-.product-lightbox__image { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: #f4f4f6; color: #696979; }
+.product-lightbox__image { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--plate); color: #696979; }
 .product-lightbox__image img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; mix-blend-mode: multiply; }
 .product-lightbox__controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .product-lightbox__controls button { display: flex; gap: 14px; align-items: center; min-height: 44px; padding: 10px 14px; border: 1px solid #424251; border-radius: 8px; color: #80ffdb; background: #1d1d25; }
 .product-lightbox button:hover:not(:disabled) { border-color: #80ffdb; }
-.buy-bar { z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; padding: 11px 11px 11px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); opacity: 0; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
-.buy-bar--shown { opacity: 1; visibility: visible; transition: opacity .26s ease, transform .42s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
-.buy-bar__what { display: grid; justify-items: start; gap: 4px; margin: 0; }
+/* The price and the button in reach, at the foot of the window in the manner of the catalog's bar. The page keeps a place
+   for it at its very end, and what the keyboard reaches stops above it. When it is shown is said in goneAbove.js. */
+.buy-bar { position: fixed; z-index: 55; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; max-width: 760px; margin: 0 auto; padding: 8px 8px 8px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 14px 40px #00000073; opacity: 0; visibility: hidden; transform: translateY(18px); transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
+.buy-bar--shown { opacity: 1; visibility: visible; transform: none; transition: opacity .26s ease, transform .42s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
+.buy-bar__what { display: flex; align-items: center; gap: 12px; min-width: 0; margin: 0; }
 .buy-bar__what strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.buy-bar__what .condition-mark { padding: 1px 7px; }
-.buy-bar__price { color: var(--text); font: 600 20px/1.2 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
-@media (min-width: 901px) and (min-height: 501px) { .product-gallery__foot:has(.buy-bar--shown) .product-gallery__notice { opacity: 0; } }
-/* No room beside the text: the bar at the foot of the window, in the manner of the catalog's. The page keeps a place for
-   it at its very end, and what the keyboard reaches stops above it. The same windows are named in goneAbove.js
-   (NARROW_BAR): there the bar is shown whenever the button is off the screen. */
-@media (max-width: 900px), (max-height: 500px) {
-    .buy-bar { position: fixed; z-index: 55; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; grid-template-columns: minmax(0, 1fr) auto; max-width: 656px; margin: 0 auto; padding: 8px 8px 8px 18px; box-shadow: 0 14px 40px #00000073; transform: translateY(18px); }
-    .buy-bar--shown { transform: none; }
+.buy-bar__what .condition-mark { flex-shrink: 0; padding: 1px 7px; }
+.product-show:has(.buy-bar) { padding-bottom: 96px; }
+.product-show:has(.buy-bar) :is(a, button) { scroll-margin-bottom: 92px; }
+.buy-bar__price { color: var(--text); font: 600 20px/1.2 var(--display); letter-spacing: -.02em; white-space: nowrap; }
+@media (max-width: 1023px), (max-height: 500px) {
+    .buy-bar { grid-template-columns: minmax(0, 1fr) auto; max-width: 656px; }
     .buy-bar__what { display: none; }
-    .product-show:has(.buy-bar) { padding-bottom: 96px; }
-    .product-show:has(.buy-bar) :is(a, button) { scroll-margin-bottom: 92px; }
 }
-@media (min-width: 901px) and (max-height: 500px) { .product-show__gallery { position: static; } }
-@media (max-width: 1100px) { .product-show__layout { column-gap: 28px; } .product-show__pricing { padding: 20px 20px 0; } .product-show__offer { padding: 2px 20px 20px; } }
-@media (max-width: 900px) {
-    .product-show__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: 'intro' 'pricing' 'gallery' 'information'; max-width: 680px; }
+@media (min-width: 1024px) and (max-height: 500px) { .product-show__gallery { position: static; } }
+@media (max-width: 1140px) { .product-show__layout { column-gap: 28px; } .product-show__pricing { padding: 20px 20px 0; } .product-show__offer { padding: 2px 20px 20px; } }
+@media (max-width: 1023px) {
+    .product-show__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: 'intro' 'pricing' 'gallery' 'information'; max-width: 760px; margin-inline: auto; }
     .product-show__pricing { margin: 20px 0 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); border-radius: 14px; }
     .product-show__information { margin-top: 20px; }
     /* The price's panel stands above the photo; under it the button and what belongs to it need no frame of their own. */
     .product-show__offer { padding: 0; border: 0; background: none; }
     .product-show__offer > :first-child, .product-show__buy:first-child > * { margin-top: 0; }
     .product-show__offer-meta:first-child { padding-top: 0; border-top: 0; }
-    .product-gallery__foot:not(:has(.product-gallery__notice)) { margin-top: 0; }
     /* A finger's targets. */
     .product-gallery__arrows button { width: 44px; height: 44px; }
-    .product-show__section-heading button { min-height: 44px; }
+    .product-show__section-heading :is(button, a) { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
     .product-show__breadcrumb button { min-height: 44px; }
     .product-show__breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
     .product-show__gallery { position: static; }
@@ -196,7 +204,6 @@
     .product-show__name-more[aria-expanded='true'] span { transform: rotate(180deg); }
     .product-show__pricing { margin: 14px 0 16px; padding: 14px 16px; }
     .product-show__state { margin-bottom: 10px; }
-    .product-show__price > span { display: none; }
     .product-show__price > div { gap: 4px 12px; }
     .product-show__eyebrow { font-size: 13px; margin-bottom: 10px; }
     .product-gallery__frame { border-radius: 14px; }
@@ -204,7 +211,6 @@
     .product-gallery__expand { right: 10px; bottom: 10px; }
     .product-gallery__thumbs button { flex-basis: 65px; height: 54px; }
     .product-gallery__hint { display: none; }
-    .product-show__price strong { font-size: 30px; }
     /* A narrow row keeps the price at its top right, with how many are left under it. */
     .product-show__variant-picker { grid-template-columns: minmax(0, 1fr) auto auto; }
     .product-show__variant-picker label { grid-template-rows: auto 1fr; }
@@ -212,7 +218,7 @@
     .product-show__variant-price { grid-column: 2; grid-row: 1; }
     .product-show__variant-stock { grid-column: 2; grid-row: 2; align-self: start; }
     .product-show__variant-check { grid-column: 3; grid-row: 1 / span 2; }
-    .product-show__highlights { padding: 26px 0; }
+    .product-show__highlights { padding: 26px 0 0; }
     .product-show__highlights dl { gap: 18px 16px; }
     .product-show__highlights dl > :nth-child(n + 7) { display: none; }
     .product-show__highlights dd { font-size: 13px; }
@@ -221,9 +227,13 @@
     .product-show__section-nav { gap: 6px; }
     .product-show__section-nav button { gap: 8px; padding: 9px 10px; font-size: 13px; }
     .product-show__specs > div { gap: 14px; padding: 12px; }
-    .product-show__specs dt { font-size: 13px; }
     .product-lightbox { width: calc(100vw - 16px); height: calc(100svh - 16px); padding: 12px; border-radius: 12px; }
     .product-lightbox__controls button span { display: none; }
     .product-lightbox__controls button { min-width: 50px; justify-content: center; font-size: 20px; }
+}
+/* The name of a fact stands above its value: side by side, half of the names broke into two lines. */
+@media (max-width: 480px) {
+    .product-show__specs > div { grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 9px 14px 10px; }
+    .product-show__specs dd { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .product-show__intro, .product-gallery__frame { animation: none; } .product-gallery .swiper-wrapper { transition-duration: 0ms !important; } }

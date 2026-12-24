@@ -1,14 +1,48 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import { computed, onMounted, ref, watch } from 'vue';
+import CategoryIcon from './CategoryIcon.vue';
 import { useI18n } from '../i18n';
+
+// A product's photograph on a card (decision of 2026-12-24). Until it has arrived its place is a quiet dark ground with
+// the icon of its kind, never an empty white box; then the light plate comes in together with the photograph on it. The
+// place has its shape from the card, so nothing moves when the picture comes.
 const props = defineProps({ product: { type: Object, required: true }, title: { type: String, default: '' } });
-const imageFailed = ref(false);
 const { t } = useI18n();
-watch(() => props.product.image, () => { imageFailed.value = false; });
+const page = usePage();
+const picture = ref(null);
+const failed = ref(false);
+const loaded = ref(false);
+// A picture the browser has already is there at once, without a fade.
+const atOnce = ref(false);
+const missing = computed(() => !props.product.image || failed.value);
+const icons = computed(() => {
+    const slug = props.product.category?.slug;
+    return page.props.board?.kinds?.find((kind) => kind.slug === slug)?.icons || [slug];
+});
+const seen = () => {
+    if (!picture.value?.complete || !picture.value.naturalWidth) return;
+    atOnce.value = true;
+    loaded.value = true;
+};
+// The plate comes in with a photograph that is ready to be drawn: one that has only arrived would leave it white for a moment.
+const show = async () => {
+    const shown = props.product.image;
+    try { await picture.value?.decode(); } catch { /* It is drawn as soon as it can be. */ }
+    if (shown === props.product.image) loaded.value = true;
+};
+onMounted(seen);
+watch(() => props.product.image, () => {
+    failed.value = false;
+    loaded.value = false;
+    atOnce.value = false;
+});
 </script>
 <template>
-    <div class="product-visual" :class="{ 'product-visual--missing': !product.image || imageFailed }">
-        <img v-if="product.image && !imageFailed" :src="product.image" :alt="title || product.title" loading="lazy" decoding="async" @error="imageFailed = true" />
-        <div v-else class="product-visual__placeholder"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="4" /><circle cx="17" cy="19" r="3" /><path d="m7 34 11-10 8 7 7-6 9 9" /></svg><span>{{ t('photoUnavailable') }}</span></div>
+    <div class="product-visual" :class="{ 'product-visual--missing': missing, 'product-visual--loaded': loaded && !missing, 'product-visual--at-once': atOnce }">
+        <div class="product-visual__ground"><CategoryIcon :names="icons" /><span v-if="missing">{{ t('photoUnavailable') }}</span></div>
+        <div v-if="!missing" class="product-visual__plate">
+            <img ref="picture" :src="product.image" :alt="title || product.title" loading="lazy" decoding="async" @load="show" @error="failed = true" />
+        </div>
     </div>
 </template>
