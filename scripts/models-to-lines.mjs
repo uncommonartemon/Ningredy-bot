@@ -17,11 +17,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // What is drawn, from which script. `space` says how a part is placed in the page's space:
-//   laptop  the laptop's own space, 1 unit = 100 mm, the deck's top at 0 (the page's laptopWire.js)
+//   laptop  the laptop's own space, 1 unit = 100 mm, every part where its model has it
 //   own     each part centred on itself and sized to `span` units across (the parts in flight)
 const SETS = [
     { name: 'LAPTOP', script: 'resources/models/laptop.sculta', space: 'laptop' },
     { name: 'PARTS', script: 'resources/models/parts.sculta', space: 'own', span: 2.4 },
+    { name: 'FIGURES', script: 'resources/models/figures.sculta', space: 'laptop' },
 ];
 // Faces meeting at less than this many degrees are one surface: a curve drawn as a few facets
 // keeps its outline, not the lines between its facets.

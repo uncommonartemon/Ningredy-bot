@@ -6,26 +6,25 @@ import Lenis from 'lenis';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CatalogDock from './CatalogDock.vue';
 import HomeRail from './HomeRail.vue';
-import LaptopWire from './LaptopWire.vue';
+import LineScene from './LineScene.vue';
 import AccountLink from '../AccountLink.vue';
 import DecodeText from '../DecodeText.vue';
 import StoreContacts from '../StoreContacts.vue';
 import { LIGHT } from '../../homeLight';
 import { useI18n } from '../../i18n';
-import { fitIn } from '../../laptopWire';
-import { OPEN, showPlaces, standAt } from '../../laptopShow';
+import { showActs, stillFigures } from '../../lineShow';
 import { usePrice } from '../../price';
 import '../../../css/home.css';
 
 // The start page below its first screen (decisions of 2026-11-23, 2026-11-25 and 2026-11-27): a scene tied to the
-// scroll whose one job is to open the catalog, and its hook is the price. A laptop drawn in lines
-// stays behind the page; scrolling opens it, takes it apart and closes it again. Every number and
+// scroll whose one job is to open the catalog, and its hook is the price. Every number and
 // price shown comes from the catalog as it is; nothing is promised that the shop did not decide.
-// Around the laptop the page has depth (decision of 2026-11-28): registration marks far behind,
-// loose parts in flight at their own pace, a rail beside the page that follows the scroll, and a
-// scroll that glides under a mouse wheel. All of it is tied to the scroll; nothing runs by itself.
-// The laptop is a background and its coming apart is what there is to watch (decision of 2026-12-24): nothing of the page is
-// laid onto it, and two stretches of the page are left to it alone (resources/js/laptopShow.js).
+// One scene of lines runs behind all of it (decision of 2026-12-24; resources/js/lineShow.js): the scroll draws a laptop,
+// takes it apart and turns its lines into one figure for every part of the page, and back into the laptop. The page keeps a
+// place for each figure beside or over its text; where words cross the scene they have a quiet ground of their own
+// (`--veil` in home.css). The letters of the big words take part: they settle, slide and lean with the scroll.
+// Around it the page has depth (decision of 2026-11-28): registration marks far behind, a rail beside the page that follows
+// the scroll, and a scroll that glides under a mouse wheel. All of it is tied to the scroll; nothing runs by itself.
 // Until 2026-12-23 this was the whole page. Now a screen of things to press stands above it (FirstScreen.vue), and this
 // part is fetched and drawn after it. Its scroll is counted from `lead`, the scroll at which its own first scene stands
 // where it stood when it was the top of the page: under the header.
@@ -68,6 +67,8 @@ const catalogUrl = (query) => `/catalog?${new URLSearchParams(query)}`;
 // "from 390 Kč" wherever the catalog has prices; nothing at all where it has none.
 const fromPrice = (lowest) => (lowest ? `${t('from')} ${formatPrice(lowest.price, lowest.currency)}` : null);
 const words = computed(() => t('home.words', []));
+// A big word in letters, each of which moves by itself. One letter with its mark is one letter.
+const lettersOf = (word) => [...word.normalize('NFC')];
 const manifesto = computed(() => t('home.manifesto').split(' '));
 const catalogNote = computed(() => (props.stats.products
     ? [productCount(props.stats.products), fromPrice(props.stats.lowest)].filter(Boolean).join(' · ')
@@ -145,8 +146,8 @@ const findLead = () => {
     lead = root.value.getBoundingClientRect().top + window.scrollY - header;
 };
 const liftAt = (scroll) => (lead - scroll) / window.innerHeight;
-// Where the page leaves the laptop room, in the window's pixels: by the first scene's words once that scene stands under the
-// header, beside the text about the shop, and on its own stretch of the page. On a narrow window the first scene keeps a
+// Where the page leaves the scene room, in the window's pixels: by the first scene's words once that scene stands under the
+// header, beside the text about the shop, on a stretch of the page of its own, over the words of a way, and beside a short one. On a narrow window the first scene keeps a
 // place for it under the words (`.hero__room`), and the text has nothing beside it. The first scene is measured by its
 // layout, not by where its lines and its foot stand at the moment: the scroll has moved those.
 const roomsOf = (wide) => {
@@ -157,15 +158,19 @@ const roomsOf = (wide) => {
     const alone = space(wide ? page.left : 8, header + margin, wide ? page.right : across - 8, down - margin);
     if (!wide) {
         const slot = find('.hero__room');
-        return { rest: space(page.left, header + slot.offsetTop, page.right, header + slot.offsetTop + slot.offsetHeight), beside: alone, stage: alone };
+        const over = space(8, header + 4, across - 8, down * 0.58);
+        return { rest: space(page.left, header + slot.offsetTop, page.right, header + slot.offsetTop + slot.offsetHeight), beside: alone, stage: alone, over, corner: over };
     }
     const words = page.left + Math.max(...[...root.value.querySelectorAll('.hero__word-inner')].map((line) => line.offsetWidth));
 
     return {
         // The frame of the lid is a line and may pass behind the ends of the words.
-        rest: space(words - across * 0.06, header + margin * 0.5, page.right, header + find('.hero__foot').offsetTop + margin),
-        beside: space(find('.manifesto p').getBoundingClientRect().right - across * 0.02, header + margin, page.right, down - margin),
+        rest: space(words - across * 0.09, header + margin * 0.5, page.right, header + find('.hero__foot').offsetTop + margin),
+        beside: space(find('.manifesto p').getBoundingClientRect().right - across * 0.12, header + margin, page.right, down - margin),
         stage: alone,
+        over: space(page.left, header, page.right, down * 0.64),
+        // The word of this way is short and stands at the right: the figure has the left and may pass behind the word's edge.
+        corner: space(page.left, header, page.left + page.width * 0.7, down * 0.76),
     };
 };
 onMounted(async () => {
@@ -174,9 +179,7 @@ onMounted(async () => {
     if (!root.value) return;
     const scope = root.value;
     findLead();
-    const pose = wire.value.pose;
-    const field = wire.value.field;
-    const render = wire.value.render;
+    const { show, render } = wire.value;
     const find = (selector) => scope.querySelector(selector);
     fitPoster();
     fittedWidth = window.innerWidth;
@@ -185,8 +188,10 @@ onMounted(async () => {
     window.addEventListener('resize', onResize);
 
     dock.value.between(find('.hero'), find('.outro__link'));
-    threshold = new IntersectionObserver(([entry]) => {
-        away.value = !entry.isIntersecting;
+    // A busy browser hands over several changes at once, the oldest first: only the last of them says where the page is now.
+    // Read by the first, a quick way down left the scene hidden for as long as the visitor stayed below.
+    threshold = new IntersectionObserver((entries) => {
+        away.value = !entries.at(-1).isIntersecting;
         wire.value?.rest(away.value);
     }, { rootMargin: '0px 0px -1px' });
     threshold.observe(scope);
@@ -195,25 +200,28 @@ onMounted(async () => {
     // `any` is always true: a page where nothing else is - a phone that asked for less motion - would not be set up at all.
     media.add({ any: 'all', motion: '(prefers-reduced-motion: no-preference)', wide: '(min-width: 900px)', mouse: '(hover: hover) and (pointer: fine)' }, (context) => {
         const { motion, wide, mouse } = context.conditions;
-        Object.assign(pose, { open: OPEN, close: 0, fade: 1, lift: liftAt(window.scrollY), lookX: 0, lookY: 0 });
-        Object.assign(field, { scroll: 0, max: 1, power: 0, parts: true });
+        Object.assign(show, { acts: [], figures: null, plain: !wide, scroll: 0, lift: 0, lookX: 0, lookY: 0 });
+        const placeOf = (element) => {
+            const { top, bottom } = element.getBoundingClientRect();
+            return { top: top + window.scrollY, bottom: bottom + window.scrollY };
+        };
         if (!motion) {
-            // A still page: the laptop stands taken apart, a drawing in the first scene, on its marks; nothing flies, because
-            // nothing may follow the scroll. It is part of the scene and passes with it.
+            // A still page: one figure stands drawn at each part of it and passes with that part; nothing flies or turns.
             entered.value = true;
-            Object.assign(pose, { explode: 1, yaw: -0.42, pitch: 0.34, alpha: 0.9 });
-            Object.assign(field, { power: 0.6, parts: false });
             restand = () => {
                 findLead();
-                Object.assign(pose, fitIn(pose, roomsOf(wide).rest));
+                const parts = { hero: find('.hero'), stage: find('.stage--apart'), brands: find('.brands'), outro: find('.outro') };
+                show.figures = stillFigures({
+                    wide, header, width: document.documentElement.clientWidth, height: window.innerHeight, rooms: roomsOf(wide),
+                    ...Object.fromEntries(Object.entries(parts).map(([name, element]) => [name, element && placeOf(element)])),
+                    ways: gsap.utils.toArray('.way', scope).map((way) => ({ key: way.dataset.way, ...placeOf(way) })),
+                });
+                show.scroll = window.scrollY;
                 render();
             };
             restand();
             const pass = () => {
-                findLead();
-                const lift = gsap.utils.clamp(-1.5, 1.5, liftAt(window.scrollY));
-                if (lift === pose.lift) return;
-                pose.lift = lift;
+                show.scroll = window.scrollY;
                 render();
             };
             window.addEventListener('scroll', pass, { passive: true });
@@ -241,47 +249,47 @@ onMounted(async () => {
         // The glide already eases the scroll; easing each scene again on top of it would smear them.
         const scrub = (seconds) => (glide ? true : seconds);
 
-        // The one entrance: the lid opens while the three lines rise into place and the depth comes up. It waits for the
-        // scene to come into view.
-        pose.open = 0;
-        pose.fade = 0;
-        const entrance = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' }, onUpdate: render })
-            .to(pose, { fade: 1, duration: 0.6 }, 0)
-            .to(field, { power: 1, duration: 1.4, ease: 'power2.out' }, 0.2)
-            .to(pose, { open: OPEN, duration: 1.5, ease: 'power2.inOut' }, 0.05)
-            .from('.hero__word-inner', { yPercent: 108, duration: 0.9, stagger: 0.1 }, 0.05)
-            .from('.hero__foot > *', { autoAlpha: 0, y: 18, duration: 0.5, stagger: 0.08 }, 0.6);
+        // The one entrance: the three lines rise into place letter by letter, once, when the scene comes into view. The laptop
+        // beside them is drawn by the scroll.
+        const entrance = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } });
+        gsap.utils.toArray('.hero__word-inner', scope).forEach((word, index) => {
+            entrance.from(word.children, { yPercent: 115, duration: 0.7, stagger: 0.028 }, 0.05 + index * 0.1);
+        });
+        entrance.from('.hero__foot > *', { autoAlpha: 0, y: 18, duration: 0.5, stagger: 0.08 }, 0.5);
 
         ScrollTrigger.create({ trigger: '.hero', start: 'top 72%', once: true, onEnter: () => { entered.value = true; entrance.play(); } });
 
         // From here on the scroll is the clock. No scene holds the page in place: every section is
         // passed like any other, so each one below is measured where it stands.
-        // The depth follows the scroll over the whole page: the parts in flight, the marks behind
-        // them, the rail beside the page, and a slight lean of the poster words with the scroll's speed.
+        // The scene follows the scroll over the whole page, and with it the marks behind
+        // it, the rail beside the page, and a lean of the poster words with the scroll's speed.
         let tapeLoop = 0;
         const runTape = () => {
-            if (tapeRun.value && tapeLoop > 0) tapeRun.value.style.transform = `translate3d(0, ${(((field.scroll * 0.5) % tapeLoop) - tapeLoop).toFixed(1)}px, 0)`;
+            if (tapeRun.value && tapeLoop > 0) tapeRun.value.style.transform = `translate3d(0, ${(((show.scroll * 0.5) % tapeLoop) - tapeLoop).toFixed(1)}px, 0)`;
         };
-        // The laptop's places in the scroll, measured with the page: where it is follows from the scroll alone.
-        let places = [];
+        // The acts' places in the scroll, measured with the page: what is drawn follows from the scroll alone.
         const measure = () => {
             findLead();
-            const stretch = (selector) => {
-                const { top, bottom } = find(selector).getBoundingClientRect();
-                return { top: top + window.scrollY - lead, bottom: bottom + window.scrollY - lead };
+            const stretch = (target) => {
+                const { top, bottom } = placeOf(target);
+                return { top: top - lead, bottom: bottom - lead };
             };
-            field.scroll = window.scrollY - lead;
-            field.max = Math.max(1, ScrollTrigger.maxScroll(window) - lead);
-            pose.lift = Math.max(0, liftAt(window.scrollY));
-            rail.value?.measure(gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY - lead), field.max, Math.max(0, field.scroll));
+            const max = Math.max(1, ScrollTrigger.maxScroll(window) - lead);
+            show.scroll = window.scrollY - lead;
+            show.lift = Math.max(0, liftAt(window.scrollY));
+            rail.value?.measure(gsap.utils.toArray(':scope > section', scope).map((section) => section.getBoundingClientRect().top + window.scrollY - lead), max, Math.max(0, show.scroll));
             tapeLoop = tapeRun.value ? tapeRun.value.scrollHeight / 2 : 0;
-            places = showPlaces({ wide, header, height: window.innerHeight, max: field.max, manifesto: stretch('.manifesto'), stage: stretch('.stage--apart'), ways: stretch(find('.ways') ? '.ways' : '.stage--foot'), foot: stretch('.stage--foot'), outro: stretch('.outro'), rooms: roomsOf(wide) });
-            standAt(places, field.scroll, pose);
+            show.acts = showActs({
+                wide, header, width: document.documentElement.clientWidth, height: window.innerHeight, max, rooms: roomsOf(wide),
+                manifesto: stretch(find('.manifesto')), stage: stretch(find('.stage--apart')), foot: stretch(find('.stage--foot')), outro: stretch(find('.outro')),
+                ways: gsap.utils.toArray('.way', scope).map((way) => ({ key: way.dataset.way, ...stretch(way) })), brands: find('.brands') && stretch(find('.brands')),
+            });
+            wire.value.prepare();
             runTape();
             render();
         };
         // Only the words on the screen lean; one that leaves it straightens up.
-        const leaning = gsap.utils.toArray('.way__word, .outro__link > span', scope).map((word) => {
+        const leaning = gsap.utils.toArray('.way__word, .brands__line, .outro__link > span', scope).map((word) => {
             const lean = gsap.quickTo(word, 'skewY', { duration: 0.6, ease: 'power3.out' });
             const straighten = () => lean(0);
             return { lean, seen: ScrollTrigger.create({ trigger: word, start: 'top bottom', end: 'bottom top', onLeave: straighten, onLeaveBack: straighten }) };
@@ -290,11 +298,10 @@ onMounted(async () => {
         const settle = () => leanAll(0);
         ScrollTrigger.create({ start: 0, end: 'max',
             onUpdate: (self) => {
-                field.scroll = self.scroll() - lead;
-                pose.lift = Math.max(0, liftAt(self.scroll()));
-                standAt(places, field.scroll, pose);
-                rail.value?.follow(Math.max(0, field.scroll));
-                leanAll(gsap.utils.clamp(-1.6, 1.6, self.getVelocity() / -900));
+                show.scroll = self.scroll() - lead;
+                show.lift = Math.max(0, liftAt(self.scroll()));
+                rail.value?.follow(Math.max(0, show.scroll));
+                leanAll(gsap.utils.clamp(-4.5, 4.5, self.getVelocity() / -520));
                 runTape();
                 render();
             } });
@@ -302,21 +309,38 @@ onMounted(async () => {
         ScrollTrigger.addEventListener('scrollEnd', settle);
         measure();
 
-        const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: scrub(0.6) } })
-            .to('.hero__word--0', { xPercent: -5 }, 0)
-            .to('.hero__word--1', { xPercent: 6 }, 0)
-            .to('.hero__word--2', { xPercent: -3 }, 0)
-            .to('.hero__foot', { autoAlpha: 0, y: -50 }, 0);
+        // The lines of the headline slide against each other from the moment the scene moves on, and their letters go up out of
+        // their lines one after another.
+        const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: () => lead, end: 'bottom top', scrub: scrub(0.4) } })
+            .to('.hero__word--0', { xPercent: wide ? -9 : -14, duration: 1 }, 0)
+            .to('.hero__word--1', { xPercent: wide ? 16 : 22, duration: 1 }, 0)
+            .to('.hero__word--2', { xPercent: wide ? -6 : -10, duration: 1 }, 0)
+            .to('.hero__foot', { autoAlpha: 0, y: -50, duration: 0.7 }, 0.3);
+        gsap.utils.toArray('.hero__word-inner', scope).forEach((word, index) => {
+            leaving.to(word.children, { y: () => -word.offsetHeight * 1.15, ease: 'power1.in', duration: 0.3, stagger: 0.25 / word.children.length }, 0.12 + index * 0.17);
+        });
         // In a wide window the figures pass over the laptop: they are gone before they stand in the middle of it.
         if (wide) leaving.to('.hero__stats', { autoAlpha: 0, duration: 0.18 }, 0.12);
 
-        gsap.fromTo('.manifesto__word', { opacity: 0.14 }, { opacity: 1, stagger: 0.1, ease: 'none',
-            scrollTrigger: { trigger: '.manifesto', start: 'top 72%', end: 'bottom 58%', scrub: true } });
+        gsap.fromTo('.manifesto__word', { opacity: 0.14, y: '0.55em', rotation: 5 }, { opacity: 1, y: 0, rotation: 0, duration: 0.5, stagger: 0.1, ease: 'power1.out',
+            scrollTrigger: { trigger: '.manifesto', start: 'top 78%', end: 'bottom 62%', scrub: scrub(0.3) } });
 
+        // The letters of a big word come from below and from above by turns and settle one after another. A word set twice, as an
+        // outline and as its filling, moves both copies of a letter as one.
+        const settleLetters = (timeline, copies, far, up) => {
+            const count = copies[0].children.length;
+            for (let index = 0; index < count; index++) {
+                timeline.fromTo(copies.map((copy) => copy.children[index]), { yPercent: index % 2 ? up : far, rotation: index % 2 ? -7 : 9 }, { yPercent: 0, rotation: 0, ease: 'power2.out', duration: 0.5 }, (0.5 * index) / count);
+            }
+        };
         gsap.utils.toArray('.way', scope).forEach((way, index) => {
-            gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: way, start: 'top 88%', end: 'top 52%', scrub: scrub(0.5) } })
-                .fromTo(way.querySelector('.way__fill'), { clipPath: 'inset(-20% 100% -20% 0)' }, { clipPath: 'inset(-20% 0% -20% 0)' }, 0)
-                .fromTo(way.querySelector('.way__word'), { xPercent: (index % 2 ? 1 : -1) * (wide ? 5 : 2) }, { xPercent: 0 }, 0);
+            const word = way.querySelector('.way__word');
+            const side = index % 2 ? 1 : -1;
+            const coming = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: word, start: 'top 104%', end: 'top 62%', scrub: scrub(0.4) } })
+                .fromTo(way.querySelector('.way__fill'), { clipPath: 'inset(-80% 100% -80% 0)' }, { clipPath: 'inset(-80% 0% -80% 0)', duration: 0.75 }, 0.25);
+            settleLetters(coming, [way.querySelector('.way__outline'), way.querySelector('.way__fill')], 62, -34);
+            // Settled, the word goes on sideways with the page while its text stands.
+            gsap.fromTo(word, { xPercent: 0 }, { xPercent: side * (wide ? -5 : -3), ease: 'none', immediateRender: false, scrollTrigger: { trigger: word, start: 'top 45%', end: 'bottom top', scrub: scrub(0.4) } });
             // What the way says, costs and leads to is lit by its own place, not by its word's (resources/js/homeLight.js).
             const body = way.querySelector('.way__body');
             gsap.fromTo(body, { autoAlpha: 0.12, y: 26 }, { autoAlpha: 1, y: 0, ease: 'none', scrollTrigger: { trigger: body, ...LIGHT, scrub: scrub(0.25) } });
@@ -338,19 +362,20 @@ onMounted(async () => {
         }
 
         if (find('.outro__link')) {
-            gsap.fromTo('.outro__link', { yPercent: 28, autoAlpha: 0.2 }, { yPercent: 0, autoAlpha: 1, ease: 'none',
-                scrollTrigger: { trigger: '.outro', start: 'top 92%', end: 'top 38%', scrub: scrub(0.5) } });
+            const last = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.outro__link', start: 'top 104%', end: 'top 56%', scrub: scrub(0.4) } })
+                .fromTo('.outro__link svg', { xPercent: -160, autoAlpha: 0 }, { xPercent: 0, autoAlpha: 1, duration: 0.4 }, 0.6);
+            // Its letters all come from below: a line of text stands right above them.
+            settleLetters(last, [find('.outro__link > span')], 90, 40);
         }
 
-        // The pointer turns the whole scene a little, each layer by its distance: the marks, the
-        // parts and the laptop on the canvas.
+        // The pointer turns the whole scene a little, each layer by its distance: the marks and the figure on the canvas.
         let look;
         if (wide && mouse) {
             look = (event) => {
                 if (away.value) return;
                 const lookX = event.clientX / window.innerWidth - 0.5;
                 const lookY = event.clientY / window.innerHeight - 0.5;
-                gsap.to(pose, { lookX, lookY, duration: 0.9, ease: 'power2.out', overwrite: 'auto', onUpdate: render });
+                gsap.to(show, { lookX, lookY, duration: 0.9, ease: 'power2.out', overwrite: 'auto', onUpdate: render });
             };
             window.addEventListener('pointermove', look, { passive: true });
         }
@@ -380,11 +405,11 @@ onBeforeUnmount(() => {
 
 <template>
     <div ref="root" :class="['home-story', { 'home-story--away': away }]">
-        <LaptopWire ref="wire" />
+        <LineScene ref="wire" />
 
         <section class="hero">
             <h2 class="hero__words" :aria-label="t('home.headline')">
-                <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner">{{ word }}</span>{{ ' ' }}</span>
+                <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner"><i v-for="(letter, place) in lettersOf(word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span>{{ ' ' }}</span>
             </h2>
             <div class="hero__room" aria-hidden="true"></div>
             <div class="hero__foot">
@@ -410,12 +435,12 @@ onBeforeUnmount(() => {
             <p :aria-label="t('home.manifesto')"><span v-for="(word, index) in manifesto" :key="index" class="manifesto__word" aria-hidden="true">{{ word }}</span></p>
         </section>
 
-        <!-- A stretch of the page that is the laptop's own: it stands here taken apart, with nothing over it. -->
+        <!-- A stretch of the page that is the scene's own: here the laptop fills the window in pieces, with nothing over it. -->
         <div class="stage stage--apart" aria-hidden="true"></div>
 
         <section v-if="ways.length" class="ways">
-            <article v-for="way in ways" :key="way.key" :class="['way', `way--${way.key}`]">
-                <h2 class="way__word" :aria-label="way.word"><span class="way__outline" aria-hidden="true">{{ way.word }}</span><span class="way__fill" aria-hidden="true">{{ way.word }}</span></h2>
+            <article v-for="way in ways" :key="way.key" :data-way="way.key" :class="['way', `way--${way.key}`]">
+                <h2 class="way__word" :aria-label="way.word"><span class="way__outline" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place">{{ letter }}</i></span><span class="way__fill" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place">{{ letter }}</i></span></h2>
                 <div class="way__body">
                     <p class="way__text">{{ way.text }}</p>
                     <p v-if="way.lowest" class="way__price"><small>{{ t('from') }}</small><span>{{ formatPrice(way.lowest.price, way.lowest.currency) }}</span></p>
@@ -437,7 +462,7 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <!-- And another, where it goes back together. -->
+        <!-- And another, where everything flies together into the laptop again. -->
         <div class="stage stage--foot" aria-hidden="true"></div>
 
         <section class="outro">
@@ -447,7 +472,7 @@ onBeforeUnmount(() => {
                 </li>
             </ul>
             <p class="outro__lead">{{ t('home.justLook') }}</p>
-            <Link href="/catalog" class="outro__link" :aria-label="t('home.openCatalog')"><span>{{ t('home.catalogWord') }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></Link>
+            <Link href="/catalog" class="outro__link" :aria-label="t('home.openCatalog')"><span><i v-for="(letter, place) in lettersOf(t('home.catalogWord'))" :key="place">{{ letter }}</i></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></Link>
             <p v-if="catalogNote" class="outro__count">{{ catalogNote }}</p>
         </section>
 

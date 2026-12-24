@@ -1,0 +1,70 @@
+# The figures the start page's lines turn into beside the laptop (decision of 2026-12-24): a screwdriver, a carton and a
+# graphics card. Millimetres, Z up, the front toward -Y; every part keeps its place in its figure, and the page moves the
+# parts (resources/js/lineFigures.js): it turns the driver and the fans and opens the carton's flaps.
+#
+# A relief thinner than the converter's weld (0.25 mm) is drawn as one outline, and a strip 0.15 mm square as one line.
+units("mm")
+
+t = 0.2
+s = 0.15
+
+# --- A screwdriver standing on its tip at the origin: the cross of the tip, the shaft, the collar and a six-sided grip.
+driver__blade = union([
+  cyl(4, 104, segs=8, at=(0, 0, 66)),
+  cone(1, 4, 14) | align_z0(0),
+  cyl(8, 10, segs=8, at=(0, 0, 117))])
+driver__grip = union([
+  revolve([(0, 122), (10, 122), (17, 132), (19, 160), (15, 176), (19, 192), (20, 226), (15, 240), (0, 240)], segs=6),
+  cyl(11, 8, segs=12, at=(0, 0, 243))])
+
+# --- A carton: four walls and a floor, each one outline, and four flaps lying shut over the opening. The page turns a flap
+# on the edge it hangs on.
+CW = 380
+CD = 280
+CH = 150
+carton__floor = box(CW, CD, t, at=(0, 0, 0))
+carton__front = box(CW, t, CH, at=(0, -CD / 2, CH / 2))
+carton__back = box(CW, t, CH, at=(0, CD / 2, CH / 2))
+carton__left = box(t, CD, CH, at=(-CW / 2, 0, CH / 2))
+carton__right = box(t, CD, CH, at=(CW / 2, 0, CH / 2))
+# The long flaps meet in the middle under a strip of tape; the short ones lie under them.
+carton__lidfront = union([box(CW, CD / 2, t, at=(0, -CD / 4, CH)), box(CW, s, s, at=(0, -14, CH))])
+carton__lidback = union([box(CW, CD / 2, t, at=(0, CD / 4, CH)), box(CW, s, s, at=(0, 14, CH))])
+carton__lidleft = box(110, CD, t, at=(-CW / 2 + 55, 0, CH - 1))
+carton__lidright = box(110, CD, t, at=(CW / 2 - 55, 0, CH - 1))
+# What is printed on the front: two arrows up over a bar, a glass, and a label with its bar code.
+def print2d(points, px, pz) = extrude2d(points, 0, t) | rot(90, 0, 0) | move(px, -CD / 2, pz)
+_arrow = [(-5, 0), (5, 0), (5, 34), (14, 34), (0, 56), (-14, 34), (-5, 34)]
+# The bars stand a hair before the label: in its own plane they would melt into it.
+def bar(x, w) = box(w, t, 26, at=(x, -CD / 2 - 0.1, 55))
+carton__marks = union([
+  print2d(_arrow, 96, 56), print2d(_arrow, 132, 56), box(66, t, 5, at=(114, -CD / 2, 46)),
+  print2d([(-13, 56), (13, 56), (9, 30), (2.5, 24), (2.5, 6), (10, 0), (-10, 0), (-2.5, 6), (-2.5, 24), (-9, 30)], 48, 46),
+  box(130, t, 78, at=(-96, -CD / 2, 72)),
+  union([bar(-150 + 7 * i, s) for i in range(16)]),
+  box(70, t, s, at=(-117, -CD / 2 - 0.1, 98)), box(104, t, s, at=(-100, -CD / 2 - 0.1, 88)), box(48, t, s, at=(-128, -CD / 2 - 0.1, 78))])
+
+# --- A graphics card lying on its back, its three fans up: the shroud with a well for each fan, the board under it with the
+# contacts of its slot, the bracket with its ports, and the fins that show along its side.
+GL = 300
+GW = 124
+_wells = [(-96, 0, 40), (0, 0, 40), (96, 0, 40)]
+_shroud = [(-150, -50), (-138, -62), (-62, -62), (-50, -56), (50, -56), (62, -62), (138, -62), (150, -50), (150, 50), (138, 62), (62, 62), (50, 56), (-50, 56), (-62, 62), (-138, 62), (-150, 50)]
+gpu__shroud = extrude2d(_shroud, 22, 40) | cut(cyl(45, 24, segs=28), at=_wells)
+gpu__trim = union([
+  union([cyl(48, t, segs=28, at=(x, 0, 40)) | cut(cyl(47.9, 2, segs=28, at=(x, 0, 40))) for x in [-96, 0, 96]]),
+  union([extrude2d([(x - 9, 60), (x + 5, 60), (x + 9, 50), (x - 5, 50)], 40, 40 + t) for x in [-48, 48]]),
+  union([extrude2d([(x - 9, -60), (x + 5, -60), (x + 9, -50), (x - 5, -50)], 40, 40 + t) for x in [-48, 48]])])
+gpu__fins = union([box(s, 112, 16, at=(-140 + 10 * i, 0, 13)) for i in range(29)])
+gpu__board = union([
+  box(288, 116, 2, at=(4, 0, 2)),
+  box(88, 9, 2, at=(-66, -62, 2)),
+  union([box(s, 7, s, at=(-107 + 4 * i, -62, 3)) for i in range(21)]),
+  box(34, 12, 10, at=(104, 58, 8))])
+gpu__bracket = union([
+  box(2, 134, 44, at=(-153, -4, 20)),
+  union([box(t, 17, 7, at=(-154, -44 + 25 * i, 11)) for i in range(4)]),
+  union([box(t, 5, 12, at=(-154, -52 + 9 * i, 29)) for i in range(12)])])
+# One fan, centred on its own axis: the hub and eleven swept blades, each one closed outline.
+def blade(a) = extrude2d([(13 * cos(a), 13 * sin(a)), (22 * cos(a + 0.1), 22 * sin(a + 0.1)), (32 * cos(a + 0.28), 32 * sin(a + 0.28)), (42 * cos(a + 0.54), 42 * sin(a + 0.54)), (42 * cos(a + 0.84), 42 * sin(a + 0.84)), (32 * cos(a + 0.56), 32 * sin(a + 0.56)), (22 * cos(a + 0.38), 22 * sin(a + 0.38)), (13 * cos(a + 0.36), 13 * sin(a + 0.36))], 34, 34 + t)
+gpu__fan = union([cyl(14, 6, segs=14, at=(0, 0, 35))] + [blade(2 * pi * i / 11) for i in range(11)])
