@@ -32,6 +32,9 @@ duplicates one of these; add a token instead.
 | `--line` / `--line-bright` | hairlines; the bright one only on focus/active |
 | `--text` / `--muted` | body text and everything secondary |
 | `--accent` `#52f6da` | the laser: one accent per screen region, never two competing |
+| `--on-accent` / `--accent-bright` | dark words on the accent; the accent under the pointer |
+| `--plate` | the light plate a photograph lies on |
+| `--line-hover` | a hairline under the pointer, where the accent would be too loud |
 | `--violet` `#9277ff` / `--blue` `#50a8ff` | ambient gradients and data accents only, never CTAs |
 
 Type: **Space Grotesk** (`--display`) for headings, numbers and anything that
@@ -165,15 +168,26 @@ ends or the next navigation will find two elements claiming one name.
   are never on screen for the same reason. A new fixed element on that page joins the rule
   instead of bringing scroll logic of its own.
 - The product's page (decision of 2026-12-23): condition, stock and price stand together, on a phone under the name and
-  above the photo, on a wide window in one panel with the button. `Components/BuyBar.vue` keeps the price and the
-  cart's button in reach: at the foot of a narrow window whenever the button is off the screen, the first screen
-  included, and under the photos of a wide window once the price has gone up as well (`barInReach` in `goneAbove.js`). Its place is kept, so nothing moves; it shares it with the note about the photos. A condition other than
+  above the photo, on a wide window in one panel with the button. The price is white and the largest thing there; the one button has
+  the accent (decision of 2026-12-24). `Components/BuyBar.vue` keeps the price and the cart's button in reach at the foot of
+  the window: on a narrow one whenever the button is off the screen, the first screen included, on a wide one once the
+  price has gone up as well (`barInReach` in `goneAbove.js`). A condition other than
   «new» wears `.condition-mark` with a light outline and full text, never a colour. A phone cuts the name at three
   lines, and a cut name has a button that opens it (`Components/ProductName.vue`).
+- Its layout (decision of 2026-12-24): from 1024 px the photos stand beside the name, the panel and the main facts, and stay
+  in view only while that part goes by. Everything after it takes the whole width: the text with the codes beside it, the
+  characteristics in two columns (three from 1700 px, a group is never cut), then up to four neighbours in price drawn
+  with the catalog's card. Up to 480 px the name of a characteristic stands above its value.
+- The foot of every page is `Components/StoreFooter.vue` (decision of 2026-12-24): the contacts the shop filled in, its name,
+  every kind the header's menu lists, the language, the partners' door. No page writes a footer of its own.
 - Home: what the shop has, as things to press, above the fold (decision of 2026-12-23); then the statement and the
   proof (real products, real counts). No carousel of banners.
-- Grid: cards are equal height with the photo in a box of one shape (lower on a phone, so a card
-  and its price fit one screen); text never pushes the image out of alignment between neighbours.
+- Grid (decision of 2026-12-24): one card a row up to 699 px, two from 700, three from 1200, four from 1700. Cards are equal
+  height with the photo in a box of one shape; a name has two lines and keeps the room of two; the price and a compact
+  button share the last row at every width. A single card a row lies down: the photo beside the name, the facts in two
+  columns under both, the name of a fact above its value. Until a photo is ready its box is dark with the icon of the kind
+  (`ProductVisual.vue`), never an empty white one. Under the pointer only the card's hairline lightens: the photograph is blended into its
+  plate, and a blended picture that moves is drawn anew in every frame for every card that passes under the pointer.
   Facts are compared across cards (decision of 2026-12-23): four places, one line each, right above
   the price; equal facts of a kind stand in the same place (`resources/js/cardFacts.js`), an unknown
   one leaves its place empty, and the name is cut before the value. The list is the view for

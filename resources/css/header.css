@@ -63,7 +63,7 @@
     display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px 0 14px; border: 1px solid var(--line); border-radius: 11px;
     background: var(--panel); font-size: 14px; font-weight: 700; line-height: 1; white-space: nowrap; transition: border-color .18s, background-color .18s, color .18s;
 }
-.catalog-menu__button:hover { border-color: #5d5d74; }
+.catalog-menu__button:hover { border-color: var(--line-hover); }
 .catalog-menu__button svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .catalog-menu__button path { transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
 .catalog-page .catalog-menu__button--open { border-color: var(--accent); color: #101116; background: var(--accent); }
@@ -97,7 +97,7 @@
 
 /* The search: the same field on every page. */
 .store-search { position: relative; display: flex; align-items: center; flex: 0 1 560px; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); transition: border-color .18s; }
-.store-search:hover { border-color: #5d5d74; }
+.store-search:hover { border-color: var(--line-hover); }
 .store-search:focus-within { border-color: var(--accent); }
 .store-search__field { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; padding: 0 0 0 14px; cursor: text; }
 .store-search svg { width: 20px; flex-shrink: 0; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; }
@@ -112,7 +112,7 @@
 .store-search__note { margin: 0; padding: 16px 18px; color: var(--muted); }
 .store-search__item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 9px 16px 9px 9px; border-bottom: 1px solid var(--line); }
 .store-search__item.active { background: var(--panel-soft); }
-.store-search__thumb { position: relative; height: 46px; overflow: hidden; border-radius: 8px; background: #f1f1ee; }
+.store-search__thumb { position: relative; height: 46px; overflow: hidden; border-radius: 8px; background: var(--plate); }
 .store-search__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 4px; mix-blend-mode: multiply; }
 .store-search__name { display: grid; min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .store-search__name small { color: var(--muted); font-size: 13px; }

@@ -29,9 +29,13 @@ function styleTransition(transition, kind) {
     // A click older than a moment belongs to something else (a later Enter in the search, say).
     const photo = kind === 'forward' && clickedPhoto && performance.now() - clickedPhoto.at < 5000 ? clickedPhoto.element : undefined;
     if (photo?.isConnected) photo.style.viewTransitionName = 'product-photo';
+    // From one product to another the page being left has photos of its own; two elements must not share the name.
+    const left = photo ? document.querySelector('.product-gallery__frame') : null;
+    if (left) left.style.viewTransitionName = 'none';
     clickedPhoto = undefined;
     const clear = () => {
         if (photo) photo.style.viewTransitionName = '';
+        if (left) left.style.viewTransitionName = '';
         if (activeTransition !== transition) return;
         delete document.documentElement.dataset.pageTransition;
         activeTransition = undefined;

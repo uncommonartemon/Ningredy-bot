@@ -1,7 +1,7 @@
 <script setup>
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
-import AccountLink from '../../Components/AccountLink.vue';
+import StoreFooter from '../../Components/StoreFooter.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import CartLines from '../../Components/Cart/CartLines.vue';
 import CartSearch from '../../Components/Cart/CartSearch.vue';
@@ -136,6 +136,6 @@ const totalsOf = (cart) => cart.totals.map((total) => formatPrice(total.sum, tot
                 </ul>
             </section>
         </div>
-        <footer class="catalog-footer"><Link href="/catalog">{{ t('account.toCatalog') }} <span aria-hidden="true">↗</span></Link><AccountLink /></footer>
+        <StoreFooter />
     </main>
 </template>

@@ -1,15 +1,16 @@
 <script setup>
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import AccountLink from '../../Components/AccountLink.vue';
 import BuyBar from '../../Components/BuyBar.vue';
-import StoreContacts from '../../Components/StoreContacts.vue';
+import StoreFooter from '../../Components/StoreFooter.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import CartAdd from '../../Components/Cart/CartAdd.vue';
+import ProductCard from '../../Components/ProductCard.vue';
 import ProductGallery from '../../Components/ProductGallery.vue';
 import ProductName from '../../Components/ProductName.vue';
 import { useI18n } from '../../i18n';
 import { importantAttributes, orderedAttributes, specificationBlocks, tellingName } from '../../attributeGroups';
+import { factPlaces } from '../../cardFacts';
 import { barInReach, NARROW_BAR, watchGoneAbove } from '../../goneAbove';
 import { backToCatalog } from '../../navigationTransitions';
 import { contactHref } from '../../shopHours';
@@ -23,6 +24,8 @@ const props = defineProps({
     buyer: { type: Object, default: () => ({}) },
     // Whether the kind has other goods in stock to offer in place of a sold-out one.
     similar: { type: Boolean, default: false },
+    // Up to four other products of the kind that can be bought, nearest in price, as the catalog's own cards.
+    more: { type: Array, default: () => [] },
 });
 const { localeTag, t, categoryName, translatedText, attributeLabel, attributeValue, attributeUnit, attributeGroupName, variantText, countryName, shopText, stockLine } = useI18n();
 const requestedVariant = props.product.variants.findIndex((item) => item.id === props.product.selected_variant_id);
@@ -55,6 +58,8 @@ const buyable = computed(() => Boolean(variant.value) && variant.value.stock_sta
 // The goods of the same kind that can be bought: the catalog with «in stock» ticked.
 const similarHref = computed(() => (props.similar && props.product.category
     ? `/catalog?category=${encodeURIComponent(props.product.category.slug)}&stock[]=in_stock` : null));
+const kindName = computed(() => categoryName(props.product.category));
+const moreFacts = computed(() => factPlaces(props.more));
 // The product in a few letters, for the line that keeps the price in reach.
 const shortName = computed(() => {
     const { brand, model } = props.product;
@@ -197,11 +202,9 @@ const jumpTo = (id) => {
                     <span :class="['stock', `stock--${variant?.stock_status || 'unknown'}`]">{{ stockLine(variant?.stock_status, variant?.quantity) }}</span>
                     <p v-if="conditionLabel && conditionMeans" class="product-show__means">{{ conditionMeans }}</p>
                 </div>
-                <div class="product-show__price"><span>{{ t('price') }}</span><div><strong>{{ priceText }}</strong><del v-if="hasDiscount">{{ formatPrice(variant.compare_at_price, variant.currency) }}</del><span v-if="variant?.own_price" class="own-price">{{ t('account.yourPrice') }}</span></div><small v-if="buyer?.vat">{{ copy.vat[buyer.vat] }}</small></div>
+                <div class="product-show__price"><div><strong>{{ priceText }}</strong><del v-if="hasDiscount">{{ formatPrice(variant.compare_at_price, variant.currency) }}</del><span v-if="variant?.own_price" class="own-price">{{ t('account.yourPrice') }}</span></div><small v-if="buyer?.vat">{{ copy.vat[buyer.vat] }}</small></div>
             </section>
-            <ProductGallery :key="`${product.id}-${photoSource ?? 'shared'}`" class="product-show__gallery" :media="gallery" :title="title">
-                <BuyBar v-if="buyable" :shown="barShown" :name="shortName" :condition="variant.condition" :condition-name="conditionLabel || ''" :price="priceText" :variant-id="variant.id" />
-            </ProductGallery>
+            <ProductGallery :key="`${product.id}-${photoSource ?? 'shared'}`" class="product-show__gallery" :media="gallery" :title="title" />
             <div id="product-information" class="product-show__information" tabindex="-1">
                 <section class="product-show__offer" :aria-label="copy.offer">
                     <fieldset v-if="product.variants.length > 1" class="product-show__variant-picker">
@@ -240,29 +243,41 @@ const jumpTo = (id) => {
                     <div class="product-show__section-heading"><h2>{{ copy.highlights }}</h2><button type="button" @click="jumpTo('product-specifications')">{{ copy.allSpecs }} <span aria-hidden="true">↗</span></button></div>
                     <dl><div v-for="attribute in highlights" :key="attribute.key"><dt>{{ attributeLabel(attribute) }}</dt><dd>{{ attributeValue(attribute) }}<small v-if="attributeUnit(attribute)"> {{ attributeUnit(attribute) }}</small></dd></div></dl>
                 </section>
-                <nav v-if="[description, allAttributes.length, details.length].filter(Boolean).length > 1" class="product-show__section-nav" :aria-label="copy.onPage">
-                    <button v-if="description" type="button" @click="jumpTo('product-description')">{{ copy.description }} <span aria-hidden="true">↓</span></button>
-                    <button v-if="allAttributes.length" type="button" @click="jumpTo('product-specifications')">{{ copy.specifications }} <span aria-hidden="true">↓</span></button>
-                    <button v-if="details.length" type="button" @click="jumpTo('product-details')">{{ copy.details }} <span aria-hidden="true">↓</span></button>
-                </nav>
-                <section v-if="description" id="product-description" class="product-show__section" tabindex="-1">
-                    <div class="product-show__section-heading"><h2>{{ copy.description }}</h2></div>
-                    <div class="product-show__description"><p v-for="(paragraph, index) in paragraphs" :key="index">{{ paragraph }}</p></div>
-                </section>
-                <section v-if="allAttributes.length" id="product-specifications" class="product-show__section" tabindex="-1">
-                    <div class="product-show__section-heading"><h2>{{ copy.specifications }}</h2><span class="product-show__attribute-count">{{ allAttributes.length }}</span></div>
+            </div>
+        </div>
+        <!-- The top of the page ends here, and the photos with it; what follows takes the whole width (decision of 2026-12-24). -->
+        <nav v-if="[description, allAttributes.length, details.length].filter(Boolean).length > 1" class="product-show__section-nav" :aria-label="copy.onPage">
+            <button v-if="description" type="button" @click="jumpTo('product-description')">{{ copy.description }} <span aria-hidden="true">↓</span></button>
+            <button v-if="allAttributes.length" type="button" @click="jumpTo('product-specifications')">{{ copy.specifications }} <span aria-hidden="true">↓</span></button>
+            <button v-if="details.length" type="button" @click="jumpTo('product-details')">{{ copy.details }} <span aria-hidden="true">↓</span></button>
+        </nav>
+        <div class="product-show__sections" :class="{ 'product-show__sections--beside': description && details.length }">
+            <section v-if="description" id="product-description" class="product-show__section" tabindex="-1">
+                <div class="product-show__section-heading"><h2>{{ copy.description }}</h2></div>
+                <div class="product-show__description"><p v-for="(paragraph, index) in paragraphs" :key="index">{{ paragraph }}</p></div>
+            </section>
+            <section v-if="allAttributes.length" id="product-specifications" class="product-show__section" tabindex="-1">
+                <div class="product-show__section-heading"><h2>{{ copy.specifications }}</h2><span class="product-show__attribute-count">{{ allAttributes.length }}</span></div>
+                <div :class="['product-show__spec-groups', { 'product-show__spec-groups--single': attributeBlocks.length === 1 }]">
                     <div v-for="block in attributeBlocks" :key="block.key" class="product-show__spec-group" :role="heading(block) ? 'group' : undefined" :aria-labelledby="heading(block) ? `product-specs-${block.key}` : undefined">
                         <h3 v-if="heading(block)" :id="`product-specs-${block.key}`">{{ heading(block) }}</h3>
                         <dl class="product-show__specs"><div v-for="attribute in block.attributes" :key="attribute.key"><dt>{{ attributeLabel(attribute) }}</dt><dd>{{ attributeValue(attribute) }}<small v-if="attributeUnit(attribute)"> {{ attributeUnit(attribute) }}</small></dd></div></dl>
                     </div>
-                </section>
-                <section v-if="details.length" id="product-details" class="product-show__section" tabindex="-1">
-                    <div class="product-show__section-heading"><h2>{{ copy.details }}</h2></div>
-                    <dl class="product-show__specs"><div v-for="[label, value] in details" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div></dl>
-                </section>
-            </div>
+                </div>
+            </section>
+            <section v-if="details.length" id="product-details" class="product-show__section" tabindex="-1">
+                <div class="product-show__section-heading"><h2>{{ copy.details }}</h2></div>
+                <dl class="product-show__specs"><div v-for="[label, value] in details" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div></dl>
+            </section>
         </div>
-        <StoreContacts />
-        <footer class="catalog-footer"><Link href="/catalog">{{ copy.back }} <span aria-hidden="true">↗</span></Link><AccountLink /></footer>
+        <section v-if="more.length" class="product-show__section product-show__more" aria-labelledby="product-more">
+            <div class="product-show__section-heading">
+                <h2 id="product-more">{{ copy.more.replace('{kind}', kindName) }}</h2>
+                <Link :href="`/catalog?category=${encodeURIComponent(product.category.slug)}`">{{ copy.wholeKind }} <span aria-hidden="true">→</span></Link>
+            </div>
+            <div class="products-grid products-grid--four"><ProductCard v-for="item in more" :key="item.id" :product="item" :facts="moreFacts.get(item.id)" /></div>
+        </section>
+        <StoreFooter />
+        <BuyBar v-if="buyable" :shown="barShown" :name="shortName" :condition="variant.condition" :condition-name="conditionLabel || ''" :price="priceText" :variant-id="variant.id" />
     </main>
 </template>

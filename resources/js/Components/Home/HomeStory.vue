@@ -7,9 +7,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CatalogDock from './CatalogDock.vue';
 import HomeRail from './HomeRail.vue';
 import LineScene from './LineScene.vue';
-import AccountLink from '../AccountLink.vue';
 import DecodeText from '../DecodeText.vue';
-import StoreContacts from '../StoreContacts.vue';
+import StoreFooter from '../StoreFooter.vue';
 import { LIGHT } from '../../homeLight';
 import { useI18n } from '../../i18n';
 import { showActs, stillFigures } from '../../lineShow';
@@ -476,8 +475,7 @@ onBeforeUnmount(() => {
             <p v-if="catalogNote" class="outro__count">{{ catalogNote }}</p>
         </section>
 
-        <StoreContacts />
-        <footer class="catalog-footer"><Link href="/catalog">{{ t('home.openCatalog') }}</Link><AccountLink /></footer>
+        <StoreFooter />
 
         <div v-if="tape.length" class="home-tape" aria-hidden="true">
             <div ref="tapeRun" class="home-tape__run"><span v-for="(item, index) in tape" :key="index" class="home-tape__item">{{ item.title }}<b>{{ item.price }}</b></span></div>

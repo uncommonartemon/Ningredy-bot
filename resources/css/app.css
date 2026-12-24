@@ -18,6 +18,9 @@
     --accent: #52f6da;
     --violet: #9277ff;
     --blue: #50a8ff;
+    /* The light plate a photograph lies on, a line under the pointer, dark words on the accent, and
+       the accent under the pointer. */
+    --plate: #f0f0f2; --line-hover: #5d5d74; --on-accent: #14221e; --accent-bright: #b3ffea;
     /* Space Grotesk has no Cyrillic: a Ukrainian heading takes those letters from Manrope, not from a system font. */
     --display: 'Space Grotesk Variable', 'Manrope Variable', sans-serif;
     font-family: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
@@ -58,7 +61,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .locale-switcher { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
 .locale-switcher button { min-width: 36px; min-height: 34px; padding: 4px 6px; border: 0; border-radius: 7px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 700; cursor: pointer; }
 .locale-switcher button:hover { color: var(--text); }
-.locale-switcher button.active { color: #14221e; background: var(--accent); }
+.locale-switcher button.active { color: var(--on-accent); background: var(--accent); }
 /* The path from the catalog to the category: quiet text, the current step in full colour. */
 .catalog-breadcrumbs { padding: 18px 0 0; }
 .catalog-breadcrumbs ol { display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.4; }
@@ -98,7 +101,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 /* Three and more end where the products under them end; one or two keep the size of a tile. */
 .category-tiles__grid:not(:has(> :nth-child(3))) { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .category-tile { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: var(--panel); font-size: 13px; line-height: 1.3; text-align: left; transition: border-color .18s, background-color .18s; }
-.category-tile:hover { border-color: #5d5d74; background: var(--panel-soft); }
+.category-tile:hover { border-color: var(--line-hover); background: var(--panel-soft); }
 .category-tile .category-icon { width: 28px; height: 28px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .18s; }
 .category-tile:is(:hover, :focus-visible) .category-icon { stroke: var(--accent); }
 /* A long word is cut where its language cuts it, with a hyphen; only a browser without that dictionary breaks it bare. */
@@ -210,8 +213,12 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .products-stage:focus { outline: none; }
 .products-stage.loading .products-grid { opacity: .6; }
 .catalog-updating { position: absolute; z-index: 5; top: 12px; left: 50%; padding: 8px 16px; border: 1px solid var(--accent); border-radius: 20px; color: var(--accent); background: var(--panel); white-space: nowrap; transform: translateX(-50%); }
-.products-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; transition: opacity .15s; }
-.products-grid--list { grid-template-columns: 1fr; }
+/* One card a row on a phone, two from 700 px, three from 1200, four from 1700 (decision of 2026-12-24). */
+.products-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; transition: opacity .15s; }
+@media (min-width: 700px) { .products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; } }
+@media (min-width: 1200px) { .products-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .products-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1700px) { .products-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.products-grid.products-grid--list { grid-template-columns: minmax(0, 1fr); }
 /* A card comes into view (decision of 2026-12-05; resources/js/cardReveal.js says when and how
    long it waits for its neighbours): it rises into place from the side the scroll brings it
    from, and its photo settles, once. The longest part ends before the module takes the classes off. */
@@ -226,15 +233,22 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .products-grid--switching { opacity: 0; transition-duration: .12s; }
 .product-card-link { min-width: 0; color: inherit; text-decoration: none; border-radius: 14px; }
 .product-card { display: flex; flex-direction: column; min-width: 0; height: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); transition: border-color .18s, box-shadow .18s; }
-.product-card-link:hover .product-card { border-color: #659889; box-shadow: 0 6px 20px #00000020; }
-.product-card__media { position: relative; aspect-ratio: 1.6; max-height: 220px; min-width: 0; margin: 9px 9px 0; overflow: hidden; border-radius: 9px; background: #f0f0f2; }
-.product-visual { position: absolute; inset: 0; display: grid; place-items: center; }
-.product-visual img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-height: 100%; min-height: 0; object-fit: contain; padding: 12px; }
+/* Under a mouse the border lightens; a finger's tap leaves nothing behind. The photograph stays still: it is blended into
+   its plate, and a blended picture that moves is drawn anew in every frame, for every card that passes under the pointer. */
+@media (hover: hover) and (pointer: fine) {
+    .product-card-link:hover .product-card { border-color: var(--line-hover); }
+}
+.product-card__media { position: relative; aspect-ratio: 1.6; max-height: 220px; min-width: 0; margin: 9px 9px 0; overflow: hidden; border-radius: 10px; background: var(--panel-soft); }
+/* Two layers of one shape (decision of 2026-12-24): the dark ground with the icon of the kind, and over it, once the
+   photograph has arrived, its light plate. The shape is the card's, so a late picture moves nothing. */
+.product-visual, .product-visual > * { position: absolute; inset: 0; }
+.product-visual__ground { display: grid; place-content: center; justify-items: center; gap: 10px; padding: 12px; color: var(--muted); font-size: 13px; text-align: center; }
+.product-visual__ground .category-icon { width: 46px; height: 46px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
+.product-visual__plate { isolation: isolate; background: var(--plate); opacity: 0; transition: opacity .26s ease-out; }
+.product-visual--loaded .product-visual__plate { opacity: 1; }
+.product-visual--at-once .product-visual__plate { transition: none; }
 /* Shot on white: multiplied onto the light plate, the white becomes the plate and no box shows. */
-.product-visual img { mix-blend-mode: multiply; }
-.product-visual--missing { background: #24242e; }
-.product-visual__placeholder { display: grid; justify-items: center; gap: 10px; color: #a3a3b4; font-size: 13px; }
-.product-visual__placeholder svg { width: 50px; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .65; }
+.product-visual img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-height: 100%; min-height: 0; object-fit: contain; padding: 14px; mix-blend-mode: multiply; }
 /* The condition of a product, one mark wherever it is drawn (decision of 2026-12-23). New is the ordinary case and stays
    quiet; anything else - used, opened, refurbished - is written in full light inside a ring, no colour of its own. The
    ring lies within the mark, so it reads on the light plate of a photo as well as on a dark panel. It is an
@@ -242,8 +256,8 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .condition-mark { display: inline-block; max-width: 100%; padding: 4px 9px; border-radius: 6px; color: #b9b9c6; background: #2a2a34; font-size: 13px; line-height: 1.45; }
 .condition-mark:not(.condition-mark--new, .condition-mark--unknown) { color: var(--text); font-weight: 600; outline: 1px solid; outline-offset: -3px; }
 .product-card__media .condition-mark { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px); }
-.product-card__body { display: flex; flex-direction: column; flex: 1; gap: 13px; min-width: 0; padding: 16px; }
-.product-card__meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 9px; }
+.product-card__body { display: flex; flex-direction: column; flex: 1; gap: 12px; min-width: 0; padding: 14px 16px 16px; }
+.product-card__meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 7px; }
 .product-card__meta p { margin: 0; color: var(--accent); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; font-weight: 700; }
 /* A value being read in (DecodeText): the value holds its room unseen, the running characters lie over it. */
 .decode-text { position: relative; display: inline-block; white-space: nowrap; }
@@ -255,20 +269,32 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .stock--preorder { color: #e4c48f; }
 .stock--out_of_stock { color: #b0a3a8; }
 .product-card h2 { margin: 0; color: #f4f4f8; font: 600 17px/1.4 var(--display); letter-spacing: -.025em; overflow-wrap: anywhere; }
+/* Two lines of a name, and room for two under a short one, so that neighbours line up; the whole of it is in the title. */
+.product-card:not(.product-card--list) h2 { display: -webkit-box; overflow: hidden; min-height: 2.7em; font-size: 16px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* The facts stand in the same four places on every card, a line each, right above the price: the eye runs across a row
    (decision of 2026-12-23). A long name gives way to its value; the whole of both is in the title. */
-.product-card__specs { display: grid; gap: 7px; margin: auto 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.product-card__specs { display: grid; gap: 5px; margin: auto 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); list-style: none; }
 .product-card__specs li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; height: 19px; font-size: 13px; line-height: 19px; }
 .product-card__specs :is(span, strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-card__specs span { flex: 1 1 0; min-width: 5.5em; color: var(--muted); }
 .product-card__specs strong { flex: 0 1 auto; color: #dddde8; font-weight: 500; text-align: right; }
 .product-card__line { display: none; }
-.product-card__bottom { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; }
-.product-card__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 9px; }
-.product-card__price strong { color: var(--text); font: 650 22px/1.2 var(--display); letter-spacing: -.035em; overflow-wrap: anywhere; }
+/* The price and the one thing to do about it, in one row at every width (decision of 2026-12-24). */
+.product-card__bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; min-height: 48px; padding-top: 4px; }
+.product-card__bottom > :last-child { flex-shrink: 0; margin-left: auto; }
+.product-card__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; }
+.product-card__price strong { color: var(--text); font: 650 23px/1.2 var(--display); letter-spacing: -.035em; white-space: nowrap; }
 .product-card__price del { color: var(--muted); font-size: 13px; }
-.product-card__cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 9px 13px; border: 1px solid #466e61; border-radius: 8px; color: var(--accent); background: linear-gradient(105deg, var(--accent) 0 48%, #263c35 52% 100%); background-size: 215% 100%; background-position: 100% 0; font-size: 13px; font-weight: 700; transition: background-position .3s ease, color .25s ease; }
+.product-card__cta { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 9px 13px; border: 1px solid #466e61; border-radius: 8px; color: var(--accent); background: linear-gradient(105deg, var(--accent) 0 48%, #263c35 52% 100%); background-size: 215% 100%; background-position: 100% 0; font-size: 13px; font-weight: 700; transition: background-position .3s ease, color .25s ease; }
 .product-card__cta svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform .3s ease; }
+/* A narrow card keeps the row in one line whatever the button says: «in the cart · 1» and «choose an option» go without
+   their icon, «from» stands over its price. Grown to two lines, the row would move the page under the finger. */
+.product-card:not(.product-card--list) .product-card__body { container-type: inline-size; }
+@container (max-width: 290px) {
+    .product-card__bottom :is(.cart-add--in, .product-card__cta) svg { display: none; }
+    .product-card__bottom :is(.cart-add__button, .product-card__cta) { gap: 8px; padding-inline: 11px; }
+    .product-card__price .price-from { display: block; margin-bottom: 1px; }
+}
 .product-card-link:is(:hover, :has(.product-card__link:focus-visible)) .product-card__cta { background-position: 0 0; color: #16251f; }
 .product-card-link:is(:hover, :has(.product-card__link:focus-visible)) .product-card__cta svg { transform: translateX(3px); }
 /* The list is the view for comparing (decision of 2026-12-23): the name of a fact and its value stand together, and equal
@@ -288,7 +314,8 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .product-card--list .product-card__specs span { flex: 0 1 var(--fact-name-width); }
 /* The value itself never shrinks: a fraction of a pixel given up already costs it its last word. */
 .product-card--list .product-card__specs strong { flex-shrink: 0; max-width: calc(100% - 5.5em - 12px); text-align: left; }
-.product-card--list .product-card__bottom { grid-area: bottom; align-self: center; padding: 0; }
+.product-card--list .product-card__bottom { grid-area: bottom; flex-flow: column; align-items: stretch; justify-content: flex-start; gap: 12px; align-self: center; min-height: 0; padding: 0; }
+.product-card--list .product-card__bottom > :last-child { margin-left: 0; }
 .empty-state { display: grid; place-content: center; justify-items: center; min-height: 380px; padding: 28px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; }
 .empty-state > svg { width: 45px; margin-bottom: 22px; fill: none; stroke: var(--muted); stroke-width: 1.2; }
 .empty-state h2 { margin: 0 0 8px; font: 600 24px/1.3 var(--display); }
@@ -336,8 +363,17 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .store-contacts__place dt { min-width: 5.5em; color: #c9cddb; }
 .store-contacts__place dd { margin: 0; font-variant-numeric: tabular-nums; }
 .store-contacts__legal { margin: 0; color: var(--muted); font-size: 13px; }
+/* The foot of every page (decision of 2026-12-24): the shop on the left, in the column of the filters; everything it sells
+   on the right, whole and in sight, in the column of the products. Quiet text, no accent. */
 .store-contacts + .catalog-footer { margin-top: 26px; }
-.catalog-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 48px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.catalog-footer { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); gap: 24px var(--rail-gap); margin-top: 56px; padding: 26px 0 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.catalog-footer__shop { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.catalog-footer__name { color: var(--text) !important; font: 600 18px/1.3 var(--display); letter-spacing: -.02em; }
+.catalog-footer__kinds ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 20px; margin: -6px 0 0; padding: 0; list-style: none; }
+.catalog-footer__kinds a, .catalog-footer .account-link { display: inline-flex; align-items: center; min-height: 34px; line-height: 1.3; overflow-wrap: anywhere; transition: color .18s; }
+.catalog-footer__kinds a:hover { color: var(--text); }
+.catalog-footer .catalog-footer__all { color: var(--text); }
+@media (pointer: coarse) { .catalog-footer__kinds a, .catalog-footer .account-link, .catalog-footer__name { min-height: 44px; } }
 /* The door to the accounts: a quiet link, not a call to action. */
 .account-link { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); transition: color 200ms ease; }
 .account-link:hover { color: var(--text); }
@@ -356,16 +392,15 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
     /* Narrower than this, two columns would cut the long values of a laptop: the facts stand one under another sooner. */
     .product-card--list { --fact-value-room: 220px; }
 }
-@media (max-width: 1200px) {
-    .products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .products-grid--list { grid-template-columns: 1fr; }
-}
 /* A finger's target, on a tablet as on a phone. */
 @media (pointer: coarse) {
     .product-card__cta, .product-card .cart-add__button { min-height: 44px; }
 }
 @media (max-width: 900px) {
     .catalog-layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 14px; }
+    .catalog-footer { grid-template-columns: minmax(0, 1fr); }
+    .catalog-footer__shop { flex-flow: row wrap; align-items: center; gap: 10px 20px; }
+    .catalog-footer .account-link { margin-left: auto; }
     .category-tiles__grid { grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
     /* No room for tabs: the sorting, the filters and the view in one row; the count goes beside the heading. */
     .catalog-toolbar { flex-wrap: nowrap; gap: 8px; border-bottom: 0; }
@@ -404,33 +439,21 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
     .category-tile { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; min-height: 52px; padding: 7px 10px; }
     .category-tile .category-icon { width: 24px; height: 24px; }
     .catalog-toolbar { margin-bottom: 16px; }
-
-    .products-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-    /* The card and its price fit into one screen: the photo's field is a third lower. */
-    .product-card__media { aspect-ratio: 2.3; }
-    .product-visual img { padding: 8px; }
-    .product-card h2 { font-size: 19px; }
-    .product-card__body { padding: 14px 18px 18px; }
-    /* One card a row: there is no neighbour to keep a place for. */
-    .product-card__specs[aria-hidden], .product-card__specs li[aria-hidden] { display: none; }
-    .product-card__bottom { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .product-card__price strong { font-size: 23px; }
+    .catalog-footer .account-link { margin-left: 0; }
+    .catalog-footer__kinds ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
     .product-card__cta, .product-card .cart-add__button { min-height: 44px; }
-    .product-card__cta { flex-shrink: 0; gap: 14px; }
     /* The list as compact rows: a small photo, the name and the price beside it, the facts as one line under both. */
     .product-card--list { grid-template: 'photo intro' auto 'photo bottom' 1fr 'line line' auto / 88px minmax(0, 1fr); gap: 8px 12px; padding: 12px; }
     .product-card--list .product-card__body { display: contents; }
     .product-card--list .product-card__media { grid-area: photo; align-self: start; min-height: 0; margin: 0; aspect-ratio: 1; }
     .product-card--list .product-visual img { padding: 5px; }
-    .product-card--list .product-visual__placeholder span { position: absolute; clip-path: inset(50%); }
-    .product-card--list .product-visual__placeholder svg { width: 38px; }
     .product-card--list .product-card__meta { gap: 3px 10px; margin-bottom: 4px; }
     .product-card--list .condition-mark { padding: 1px 7px; }
     .product-card--list h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 15px; line-height: 1.35; }
     .product-card--list .product-card__specs { display: none; }
     /* Two lines: one is used up by a laptop's processor and graphics before its memory and storage are said. */
     .product-card--list .product-card__line { display: -webkit-box; grid-area: line; overflow: hidden; margin: 0; color: #c9c9d5; font-size: 13px; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-    .product-card--list .product-card__bottom { align-self: end; gap: 6px 10px; }
+    .product-card--list .product-card__bottom { flex-flow: row wrap; align-items: center; justify-content: space-between; align-self: end; gap: 6px 10px; }
     .product-card--list .product-card__price strong { font-size: 20px; }
     /* The button keeps to the right edge and to its words: with an icon, «in the cart · 1» no longer stood beside the
        price and the row grew under the finger. */
@@ -441,6 +464,27 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
     .catalog-bar { right: 12px; left: 12px; justify-content: space-between; max-width: none; transform: translateY(18px); }
     .catalog-bar--shown { transform: none; }
     .catalog-bar__count { margin-right: auto; }
+}
+/* One card a row lies down (decision of 2026-12-24): the photograph beside the name, the facts under both in two columns,
+   the name of a fact above its value, then the price and the button. Every fact keeps its place on every card. */
+@media (max-width: 699px) {
+    .product-card:not(.product-card--list) { display: grid; grid-template: 'photo intro' auto 'facts facts' auto 'bottom bottom' auto / 116px minmax(0, 1fr); gap: 10px 12px; align-content: start; padding: 10px 12px 10px 10px; }
+    .product-card:not(.product-card--list) .product-card__body { display: contents; }
+    .product-card:not(.product-card--list) .product-card__media { grid-area: photo; align-self: start; width: 116px; height: 116px; margin: 0; aspect-ratio: auto; }
+    .product-card:not(.product-card--list) .product-visual img { padding: 8px; }
+    .product-card__media .condition-mark { top: 6px; left: 6px; max-width: calc(100% - 12px); padding: 2px 8px; }
+    .product-card:not(.product-card--list) .product-card__intro { grid-area: intro; }
+    .product-card:not(.product-card--list) h2 { min-height: 0; -webkit-line-clamp: 3; }
+    .product-card:not(.product-card--list) .product-card__specs { grid-area: facts; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0; padding: 9px 0 0 2px; }
+    .product-card:not(.product-card--list) .product-card__specs li { display: grid; align-content: end; gap: 0; height: auto; line-height: 18px; }
+    /* Two names that differ in their last word (reading speed, writing speed) are both read to the end. */
+    .product-card:not(.product-card--list) .product-card__specs span { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+    .product-card:not(.product-card--list) .product-card__specs strong { text-align: left; }
+    .product-card:not(.product-card--list) .product-card__specs[aria-hidden] { display: none; }
+    .product-card:not(.product-card--list) .product-card__bottom { grid-area: bottom; padding: 0 0 0 2px; }
+    /* No room for the words that say there is no photograph: the icon stays, a screen reader still says them. */
+    .product-visual__ground span { position: absolute; clip-path: inset(50%); }
+    .product-visual__ground .category-icon { width: 38px; height: 38px; }
 }
 @media (max-width: 370px) {
     .mobile-filter-button { padding: 0 11px; }
