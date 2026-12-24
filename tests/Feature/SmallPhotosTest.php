@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Catalog\ProductCardPayload;
+use App\Services\Photos\ColourProfile;
 use App\Services\Photos\SmallPhotos;
+use App\Services\Products\ProductImageEncoder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Session\Middleware\StartSession;
@@ -16,11 +18,22 @@ use Tests\TestCase;
 
 /**
  * Small copies of the products' photos (decision of 2026-12-24): drawn on the first request where the web server then
- * finds them, never more of them than photos times widths, and never in the way of a photo that has none.
+ * finds them, never more of them than photos times widths, never in the way of a photo that has none, and never worse than
+ * the photo itself: not heavier, and not in other colours.
  */
 class SmallPhotosTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** The red, the green and the blue of each space as profiles hold them, adapted to D50. */
+    private const array PRIMARIES = [
+        'sRGB' => [[0.4361, 0.2225, 0.0139], [0.3851, 0.7169, 0.0971], [0.1431, 0.0606, 0.7141]],
+        'Display P3' => [[0.5151, 0.2412, -0.0011], [0.2920, 0.6922, 0.0419], [0.1571, 0.0666, 0.7841]],
+        'Adobe RGB' => [[0.6097, 0.3111, 0.0195], [0.2053, 0.6257, 0.0609], [0.1492, 0.0632, 0.7446]],
+        'ProPhoto' => [[0.7977, 0.2880, 0.0], [0.1352, 0.7119, 0.0], [0.0313, 0.0001, 0.8249]],
+        'Rec. 2020' => [[0.6735, 0.2790, -0.0019], [0.1657, 0.6753, 0.0300], [0.1250, 0.0456, 0.7969]],
+        'television' => [[0.4163, 0.2217, 0.0136], [0.3932, 0.7033, 0.0913], [0.1547, 0.0750, 0.7199]],
+    ];
 
     private const string PHOTO = 'products/1/photo.webp';
 
@@ -123,6 +136,8 @@ class SmallPhotosTest extends TestCase
         $this->store('products/1/moving.gif', 1200, 900);
         Storage::disk('public')->put('products/1/notes.webp', 'not a picture');
         $stamp = explode('/', $this->address(self::PHOTO, 480))[4];
+        // The guesses below are refused for what they name, not for a stamp counted another way.
+        $this->assertSame($this->address(self::PHOTO, 480), '/storage/small/'.$this->guess(480, self::PHOTO));
         $before = Storage::disk('public')->allFiles();
 
         foreach ([
@@ -172,6 +187,232 @@ class SmallPhotosTest extends TestCase
         $this->assertSame('/storage/products/1/broken.png', $answer->headers->get('Location'));
         $this->assertStringContainsString('no-store', $answer->headers->get('Cache-Control'));
         $this->assertSame([], $this->copies());
+    }
+
+    /** Its size is written in its head, so nothing is decoded to know it: a phone's 48 megapixels are within 8 MB. */
+    public function test_a_photo_too_large_to_be_drawn_is_offered_in_no_small_copy(): void
+    {
+        $product = $this->product('Large');
+        $path = $this->photo($product, 'large.png', 1200);
+        $bytes = Storage::disk('public')->get($path);
+        // The ceiling as it is, and a ceiling raised over what the memory holds.
+        foreach ([[8000, 6000, 40_000_000], [12000, 10000, 200_000_000]] as [$width, $height, $ceiling]) {
+            config(['product-images.decode_pixel_ceiling' => $ceiling]);
+            Storage::disk('public')->put($path, substr_replace($bytes, pack('NN', $width, $height), 16, 8));
+            $this->assertShownAsItIs($product, $path);
+        }
+
+        // The largest that is still drawn keeps its copies.
+        Storage::disk('public')->put($path, substr_replace($bytes, pack('NN', 8000, 5000), 16, 8));
+        $this->assertSame([480, 960, 8000], array_column(app(SmallPhotos::class)->set('public', $path), 'width'));
+    }
+
+    /**
+     * A server may fix the limit where no copy can raise it. An ordinary photo is drawn there, so it is offered there: the
+     * address and the drawing ask one question, and what the request holds is counted once.
+     */
+    public function test_a_server_that_fixes_its_memory_low_offers_every_copy_it_can_draw(): void
+    {
+        $this->store('products/1/photo.png', 1200, 900);
+        $disk = Storage::disk('public');
+        $bytes = $disk->get('products/1/photo.png');
+        foreach ([
+            '128M' => ['1200x900' => true, '1600x1600' => true, '4000x3000' => true, '8000x5000' => false],
+            '192M' => ['1200x900' => true, '1600x1600' => true, '4000x3000' => true, '8000x5000' => false],
+            '512M' => ['1200x900' => true, '1600x1600' => true, '4000x3000' => true, '8000x5000' => true],
+        ] as $memory => $sizes) {
+            // The memory a copy may be drawn in stands for the limit that cannot be passed.
+            $photos = new SmallPhotos(app(ProductImageEncoder::class), $memory);
+            foreach ($sizes as $size => $offered) {
+                [$width, $height] = array_map(intval(...), explode('x', $size));
+                $disk->put('products/1/photo.png', substr_replace($bytes, pack('NN', $width, $height), 16, 8));
+                $this->assertSame($offered ? [480, 960, $width] : [], array_column($photos->set('public', 'products/1/photo.png'), 'width'), "{$memory}, {$size}");
+            }
+        }
+
+        // And what is offered is drawn.
+        $this->store(self::PHOTO, 1600, 1600);
+        $photos = new SmallPhotos(app(ProductImageEncoder::class), '128M');
+        [$width, $stamp, $path] = explode('/', substr((string) $photos->address('public', self::PHOTO, 480), strlen('/storage/small/')), 3);
+        $this->assertSame([480, 480], array_slice(getimagesize((string) $photos->file($width, $stamp, $path)), 0, 2));
+    }
+
+    /**
+     * GD turns a picture into a second one of the same size, and for that moment both are held. Running out of memory
+     * ends the request with nothing to show, so a photo that will be turned is counted as two before its address is given.
+     */
+    public function test_a_photo_that_is_turned_needs_room_for_two_pictures(): void
+    {
+        if (! function_exists('exif_read_data')) {
+            $this->markTestSkipped('Without EXIF a JPEG has no small copies.');
+        }
+        $this->store('products/1/side.jpg', 1200, 600);
+        $disk = Storage::disk('public');
+        $bytes = $disk->get('products/1/side.jpg');
+        // The size of a phone's photo, where a JPEG says its size: the marker, a length, a precision, the height, the width.
+        $upright = substr_replace($bytes, pack('nn', 3024, 4032), strpos($bytes, "\xFF\xC0") + 5, 4);
+        $exif = "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        $turned = substr_replace($upright, "\xFF\xE1".pack('n', strlen($exif) + 2).$exif, 2, 0);
+
+        foreach (['128M' => [[480, 960, 4032], []], '192M' => [[480, 960, 4032], [480, 960, 3024]]] as $memory => [$asItIs, $onItsSide]) {
+            foreach ([[$upright, $asItIs], [$turned, $onItsSide]] as [$photo, $widths]) {
+                $disk->put('products/1/side.jpg', $photo);
+                $photos = new SmallPhotos(app(ProductImageEncoder::class), $memory);
+                $this->assertSame($widths, array_column($photos->set('public', 'products/1/side.jpg'), 'width'), $memory);
+            }
+        }
+    }
+
+    /**
+     * Few colours packed tightly grow when a smaller picture blends them. «480» stays the width that was asked for, and the
+     * file under that address is then wider: not being heavier comes before not being wider.
+     */
+    public function test_a_copy_that_would_be_heavier_than_its_photo_is_the_photo_itself(): void
+    {
+        $path = 'products/1/diagram.png';
+        $disk = Storage::disk('public');
+        $disk->put($path, $this->diagram());
+        $this->assertSame([480, 960, 1000], array_column(app(SmallPhotos::class)->set('public', $path), 'width'));
+
+        foreach (SmallPhotos::WIDTHS as $width) {
+            $address = $this->address($path, $width);
+            $this->get($address)->assertOk()->assertHeader('Content-Type', 'image/png');
+            $this->assertSame($disk->get($path), $disk->get(substr($address, strlen('/storage/'))), (string) $width);
+        }
+
+        // Such a copy is a copy like the others: the daily command leaves it, and clears it when the photo is replaced.
+        $this->artisan('catalog:small-photos')->assertSuccessful();
+        $this->assertCount(2, $this->copies());
+        $this->store($path, 1200, 900);
+        $this->artisan('catalog:small-photos')->assertSuccessful();
+        $this->assertSame([], $this->copies());
+    }
+
+    /** GD keeps the numbers and drops the profile that says which colours they are. */
+    public function test_a_photo_in_other_colours_than_srgb_is_offered_in_no_small_copy(): void
+    {
+        $product = $this->product('Colours');
+        foreach (['jpg', 'png', 'webp'] as $extension) {
+            $path = $this->photo($product, "photo.{$extension}", 1200);
+            $bytes = Storage::disk('public')->get($path);
+            foreach ([['Adobe RGB (1998)', 'Adobe RGB', false], ['Display P3', 'Display P3', false], ['esRGB', 'sRGB', false],
+                ['Linear sRGB', 'sRGB', false], ['', null, false], ['sRGB IEC61966-2.1', 'sRGB', true], ['sRGB built-in', 'sRGB', true],
+                ['c2', 'sRGB', true], ['Display P3 Gamut with sRGB Transfer', 'Display P3', false]] as [$name, $primaries, $drawn]) {
+                foreach (['desc', 'mluc'] as $kind) {
+                    Storage::disk('public')->put($path, $this->withProfile($bytes, $extension, $this->profile($name, $kind, $primaries)));
+                    $this->assertNotFalse(@imagecreatefromstring(Storage::disk('public')->get($path)));
+                    // Another photo is another request: two of one size, written within a second, have one stamp.
+                    app()->forgetScopedInstances();
+                    $this->assertSame($drawn ? [480, 960, 1200] : [], array_column(app(SmallPhotos::class)->set('public', $path), 'width'), "{$extension}, {$name}, {$kind}");
+                }
+            }
+            Storage::disk('public')->put($path, $this->withProfile($bytes, $extension, $this->profile('Display P3', 'mluc', 'Display P3')));
+            $this->assertShownAsItIs($product, $path);
+            $product->media()->delete();
+        }
+    }
+
+    /**
+     * A PNG may say its colours without a profile: by numbers (cICP), or with the white, the three colours and the power of
+     * the curve written out (cHRM, gAMA). A browser believes them, and a copy would carry none of them.
+     */
+    public function test_a_png_says_its_colours_without_a_profile_too(): void
+    {
+        $this->store('products/1/photo.png', 1200, 900);
+        $disk = Storage::disk('public');
+        $bytes = $disk->get('products/1/photo.png');
+        $chunk = fn (string $name, string $data): string => pack('N', strlen($data)).$name.$data.pack('N', crc32($name.$data));
+        $srgb = $chunk('cHRM', pack('N8', 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000));
+        $wide = $chunk('cHRM', pack('N8', 31270, 32900, 68000, 32000, 26500, 69000, 15000, 6000));
+        $power = $chunk('gAMA', pack('N', 45455));
+        foreach ([
+            'numbers of sRGB' => [$chunk('cICP', "\x01\x0D\x00\x01"), true],
+            'numbers of Display P3' => [$chunk('cICP', "\x0C\x0D\x00\x01"), false],
+            'numbers of Rec. 2020' => [$chunk('cICP', "\x09\x10\x00\x01"), false],
+            'numbers of Display P3 behind the word sRGB' => [$chunk('sRGB', "\0").$chunk('cICP', "\x0C\x0D\x00\x01"), false],
+            'sRGB written out' => [$power.$srgb, true],
+            'wide colours written out' => [$power.$wide, false],
+            'wide colours and no power' => [$wide, false],
+            'a straight curve' => [$chunk('gAMA', pack('N', 100000)), false],
+            // The word outweighs what is written out beside it.
+            'the word sRGB' => [$chunk('sRGB', "\0").$power.$wide, true],
+            'a chunk cut short' => [substr($chunk('cHRM', pack('N8', 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000)), 0, 20), false],
+        ] as $case => [$said, $drawn]) {
+            // Right behind the head of the file (the signature and IHDR), before the picture.
+            $disk->put('products/1/photo.png', substr_replace($bytes, $said, 33, 0));
+            app()->forgetScopedInstances();
+            $this->assertSame($drawn ? [480, 960, 1200] : [], array_column(app(SmallPhotos::class)->set('public', 'products/1/photo.png'), 'width'), $case);
+        }
+    }
+
+    /** Chromium names a wide space by its curve, «… with sRGB Transfer», and a small profile of sRGB need not name it at all. */
+    public function test_a_profile_is_judged_by_its_primaries_and_not_by_its_name(): void
+    {
+        $this->store('products/1/photo.jpg', 1200, 900);
+        $disk = Storage::disk('public');
+        $bytes = $disk->get('products/1/photo.jpg');
+        $curve = fn (int ...$points): string => "curv\0\0\0\0".pack('Nn*', count($points), ...$points);
+        $sampled = fn (float $power): string => $curve(...array_map(fn (int $at): int => (int) round(65535 * ($at / 1023) ** $power), range(0, 1023)));
+        $srgb = $this->profile('sRGB IEC61966-2.1', 'desc', 'sRGB');
+        foreach ([
+            'sRGB by its name and its primaries' => [$srgb, true],
+            'sRGB under another name' => [$this->profile('Office monitor', 'desc', 'sRGB'), true],
+            'sRGB without a name' => [$this->profile('', 'mluc', 'sRGB'), true],
+            'Display P3 with the curve of sRGB' => [$this->profile('Display P3 Gamut with sRGB Transfer', 'mluc', 'Display P3'), false],
+            'Adobe RGB with the curve of sRGB' => [$this->profile('AdobeRGB Gamut with sRGB Transfer', 'mluc', 'Adobe RGB'), false],
+            'Rec. 2020 with the curve of sRGB' => [$this->profile('Rec2020 Gamut with sRGB Transfer', 'mluc', 'Rec. 2020'), false],
+            'Adobe RGB' => [$this->profile('Adobe RGB (1998)', 'desc', 'Adobe RGB'), false],
+            'ProPhoto called sRGB' => [$this->profile('sRGB', 'desc', 'ProPhoto'), false],
+            'the nearest space there is' => [$this->profile('sRGB', 'desc', 'television'), false],
+            'no colours, only the name' => [$this->profile('sRGB IEC61966-2.1', 'desc'), false],
+            'cut short before the last colour' => [substr($srgb, 0, -8), false],
+            'colours further than is read' => [$this->profile(str_repeat('sRGB ', 4000), 'desc', 'sRGB'), false],
+            'greys' => [substr_replace($srgb, 'GRAY', 16, 4), false],
+            'translated through Lab' => [substr_replace($srgb, 'Lab ', 20, 4), false],
+            'a few bytes that are no profile' => ['sRGB', false],
+            'a power of 2.2' => [$this->profile('Monitor', 'desc', 'sRGB', $curve(0x0233)), true],
+            'a sampled curve' => [$this->profile('Monitor', 'desc', 'sRGB', $sampled(2.2)), true],
+            'the formula of sRGB' => [$this->profile('Monitor', 'desc', 'sRGB', "para\0\0\0\0\0\3\0\0".pack('N5', 0x26666, 0xF2A7, 0xD59, 0x13D0, 0xA5B)), true],
+            'linear by an empty curve' => [$this->profile('Scene', 'desc', 'sRGB', $curve()), false],
+            'linear by a power of one' => [$this->profile('Scene', 'desc', 'sRGB', $curve(0x0100)), false],
+            'linear by its two ends' => [$this->profile('Scene', 'desc', 'sRGB', $curve(0, 65535)), false],
+            'linear by its points' => [$this->profile('Scene', 'desc', 'sRGB', $sampled(1)), false],
+            'linear by a formula' => [$this->profile('Scene', 'desc', 'sRGB', "para\0\0\0\0\0\0\0\0".pack('N', 0x10000)), false],
+        ] as $case => [$profile, $drawn]) {
+            $disk->put('products/1/photo.jpg', $this->withProfile($bytes, 'jpg', $profile));
+            app()->forgetScopedInstances();
+            $this->assertSame($drawn ? [480, 960, 1200] : [], array_column(app(SmallPhotos::class)->set('public', 'products/1/photo.jpg'), 'width'), $case);
+        }
+    }
+
+    /** APP2 is shared: a phone writes the list of its other pictures there too, and an editor pads what stands before. */
+    public function test_a_profile_is_found_behind_the_other_parts_of_a_jpeg(): void
+    {
+        $this->store('products/1/phone.jpg', 1200, 900);
+        $disk = Storage::disk('public');
+        $bytes = $this->withProfile($disk->get('products/1/phone.jpg'), 'jpg', $this->profile('Display P3', 'desc', 'Display P3'));
+        $other = "\xFF\xE1".pack('n', 60002).str_repeat('x', 60000)."\xFF\xE2".pack('n', 10)."MPF\0MM\0*"."\xFF\xFF";
+        $disk->put('products/1/phone.jpg', substr_replace($bytes, $other, 2, 0));
+
+        $this->assertSame([], app(SmallPhotos::class)->set('public', 'products/1/phone.jpg'));
+    }
+
+    /** Not every PHP writes AVIF, so only its head is made here: that is all that is read of it. */
+    public function test_an_avif_says_its_colours_by_a_profile_or_by_numbers(): void
+    {
+        $box = fn (string $name, string $inside): string => pack('N', strlen($inside) + 8).$name.$inside;
+        foreach ([
+            'nothing said' => [$box('ispe', str_repeat("\0", 12)), false],
+            'sRGB numbers' => [$box('colr', 'nclx'.pack('nnnC', 1, 13, 6, 128)), false],
+            'numbers of Display P3' => [$box('colr', 'nclx'.pack('nnnC', 12, 13, 6, 128)), true],
+            'numbers of a brighter curve' => [$box('colr', 'nclx'.pack('nnnC', 1, 16, 6, 128)), true],
+            'an sRGB profile' => [$box('colr', 'prof'.$this->profile('sRGB built-in', 'mluc', 'sRGB')), false],
+            'a Display P3 profile after the numbers' => [$box('colr', 'nclx'.pack('nnnC', 1, 13, 6, 128)).$box('colr', 'prof'.$this->profile('Display P3', 'mluc', 'Display P3')), true],
+        ] as $case => [$properties, $other]) {
+            Storage::disk('public')->put('products/1/photo.avif', $box('ftyp', 'avif'."\0\0\0\0".'avifmif1')
+                .$box('meta', "\0\0\0\0".$box('hdlr', str_repeat("\0", 24)).$box('iprp', $box('ipco', $properties))).$box('mdat', 'picture'));
+            $this->assertSame($other, ColourProfile::isNotSrgb(Storage::disk('public')->path('products/1/photo.avif'), IMAGETYPE_AVIF), $case);
+        }
     }
 
     public function test_a_card_carries_only_the_widths_narrower_than_its_photo(): void
@@ -299,6 +540,104 @@ class SmallPhotosTest extends TestCase
         $this->assertSame('as it lies', Storage::disk('public')->get($expected[0]));
     }
 
+    /** No run will ever read it, so it does not make every run fail; what can be put right does. */
+    public function test_the_command_names_a_photo_it_cannot_read_and_draws_the_others(): void
+    {
+        $product = $this->product('One is broken');
+        $broken = $this->photo($product, 'broken.png', 1200);
+        $disk = Storage::disk('public');
+        $disk->put($broken, substr($disk->get($broken), 0, 60));
+        $whole = $this->photo($product, 'whole.webp', 700);
+
+        $this->artisan('catalog:small-photos', ['--make' => true])->expectsOutputToContain($broken)->assertSuccessful();
+        $this->assertSame([substr($this->address($whole, 480), strlen('/storage/'))], $this->copies());
+
+        // A file stands where the folder of the copies should be: nothing can be written.
+        $disk->deleteDirectory('small');
+        $disk->put('small', 'in the way');
+        $this->artisan('catalog:small-photos', ['--make' => true])->assertFailed();
+    }
+
+    private function assertShownAsItIs(Product $product, string $path): void
+    {
+        $card = app(ProductCardPayload::class)->for($product->fresh());
+        $this->assertSame(['/storage/'.$path, []], [$card['image'], $card['image_set']]);
+        $this->get("/products/{$product->slug}")->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+            ->where('product.media.0.url', '/storage/'.$path)->where('product.media.0.thumb', null));
+        $this->get('/storage/small/'.$this->guess(480, $path))->assertNotFound();
+        // The command has nothing to draw for it and nothing to complain of.
+        $this->artisan('catalog:small-photos', ['--make' => true])->doesntExpectOutputToContain($path)->assertSuccessful();
+        $this->assertSame([], $this->copies());
+    }
+
+    /** Lines and letters in sixty-four colours, as a shop's table or scheme is saved. */
+    private function diagram(): string
+    {
+        $image = imagecreatetruecolor(1000, 1000);
+        imagefill($image, 0, 0, 0xFFFFFF);
+        for ($line = 0; $line < 60; $line++) {
+            $colour = imagecolorallocate($image, $line * 4, 255 - $line * 4, $line * 37 % 256);
+            imagestring($image, 5, 10, $line * 16 + 10, str_repeat("Line {$line}: 1920x1080 / 16 GB | ", 4), $colour);
+            imageline($image, 0, $line * 16, 999, 999 - $line * 11, $colour);
+        }
+        imagetruecolortopalette($image, false, 64);
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * The least of a profile: the head, the list of the tags, the description in the words of version 2 (desc) or 4 (mluc),
+     * then the curve and the three colours, when they are given.
+     */
+    private function profile(string $name, string $kind, ?string $primaries = null, ?string $curve = null): string
+    {
+        $letters = $kind === 'desc' ? $name."\0" : mb_convert_encoding($name, 'UTF-16BE');
+        $text = $kind === 'desc' ? "desc\0\0\0\0".pack('N', strlen($letters)).$letters
+            : "mluc\0\0\0\0".pack('NN', 1, 12).'enUS'.pack('NN', strlen($letters), 28).$letters;
+        $profile = str_pad("\0\0\0\0\0\0\0\0\4\0\0\0mntrRGB XYZ ", 36, "\0").'acsp';
+        // The white the format asks for, or the PNG library complains.
+        $profile = str_pad(str_pad($profile, 68, "\0").pack('NNN', 0xF6D6, 0x10000, 0xD32D), 128, "\0");
+        $tags = ['desc' => $text];
+        if ($curve !== null) {
+            $tags += ['rTRC' => $curve, 'gTRC' => $curve, 'bTRC' => $curve];
+        }
+        foreach ($primaries === null ? [] : self::PRIMARIES[$primaries] as $at => $colour) {
+            // Signed, with sixteen bits after the point.
+            $tags[['rXYZ', 'gXYZ', 'bXYZ'][$at]] = "XYZ \0\0\0\0".pack('N3', ...array_map(fn (float $number): int => (int) round($number * 65536) & 0xFFFFFFFF, $colour));
+        }
+        $list = pack('N', count($tags));
+        $held = '';
+        foreach ($tags as $tag => $value) {
+            $list .= $tag.pack('NN', 132 + 12 * count($tags) + strlen($held), strlen($value));
+            $held .= $value.str_repeat("\0", -strlen($value) & 3);
+        }
+        $profile .= $list.$held;
+
+        return pack('N', strlen($profile)).substr($profile, 4);
+    }
+
+    /** The picture with the profile where its format keeps one. */
+    private function withProfile(string $bytes, string $extension, string $profile): string
+    {
+        if ($extension === 'jpg') {
+            return substr_replace($bytes, "\xFF\xE2".pack('n', strlen($profile) + 16)."ICC_PROFILE\0\1\1".$profile, 2, 0);
+        }
+        if ($extension === 'png') {
+            // Packed at level nought: the PNG library complains of a profile packed to a few bytes.
+            $chunk = "iCCPICC Profile\0\0".gzcompress($profile, 0);
+
+            return substr_replace($bytes, pack('N', strlen($chunk) - 4).$chunk.pack('N', crc32($chunk)), 33, 0);
+        }
+        // The extended head: the profile's flag, the sides less one, in three bytes each; then the profile, padded to even.
+        [$width, $height] = getimagesizefromstring($bytes);
+        $inside = 'WEBPVP8X'.pack('VV', 10, 0x20).substr(pack('V', $width - 1), 0, 3).substr(pack('V', $height - 1), 0, 3)
+            .'ICCP'.pack('V', strlen($profile)).$profile.(strlen($profile) % 2 ? "\0" : '').substr($bytes, 12);
+
+        return 'RIFF'.pack('V', strlen($inside)).$inside;
+    }
+
     private function address(string $path, int $width): string
     {
         return (string) app(SmallPhotos::class)->address('public', $path, $width);
@@ -309,7 +648,7 @@ class SmallPhotosTest extends TestCase
     {
         $file = Storage::disk('public')->path($path);
 
-        return $width.'/'.substr(hash('sha256', '1-'.filemtime($file).'-'.filesize($file)), 0, 12).'/'.$path;
+        return $width.'/'.substr(hash('sha256', '2-'.filemtime($file).'-'.filesize($file)), 0, 12).'/'.$path;
     }
 
     /** @return list<string> */

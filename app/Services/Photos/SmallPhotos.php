@@ -24,6 +24,11 @@ use RuntimeException;
  * so a copy may be kept by a browser for ever, and an address whose stamp is not the current one draws nothing. That
  * bounds what a stranger can make the server write: the photos times the widths.
  *
+ * A copy is never worse than its photo (decision of 2026-12-24). A photo too large to be drawn here, or in colours other
+ * than sRGB, which a copy would lose, has no copies: that is decided where the address is given, from the head of the
+ * file. And a copy that comes out no lighter than its photo is the photo's own bytes. So «480» in an address or a `srcset`
+ * is the width that was asked for, and the file may be wider; it is never heavier.
+ *
  * Every small picture of the storefront takes its address here.
  */
 final class SmallPhotos
@@ -43,12 +48,19 @@ final class SmallPhotos
     private const int QUALITY = 82;
 
     /** Part of the stamp: raise it when copies are to be drawn another way, or browsers keep the old ones. */
-    private const int DRAWING = 1;
+    private const int DRAWING = 2;
+
+    /** The memory a copy may be drawn in. */
+    private const string MEMORY = '512M';
 
     /** A copy being written; after an hour, one whose writer died. */
     private const string UNFINISHED = '.part';
 
-    public function __construct(private readonly ProductImageEncoder $encoder) {}
+    /** @var array<string, bool> whether the photo keeps its colours in a copy, by its path and stamp */
+    private array $keepsColours = [];
+
+    /** @param  string  $memory  what a copy may be drawn in, where the server lets the limit be raised to it */
+    public function __construct(private readonly ProductImageEncoder $encoder, private readonly string $memory = self::MEMORY) {}
 
     /** The address of the photo's copy of this width, or null when there is none and the original is to be shown. */
     public function address(?string $disk, ?string $path, int $width): ?string
@@ -79,7 +91,8 @@ final class SmallPhotos
     /**
      * The file of the copy asked for, drawn now unless it is there; null when this is not an address given today.
      *
-     * @throws RuntimeException when the address is right and the copy cannot be drawn
+     * @throws UndrawablePhoto when the address is right and the photo cannot be read
+     * @throws RuntimeException when the copy cannot be drawn or written for another reason
      */
     public function file(string $width, string $stamp, string $path): ?string
     {
@@ -95,7 +108,12 @@ final class SmallPhotos
         return $this->disk()->path($copy);
     }
 
-    /** Draws the copies the photo lacks and says how many there were. */
+    /**
+     * Draws the copies the photo lacks and says how many there were.
+     *
+     * @throws UndrawablePhoto when the photo cannot be read
+     * @throws RuntimeException when a copy cannot be drawn or written for another reason
+     */
     public function make(?string $disk, ?string $path): int
     {
         $photo = $this->photo($disk, $path);
@@ -164,7 +182,8 @@ final class SmallPhotos
     }
 
     /**
-     * What is known of a stored photo from its file, nothing decoded; null when it is not one this server can redraw.
+     * What is known of a stored photo from its file, nothing decoded; null when it is not one this server can redraw
+     * as it looks, or it is no wider than the smallest copy.
      *
      * @return array{path: string, file: string, width: int, height: int, type: int, turn: int, stamp: string}|null
      */
@@ -185,10 +204,32 @@ final class SmallPhotos
             return null;
         }
         $turn = CameraTurn::of($file);
+        if (! $this->isDrawable($size[0], $size[1], CameraTurn::drawsAnew($turn))) {
+            return null;
+        }
         [$width, $height] = CameraTurn::swapsSides($turn) ? [$size[1], $size[0]] : [$size[0], $size[1]];
+        $stamp = substr(hash('sha256', implode('-', [self::DRAWING, filemtime($file), filesize($file)])), 0, 12);
+        // The one question that opens the file once more is asked last, and once for a photo shown twice on a page.
+        if ($width <= self::WIDTHS[0] || ! ($this->keepsColours[$path.'/'.$stamp] ??= ! ColourProfile::isNotSrgb($file, $size[2]))) {
+            return null;
+        }
 
-        return ['path' => $path, 'file' => $file, 'width' => $width, 'height' => $height, 'type' => $size[2], 'turn' => $turn,
-            'stamp' => substr(hash('sha256', implode('-', [self::DRAWING, filemtime($file), filesize($file)])), 0, 12)];
+        return ['path' => $path, 'file' => $file, 'width' => $width, 'height' => $height, 'type' => $size[2], 'turn' => $turn, 'stamp' => $stamp];
+    }
+
+    /**
+     * Whether a picture of this size can be drawn here: the one judgement, for the address and for the drawing. It is
+     * asked in one process and drawn in another, so it comes from the settings and not from what happens to be free: an
+     * address given must not be refused a moment later. What the request itself holds is within the encoder's reserve;
+     * taken off once more, it would leave a server that fixes its limit at 128M no copy of any photo.
+     *
+     * A photo that is turned is held twice while it turns, and running out of memory is no error a request can catch
+     * and answer with the original: so it is counted as two.
+     */
+    private function isDrawable(int $width, int $height, bool $twice): bool
+    {
+        return $this->encoder->isSafeToDecode($width, $height)
+            && $this->encoder->fitsWithin(WorkerMemory::reachable($this->memory), $width * ($twice ? 2 : 1), $height);
     }
 
     private static function isPhotoPath(string $path): bool
@@ -244,13 +285,12 @@ final class SmallPhotos
     /** @param  array{file: string, width: int, height: int, type: int, turn: int}  $photo */
     private function drawn(array $photo, int $width): string
     {
-        WorkerMemory::raise('512M');
-        if (! $this->encoder->isSafeToDecode($photo['width'], $photo['height']) || ! $this->encoder->fitsInMemory($photo['width'], $photo['height'])) {
-            throw new RuntimeException('A product photo is too large to be drawn smaller.');
-        }
-        $image = ImageDecoder::fromString(@file_get_contents($photo['file']));
+        // That it fits was asked in photo(), for the address and for this alike.
+        WorkerMemory::raise($this->memory);
+        $original = @file_get_contents($photo['file']);
+        $image = ImageDecoder::fromString($original);
         if ($image === false) {
-            throw new RuntimeException('A product photo could not be read.');
+            throw new UndrawablePhoto('A product photo could not be read.');
         }
         if (! imageistruecolor($image)) {
             imagepalettetotruecolor($image);
@@ -263,7 +303,10 @@ final class SmallPhotos
         // Every pixel is the mean of all it covers. imagescale() reads a few of them, and thin lines and letters break up.
         imagecopyresampled($small, $image, 0, 0, 0, 0, imagesx($small), imagesy($small), imagesx($image), imagesy($image));
 
-        return $this->encodedAs($photo['type'], $small);
+        $copy = $this->encodedAs($photo['type'], $small);
+
+        // Few colours packed tightly - a screenshot, a diagram - grow when they are blended: nobody is sent more than before.
+        return strlen($copy) < strlen($original) ? $copy : $original;
     }
 
     private function encodedAs(int $type, GdImage $image): string

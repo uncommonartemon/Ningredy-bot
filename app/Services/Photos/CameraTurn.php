@@ -28,6 +28,12 @@ final class CameraTurn
         return $turn >= 5;
     }
 
+    /** Whether applied() draws a second picture of the same size: GD turns into a new one and both are held meanwhile. */
+    public static function drawsAnew(int $turn): bool
+    {
+        return in_array($turn, [3, 5, 6, 7, 8], true);
+    }
+
     public static function applied(GdImage $image, int $turn): GdImage
     {
         if (in_array($turn, [2, 4, 5, 7], true)) {
