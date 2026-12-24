@@ -19,10 +19,8 @@
 .product-show__condition { margin: 0; color: var(--muted); font-size: 14px; }
 .product-show__means { flex-basis: 100%; margin: 0; color: #c9c9d6; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .product-show__state .stock { gap: 7px; font-size: 14px; }
-/* The condition's mark: «new» is quiet, everything else carries a light outline and full text - told apart at a glance
-   and without a colour of its own. */
-.condition-mark { display: inline-block; margin-left: 4px; padding: 3px 10px; border: 1px solid transparent; border-radius: 6px; color: #dbdbe4; background: var(--panel-soft); font-size: 13px; line-height: 1.45; white-space: nowrap; }
-.condition-mark:not(.condition-mark--new) { border-color: #a9a9ba; color: var(--text); background: transparent; font-weight: 650; }
+/* How the mark of the condition looks is said once, in app.css (decision of 2026-12-23); here is only where it stands. */
+.product-show__condition .condition-mark { margin-left: 4px; }
 .product-show__information { grid-area: information; min-width: 0; }
 .product-show__information:focus, .product-show__section:focus { outline: none; }
 .product-show__offer { padding: 2px 24px 24px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; background: var(--panel); }
@@ -150,7 +148,7 @@
 .buy-bar--shown { opacity: 1; visibility: visible; transition: opacity .26s ease, transform .42s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
 .buy-bar__what { display: grid; justify-items: start; gap: 4px; margin: 0; }
 .buy-bar__what strong { max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.buy-bar__what .condition-mark { margin: 0; padding: 0 7px; }
+.buy-bar__what .condition-mark { padding: 1px 7px; }
 .buy-bar__price { color: var(--text); font: 600 20px/1.2 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
 @media (min-width: 901px) and (min-height: 501px) { .product-gallery__foot:has(.buy-bar--shown) .product-gallery__notice { opacity: 0; } }
 /* No room beside the text: the bar at the foot of the window, in the manner of the catalog's. The page keeps a place for

@@ -9,12 +9,14 @@ import CategoryTiles from '../../Components/CategoryTiles.vue';
 import ProductCard from '../../Components/ProductCard.vue';
 import StoreContacts from '../../Components/StoreContacts.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
+import { factPlaces, nameLengths } from '../../cardFacts';
+import { pageHeading, stepBack } from '../../catalogTop';
 import { rememberView, savedView } from '../../catalogView';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
 
 const props = defineProps({ products: { type: Object, required: true }, filters: { type: Object, required: true }, facets: { type: Object, required: true } });
-const { t, locale, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf } = useI18n();
+const { t, locale, attributeLabel, categoryName, localeTag, facetLabel, facetOptionLabel, shownOf, productCount } = useI18n();
 const { formatPrice } = usePrice();
 const COLUMNS = ['brands', 'types', 'countries', 'colors', 'stock', 'condition'];
 const NAMED_VALUES = ['types', 'stock', 'condition'];
@@ -77,10 +79,26 @@ const requestError = ref('');
 let searchTimer;
 let syncing = false;
 let requestId = 0;
-// The category is the page: its path from the catalog is the breadcrumbs, its name the heading.
+// The category is the page: its path from the catalog is the breadcrumbs, its name the heading. A list that answers a
+// search says so in the heading instead (decision of 2026-12-23): the words are the ones the shown list was asked, not
+// the ones being typed.
 const trail = computed(() => props.facets.trail || []);
 const current = computed(() => trail.value.at(-1) || null);
-const heading = computed(() => categoryName(current.value) || t('catalog'));
+const words = computed(() => String(props.filters.search || '').trim());
+const pageName = computed(() => categoryName(current.value) || t('catalog'));
+const heading = computed(() => pageHeading(words.value, t('searchLabel'), pageName.value));
+const back = computed(() => {
+    const step = stepBack(trail.value, words.value);
+    return { href: step.href, name: { home: t('home.link'), catalog: t('catalog') }[step.to] || categoryName(step.category) };
+});
+const title = ref(null);
+// The cross leaves with the words it cleared: whoever pressed it from the keyboard goes on from the heading.
+const clearSearch = () => {
+    form.search = '';
+    title.value?.focus({ preventScroll: true });
+};
+const facts = computed(() => factPlaces(props.products.data));
+const factNames = computed(() => nameLengths(props.products.data, facts.value, attributeLabel));
 const categoryHref = (step) => `/catalog?${new URLSearchParams({ category: step.slug })}`;
 const hasValue = (value) => value !== '' && value !== null && value !== undefined;
 const money = (value) => (props.facets.price.currency ? formatPrice(value, props.facets.price.currency) : new Intl.NumberFormat(localeTag.value).format(value));
@@ -119,6 +137,8 @@ const chipGroups = computed(() => {
     return groups;
 });
 const hasActiveFilters = computed(() => chipGroups.value.length > 0);
+// The heading says the words already: alone they give no chip.
+const hasChips = computed(() => chipGroups.value.some((group) => group.key !== 'search'));
 const activeCount = computed(() => chipGroups.value.filter((group) => group.key !== 'search').reduce((total, group) => total + group.chips.length, 0));
 const query = () => Object.fromEntries(Object.entries(form).flatMap(([key, value]) => {
     if (key === 'attributes') {
@@ -212,15 +232,20 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
                 <template v-else>
                     <li><Link href="/catalog">{{ t('catalog') }}</Link></li>
                     <li v-for="step in trail.slice(0, -1)" :key="step.slug"><Link :href="categoryHref(step)">{{ categoryName(step) }}</Link></li>
-                    <li><span aria-current="page">{{ heading }}</span></li>
+                    <li><span aria-current="page">{{ pageName }}</span></li>
                 </template>
             </ol>
         </nav>
+        <nav class="catalog-back" :aria-label="t('breadcrumbs')"><Link :href="back.href"><span aria-hidden="true">←</span> {{ back.name }}</Link></nav>
         <div class="catalog-layout">
             <CatalogFilters v-model="form" :facets="facets" :mobile-open="mobileFiltersOpen" :has-active="hasActiveFilters" :total="products.total" :busy="facetsBusy" @apply="applyFilters" @reset="resetFilters" @close="mobileFiltersOpen = false" />
             <div class="catalog-main">
-                <h1 class="catalog-heading">{{ heading }}</h1>
-                <div v-if="hasActiveFilters" class="active-filters" role="group" :aria-label="t('selectedFilters')">
+                <div class="catalog-title" :class="{ 'catalog-title--search': words }">
+                    <h1 ref="title" class="catalog-heading" tabindex="-1">{{ heading }}</h1>
+                    <button v-if="words" type="button" class="catalog-title__clear" :aria-label="t('header.clearSearch')" @click="clearSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>
+                    <p class="catalog-title__count" role="status">{{ productCount(products.total) }}</p>
+                </div>
+                <div v-if="hasChips" class="active-filters" role="group" :aria-label="t('selectedFilters')">
                     <div v-for="group in chipGroups" :key="group.key" class="chip-group">
                         <span class="chip-group__label">{{ group.label }}:</span>
                         <button v-for="chip in group.chips" :key="`${chip.key}-${chip.attribute || ''}-${chip.value}`" type="button" class="filter-chip" :aria-label="`${t('removeFilter')}: ${group.label}: ${chip.label}`" @click="removeFilter(chip)">{{ chip.label }} <span aria-hidden="true">×</span></button>
@@ -230,7 +255,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
                 <CategoryTiles v-if="facets.tiles?.length" :key="current?.slug || ''" :tiles="facets.tiles" :search="filters.search || ''" />
                 <p v-if="requestError" class="catalog-error" role="alert">{{ requestError }}</p>
                 <section id="catalog-results" class="products-stage" :class="{ loading }" :aria-label="t('catalog')" :aria-busy="loading" tabindex="-1">
-                    <CatalogToolbar v-model="form" :view="chosenView" :total="products.total" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="changeView" @open-filters="mobileFiltersOpen = true" />
+                    <CatalogToolbar v-model="form" :view="chosenView" :total="products.total" :counted="!words" :active-count="activeCount" :filters-open="mobileFiltersOpen" @apply="applyFilters" @change-view="changeView" @open-filters="mobileFiltersOpen = true" />
                     <div class="products-stage__results">
                         <span v-if="loading" class="catalog-updating" role="status">{{ t('updating') }}</span>
                         <div v-if="products.data.length" class="products-list">
@@ -241,7 +266,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(switched); });
                                     </div>
                                 </template>
                                 <TransitionGroup ref="grid" name="catalog-cards" tag="div" :move-class="joiningEarlier || switching ? 'catalog-cards-still' : undefined" :class="['products-grid', `products-grid--${view}`, { 'products-grid--switching': switching }]">
-                                    <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" />
+                                    <ProductCard v-for="product in products.data" :key="product.id" :product="product" :view="view" :facts="facts.get(product.id)" :style="{ '--fact-name': factNames.get(product.category?.slug || '') }" />
                                 </TransitionGroup>
                                 <template #next="{ hasMore, manualMode, loading: joining, fetch }">
                                     <div v-if="products.total > products.per_page" class="catalog-more">
