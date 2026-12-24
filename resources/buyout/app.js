@@ -2,3 +2,4 @@
    the shop. With scripts off the page shows still pictures and the form posts the plain way. */
 import './page.css';
 import './form.js';
+import './bar.js';

@@ -239,7 +239,7 @@ class DatabaseOperatorService
             // the AI provider. The contact and the pictures are opened in the admin.
             'buyout_requests' => ['model' => BuyoutRequest::class, 'create' => false,
                 'action_reason' => 'Заявку на выкуп создаёт только человек со страницы выкупа.',
-                'read' => ['id', 'number', 'status', 'lang', 'kind', 'model', 'condition', 'description', 'price', 'handover', 'city',
+                'read' => ['id', 'number', 'status', 'lang', 'kind', 'model', 'condition', 'description', 'price', 'quantity', 'details', 'handover', 'reply', 'city',
                     'offer_price', 'note', 'created_at', 'updated_at'],
                 'writable' => [
                     'status' => [Rule::in(BuyoutRequest::STATUSES)], 'offer_price' => 'nullable|numeric|min:0|max:9999999999.99', 'note' => 'nullable|string|max:2000',

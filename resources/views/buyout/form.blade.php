@@ -5,6 +5,7 @@
         <div>
             <h2>{{ $t['form']['title'] }}</h2>
             <p class="note">{{ $t['form']['lead'] }}</p>
+            @include('buyout.talk')
         </div>
         <div class="code" aria-hidden="true">
             <svg class="bars" viewBox="0 0 180 44" preserveAspectRatio="none"><path d="M0 0h3v44H0zM6 0h1.5v44H6zM10 0h5v44h-5zM18 0h1.5v44H18zM23 0h3v44h-3zM28 0h1.5v44H28zM33 0h5v44h-5zM41 0h3v44h-3zM47 0h1.5v44H47zM51 0h1.5v44H51zM56 0h5v44h-5zM63 0h1.5v44H63zM68 0h3v44h-3zM75 0h5v44h-5zM82 0h1.5v44H82zM87 0h1.5v44H87zM91 0h5v44h-5zM99 0h3v44h-3zM105 0h1.5v44H105zM110 0h1.5v44H110zM114 0h5v44h-5zM122 0h3v44h-3zM128 0h1.5v44H128zM133 0h5v44h-5zM140 0h1.5v44H140zM145 0h3v44h-3zM151 0h1.5v44H151zM156 0h5v44h-5zM164 0h1.5v44H164zM168 0h3v44h-3zM174 0h1.5v44H174zM177 0h3v44h-3z"/></svg>
@@ -20,7 +21,11 @@
             <legend>{{ $t['form']['kind'] }} <i class="req">*</i></legend>
             <div class="choices choices-kind">
                 @foreach ($t['form']['kinds'] as $value => $name)
+                @if (in_array($value, $site['kinds_on'], true))
                 <label><input type="radio" name="kind" value="{{ $value }}" required @checked(($old['kind'] ?? '') === $value)><span>{{ $name }}</span></label>
+                @else
+                <label class="off"><input type="radio" name="kind" value="{{ $value }}" disabled><span>{{ $name }}<small>{{ $t['what']['off'] }}</small></span></label>
+                @endif
                 @endforeach
             </div>
             @include('buyout.problem', ['field' => 'kind'])
@@ -31,12 +36,35 @@
                 <input id="model" name="model" type="text" maxlength="160" required autocomplete="off" value="{{ $old['model'] ?? '' }}" aria-invalid="{{ $wrong('model') }}" aria-describedby="h-model e-model">
                 <p class="hint" id="h-model">{{ $t['form']['model_hint'] }}</p>
                 @include('buyout.problem', ['field' => 'model'])
+                <details class="help">
+                    <summary>{{ $t['form']['model_help']['title'] }}</summary>
+                    <ul data-follows>
+                        @foreach ($modelHelp as $line => $kinds)
+                        <li data-for="{{ implode(' ', $kinds) }}">{{ $t['form']['model_help']['lines'][$line] }}</li>
+                        @endforeach
+                    </ul>
+                    <p>{{ $t['form']['model_help']['photo'] }}</p>
+                </details>
             </div>
             <div class="field {{ $bad('price') }}" data-field="price">
                 <label for="price">{{ $t['form']['price'] }}</label>
                 <span class="unit"><input id="price" name="price" type="text" inputmode="numeric" maxlength="16" autocomplete="off" value="{{ $old['price'] ?? '' }}" aria-invalid="{{ $wrong('price') }}" aria-describedby="h-price e-price"><b>{{ $t['form']['currency'] }}</b></span>
                 <p class="hint" id="h-price">{{ $t['form']['price_hint'] }}</p>
                 @include('buyout.problem', ['field' => 'price'])
+            </div>
+        </div>
+        <div class="pair pair-model">
+            <div class="field {{ $bad('specs') }}" data-field="specs">
+                <label for="specs">{{ $t['form']['specs'] }}</label>
+                <input id="specs" name="specs" type="text" maxlength="200" autocomplete="off" value="{{ $old['specs'] ?? '' }}" placeholder="{{ $t['form']['specs_examples'][$old['kind'] ?? ''] ?? $t['form']['specs_examples']['notebook'] }}" aria-invalid="{{ $wrong('specs') }}" aria-describedby="h-specs e-specs">
+                <p class="hint" id="h-specs">{{ $t['form']['specs_hint'] }}</p>
+                @include('buyout.problem', ['field' => 'specs'])
+            </div>
+            <div class="field {{ $bad('quantity') }}" data-field="quantity">
+                <label for="quantity">{{ $t['form']['quantity'] }}</label>
+                <input id="quantity" name="quantity" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="{{ $old['quantity'] ?? '1' }}" aria-invalid="{{ $wrong('quantity') }}" aria-describedby="h-quantity e-quantity">
+                <p class="hint" id="h-quantity">{{ $t['form']['quantity_hint'] }}</p>
+                @include('buyout.problem', ['field' => 'quantity'])
             </div>
         </div>
         <div class="field {{ $bad('description') }}" data-field="description">
@@ -59,6 +87,7 @@
         </fieldset>
         <div class="field photos {{ $bad('photos') }}" data-field="photos">
             <label class="photos-title" for="photos">{{ $t['form']['photos'] }}</label>
+            <p class="tips">{{ $t['form']['photos_tips'] }}</p>
             <div class="drop" id="drop">
                 <input id="photos" name="photos[]" type="file" accept="image/jpeg,image/png,image/webp" multiple data-most="{{ \App\Services\Buyout\BuyoutForm::MOST_PHOTOS }}" aria-describedby="h-photos e-photos">
                 <label class="drop-call" for="photos"><b>{{ $t['form']['photos_add'] }}</b> <span class="drop-or">{{ $t['form']['photos_drop'] }}</span></label>
@@ -69,6 +98,41 @@
             <p class="hint again-photos" data-photos-again>{{ $t['form']['photos_again'] }}</p>
             @endif
             @include('buyout.problem', ['field' => 'photos'])
+        </div>
+    </div>
+
+    <div class="cell cell-more">
+        <h3>{{ $t['form']['more'] }}</h3>
+        <p class="hint">{{ $t['form']['more_hint'] }}</p>
+        <div class="more" data-follows>
+            <fieldset class="{{ $bad('age') }}" data-field="age" aria-describedby="e-age">
+                <legend>{{ $t['form']['age'] }}</legend>
+                <div class="choices">
+                    @foreach ($t['form']['ages'] as $value => $name)
+                    <label><input type="radio" name="age" value="{{ $value }}" @checked(($old['age'] ?? '') === (string) $value)><span>{{ $name }}</span></label>
+                    @endforeach
+                </div>
+                @include('buyout.problem', ['field' => 'age'])
+            </fieldset>
+            <fieldset class="{{ $bad('extras') }}" data-field="extras" aria-describedby="e-extras">
+                <legend>{{ $t['form']['extras'] }}</legend>
+                <div class="choices">
+                    @foreach ($t['form']['extras_names'] as $value => $name)
+                    <label><input type="checkbox" name="extras[]" value="{{ $value }}" @checked(in_array($value, $old['extras'] ?? [], true))><span>{{ $name }}</span></label>
+                    @endforeach
+                </div>
+                @include('buyout.problem', ['field' => 'extras'])
+            </fieldset>
+            <fieldset class="{{ $bad('accounts') }}" data-field="accounts" data-for="{{ implode(' ', \App\Models\BuyoutRequest::KINDS_WITH_ACCOUNTS) }}" aria-describedby="h-accounts e-accounts">
+                <legend>{{ $t['form']['accounts'] }}</legend>
+                <div class="choices">
+                    @foreach ($t['form']['accounts_names'] as $value => $name)
+                    <label><input type="radio" name="accounts" value="{{ $value }}" @checked(($old['accounts'] ?? '') === $value)><span>{{ $name }}</span></label>
+                    @endforeach
+                </div>
+                <p class="hint" id="h-accounts">{{ $t['form']['accounts_hint'] }}</p>
+                @include('buyout.problem', ['field' => 'accounts'])
+            </fieldset>
         </div>
     </div>
 
@@ -112,6 +176,15 @@
             </div>
         </div>
         <p class="hint" id="h-contact"><i class="req">*</i> {{ $t['form']['contact_hint'] }}</p>
+        <fieldset class="reply {{ $bad('reply') }}" data-field="reply" aria-describedby="e-reply">
+            <legend>{{ $t['form']['reply'] }}</legend>
+            <div class="choices">
+                @foreach ($t['form']['replies'] as $value => $name)
+                <label><input type="radio" name="reply" value="{{ $value }}" @checked(($old['reply'] ?? '') === $value)><span>{{ $name }}</span></label>
+                @endforeach
+            </div>
+            @include('buyout.problem', ['field' => 'reply'])
+        </fieldset>
     </div>
 
     <div class="cell cell-send">
@@ -124,4 +197,4 @@
     </div>
 </form>
 {{-- What the script says itself. Data, not a script. --}}
-<script type="application/json" id="page-data">{!! json_encode(['errors' => $t['errors'], 'form' => \Illuminate\Support\Arr::only($t['form'], ['errors_title', 'photos_remove', 'submit', 'sending', 'failed'])], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+<script type="application/json" id="page-data">{!! json_encode(['errors' => $t['errors'], 'form' => \Illuminate\Support\Arr::only($t['form'], ['errors_title', 'photos_remove', 'submit', 'sending', 'failed', 'specs_examples'])], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>

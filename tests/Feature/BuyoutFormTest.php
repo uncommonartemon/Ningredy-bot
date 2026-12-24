@@ -90,9 +90,14 @@ class BuyoutFormTest extends TestCase
             [['kind' => 'car'], 'kind', 'kind'], [['kind' => ['notebook']], 'kind', 'kind'], [['model' => str_repeat('x', 161)], 'model', 'model_long'], [['condition' => ''], 'condition', 'condition'],
             [['description' => str_repeat('x', 2001)], 'description', 'description_long'], [['price' => '-5'], 'price', 'price'],
             [['price' => '10.5'], 'price', 'price'], [['price' => '999999999999'], 'price', 'price'], [['handover' => 'pigeon'], 'handover', 'handover'], [['name' => ' '], 'name', 'name'],
+            [['quantity' => '0'], 'quantity', 'quantity'], [['quantity' => '1000'], 'quantity', 'quantity'], [['quantity' => 'dva'], 'quantity', 'quantity'],
+            [['specs' => str_repeat('x', 201)], 'specs', 'specs_long'], [['age' => 'old'], 'age', 'choice'], [['extras' => ['cat']], 'extras', 'choice'],
+            [['accounts' => 'maybe'], 'accounts', 'choice'], [['reply' => 'pigeon'], 'reply', 'choice'], [['reply' => 'call'], 'phone', 'reply_phone'],
+            [['reply' => 'message', 'email' => ''], 'phone', 'reply_phone'], [['reply' => 'email', 'email' => '', 'phone' => '+420 777 000 111'], 'email', 'reply_email'],
+            [['reply' => 'email', 'email' => ''], 'email', 'reply_email'],
             [['email' => 'eva@'], 'email', 'email'], [['phone' => 'call me'], 'phone', 'phone'], [['email' => ''], 'phone', 'contact'], [['city' => str_repeat('x', 121)], 'city', 'city_long'],
         ] as [$change, $field, $message]) {
-            // Forty-two forms from one address: the limiter has its own test.
+            // Dozens of forms from one address: the limiter has its own test.
             Cache::flush();
             foreach (['cs', 'uk', 'en'] as $lang) {
                 $this->postJson(self::PAGE, $this->form([...$change, 'lang' => $lang]))->assertStatus(422)
@@ -100,6 +105,47 @@ class BuyoutFormTest extends TestCase
             }
         }
         $this->assertSame(0, BuyoutRequest::query()->count());
+    }
+
+    public function test_what_a_valuation_asks_further_is_kept_and_none_of_it_is_needed(): void
+    {
+        $this->postJson(self::PAGE, $this->form())->assertStatus(201);
+        $kept = BuyoutRequest::query()->latest('id')->first();
+        $this->assertSame([1, null, null], [$kept->quantity, $kept->details, $kept->reply]);
+
+        $more = ['quantity' => '12', 'age' => '3_5', 'extras' => ['receipt', 'charger'], 'accounts' => 'no', 'specs' => " Core i5,\n16 GB ", 'reply' => 'message', 'phone' => '+420 777 000 111'];
+        $this->postJson(self::PAGE, $this->form($more))->assertStatus(201);
+        $kept = BuyoutRequest::query()->latest('id')->first();
+        $this->assertEquals(['age' => '3_5', 'extras' => ['charger', 'receipt'], 'accounts' => 'no', 'specs' => 'Core i5, 16 GB'], $kept->details);
+        $this->assertSame([12, 'message'], [$kept->quantity, $kept->reply]);
+
+        // The question about accounts was answered for a phone and the kind changed after it; an emptied count is one.
+        $this->postJson(self::PAGE, $this->form(['kind' => 'monitor', 'accounts' => 'yes', 'quantity' => '']))->assertStatus(201);
+        $kept = BuyoutRequest::query()->latest('id')->first();
+        $this->assertSame([1, null], [$kept->quantity, $kept->details]);
+    }
+
+    public function test_a_refused_form_keeps_what_was_said_further(): void
+    {
+        $page = $this->post(self::PAGE, $this->form(['model' => '', 'quantity' => '12', 'age' => '3_5', 'extras' => ['charger'], 'accounts' => 'no', 'specs' => 'Core "i5"', 'reply' => 'email']))
+            ->assertStatus(422)->getContent();
+
+        foreach (['name="age" value="3_5"', 'name="extras\[\]" value="charger"', 'name="accounts" value="no"', 'name="reply" value="email"'] as $chosen) {
+            $this->assertMatchesRegularExpression('/'.$chosen.'\s+checked/', $page);
+        }
+        $this->assertDoesNotMatchRegularExpression('/value="box"\s+checked/', $page);
+        $this->assertStringContainsString('value="Core &quot;i5&quot;"', $page);
+        $this->assertMatchesRegularExpression('/id="quantity"[^>]+value="12"/', $page);
+    }
+
+    public function test_a_kind_that_is_not_bought_now_is_refused_in_the_page_s_words(): void
+    {
+        BuyoutSite::save(['kinds_off' => ['notebook']]);
+        foreach (['cs', 'uk', 'en'] as $lang) {
+            $this->postJson(self::PAGE, $this->form(['lang' => $lang]))->assertStatus(422)
+                ->assertExactJson(['errors' => ['kind' => [trans('buyout.errors.kind_off', [], $lang)]]]);
+        }
+        $this->postJson(self::PAGE, $this->form(['kind' => 'phone']))->assertStatus(201);
     }
 
     public function test_bringing_a_thing_is_refused_while_there_is_nowhere_to_bring_it(): void
@@ -340,6 +386,18 @@ class BuyoutFormTest extends TestCase
         foreach (['Eva', '777', 'eva@example.com'] as $private) {
             $this->assertStringNotContainsString($private, $text);
         }
+    }
+
+    public function test_the_operators_are_told_how_many_how_old_and_whether_it_is_locked(): void
+    {
+        $this->postJson(self::PAGE, $this->form(['quantity' => '12', 'age' => '3_5', 'extras' => ['charger', 'box'], 'accounts' => 'no', 'specs' => 'volejte Evě 777']))->assertStatus(201);
+
+        $text = Http::recorded()->map(fn (array $sent): HttpRequest => $sent[0])->first(fn (HttpRequest $sent): bool => str_ends_with($sent->url(), '/sendMessage'))['text'];
+        foreach (['Количество: 12 шт.', 'Возраст: 3–5 лет', 'В комплекте: зарядка, коробка', 'Аккаунты: не вышел'] as $said) {
+            $this->assertStringContainsString($said, $text);
+        }
+        // The free line of parameters is read in the admin, like the description.
+        $this->assertStringNotContainsString('777', $text);
     }
 
     public function test_a_visitor_cannot_write_a_line_of_their_own_into_the_message(): void

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\BuyoutRequest;
 use App\Services\Buyout\BuyoutSite;
+use App\Services\Buyout\BuyoutTerms;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
@@ -15,13 +17,20 @@ class BuyoutPageTest extends TestCase
 
     private const HOST = 'http://buyout.test';
 
+    private const PAGES = ['cs' => '/', 'uk' => '/uk', 'en' => '/en'];
+
+    /** Every term set, each to a value of its own. */
+    private const TERMS = ['reply_hours' => 24, 'offer_days' => 14, 'postage' => 'refund', 'return_cost' => 'shop', 'payout' => ['cash', 'transfer'],
+        'payout_days' => 3, 'kinds_off' => ['monitor'], 'whatsapp' => '+420 777 000 222', 'telegram' => 'vykup_test',
+        'examples' => [['model' => 'Lenovo ThinkPad T14', 'price' => 7200], ['model' => 'iPhone 13', 'price' => 6500], ['model' => 'Dell 5420', 'price' => 12500]]];
+
     public function test_the_page_says_everything_in_each_of_its_languages(): void
     {
-        $this->openTheForm(['visits' => 'Testovací 1, Praha', 'company_id' => '12345678', 'legal_address' => 'Zkušební 2, Brno', 'phone' => '+420 777 000 111']);
-        foreach (['cs' => '/', 'uk' => '/uk', 'en' => '/en'] as $lang => $address) {
+        $this->openTheForm(['visits' => 'Testovací 1, Praha', 'company_id' => '12345678', 'legal_address' => 'Zkušební 2, Brno', 'phone' => '+420 777 000 111', ...self::TERMS]);
+        foreach (self::PAGES as $lang => $address) {
             $page = html_entity_decode($this->get(self::HOST.$address)->assertOk()->getContent(), ENT_QUOTES | ENT_HTML5);
             $this->assertStringContainsString('<html lang="'.$lang.'">', $page);
-            foreach (Arr::except($this->dictionary($lang), ['error', 'errors', 'language']) as $group => $texts) {
+            foreach (Arr::except($this->dictionary($lang), ['error', 'errors', 'language', 'terms']) as $group => $texts) {
                 foreach (Arr::dot([$group => $texts]) as $key => $text) {
                     // Said in another state of the page, or in place of a twin.
                     if (! str_ends_with($key, '_post') && ! in_array($key, ['form.closed', 'form.closed_title', 'form.photos_again', 'privacy.who_unknown'], true)) {
@@ -53,6 +62,140 @@ class BuyoutPageTest extends TestCase
         $promises = '/zdarma|do \d+ (hodin|dn)|ihned|okamžit|záruk|garanc|nejvyšší|nejlepší|безкоштовн|негайно|гаранті|найкращ|найвищ|\bfree\b|instant|guarantee|\bbest\b|highest|within \d/iu';
         foreach (BuyoutSite::LANGUAGES as $lang) {
             $this->assertSame([], preg_grep($promises, Arr::dot($this->dictionary($lang))), $lang);
+        }
+    }
+
+    /** A term nobody set is a promise nobody made: neither its sentence nor a trace of it is on the page. */
+    public function test_a_term_is_silent_until_it_is_set_and_then_said_in_each_language(): void
+    {
+        $this->openTheForm(['visits' => 'Testovací 1, Praha']);
+        foreach (self::PAGES as $lang => $address) {
+            $page = $this->said($address);
+            foreach (Arr::except($this->dictionary($lang)['terms'], ['left']) as $sentences) {
+                foreach (Arr::flatten((array) $sentences) as $sentence) {
+                    foreach (explode('|', $sentence) as $form) {
+                        $this->assertDoesNotMatchRegularExpression('/'.str_replace('§', '\d+', preg_quote(str_replace(':count', '§', $form), '/')).'/u', $page, $lang);
+                    }
+                }
+            }
+            // What is left open is said to come with the price, which is always true.
+            $this->assertStringContainsString($this->dictionary($lang)['terms']['left']['both'], $page);
+            foreach (['paid.title', 'ask.items.payment.q', 'talk.services'] as $key) {
+                $this->assertStringNotContainsString(Arr::get($this->dictionary($lang), $key), $page, $lang.': '.$key);
+            }
+            $this->assertStringNotContainsString($this->dictionary($lang)['what']['off'].'</small>', $page);
+            $this->assertStringNotContainsString('wa.me', $page);
+            $this->assertStringNotContainsString('t.me', $page);
+        }
+
+        BuyoutSite::save(self::TERMS);
+        foreach (self::PAGES as $lang => $address) {
+            $page = $this->said($address);
+            $terms = $this->dictionary($lang)['terms'];
+            foreach ([$terms['postage']['refund'], $terms['return']['shop'], $terms['payout']['both'], $this->dictionary($lang)['ask']['items']['payment']['q'],
+                'https://wa.me/420777000222', 'https://t.me/vykup_test', "12\u{00A0}500\u{00A0}Kč"] as $sentence) {
+                $this->assertStringContainsString($sentence, $page, $lang);
+            }
+            foreach (Arr::except(BuyoutTerms::said(BuyoutSite::forPage($lang), $lang), ['left']) as $name => $sentence) {
+                $this->assertNotNull($sentence, $name);
+                $this->assertStringContainsString($sentence, $page, $lang.': '.$name);
+            }
+            foreach ($terms['left'] as $sentence) {
+                $this->assertStringNotContainsString($sentence, $page, $lang);
+            }
+        }
+    }
+
+    public function test_each_value_of_a_term_has_a_sentence_of_its_own(): void
+    {
+        $this->openTheForm(['visits' => 'Testovací 1, Praha']);
+        foreach (BuyoutSite::LANGUAGES as $lang) {
+            $terms = $this->dictionary($lang)['terms'];
+            foreach (['postage' => 'postage', 'return_cost' => 'return'] as $field => $name) {
+                $this->assertEqualsCanonicalizing(BuyoutSite::CHOICES[$field], array_keys($terms[$name]));
+                foreach (BuyoutSite::CHOICES[$field] as $value) {
+                    BuyoutSite::save([$field => $value]);
+                    $this->assertSame($terms[$name][$value], BuyoutTerms::said(BuyoutSite::forPage($lang), $lang)[$name]);
+                }
+            }
+            foreach (['cash' => ['cash'], 'transfer' => ['transfer'], 'both' => ['transfer', 'cash']] as $key => $payout) {
+                BuyoutSite::save(['payout' => $payout]);
+                $this->assertSame($terms['payout'][$key], BuyoutTerms::said(BuyoutSite::forPage($lang), $lang)['payout']);
+            }
+        }
+        // With one of the two set, only the other is still to come with the price.
+        BuyoutSite::save(['postage' => null]);
+        $this->assertSame($this->dictionary('cs')['terms']['left']['postage'], BuyoutTerms::said(BuyoutSite::forPage(), 'cs')['left']);
+        BuyoutSite::save(['postage' => 'shop', 'payout' => []]);
+        $this->assertSame($this->dictionary('cs')['terms']['left']['payout'], BuyoutTerms::said(BuyoutSite::forPage(), 'cs')['left']);
+    }
+
+    public function test_cash_is_not_promised_where_nobody_can_come(): void
+    {
+        $this->openTheForm(['payout' => ['cash']]);
+        $this->assertNull(BuyoutTerms::said(BuyoutSite::forPage(), 'cs')['payout']);
+        $this->assertStringNotContainsString($this->dictionary('cs')['ask']['items']['payment']['q'], $this->said('/'));
+
+        BuyoutSite::save(['payout' => ['cash', 'transfer']]);
+        $this->assertSame($this->dictionary('cs')['terms']['payout']['transfer'], BuyoutTerms::said(BuyoutSite::forPage(), 'cs')['payout']);
+    }
+
+    public function test_a_number_brings_the_form_of_the_word_its_language_asks_for(): void
+    {
+        foreach ([
+            ['cs', 'reply_hours', 'reply', [1 => '1 hodiny', 2 => '2 hodin', 24 => '24 hodin']],
+            ['cs', 'offer_days', 'offer', [1 => '1 den', 3 => '3 dny', 14 => '14 dní', 22 => '22 dní']],
+            ['cs', 'payout_days', 'payout_days', [1 => '1 pracovního dne', 2 => '2 pracovních dnů', 10 => '10 pracovních dnů']],
+            ['uk', 'reply_hours', 'reply', [1 => '1 години', 21 => '21 години', 24 => '24 годин', 48 => '48 годин']],
+            ['uk', 'offer_days', 'offer', [1 => '1 день', 2 => '2 дні', 14 => '14 днів', 21 => '21 день', 33 => '33 дні']],
+            ['uk', 'payout_days', 'payout_days', [1 => '1 робочого дня', 3 => '3 робочих днів']],
+            ['en', 'reply_hours', 'reply', [1 => '1 hour,', 2 => '2 hours']], ['en', 'offer_days', 'offer', [1 => '1 day.', 14 => '14 days']],
+            ['en', 'payout_days', 'payout_days', [1 => '1 working day of', 3 => '3 working days']],
+        ] as [$lang, $field, $name, $forms]) {
+            foreach ($forms as $number => $words) {
+                BuyoutSite::save([$field => $number]);
+                $said = str_replace("\u{00A0}", ' ', (string) BuyoutTerms::said(BuyoutSite::forPage($lang), $lang)[$name]);
+                $this->assertStringContainsString($words, $said, $lang);
+            }
+        }
+    }
+
+    public function test_a_kind_that_is_not_bought_now_is_shown_and_cannot_be_chosen(): void
+    {
+        $this->openTheForm(['kinds_off' => ['monitor', 'other']]);
+        $page = $this->said('/');
+
+        $this->assertMatchesRegularExpression('/value="monitor" disabled/', $page);
+        $this->assertMatchesRegularExpression('/value="notebook" required/', $page);
+        $this->assertStringNotContainsString('data-kind="monitor"', $page);
+        $this->assertStringContainsString('data-scene="monitor"', $page);
+        $this->assertSame(3, substr_count($page, $this->dictionary('cs')['what']['off'].'</small>'));
+        $this->assertSame(['notebook', 'phone', 'tablet', 'computer', 'component'], BuyoutSite::forPage()['kinds_on']);
+    }
+
+    public function test_past_purchases_show_from_three_on(): void
+    {
+        $this->openTheForm(['examples' => array_slice(self::TERMS['examples'], 0, 2)]);
+        $this->assertStringNotContainsString('iPhone 13', $this->said('/'));
+        BuyoutSite::save(['examples' => self::TERMS['examples']]);
+        $this->assertStringContainsString('iPhone 13', $this->said('/'));
+    }
+
+    /** Nothing here waits for a script: every part stands in the page as it is sent, with the lists of every kind. */
+    public function test_without_scripts_the_page_carries_every_part(): void
+    {
+        $this->openTheForm(self::TERMS);
+        $page = $this->said('/');
+
+        foreach (['name="specs"', 'name="quantity"', 'name="age"', 'name="extras[]"', 'name="accounts"', 'name="reply"', 'id="ceny"', 'id="pred-odeslanim"',
+            'id="otazky"', '<summary>', '/vykup/art/sim.svg', '/vykup/art/ask.svg'] as $part) {
+            $this->assertStringContainsString($part, $page);
+        }
+        preg_match_all('/<(\w+)[^>]*data-for="([^"]+)"([^>]*)>/', $page, $lines, PREG_SET_ORDER);
+        $this->assertCount(14, $lines);
+        foreach ($lines as $line) {
+            $this->assertStringNotContainsString('hidden', $line[0]);
+            $this->assertSame([], array_diff(explode(' ', $line[2]), BuyoutRequest::KINDS));
         }
     }
 
@@ -103,7 +246,7 @@ class BuyoutPageTest extends TestCase
         $texts = json_decode($data[1], true);
 
         $this->assertSame($this->dictionary('uk')['errors'], $texts['errors']);
-        foreach (['errors_title', 'photos_remove', 'submit', 'sending', 'failed'] as $key) {
+        foreach (['errors_title', 'photos_remove', 'submit', 'sending', 'failed', 'specs_examples'] as $key) {
             $this->assertSame($this->dictionary('uk')['form'][$key], $texts['form'][$key]);
         }
         $this->assertStringContainsString('{number}', $texts['form']['photos_remove']);
@@ -160,6 +303,40 @@ class BuyoutPageTest extends TestCase
         }
         BuyoutSite::save(['name' => ' ']);
         $this->assertSame(trans('buyout.brand', [], 'cs'), BuyoutSite::forPage()['name']);
+    }
+
+    public function test_a_wrong_term_is_refused_and_nothing_is_saved(): void
+    {
+        $this->openTheForm();
+        $before = BuyoutSite::get();
+        foreach ([['reply_hours' => 0], ['reply_hours' => 241], ['reply_hours' => '1.5'], ['offer_days' => 61], ['payout_days' => -1], ['payout_days' => 31], ['postage' => 'nobody'],
+            ['return_cost' => 'refund'], ['payout' => ['card']], ['kinds_off' => ['car']], ['kinds_off' => BuyoutRequest::KINDS],
+            ['whatsapp' => '777 000 111'], ['whatsapp' => 'call'], ['telegram' => 'a b'], ['telegram' => 'https://example.com/vykup'],
+            ['examples' => [['model' => 'Dell', 'price' => 0]]], ['examples' => [['model' => '', 'price' => 100]]], ['examples' => [['model' => 'Dell', 'price' => 'sto']]],
+            ['examples' => [['model' => str_repeat('x', 81), 'price' => 100]]], ['examples' => array_fill(0, 9, ['model' => 'Dell', 'price' => 100])]] as $wrong) {
+            try {
+                BuyoutSite::save(['name' => 'Jiný', ...$wrong]);
+                $this->fail('Taken: '.json_encode($wrong));
+            } catch (InvalidArgumentException) {
+                $this->assertSame($before, BuyoutSite::get());
+            }
+        }
+
+        foreach (['@vykup_test', 'https://t.me/vykup_test', 'vykup_test'] as $name) {
+            $this->assertSame('vykup_test', BuyoutSite::save(['telegram' => $name])['telegram']);
+        }
+        $this->assertSame('+420 777 000 222', BuyoutSite::save(['whatsapp' => '00420 777 000 222'])['whatsapp']);
+        // As the admin's form sends them: numbers as text, a row left empty, everything emptied again.
+        $this->assertSame([['model' => 'Dell 5420', 'price' => 5400]], BuyoutSite::save(['examples' => ['a' => ['model' => ' Dell  5420 ', 'price' => '5400'], 'b' => ['model' => null, 'price' => null]]])['examples']);
+        BuyoutSite::save([...self::TERMS, 'reply_hours' => '48']);
+        $this->assertSame(48, BuyoutSite::get()['reply_hours']);
+        BuyoutSite::save(array_map(fn (): string => '', self::TERMS));
+        $this->assertSame($before, BuyoutSite::get());
+    }
+
+    private function said(string $address): string
+    {
+        return html_entity_decode((string) $this->get(self::HOST.$address)->assertOk()->getContent(), ENT_QUOTES | ENT_HTML5);
     }
 
     /** @param  array<string, mixed>  $more */

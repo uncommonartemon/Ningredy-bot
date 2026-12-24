@@ -117,6 +117,17 @@ class BuyoutSiteApartTest extends TestCase
             array_map(strval(...), array_column(iterator_to_array(simplexml_load_string($sitemap)->url, false), 'loc')));
     }
 
+    /** The word for the messenger is on the page only as the shop's own button to it; nothing else of the list ever is. */
+    public function test_the_page_with_every_term_set_names_no_neighbour(): void
+    {
+        BuyoutSite::save(['legal_name' => 'Jan Test', 'phone' => '+420 777 000 111', 'visits' => 'Testovací 1, Praha', 'whatsapp' => '+420 777 000 111', 'reply_hours' => 24, 'offer_days' => 14,
+            'postage' => 'shop', 'return_cost' => 'shop', 'payout' => ['cash', 'transfer'], 'payout_days' => 3, 'kinds_off' => ['tablet'],
+            'examples' => array_fill(0, 3, ['model' => 'Dell 5420', 'price' => 5400])]);
+        foreach (['/', '/uk', '/en'] as $address) {
+            $this->assertNothingForeign($this->get(self::HOST.$address)->assertOk(), $address);
+        }
+    }
+
     public function test_a_signed_in_admin_of_the_shop_is_nobody_on_the_buyout_host(): void
     {
         config(['services.admin.name' => 'admin']);

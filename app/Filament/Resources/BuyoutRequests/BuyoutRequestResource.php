@@ -120,6 +120,44 @@ class BuyoutRequestResource extends Resource
         return [BuyoutRequest::POST => __('Почтой'), BuyoutRequest::PERSON => __('Лично')];
     }
 
+    /** @return array<string, string> */
+    public static function ages(): array
+    {
+        return ['under_1' => __('Меньше года'), '1_3' => __('1–3 года'), '3_5' => __('3–5 лет'), 'over_5' => __('Больше 5 лет'), 'unknown' => __('Человек не знает')];
+    }
+
+    /** @return array<string, string> */
+    public static function extras(): array
+    {
+        return ['charger' => __('Зарядка'), 'box' => __('Коробка'), 'receipt' => __('Чек о покупке')];
+    }
+
+    /** @return array<string, string> */
+    public static function accounts(): array
+    {
+        return ['yes' => __('Вышел, блокировки нет'), 'no' => __('Ещё не вышел'), 'unknown' => __('Не знает, вышел ли')];
+    }
+
+    /** @return array<string, string> */
+    public static function replies(): array
+    {
+        return ['call' => __('Позвонить'), 'message' => __('Написать сообщение'), 'email' => __('Написать на почту')];
+    }
+
+    /** One of the request's details in words, or null when the person did not say it. */
+    private static function detail(BuyoutRequest $record, string $name): ?string
+    {
+        $said = $record->details[$name] ?? null;
+
+        return match (true) {
+            $said === null => null,
+            $name === 'age' => self::ages()[$said] ?? null,
+            $name === 'accounts' => self::accounts()[$said] ?? null,
+            $name === 'extras' => implode(', ', array_intersect_key(self::extras(), array_flip((array) $said))) ?: null,
+            default => (string) $said,
+        };
+    }
+
     public static function statusColor(string $status): string
     {
         return match ($status) {
@@ -134,19 +172,22 @@ class BuyoutRequestResource extends Resource
             ->columns([
                 TextColumn::make('number')->label(__('Номер'))->fontFamily(FontFamily::Mono)->copyable()->sortable(['id']),
                 TextColumn::make('model')->label(__('Что предлагают'))->wrap()->extraHeaderAttributes(['style' => 'min-width: 10rem'])
-                    ->description(fn (BuyoutRequest $record): string => self::kinds()[$record->kind] ?? $record->kind),
+                    ->description(fn (BuyoutRequest $record): string => implode(' · ', array_filter([self::kinds()[$record->kind] ?? $record->kind,
+                        $record->quantity > 1 ? __(':count шт.', ['count' => $record->quantity]) : null, self::detail($record, 'age'), self::detail($record, 'extras')]))),
                 TextColumn::make('condition')->label(__('Состояние'))->badge()
                     ->formatStateUsing(fn (string $state): string => self::conditions()[$state] ?? $state)
                     ->color(fn (string $state): string => match ($state) {
                         'works' => 'success', 'defects' => 'warning', default => 'danger',
-                    }),
+                    })
+                    // What is locked to an account cannot be sold on: seen before the price is named.
+                    ->description(fn (BuyoutRequest $record): ?string => ($record->details['accounts'] ?? null) === 'no' ? self::accounts()['no'] : null),
                 // The two prices and the way with the town stand in one column each: the row's buttons stay in sight.
                 TextColumn::make('price')->label(__('Хочет получить'))->money('CZK', decimalPlaces: 0)->alignEnd()->placeholder('—')->sortable()
                     ->description(fn (BuyoutRequest $record): ?string => $record->offer_price === null ? null
                         : __('наша цена: :price', ['price' => Number::currency($record->offer_price, 'CZK', app()->getLocale(), 0)])),
                 TextColumn::make('handover')->label(__('Передача'))
                     ->formatStateUsing(fn (string $state): string => self::handovers()[$state] ?? $state)
-                    ->description(fn (BuyoutRequest $record): ?string => $record->city),
+                    ->description(fn (BuyoutRequest $record): ?string => implode(' · ', array_filter([$record->city, self::replies()[$record->reply ?? ''] ?? null])) ?: null),
                 TextColumn::make('created_at')->label(__('Дата'))->date('d.m.Y')->dateTimeTooltip('d.m.Y H:i')->sortable(),
                 // On the other tabs the tab itself says it.
                 TextColumn::make('status')->label(__('Статус'))->badge()
@@ -180,6 +221,11 @@ class BuyoutRequestResource extends Resource
                 TextEntry::make('kind')->label(__('Вид техники'))->formatStateUsing(fn (string $state): string => self::kinds()[$state] ?? $state),
                 TextEntry::make('condition')->label(__('Состояние'))->formatStateUsing(fn (string $state): string => self::conditions()[$state] ?? $state),
                 TextEntry::make('price')->label(__('Хочет получить'))->money('CZK', decimalPlaces: 0)->placeholder(__('не указано')),
+                TextEntry::make('quantity')->label(__('Количество'))->formatStateUsing(fn (int $state): string => __(':count шт.', ['count' => $state])),
+                TextEntry::make('age')->label(__('Возраст'))->state(fn (BuyoutRequest $record): ?string => self::detail($record, 'age'))->placeholder(__('не указано')),
+                TextEntry::make('extras')->label(__('В комплекте'))->state(fn (BuyoutRequest $record): ?string => self::detail($record, 'extras'))->placeholder(__('не указано')),
+                TextEntry::make('accounts')->label(__('Аккаунты и блокировка'))->state(fn (BuyoutRequest $record): ?string => self::detail($record, 'accounts'))->placeholder(__('не указано')),
+                TextEntry::make('specs')->label(__('Параметры'))->state(fn (BuyoutRequest $record): ?string => self::detail($record, 'specs'))->placeholder('—')->columnSpanFull(),
                 TextEntry::make('description')->label(__('Описание'))->placeholder('—')->columnSpanFull()->formatStateUsing(self::inLines(...)),
                 // The pictures lie on a private disk: the admin's own address gives them out.
                 ImageEntry::make('photos')->label(__('Фото'))->placeholder(__('Фото не приложены'))->columnSpanFull()->imageHeight(160)
@@ -192,6 +238,8 @@ class BuyoutRequestResource extends Resource
                     ->url(fn (?string $state): ?string => $state === null ? null : 'tel:'.preg_replace('/[^\d+]/', '', $state)),
                 TextEntry::make('email')->label(__('Почта'))->placeholder('—')->color('primary')
                     ->url(fn (?string $state): ?string => $state === null ? null : MailLink::to($state)),
+                TextEntry::make('reply')->label(__('Как ответить'))->placeholder(__('не указано'))
+                    ->formatStateUsing(fn (string $state): string => self::replies()[$state] ?? $state),
                 TextEntry::make('city')->label(__('Город'))->placeholder('—'),
                 TextEntry::make('handover')->label(__('Передача'))->formatStateUsing(fn (string $state): string => self::handovers()[$state] ?? $state),
                 TextEntry::make('lang')->label(__('Язык заявки'))->formatStateUsing(fn (string $state): string => (string) trans('buyout.language', [], $state)),

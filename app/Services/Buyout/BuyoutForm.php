@@ -20,14 +20,20 @@ final class BuyoutForm
     private const int MOST_CROWNS = 99_999_999;
 
     /** What the visitor typed or chose; the pictures, the trap and the stamp are not among them. */
-    private const array TYPED = ['kind', 'model', 'condition', 'description', 'price', 'handover', 'name', 'phone', 'email', 'city'];
+    private const array TYPED = ['kind', 'model', 'condition', 'description', 'price', 'quantity', 'specs', 'age', 'accounts',
+        'handover', 'name', 'phone', 'email', 'reply', 'city'];
+
+    /** What goes into the request's `details`, together with the ticked `extras`. */
+    private const array DETAILS = ['age', 'extras', 'accounts', 'specs'];
+
+    private const int SPECS = 200;
 
     public function __construct(private readonly BuyoutPhotos $photos) {}
 
     /**
-     * The typed fields as plain text, for the page that shows the form again.
+     * The typed fields as plain text and the ticked extras as a list, for the page that shows the form again.
      *
-     * @return array<string, string>
+     * @return array<string, string|list<string>>
      */
     public static function typed(Request $request): array
     {
@@ -40,6 +46,8 @@ final class BuyoutForm
             $value = $field === 'description' ? $value : (string) preg_replace('/[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/u', ' ', $value);
             $typed[$field] = mb_substr(trim($value), 0, 4000);
         }
+
+        $typed['extras'] = array_values(array_filter((array) $request->input('extras'), is_string(...)));
 
         return $typed;
     }
@@ -65,12 +73,14 @@ final class BuyoutForm
             return $refused($stamp === BuyoutStamp::STALE && $request->expectsJson() ? 'stale_script' : $stamp);
         }
 
-        $values = array_map(fn (string $value): ?string => $value === '' ? null : $value, self::typed($request));
+        $values = array_map(fn (string|array $value): string|array|null => $value === '' ? null : $value, self::typed($request));
+        // An emptied field of a number that stands at one says one.
+        $values['quantity'] ??= '1';
         $values['price'] = $values['price'] === null ? null : self::crowns($values['price']);
         $photos = $request->file('photos') ?? [];
         $photos = is_array($photos) ? array_values($photos) : [$photos];
 
-        $validator = Validator::make([...$values, 'photos' => $photos], $this->rules($site['visits'] !== null, $lang), $this->messages($lang));
+        $validator = Validator::make([...$values, 'photos' => $photos], $this->rules($site, $values['reply'], $lang), $this->messages($lang));
         $errors = [];
         foreach ($validator->errors()->messages() as $field => $messages) {
             $field = explode('.', $field)[0];
@@ -80,7 +90,24 @@ final class BuyoutForm
             $values['price'] = (int) $values['price'];
         }
 
-        return ['values' => $values, 'photos' => $photos, 'errors' => $errors];
+        return ['values' => $errors === [] ? self::kept($values) : $values, 'photos' => $photos, 'errors' => $errors];
+    }
+
+    /**
+     * The values as the table holds them. A mark about accounts beside a monitor was left from another kind, chosen first.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private static function kept(array $values): array
+    {
+        if (! in_array($values['kind'], BuyoutRequest::KINDS_WITH_ACCOUNTS, true)) {
+            $values['accounts'] = null;
+        }
+        $values['extras'] = array_values(array_intersect(BuyoutRequest::EXTRAS, $values['extras']));
+        $details = array_filter(array_intersect_key($values, array_flip(self::DETAILS)));
+
+        return [...array_diff_key($values, array_flip(self::DETAILS)), 'quantity' => (int) $values['quantity'], 'details' => $details === [] ? null : $details];
     }
 
     /** A price as people write it - «12 000», «12.000», «12 000,-», «12 000 Kč» - as bare digits; anything else is left as it is. */
@@ -97,9 +124,18 @@ final class BuyoutForm
         return (string) trans('buyout.errors.'.$error, [], $lang);
     }
 
-    /** @return array<string, mixed> */
-    private function rules(bool $visits, string $lang): array
+    /**
+     * @param  array<string, mixed>  $site
+     * @return array<string, mixed>
+     */
+    private function rules(array $site, ?string $reply, string $lang): array
     {
+        // Which contact is needed: the one the answer is wanted by, else either.
+        $needs = match ($reply) {
+            'call', 'message' => ['phone' => 'required', 'email' => 'nullable'],
+            'email' => ['phone' => 'nullable', 'email' => 'required'],
+            default => ['phone' => 'required_without:email', 'email' => 'nullable'],
+        };
         $phone = function (string $attribute, mixed $value, Closure $fail) use ($lang): void {
             if (! BuyoutSite::isPhone((string) $value)) {
                 $fail(self::says('phone', $lang));
@@ -112,16 +148,22 @@ final class BuyoutForm
         };
 
         return [
-            'kind' => ['required', Rule::in(BuyoutRequest::KINDS)],
+            'kind' => ['bail', 'required', Rule::in(BuyoutRequest::KINDS), Rule::notIn($site['kinds_off'])],
             'model' => ['required', 'string', 'max:160'],
             'condition' => ['required', Rule::in(BuyoutRequest::CONDITIONS)],
             'description' => ['nullable', 'string', 'max:2000'],
             'price' => ['bail', 'nullable', 'regex:/^\d{1,12}$/', 'integer', 'min:0', 'max:'.self::MOST_CROWNS],
+            'quantity' => ['bail', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:'.BuyoutRequest::MOST_PIECES],
+            'specs' => ['nullable', 'string', 'max:'.self::SPECS],
+            'age' => ['nullable', Rule::in(BuyoutRequest::AGES)],
+            'extras.*' => [Rule::in(BuyoutRequest::EXTRAS)],
+            'accounts' => ['nullable', Rule::in(BuyoutRequest::ACCOUNTS)],
+            'reply' => ['nullable', Rule::in(BuyoutRequest::REPLIES)],
             'handover' => ['bail', 'required', Rule::in([BuyoutRequest::POST, BuyoutRequest::PERSON]),
-                ...($visits ? [] : [Rule::notIn([BuyoutRequest::PERSON])])],
+                ...($site['visits'] !== null ? [] : [Rule::notIn([BuyoutRequest::PERSON])])],
             'name' => ['required', 'string', 'max:120'],
-            'phone' => ['bail', 'nullable', 'required_without:email', 'max:40', $phone],
-            'email' => ['bail', 'nullable', 'max:160', 'email'],
+            'phone' => ['bail', $needs['phone'], 'nullable', 'max:40', $phone],
+            'email' => ['bail', $needs['email'], 'nullable', 'max:160', 'email'],
             'city' => ['nullable', 'string', 'max:120'],
             'photos' => ['array', 'max:'.self::MOST_PHOTOS],
             'photos.*' => ['bail', 'file', 'max:'.self::PHOTO_KILOBYTES, 'mimetypes:image/jpeg,image/png,image/webp', $opens],
@@ -132,15 +174,17 @@ final class BuyoutForm
     private function messages(string $lang): array
     {
         return array_map(fn (string $error): string => self::says($error, $lang), [
-            'kind' => 'kind',
+            'kind' => 'kind', 'kind.not_in' => 'kind_off',
             'model.required' => 'model', 'model.max' => 'model_long',
             'condition' => 'condition',
             'description.max' => 'description_long',
             'price' => 'price',
+            'quantity' => 'quantity', 'specs.max' => 'specs_long',
+            'age' => 'choice', 'extras.*' => 'choice', 'accounts' => 'choice', 'reply' => 'choice',
             'handover' => 'handover', 'handover.not_in' => 'handover_person',
             'name.required' => 'name', 'name.max' => 'name_long',
-            'phone.required_without' => 'contact', 'phone.max' => 'phone',
-            'email' => 'email',
+            'phone.required_without' => 'contact', 'phone.required' => 'reply_phone', 'phone.max' => 'phone',
+            'email' => 'email', 'email.required' => 'reply_email',
             'city.max' => 'city_long',
             'photos.array' => 'photo_unreadable', 'photos.max' => 'photos_many',
             'photos.*.uploaded' => 'photo_big', 'photos.*.max' => 'photo_big',
