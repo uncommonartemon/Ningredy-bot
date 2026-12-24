@@ -14,6 +14,7 @@ use App\Ai\Agents\RenditionRuleAgent;
 use App\Services\Photos\RenditionRules;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Mockery\MockInterface;
 use Tests\Support\IsolatedEnvironment;
 
@@ -53,6 +54,10 @@ abstract class TestCase extends BaseTestCase
 
         // Rendition rules are read once per half minute; each test starts from its own database.
         RenditionRules::forget();
+
+        // Livewire remembers in the process that a component was drawn and then adds its scripts to the next
+        // whole page, whatever page that is. A page opened by one test must not mark the pages of the next.
+        Livewire::flushState();
 
         // A missed fake must fail locally, never become a paid provider call
         // or a real Telegram message. Network canaries opt in to their own URL.

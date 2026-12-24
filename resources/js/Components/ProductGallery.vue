@@ -77,11 +77,12 @@ onBeforeUnmount(() => { if (isOpen.value) document.body.style.overflow = previou
 
 <template>
     <section class="product-gallery" :aria-label="labels.gallery" @keydown="keys">
+        <!-- The first photo is the largest thing on the first screen (decision of 2026-12-24): the head asks for it with the page, and nothing here delays or outruns it. -->
         <div class="product-gallery__frame">
             <Swiper v-if="media.length" :modules="[A11y]" :slides-per-view="1" :space-between="16" :a11y="{ containerMessage: labels.gallery }" class="product-gallery__swiper" @swiper="rememberSwiper" @slide-change="onSlide">
                 <SwiperSlide v-for="(image, index) in media" :key="image.id" :aria-hidden="selected !== index">
                     <button v-if="!failed.has(image.id)" class="product-gallery__image" type="button" :aria-label="`${labels.expand}: ${image.alt || title}`" :tabindex="selected === index ? 0 : -1" @click="open">
-                        <img :src="image.url" :alt="image.alt || title" :loading="index === 0 ? 'eager' : 'lazy'" decoding="async" @error="imageFailed(image.id)" />
+                        <img :fetchpriority="index === 0 ? 'high' : 'low'" :src="image.url" :alt="image.alt || title" :loading="index === 0 ? 'eager' : 'lazy'" decoding="async" @error="imageFailed(image.id)" />
                     </button>
                     <div v-else class="product-gallery__placeholder"><span aria-hidden="true">◇</span>{{ t('photoUnavailable') }}</div>
                 </SwiperSlide>
@@ -95,7 +96,7 @@ onBeforeUnmount(() => { if (isOpen.value) document.body.style.overflow = previou
             <span v-else class="product-gallery__hint">{{ labels.hint }}</span>
         </div>
         <div v-if="media.length > 1" ref="thumbnails" class="product-gallery__thumbs" :aria-label="labels.gallery">
-            <button v-for="(image, index) in media" :key="image.id" type="button" :class="{ active: selected === index }" :aria-label="`${labels.photo} ${index + 1}`" :aria-pressed="selected === index" @click="select(index)"><img v-if="!failed.has(image.id)" :src="image.url" alt="" loading="lazy" @error="imageFailed(image.id)" /><span v-else>{{ index + 1 }}</span></button>
+            <button v-for="(image, index) in media" :key="image.id" type="button" :class="{ active: selected === index }" :aria-label="`${labels.photo} ${index + 1}`" :aria-pressed="selected === index" @click="select(index)"><img v-if="!failed.has(image.id)" fetchpriority="low" :src="image.url" alt="" loading="lazy" @error="imageFailed(image.id)" /><span v-else>{{ index + 1 }}</span></button>
         </div>
         <aside v-if="current?.photo_notice" class="product-gallery__notice" aria-live="polite">
             <p>{{ labels.notice }}<template v-if="current.photo_notice.source_model">: <strong>{{ current.photo_notice.source_model }}</strong></template>.</p>

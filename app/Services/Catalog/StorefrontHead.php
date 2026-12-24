@@ -113,9 +113,10 @@ final class StorefrontHead
      *
      * @param  list<string>  $images  the addresses of the product's photos, the one shown first leading
      * @param  list<array<string, mixed>>  $facts  the card's characteristics, as ProductCardPayload::shown gives them
+     * @param  string|null  $cover  the address of the gallery's first photo, exactly as the page's data carries it; null for an empty gallery
      * @return array<string, mixed>
      */
-    public function product(Request $request, Product $product, array $images, ?float $price, string $currency, array $facts = []): array
+    public function product(Request $request, Product $product, array $images, ?float $price, string $currency, array $facts = [], ?string $cover = null): array
     {
         $image = $images[0] ?? null;
         $visitor = CatalogLocales::visitorLocale($request);
@@ -143,6 +144,9 @@ final class StorefrontHead
             'card' => $image ? 'summary_large_image' : 'summary',
             'price' => $price,
             'currency' => $currency,
+            // Loaded with the page itself (decision of 2026-12-24). Not the picture above: that one may be a photo the gallery
+            // of this offer does not show, and a photo loaded for nothing only holds the page back.
+            'preload' => $cover,
             'schema' => array_values(array_filter([
                 $this->facts($product, $name, $own, $images, $visitor),
                 $product->category ? $this->trail($request, $product->category, $name) : null,

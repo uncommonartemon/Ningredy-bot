@@ -45,6 +45,11 @@
     <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
     @endforeach
     @vite('resources/js/app.js')
+    {{-- A product's main photo is the largest thing on its first screen, and the gallery that asks for it is drawn only after the scripts have run: it is asked for here (decision of 2026-12-24). The address is the gallery's own, or the photo would be loaded twice. --}}
+    @if (filled($head['preload'] ?? null))
+    {{-- No fetchpriority here: on a connection that orders its answers the photo must not outrun the scripts that draw the page. The gallery's own <img> asks for it first among the pictures. --}}
+    <link rel="preload" as="image" href="{{ $head['preload'] }}">
+    @endif
     @inertiaHead
 </head>
 <body>
