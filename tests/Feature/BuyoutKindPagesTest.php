@@ -200,6 +200,22 @@ class BuyoutKindPagesTest extends TestCase
         $this->assertSame('#udaje', $this->page(self::HOST.'/uk')->query('//form//a[contains(@href, "#udaje")]/@href')->item(0)->nodeValue);
     }
 
+    public function test_no_step_on_a_page_stands_as_a_bare_title(): void
+    {
+        // The first step is the visitor's own and no setting speaks of it; with no terms set others are silent too.
+        // Such a step says its own sentence, the one the start page has under the same title.
+        foreach (BuyoutSite::LANGUAGES as $lang) {
+            $page = $this->page(self::HOST.BuyoutKindPages::path($lang, 'computers'));
+            $steps = $page->query('//ol[contains(@class, "after-steps")]/li');
+            $this->assertSame(4, $steps->length);
+            foreach ($steps as $step) {
+                $this->assertGreaterThan(0, $page->query('./ul[contains(@class, "facts")]/li[normalize-space()]', $step)->length, $lang.': '.$step->textContent);
+            }
+            $this->assertSame(trans('buyout.how.steps.describe.text', [], $lang),
+                trim($page->query('//ol[contains(@class, "after-steps")]/li[1]/ul/li')->item(0)->textContent));
+        }
+    }
+
     public function test_the_crumbs_search_engines_read_are_those_a_visitor_sees(): void
     {
         foreach (BuyoutSite::LANGUAGES as $lang) {
