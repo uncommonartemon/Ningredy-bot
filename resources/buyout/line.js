@@ -1,6 +1,8 @@
 /* The one line of the page, drawn on a canvas as the page is scrolled: where it goes between the scenes of scenes.js, how much of
    it is due at a place of the page, and one redraw. The canvas is as large as the window and moves with the scroll; nothing runs at rest. */
-import { corners, curve, INK, pointsOf, SCENES, TAPE } from './scenes.js';
+import { OPENING, pace, SWING, sway, swing } from './pace.js';
+import { CHALK, corners, curve, GLOW, INK, PLATE, pointsOf, SCENES, TAPE, TEXT } from './scenes.js';
+import { screen } from './screen.js';
 
 const root = document.documentElement; root.classList.add('js'); // first: the look with scripts is another one, and the line is laid by measured places
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
@@ -9,9 +11,14 @@ export const line = (() => {
   const host = $('#paper'); if (!host) return { sign() {}, unsign() {} };
   const canvas = host.appendChild(document.createElement('canvas')), g = canvas.getContext('2d'); const still = matchMedia('(prefers-reduced-motion: reduce)');
   const SPARE = 160; // the canvas is this much taller than the window at both ends, so a fast flick never shows its edge
-  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3;
+  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3, kraft = null, inkFrom = 0, hung = null, glass = null, litFrom = 0, lit = false;
+  /* The first screen draws itself once, and only for a visitor who comes in at the top of the page: 'wait' until it can be seen, then
+     the time the pen has been on its way, null when the pen follows the scroll. `swung` is the same for the tag: 0 until it hangs. */
+  let opening = still.matches || scrollY > 0 || location.hash.length > 1 ? null : 'wait', swung = opening && 0;
 
   const place = (e) => { const r = e.getBoundingClientRect(); return { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY, w: r.width, h: r.height }; };
+
+  const art = (name) => $(`[data-scene="${name}"]`);
 
   function build() {
     W = root.clientWidth; H = innerHeight; X = []; Y = []; L = []; total = 0; fills = []; words = []; stations = []; rides = []; const wide = W >= 900, side = wide ? 34 : 0; thick = wide ? 3 : 2.4;
@@ -25,15 +32,16 @@ export const line = (() => {
       const s = pointsOf(SCENES[name]), r = place(e), [w, h] = s.box, k = Math.min(r.w / w, r.h / h), ox = r.l + (r.w - w * k) / 2, oy = r.b - h * k, a = (s.tilt || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
       const map = ([x, y]) => { if (flip) x = w - x; const cx = (x - w / 2) * k, cy = (y - h / 2) * k; return [ox + w * k / 2 + cx * ca - cy * sa, oy + h * k / 2 + cx * sa + cy * ca]; };
       const pts = s.points.map(map), first = pts[0]; const next = pts.find((p) => Math.hypot(p[0] - first[0], p[1] - first[1]) > 4), d = Math.hypot(next[0] - first[0], next[1] - first[1]);
-      return { r, k, first, dir: [(next[0] - first[0]) / d, (next[1] - first[1]) / d], floor: r.b, draw() { const marks = {}; pts.forEach((p, i) => { put(...p); for (const m in s.marks) if (s.marks[m] === i) marks[m] = total; });
-        (s.fills || []).forEach(([m, colour, poly]) => { const q = poly.split(' ').map((p) => map(p.split(',').map(Number))); fills.push({ from: marks[m], colour, q, dx: 7 * Math.sqrt(k), dy: 7 * Math.sqrt(k), top: Math.min(...q.map((p) => p[1])), foot: Math.max(...q.map((p) => p[1])) + 10 }); });
+      return { r, k, map, first, dir: [(next[0] - first[0]) / d, (next[1] - first[1]) / d], floor: r.b, draw() { const marks = {}; pts.forEach((p, i) => { put(...p); for (const m in s.marks) if (s.marks[m] === i) marks[m] = total; });
+        (s.fills || []).forEach(([m, colour, poly, over = 160]) => { const q = poly.split(' ').map((p) => map(p.split(',').map(Number))); fills.push({ name: m, over, from: marks[m], colour, q, dx: 7 * Math.sqrt(k), dy: 7 * Math.sqrt(k), top: Math.min(...q.map((p) => p[1])), foot: Math.max(...q.map((p) => p[1])) + 10 }); });
         if (s.word) { const [m, text, x, y, size] = s.word, p = map([x, y]); words.push({ from: marks[m], text, x: p[0], y: p[1], size: size * k }); } } };
     };
-    const art = (name) => $(`[data-scene="${name}"]`);
     const hero = art('laptop'); if (!hero) return;
 
     // 1. the desk runs in from the left edge, under the words, and rises into the laptop
-    const laptop = scene('laptop', hero); put(-20, laptop.floor); at(-1e5); route([laptop.first], 0); laptop.draw(); const desk = Math.min(W - 24, here()[0] + (wide ? 40 : 0)); at(H * .78);
+    const laptop = scene('laptop', hero); put(-20, laptop.floor); at(-1e5); route([laptop.first], 0); const before = total; laptop.draw(); const after = total; const desk = Math.min(W - 24, here()[0] + (wide ? 40 : 0)); at(H * .78);
+
+    { const f = fills.find((e) => e.name === 'screen'), [l, t] = f.q[0], [r, b] = f.q[2]; litFrom = f.from; glass ||= screen(host, hero); glass.place({ l: l + f.dx, t: t + f.dy, r: r - thick, b: b - thick, k: laptop.k, thick }); } // the field without the strip the outline runs on
 
     // 2. it leaves the desk and becomes a telephone with a cracked display
     const phone = scene('cracked', art('cracked'));
@@ -64,7 +72,7 @@ export const line = (() => {
     // 6. it lands on the label and rules its frame, one field after another
     const label = $$('.label').find((e) => !e.hidden); const box = place(label), inset = 0; const lx = box.l + inset, rx = box.r - inset;
     if (wide) { const turn = Math.max(10, lx - 46); sweep(turn, (here()[1] + box.t) / 2 + 40, 0, 1, .5, .4); route([[turn, box.t], [lx + 20, box.t]], 40); } else route([[here()[0], map.r.b + 15], [W - 9, map.r.b + 15], [W - 9, box.t - 30], [lx, box.t - 30], [lx, box.t]], 16);
-    rides[0].push(total);
+    rides[0].push(total); kraft = place($('.parcel'));
     const parts = $$('.cell', label); let atLeft = true;
     parts.forEach((cell, i) => { const c = place(cell), top = c.t, foot = i === parts.length - 1 ? box.b : c.b; at(Math.min(top + 40, box.b)); const x0 = atLeft ? lx : rx, x1 = atLeft ? rx : lx; const split = cell.classList.contains('cell-two') && cell.children.length === 2 && wide ? place(cell.children[1]).l - 28 : 0; const last = i === parts.length - 1, r0 = i ? 0 : 4, r1 = last ? 4 : 0;
       const pts = [[...here(), 0]]; if (!i && !wide) pts[0][2] = 0; pts.push([x1, top, r0], [x1, foot, r1]); if (split) pts.push([split, foot, 0], [split, top, 0], [split, foot, 0]); pts.push([x0, foot, r1], [x0, top, r0]); if (!i) pts.push([x0 + (atLeft ? 20 : -20), top, 0], [x0, top, 0]); if (!last) pts.push([x0, foot, 0]);
@@ -75,33 +83,57 @@ export const line = (() => {
     const sign = $('.sign', label);
     if (sign) { const r = place(sign), cx = (f) => r.l + r.w * f, cy = (f) => r.t + r.h * f; route([[lx, box.b], [r.l - 10, box.b]], 0); sweep(cx(.12), cy(.5), .55, .83, .4, .3); route([[cx(.36), cy(.94)], [cx(.98), cy(.04)]], 6); stations[stations.length - 1][0] = frameEnd; }
 
-    wobble(); const N = X.length; bounds = []; for (let i = 0; i < N; i += 32) { let a = Infinity, b = -Infinity; for (let k = i; k <= Math.min(N - 1, i + 32); k++) { a = Math.min(a, Y[k]); b = Math.max(b, Y[k]); } bounds.push([i, a, b]); }
+    wobble(); hang(laptop, before, after); const N = X.length; inkFrom = N - 1; for (let i = N - 1; i > 0 && Y[i] > kraft.t; i--) inkFrom = i; // from the parcel's edge on it runs on paper
+    bounds = []; for (let i = 0; i < N; i += 32) { let a = Infinity, b = -Infinity; for (let k = i; k <= Math.min(N - 1, i + 32); k++) { a = Math.min(a, Y[k]); b = Math.max(b, Y[k]); } bounds.push([i, a, b]); }
   }
   /* the hand: long strokes are cut into short ones and swayed by less than a pixel */
-  function wobble() { const nx = [], ny = [], nl = []; const sway = (l) => Math.sin(l / 47) * .5 + Math.sin(l / 19 + 1.3) * .32 + Math.sin(l / 101 + 4) * .5;
+  function wobble() { const nx = [], ny = [], nl = [];
     for (let i = 0; i < X.length; i++) { const steps = i ? Math.max(1, Math.ceil((L[i] - L[i - 1]) / 14)) : 1; for (let k = 1; k <= steps; k++) { const t = i ? k / steps : 1, j = i ? i - 1 : 0, x = X[j] + (X[i] - X[j]) * t, y = Y[j] + (Y[i] - Y[j]) * t, l = L[j] + (L[i] - L[j]) * t; nx.push(x + sway(y * 1.3 + x * .21)); ny.push(y + sway(x * 1.1 + y * .17 + 50)); nl.push(l); } } X = nx; Y = ny; L = nl; }
+
+  /* The tag on its string: which points of the line hang, and how far each follows. The string gives way from its crest down, the tag is stiff. */
+  function hang({ map }, from, to) { const { crest, pin, rigid, fill } = SCENES.laptop.swing, [cx, cy] = map(crest), [px, py] = map(pin), stiff = map([0, rigid])[1], floor = map([0, 200])[1]; hung = { px, py, turn: 0, points: [], fill: fills.find((f) => f.name === fill) };
+    for (let i = 0; i < X.length && L[i] <= to; i++) if (L[i] >= from && X[i] > cx && Y[i] > cy && Y[i] < floor) hung.points.push([i, X[i], Y[i], Math.min(1, (Y[i] - cy) / (stiff - cy))]); }
+  function turn(degrees) { if (!hung || degrees === hung.turn) return; hung.turn = degrees; const a = degrees * Math.PI / 180; for (const [i, x, y, share] of hung.points) { const s = Math.sin(a * share), c = Math.cos(a * share), dx = x - hung.px, dy = y - hung.py; X[i] = hung.px + dx * c - dy * s; Y[i] = hung.py + dx * s + dy * c; } }
+  /* paper and word of the tag turn as one: the canvas is turned for them */
+  const tilted = (paint) => { if (!hung?.turn) return paint(); g.save(); g.translate(hung.px, hung.py); g.rotate(hung.turn * Math.PI / 180); g.translate(-hung.px, -hung.py); paint(); g.restore(); };
 
   /* how much of the line belongs to this place of the page: the pen keeps to about three quarters of the window's height */
   function due() { if (still.matches) return total; const y = scrollY + H * .78; if (signed && y >= stations[stations.length - 1][1] - H * .3) return total;
     for (let i = 1; i < stations.length; i++) if (y < stations[i][1]) { const [l0, y0] = stations[i - 1], [l1, y1] = stations[i]; return i === 1 ? l1 : l0 + (l1 - l0) * (y - y0) / (y1 - y0); } return stations.length ? stations[stations.length - 1][0] : 0; }
 
   function draw() {
-    const top = Math.max(0, scrollY - SPARE), view = canvas.height / dpr; canvas.style.transform = `translateY(${top}px)`; g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr); g.clearRect(0, top, W, view); const foot = top + view;
-    for (const f of fills) { if (f.from > shown || f.foot < top || f.top > foot) continue; g.globalAlpha = Math.min(1, (shown - f.from) / 160 + .001); g.fillStyle = f.colour; g.beginPath(); f.q.forEach((p, i) => (i ? g.lineTo(p[0] + f.dx, p[1] + f.dy) : g.moveTo(p[0] + f.dx, p[1] + f.dy))); g.fill(); } g.globalAlpha = 1;
-    for (const w of words) if (w.from < shown && w.y > top && w.y < foot + 40) { g.globalAlpha = Math.min(1, (shown - w.from) / 160); g.fillStyle = '#161b33'; g.font = `700 ${w.size}px Onest, sans-serif`; g.textAlign = 'center'; g.fillText(w.text, w.x, w.y); g.globalAlpha = 1; }
+    if (!kraft) return; if (!lit && shown > litFrom) { lit = true; art('laptop').classList.add('lit'); } const top = Math.max(0, scrollY - SPARE), view = canvas.height / dpr; canvas.style.transform = `translateY(${top}px)`; g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr); g.clearRect(0, top, W, view); const foot = top + view;
+    const flat = (dark) => { for (const f of fills) { if ((f.colour === PLATE) !== dark || f.from > shown || f.foot < top || f.top > foot) continue; g.globalAlpha = Math.min(1, (shown - f.from) / f.over + .001); g.fillStyle = f.colour; const paint = () => { g.beginPath(); f.q.forEach((p, i) => (i ? g.lineTo(p[0] + f.dx, p[1] + f.dy) : g.moveTo(p[0] + f.dx, p[1] + f.dy))); g.fill(); }; f === hung?.fill ? tilted(paint) : paint(); } g.globalAlpha = 1; };
+    flat(false);
+    for (const w of words) if (w.from < shown && w.y > top && w.y < foot + 40) { g.globalAlpha = Math.min(1, (shown - w.from) / 160); g.fillStyle = TEXT; g.font = `700 ${w.size}px Onest, sans-serif`; g.textAlign = 'center'; tilted(() => g.fillText(w.text, w.x, w.y)); g.globalAlpha = 1; }
     let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; L[m] <= shown ? a = m : b = m - 1; } const end = a;
-    g.strokeStyle = INK; g.lineWidth = thick; g.lineJoin = g.lineCap = 'round'; g.beginPath(); let pen = -1;
-    for (const [i, lo, hi] of bounds) { if (i > end) break; if (hi < top - 4 || lo > foot + 4) continue; if (pen !== i) g.moveTo(X[i], Y[i]); const z = Math.min(end, i + 32); for (let k = i + 1; k <= z; k++) g.lineTo(X[k], Y[k]); pen = z; }
-    let x = X[end], y = Y[end]; if (end < L.length - 1) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; if (pen !== end) g.moveTo(X[end], Y[end]); g.lineTo(x, y); } g.stroke();
-    if (!still.matches && x > -10) { const ride = rides[0] && shown > rides[0][0] && shown < rides[0][1]; if (ride) { const s = W >= 900 ? 11 : 8; g.fillStyle = TAPE; g.lineWidth = thick * .8; g.beginPath(); g.rect(x - s, y - s, s * 2, s * 2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x, y - s); g.lineTo(x, y + s); g.stroke(); } else { g.fillStyle = INK; g.beginPath(); g.arc(x, y, thick * 2, 0, 7); g.fill(); } }
+    let x = X[end], y = Y[end]; if (end < L.length - 1) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; }
+    const trace = (from, to) => { const path = new Path2D(); let pen = -1; for (const [i, lo, hi] of bounds) { const p = Math.max(i, from), z = Math.min(to, i + 32); if (p > to) break; if (z < p || hi < top - 12 || lo > foot + 12) continue; if (pen !== p) path.moveTo(X[p], Y[p]); for (let k = p + 1; k <= z; k++) path.lineTo(X[k], Y[k]); pen = z; } if (to === end) { if (pen !== end) path.moveTo(X[end], Y[end]); path.lineTo(x, y); } return path; };
+    const stroke = (path, colour, wide, how = 'source-over', faint = 1) => { g.globalCompositeOperation = how; g.globalAlpha = faint; g.strokeStyle = colour; g.lineWidth = wide; g.stroke(path); };
+    const dot = (colour, wide, how = 'source-over', faint = 1) => { g.globalCompositeOperation = how; g.globalAlpha = faint; g.fillStyle = colour; g.beginPath(); g.arc(x, y, wide, 0, 7); g.fill(); };
+    const pen = !still.matches && x > -10, ride = pen && rides[0] && shown > rides[0][0] && shown < rides[0][1], tip = pen && !ride, dark = end <= inkFrom; g.lineJoin = g.lineCap = 'round';
+    /* Ink where the canvas already holds a lit thing, chalk where it is still empty: the canvas itself tells the two apart, so
+       nothing is clipped or measured. The glow is two wide faint strokes under the chalk: a blur would cost every frame. */
+    if (top < kraft.t) { const path = trace(0, Math.min(end, inkFrom)), on = 'source-atop', under = 'destination-over'; stroke(path, INK, thick, on); if (tip && dark) dot(INK, thick * 2, on); stroke(path, CHALK, thick, under); if (tip && dark) { dot(CHALK, thick * 2, under); dot(CHALK, thick * 4.5, under, .22); } GLOW.forEach(([wide, faint]) => stroke(path, CHALK, thick * wide, under, faint)); g.globalCompositeOperation = under; flat(true); }
+    if (end > inkFrom && foot > kraft.t) { stroke(trace(inkFrom, end), INK, thick); if (tip) dot(INK, thick * 2); }
+    if (ride) { const s = W >= 900 ? 11 : 8, box = new Path2D(); box.rect(x - s, y - s, s * 2, s * 2); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = TAPE; g.fill(box); box.moveTo(x, y - s); box.lineTo(x, y + s); stroke(box, INK, thick * .8); }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
   let dpr = 1, asked = 0, last = 0, slow = true;
   function size() { dpr = Math.min(2, devicePixelRatio || 1); const w = Math.round(W * dpr), h = Math.round((innerHeight + SPARE * 2) * dpr); if (canvas.width !== w || canvas.height < h || canvas.height > h + 200 * dpr) { canvas.width = w; canvas.height = h; canvas.style.width = W + 'px'; canvas.style.height = h / dpr + 'px'; } }
-  /* one frame: the pen hurries after the place it is due at; when it is there, nothing runs any more */
-  function frame(now) { asked = 0; const dt = Math.min(50, now - last || 16); last = now; const goal = due(), gap = goal - shown; shown = still.matches || Math.abs(gap) < 1 ? goal : shown + gap * (1 - Math.exp(-dt / (slow ? 420 : signed && goal === total ? 260 : 110))); if (slow && Math.abs(gap) < 30) slow = false; draw(); if (shown !== goal) ask(); else last = 0; }
+  /* One frame. In the opening the pen goes at its own pace; otherwise it hurries after the place it is due at. When it is there and the tag hangs still, nothing runs any more. */
+  function frame(now) { asked = 0; if (still.matches) opening = swung = null; if (opening === 'wait') { last = 0; return; } const dt = Math.min(50, now - last || 16); last = now; const goal = due(), gap = goal - shown;
+    if (opening !== null) { opening += dt; shown = goal * pace(opening / OPENING); if (opening >= OPENING) { opening = null; slow = false; } }
+    else { shown = still.matches || Math.abs(gap) < 1 ? goal : shown + gap * (1 - Math.exp(-dt / (slow ? 420 : signed && goal === total ? 260 : 110))); if (slow && Math.abs(gap) < 30) slow = false; }
+    if (swung !== null && hung?.fill && shown > hung.fill.from) { swung += dt; if (swung >= SWING) swung = null; } turn(swing(swung || 0)); draw(); if (opening !== null || swung || shown !== goal) ask(); else { last = 0; glass?.wake(); } }
   const ask = () => { asked ||= requestAnimationFrame(frame); };
-  const rebuild = () => { build(); size(); if (shown > total) shown = total; draw(); ask(); }; // drawn at once: a canvas of a new size is empty, and a frame without the line is a blink
+  const rebuild = () => { build(); size(); if (opening > 0) shown = due() * pace(opening / OPENING); if (shown > total) shown = total; turn(swing(swung || 0)); draw(); ask(); }; // drawn at once: a canvas of a new size is empty, and a frame without the line is a blink
+  const follow = () => { slow = false; if (opening === 'wait') swung = null; opening = null; ask(); }; // the visitor does something: the pen follows the page from where it is
   let late = 0; const later = () => { cancelAnimationFrame(late); late = requestAnimationFrame(rebuild); };
-  addEventListener('scroll', () => { slow = false; ask(); }, { passive: true }); addEventListener('resize', later); still.addEventListener('change', ask); new ResizeObserver(later).observe(document.body); document.fonts?.ready.then(later); rebuild();
+  addEventListener('scroll', follow, { passive: true }); addEventListener('resize', later); still.addEventListener('change', ask); new ResizeObserver(later).observe(document.body); rebuild(); document.fonts?.ready.then(later);
+  /* The opening waits for the faces of the words (not for long: a slow one may come while the pen is on its way), for the first paint and
+     for the words to rise. A hidden tab gives no frames, so it waits there by itself. */
+  if (opening && kraft) { addEventListener('keydown', () => opening !== null && follow()); $('.hero .button')?.addEventListener('pointerdown', () => opening !== null && follow());
+    const face = Promise.race([document.fonts?.ready, new Promise((go) => setTimeout(go, 1200))]); face.then(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { if (opening === 'wait') { opening = 0; ask(); } }, 260)))); }
   return { sign() { signed = true; rebuild(); }, unsign() { signed = false; rebuild(); } };
 })();
