@@ -85,10 +85,9 @@ browser's **View Transitions API** for anything that crosses a page boundary.
 Below its first screen the start page is the one place where the scroll is the clock (decisions of 2026-11-25 and
 2026-11-28). Its rules replace the durations above there:
 
-- Everything behind the content lives on one canvas and is tied to the scroll: the line
-  laptop, registration marks far behind it, and parts in flight. Depth is said three ways at
-  once: pace (far is slower than the page, near is faster), size and line weight (near is
-  larger and heavier), and strength (near is fainter). Nothing there runs by itself.
+- Everything behind the content lives on one canvas and is tied to the scroll: the line scene and registration marks far
+  behind it. Where parts fly, depth is said three ways at once: pace (far is slower than the page, near is faster), size
+  and line weight (near is larger and heavier), and strength (far is fainter). Nothing there runs by itself.
 - Every line of the drawing is a stroke of its own with a flat end (decision of 2026-12-23): browsers hand a lone line
   to the graphics card as a rectangle and cut a path of many lines into triangles first, which took three times longer
   than the rest of the page. What changes on every frame of the scroll is moved directly (a `transform` on the element
@@ -96,13 +95,17 @@ Below its first screen the start page is the one place where the scroll is the c
   what is out of sight stands still.
 - What is read or pressed is fully lit while it still stands in the lower quarter of the window, and a card beyond the
   screen's edge is never dim (`resources/js/homeLight.js`).
-- A layer is added to `resources/js/depthField.js` as data (the flight plan), not as a new
-  animation: a part has a place in the scroll, a place across the screen and a depth.
+- A part in flight is added to `FIELD` in `resources/js/lineFigures.js` as data, not as a new animation: a place across the
+  window, a depth, a size and a turn.
 - A mouse wheel gets a gliding scroll (Lenis); a finger keeps the browser's own. With the
   glide on, a scene is scrubbed directly (`scrub: true`): easing it again smears it.
-- The background stays behind the text: thin lines, never fills; fainter on a narrow screen,
-  where it lies under the text itself.
-- `prefers-reduced-motion` gets a still page: the marks stay, nothing follows the scroll.
+- The scene stands behind the text in full light (decision of 2026-12-24): bright lines, dark surfaces that hide what lies
+  behind them, a wider outline over two wide faint strokes instead of a blur. Small text over it brings a ground of its own
+  (`--veil` in `home.css`), which keeps it at 4.5 to 1 against the strongest line; poster words need none. A new small text
+  on this page joins that rule and its test (`tests/Node/line-show.test.mjs`).
+- The letters of the big words move with the scroll: they settle one after another as their part comes in, the lines of a
+  headline slide against each other, and what stands on the screen leans with the scroll's speed.
+- `prefers-reduced-motion` gets a still page: one figure stands drawn at each part of it, and nothing flies or turns.
 
 ### View transitions
 
@@ -219,15 +222,16 @@ already filtered to exactly what it counted, and it promises nothing the shop di
 - Below the first screen the scroll is the clock. Scenes are GSAP ScrollTrigger timelines with `scrub`; the only
   things that move by themselves are the entrance and the row of brands (which takes its speed
   and direction from the scroll).
-- One drawing runs behind everything below the first screen: the line laptop (`resources/js/laptopWire.js`,
-  `Components/Home/LaptopWire.vue`). It is only a background, and its coming apart is the show (decision of
-  2026-12-24): nothing of the page is fitted onto it, it has no labels and takes no pointer. What it does at which
-  place of the scroll is one pure list (`resources/js/laptopShow.js`, tested): it opens beside the first words, comes
-  apart beside the manifesto, stands apart in a stretch of the page that is its own, stays faint behind the texts and
-  goes back together in another such stretch. Where words are read over it no line is stronger than a quarter
-  (`LIGHTS`), which keeps the smallest text at 4.5 to 1. Parts leave in an order in which none passes through its
-  neighbour; a new part joins that order and its test. `HomeStory.vue` measures the rooms and ties the list to the
-  scroll. It is plain canvas; do not add a 3D library for it.
+- One scene of lines runs behind everything below the first screen (decision of 2026-12-24;
+  `Components/Home/LineScene.vue`). It is only a background: nothing of the page is fitted onto it, it has no labels and
+  takes no pointer. The scroll draws a laptop beside the first words, takes it apart beside the manifesto, turns its lines
+  into a figure for each way into the catalog (a machine under repair, a carton with a new one, a graphics card) and into a
+  field of parts behind the brands, and puts the laptop together again, which shuts under the last words. The acts and their
+  places are one pure list (`resources/js/lineShow.js`), the figures are data and poses (`lineFigures.js`), and how the lines
+  of one become the lines of the next is worked out once (`lineMorph.js`); all three are tested. Between two figures the same
+  lines travel: no cross-fade, nothing pops in, and a part both have flies as a whole. The laptop's parts leave in an order
+  in which none passes through its neighbour; a new part joins that order and its test. A figure and a way between two are
+  at most 2500 lines, 1600 on a phone. It is plain canvas; do not add a 3D library for it.
 - No scene holds the page in place (decision of 2026-11-27): every section is scrolled past
   like any other, so each scene below is measured where it stands. The page has no row of products
   (decision of 2026-12-24): what is new is shown in one place, the first screen's window for the whole catalog. Should a pinned
@@ -235,7 +239,7 @@ already filtered to exactly what it counted, and it promises nothing the shop di
 - Poster type is huge (10-25vw), capitals, one family. Each line is shrunk until it fits its
   box (`fitPoster` in `Components/Home/HomeStory.vue`): Ukrainian and Czech words are longer than English
   ones. Outline text filling with colour as it crosses the screen is the page's one repeated
-  device; do not add a second.
+  device; do not add a second. A word that moves is set in letters, both copies of a letter moving as one.
 - Photos still sit on a light plate and nothing is laid over them.
 - The laptop's screen shows nothing of the shop (decision of 2026-12-24, in place of the showcase on the screen of
   2026-12-05): no products and no plate laid onto the drawing. Do not bring one back; what the shop chose is shown on
@@ -259,8 +263,8 @@ already filtered to exactly what it counted, and it promises nothing the shop di
 - In menus and lists categories are shown by icons, not photos: one set of line icons on a 24-unit grid
   (`resources/js/categoryIcons.js`, `Components/CategoryIcon.vue`). A new icon joins that
   set in the same hand: one stroke, round joins, no fill. Do not mix in another icon style.
-- `prefers-reduced-motion` gets a still page: no scrub, no running row; the laptop stands still, taken apart, in
-  the first scene and leaves with it.
+- `prefers-reduced-motion` gets a still page: no scrub, no running row; each figure stands at its own part of the page
+  and leaves with it.
 - All motion is set up inside `gsap.matchMedia` and reverted when the page is left.
 
 ## References

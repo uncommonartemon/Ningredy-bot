@@ -3,9 +3,23 @@
 
 .home-story { --gutter: max(24px, calc((100vw - 1460px) / 2)); position: relative; z-index: 1; }
 .home-story > * { position: relative; z-index: 1; }
-.home-story > .laptop-wire { position: fixed; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* A big word is set in letters, each moved by itself. */
+.home-story i { font-style: normal; }
+:is(.hero__word-inner, .way__outline, .way__fill, .outro__link > span) > i { display: inline-block; }
+:is(.hero__word-inner, .way__outline, .way__fill, .outro__link > span) > i.gap { width: .2em; }
+/* The scene runs in full light behind the page, so what is read in small letters brings a quiet ground of its own: the
+   page's ground, almost whole, fading out around the text. A line in the scene's strongest tone leaves the quietest text
+   4.5 to 1 through it (tests/Node/line-show.test.mjs). The poster words need none. */
+:is(.hero__copy p, .hero__stats, .way__text, .way__price small, .way__count, .way__link, .home-label, .brands__row sup, .outro__lead, .outro__count, .outro__budgets a, .store-contacts, .catalog-footer) {
+    --veil: rgb(11 12 16 / .84); background-color: var(--veil); box-shadow: 0 0 30px 14px var(--veil);
+}
+:is(.way__link, .outro__budgets a, .brands__row sup) { box-shadow: none; }
+/* The words are drawn over the ground of the small text beside them, not under it. */
+:is(.way__word, .outro__link) { z-index: 1; }
+:is(.way__price small, .way__count) { box-shadow: 0 0 10px 6px var(--veil); }
+.home-story > .line-scene { position: fixed; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* While the first screen fills the window, what is fixed behind this part is not drawn. */
-.home-story--away > :is(.laptop-wire, .home-tape, .home-rail) { visibility: hidden; }
+.home-story--away > :is(.line-scene, .home-tape, .home-rail) { visibility: hidden; }
 .home-story svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .home-story img { mix-blend-mode: multiply; }
 /* A focused element is scrolled clear of the fixed catalog button. */
@@ -31,7 +45,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__room { height: 0; }
 
 .hero__foot { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: end; margin-top: auto; padding-top: 24px; }
-.hero__copy p { max-width: 52ch; margin: 0 0 18px; color: #c9cddb; font-size: 17px; line-height: 1.5; }
+.hero__copy p { width: fit-content; max-width: 52ch; margin: 0 0 18px; color: #c9cddb; font-size: 17px; line-height: 1.5; }
 .hero__actions { display: grid; justify-items: start; }
 /* The loudest thing after the words: the one way in, with the catalog's own numbers on it. */
 .hero__cta {
@@ -60,8 +74,9 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 /* The column is as wide as the page and no wider: a word longer than the page (a Czech one on a
    phone) must not widen its block, or the block is never seen as too narrow and the word is not
    fitted (`fitPoster`), and what stands under it runs past the window's edge. */
-.ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(48px, 11vh, 130px); padding: 6vh 0 14vh; }
-.way { display: grid; gap: 14px; }
+.ways { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 0 6vh; }
+/* A way is a window high: its words stand at the foot, and the figure its text is about has the room over them. */
+.way { display: grid; gap: 14px; min-height: 100svh; align-content: end; }
 .way:nth-child(even) { justify-items: end; }
 .way__word { position: relative; display: inline-grid; margin: 0; font-size: min(21vw, 340px); line-height: .82; white-space: nowrap; }
 .way__word > span { grid-area: 1 / 1; padding-top: .08em; }
@@ -79,26 +94,27 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .way__count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .way__link { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 20px; border: 1px solid var(--text); border-radius: 999px; font-weight: 700; white-space: nowrap; transition: color .2s, background-color .2s; }
 .way__link svg { width: 18px; transition: transform .25s; }
-.way__link:hover { color: var(--bg); background: var(--text); }
+.way__link:hover { color: var(--bg); background-color: var(--text); }
 .way__link:hover svg { transform: translateX(4px); }
 
-/* The laptop's own stretches of the page, with nothing over it: between the text about the shop and the ways into the catalog
-   it stands taken apart, before the page's last words it goes back together. */
+/* The scene's own stretches of the page, with nothing over it: between the text about the shop and the ways into the catalog
+   the laptop fills the window in pieces, before the page's last words everything flies back together. */
 .stage { height: 100svh; }
+.stage--foot { height: 120svh; }
 
 /* Brands: two lines running against each other, pushed by the scroll. */
-.brands { margin: 0 calc(-1 * var(--gutter)); padding: 4vh 0 12vh; overflow: hidden; }
+.brands { margin: 0 calc(-1 * var(--gutter)); padding: 22vh 0 24vh; overflow: hidden; }
 .brands .home-label { padding: 0 var(--gutter); }
 .brands__row { display: flex; width: max-content; gap: clamp(28px, 4vw, 72px); padding-right: clamp(28px, 4vw, 72px); will-change: transform; }
 .brands__row a { font-size: clamp(56px, 9vw, 150px); line-height: 1; white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .5); transition: color .25s; }
 .brands__line:nth-of-type(odd) .brands__row a { color: var(--text); -webkit-text-stroke: 0; }
 .brands__row a:hover { color: var(--accent); -webkit-text-stroke: 0; }
-.brands__row sup { margin-left: .2em; color: var(--muted); font: 600 clamp(13px, 1vw, 16px)/1 'Manrope Variable', sans-serif; -webkit-text-stroke: 0; vertical-align: top; position: relative; top: .7em; }
+.brands__row sup { margin-left: .2em; color: var(--muted); font: 600 clamp(13px, 1vw, 16px)/1 'Manrope Variable', sans-serif; -webkit-text-stroke: 0; vertical-align: top; position: relative; top: .7em; padding: 0 .25em; border-radius: 6px; }
 
 /* The way out is the catalog. */
 .outro { display: grid; justify-items: center; gap: 10px; min-height: 92svh; padding: 10vh 0 6vh; align-content: center; text-align: center; }
 .outro__lead { margin: 0; color: #c9cddb; font-size: clamp(18px, 1.6vw, 24px); font-weight: 600; }
-.outro__link { display: inline-flex; align-items: center; gap: 3vw; font-size: min(25vw, 420px); line-height: .82; white-space: nowrap; }
+.outro__link { position: relative; display: inline-flex; align-items: center; gap: 3vw; font-size: min(25vw, 420px); line-height: .82; white-space: nowrap; }
 .outro__link span { padding-top: .08em; }
 .outro__link svg { width: .42em; height: .42em; stroke-width: 1.1; transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
 .outro__link:hover { color: var(--accent); }
@@ -188,6 +204,10 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__copy p { font-size: 15px; }
     .hero__stats div { padding: 0 14px; }
     .hero__stats dd { font-size: 24px; }
+    /* The price and the button share a row: neither may lie on the other. */
+    .way__body { column-gap: 14px; }
+    .way__price span { font-size: 38px; }
+    .way__link { gap: 8px; padding: 10px 15px; font-size: 15px; }
     /* On a phone the way to the catalog is a bar across the bottom. */
     .home-story > .home-dock { right: 0; bottom: 0; left: 0; justify-content: center; min-height: 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #00000066; }
 }
@@ -196,11 +216,7 @@ html.lenis.lenis-stopped { overflow: clip; }
     .brands__row { flex-wrap: wrap; width: auto; padding: 0 var(--gutter); gap: 8px 32px; }
     .brands__line[aria-hidden='true'], .brands__row a[aria-hidden='true'] { display: none; }
     .hero__cta { transition: none; }
-    /* The laptop stands taken apart in the first scene and follows no scroll, so no stretch of the page is kept for it. */
-    .stage { display: none; }
+    /* The laptop stands in pieces on its own stretch; nothing goes back together, so no stretch is kept for that. */
+    .stage--foot { display: none; }
     .home-story > .home-dock, .home-story > .home-dock--shown { transform: none; transition: none; }
-}
-@media (max-width: 899px) and (prefers-reduced-motion: reduce) {
-    /* Taken apart it stands taller than open. */
-    .hero__room { height: min(112vw, 72svh); }
 }

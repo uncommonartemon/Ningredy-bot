@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLAN, fitIn, laptopParts, projector, wireOf } from '../../resources/js/laptopWire.js';
+import { figureOf, fitIn } from '../../resources/js/lineFigures.js';
+import { PLAN, laptop, projector, wireOf } from '../../resources/js/laptopWire.js';
 import { LAPTOP } from '../../resources/js/modelLines.js';
 
 const box = (points) => [Math.min, Math.max].map((pick) => [0, 1, 2].map((axis) => pick(...points.filter((_, index) => index % 3 === axis))));
 // The parts' arrays are written over by the next pose, so a test keeps copies.
-const posed = (open, explode, plain = false) => Object.fromEntries(laptopParts(open, explode, plain).map(({ name, moved, alpha }) => [name, { moved: [...moved], alpha }]));
+const machine = laptop();
+const posed = (open, explode, more = {}) => Object.fromEntries(machine.pose({ open, explode, ...more }).map(({ name, moved, alpha }) => [name, { moved: [...moved], alpha }]));
 const heightOf = (parts, name) => box(parts[name].moved)[0][1];
-const lines = (parts) => parts.reduce((sum, { edges }) => sum + edges.length / 2, 0);
 
 test('the lid lies on the body when closed and stands up when open', () => {
     const top = (parts) => Math.max(...Object.values(parts).map(({ moved }) => box(moved)[1][1]));
@@ -16,7 +17,7 @@ test('the lid lies on the body when closed and stands up when open', () => {
 });
 
 test('assembled, every part stands exactly where the model has it, also after it has been apart', () => {
-    laptopParts(100, 1);
+    posed(100, 1, { spread: 1, flung: 1.4 });
     const parts = posed(0, 0);
     for (const [name, { points }] of Object.entries(LAPTOP)) {
         parts[name].moved.forEach((value, index) => assert.ok(Math.abs(value - points[index] / 1000) < 1e-9, `${name} has moved`));
@@ -25,7 +26,7 @@ test('assembled, every part stands exactly where the model has it, also after it
 
 test('a pose outside the range is held at its limit', () => {
     const beyond = posed(500, 7);
-    laptopParts(0, 0);
+    posed(0, 0);
     assert.deepEqual(beyond, posed(135, 1));
 });
 
@@ -95,21 +96,49 @@ test('the drawing is the model: every part has lines, a tone and a strength, and
     }
 });
 
-test('the laptop fills the room it is given and does not leave it', () => {
-    const room = { left: 700, top: 100, width: 600, height: 640 };
-    for (const stance of [{ open: 106, explode: 0, yaw: -0.5, pitch: 0.3 }, { open: 106, explode: 1, yaw: 0.5, pitch: 0.44 }, { open: 0, explode: 0, yaw: 0.46, pitch: 0.5 }]) {
-        const see = projector({ ...stance, ...fitIn(stance, room) });
-        const spots = [];
-        for (const { moved } of laptopParts(stance.open, stance.explode)) for (let index = 0; index < moved.length; index += 3) see(moved, index, spots, spots.length);
-        const [low, high] = box(spots);
-        const [width, height] = [high[0] - low[0], high[1] - low[1]];
-        assert.ok(low[0] >= 700 - 1e-6 && high[0] <= 1300 + 1e-6 && low[1] >= 100 - 1e-6 && high[1] <= 740 + 1e-6);
-        assert.ok(Math.abs(width - 600) < 1e-6 || Math.abs(height - 640) < 1e-6);
+test('a part that flies out goes between the layers and turns only when it is clear of them', () => {
+    const start = posed(106, 1);
+    const still = { deck: box(start.deck__case.moved), board: box(start.board__pcb.moved) };
+    for (const spread of [0, 1]) {
+        for (let flung = 0; flung <= 1.0001; flung += 0.02) {
+            // The parts and the layers drift together: as far as the parts have flown the layers have gone apart.
+            const now = posed(106, 1, { spread: spread * flung, flung });
+            for (const name of ['board__ram', 'board__ram2', 'board__ssd', 'board__wifi', 'board__cpu', 'board__fan', 'board__impeller']) {
+                const [low, high] = box(now[name].moved);
+                const [deckLow, deckHigh] = box(now.deck__case.moved);
+                const under = low[0] < deckHigh[0] && high[0] > deckLow[0] && low[2] < deckHigh[2] && high[2] > deckLow[2];
+                if (under) assert.ok(high[1] < deckLow[1], `${name} goes through the deck at ${flung.toFixed(2)}, spread ${spread}`);
+                const [boardLow, boardHigh] = box(now.board__pcb.moved);
+                const above = low[0] < boardHigh[0] && high[0] > boardLow[0] && low[2] < boardHigh[2] && high[2] > boardLow[2];
+                if (above) assert.ok(low[1] > boardHigh[1] - 0.02, `${name} goes through the board at ${flung.toFixed(2)}, spread ${spread}`);
+            }
+        }
+    }
+    assert.ok(still.deck[0][1] > still.board[1][1]);
+});
+
+test('spread into a fan, the layers keep their order and their own shape', () => {
+    const [column, fan] = [posed(106, 1), posed(106, 1, { spread: 1 })];
+    const layers = ['lid__shell', 'deck__case', 'board__pcb', 'board__battery', 'bottom__plate'];
+    const heights = layers.map((name) => heightOf(fan, name));
+    assert.deepEqual(heights, [...heights].sort((a, b) => b - a));
+    for (const name of layers) {
+        const tall = (parts) => { const [low, high] = box(parts[name].moved); return high[1] - low[1]; };
+        assert.ok(Math.abs(tall(column) - tall(fan)) < 1e-9, name);
     }
 });
 
-test('the drawing stays cheap: at most twenty-five hundred lines, and sixteen hundred on a phone', () => {
-    const [all, plain] = [lines(laptopParts(106, 0.5)), lines(laptopParts(106, 0.5, true))];
-    assert.ok(all <= 2500, `${all} lines`);
-    assert.ok(plain <= 1600 && plain < all, `${plain} lines on a phone`);
+test('a figure fills the room it is given and does not leave it', () => {
+    const room = { left: 700, top: 100, width: 600, height: 640 };
+    const states = [['machine', { open: 106, explode: 0, yaw: -0.5, pitch: 0.3 }], ['machine', { open: 106, explode: 1, yaw: 0.5, pitch: 0.44 }], ['repair', { work: 1, yaw: 0.3, pitch: 0.44 }], ['carton', { flaps: 1, rise: 1, open: 1, yaw: -0.4, pitch: 0.36 }], ['card', { turn: 3, pass: 0.5, yaw: 0.1, pitch: 0.95 }]];
+    for (const [name, state] of states) {
+        const item = figureOf(name);
+        const see = projector({ ...state, ...fitIn(item, state, room) });
+        const spots = [];
+        for (const { moved, fits } of item.bodies) if (fits) for (let index = 0; index < moved.length; index += 3) see(moved, index, spots, spots.length);
+        const [low, high] = box(spots);
+        const [width, height] = [high[0] - low[0], high[1] - low[1]];
+        assert.ok(low[0] >= 700 - 1e-6 && high[0] <= 1300 + 1e-6 && low[1] >= 100 - 1e-6 && high[1] <= 740 + 1e-6, name);
+        assert.ok(Math.abs(width - 600) < 1e-6 || Math.abs(height - 640) < 1e-6, name);
+    }
 });

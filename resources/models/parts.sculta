@@ -1,7 +1,7 @@
 # The loose parts that fly behind the start page (decision of 2026-12-14): a memory module, an M.2
-# drive, a processor, a fan, a screw, a key cap and a battery pack. Millimetres, Z up, each lying
-# flat at the origin in its real size, unless its comment says otherwise. The page centres each
-# one on itself and draws it at its own size on the screen (resources/js/depthField.js).
+# drive, a processor, a fan, a screw, a key cap, a battery pack, a heat sink, a wireless card and
+# a cable. Millimetres, Z up, each lying flat at the origin in its real size, unless its comment says otherwise. The page centres each
+# one on itself and draws it at its own size on the screen (resources/js/lineFigures.js).
 #
 # A relief thinner than the converter's weld (0.25 mm) is drawn as one outline, and a strip
 # 0.15 mm square as one line: the contacts of a memory module, the thread of the screw.
@@ -70,3 +70,23 @@ battery = union([
   box(250, 7, 1.6, at=(0, 37, 1.8)),
   box(12, 24, t, at=(40, 52, 1 + t / 2)),
   box(16, 6, 3, at=(40, 66, 1.5))])
+
+# A heat sink: the base with a screw ear at two corners and a row of thin fins standing on it.
+heatsink = union([
+  box(44, 44, 4, at=(0, 0, 2)),
+  union([box(t, 44, 16, at=(-20 + 5 * i, 0, 11.9)) for i in range(9)]),
+  box(12, 8, 4, at=(-26, 18, 2)), box(12, 8, 4, at=(26, -18, 2))])
+  | cut(cyl(2, 10, segs=8), at=[(-28, 18, 2), (28, -18, 2)])
+
+# A wireless card, an M.2 2230: the card with its two key notches, its shield with a label and the two aerial sockets.
+wifi = union([
+  box(30, 22, 0.8, at=(0, 0, 0.4)) | cut(box(5, 1.6, 3, at=(-15, 6, 0.4))) | cut(box(5, 1.6, 3, at=(-15, -6, 0.4))) | cut(cyl(1.75, 3, segs=10, at=(15, 0, 0.4))),
+  box(15, 17, 1.6, at=(-1, 0, 1.6)),
+  box(9, 9, t, at=(-1, 0, 2.4 + t / 2)),
+  cyl(1.6, 1.4, segs=8, at=(10.5, 7, 1.4)), cyl(1.6, 1.4, segs=8, at=(10.5, -7, 1.4)),
+  union([box(2.4, s, s, at=(-13.4, -9 + 1.6 * i, 0.8 + s / 2)) for i in range(12)])])
+
+# A ribbon cable in a loose wave, its strands as single lines, with a plug at either end.
+def strand(y, w) = sweep([(-w / 2, -s / 2), (w / 2, -s / 2), (w / 2, s / 2), (-w / 2, s / 2)], bezier([(-46, y, 0), (-8, y, 44), (8, y, -44), (46, y, 0)], segs=12))
+cable = union([strand(-6, s), strand(-2, s), strand(2, s), strand(6, s),
+  box(8, 18, 4, at=(-49, 0, 0)), box(8, 18, 4, at=(49, 0, 0)), box(3, 12, 1.6, at=(-54, 0, 0)), box(3, 12, 1.6, at=(54, 0, 0))])

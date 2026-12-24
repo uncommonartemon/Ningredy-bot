@@ -1,5 +1,5 @@
-// A laptop drawn as lines in space, for the start page's background. The page's scroll opens its lid, takes it apart
-// part by part and puts it back together (resources/js/laptopShow.js says when). No 3D library: the drawing is about two
+// A laptop drawn as lines in space, the first and the last figure of the start page's line scene. The page's scroll takes it
+// apart part by part and puts it back together (resources/js/lineShow.js says when). No 3D library: the drawing is about two
 // thousand line segments and one perspective projection, cheap enough to redraw on every scroll frame. The lines are
 // those of a solid model of a 14-inch laptop (resources/models/laptop.sculta, decision of 2026-12-14), which
 // scripts/models-to-lines.mjs turns into resources/js/modelLines.js.
@@ -73,9 +73,35 @@ export const PLAN = {
 // The inside of the laptop is seen while the deck comes off it.
 const SEEN = [0.14, 0.4];
 
+/**
+ * How far a layer goes on once every layer hangs free (decision of 2026-12-24): along the machine's width, and how far it turns
+ * about the upright axis. On a wide window this makes a fan of the stack, which fills the window better than a column.
+ */
+const AWAY = { lid: [-1.5, -0.34], deck: [-0.75, -0.16], board: [0.15, 0.08], cells: [0.95, 0.24], bottom: [1.65, 0.42] };
+/** How much of its rise a layer gives back in the fan: side by side the layers need less room between them. */
+const FLATTER = 0.36;
+
+/**
+ * The parts that leave their layer and fly round the machine once it is apart.
+ *   to     how far, in units of 100 mm: across, up, and toward the eye
+ *   turn   how far it turns on its own axes on the way, in radians
+ *   during from which to which share of the flight it is on its way
+ */
+const FLIGHT = {
+    board__ram: { to: [-1.7, 0.1, 2.5], turn: [1.1, 0.7, -0.5], during: [0, 0.75] },
+    board__ram2: { to: [-1.5, 0.35, -2.2], turn: [0.9, -0.8, 0.6], during: [0.1, 0.85] },
+    board__ssd: { to: [-2.7, 0.2, 0.7], turn: [0.8, 1.2, 0.5], during: [0.05, 0.8] },
+    board__wifi: { to: [-2.3, -0.1, -0.9], turn: [1.3, -0.9, 0.4], during: [0.25, 1] },
+    board__cpu: { to: [1.6, 0.05, 2.7], turn: [1, -0.7, 0.4], during: [0.15, 0.9] },
+    board__fan: { to: [2.1, 0.25, 0.5], turn: [0.9, 0.5, -0.5], during: [0.05, 0.85] },
+    board__impeller: { to: [2.5, 0.75, 1], turn: [0.9, 2.4, -0.5], during: [0, 0.8] },
+};
+// It turns only after this share of its way: by then it is clear of the layers over it and under it.
+const TURNS_AT = 0.45;
+
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 /** From 0 to 1 between two values, without a jerk at either end. */
-const eased = (value, [from, to]) => {
+export const eased = (value, [from, to]) => {
     const share = clamp((value - from) / (to - from), 0, 1);
 
     return share * share * (3 - 2 * share);
@@ -92,25 +118,65 @@ const middle = (points, axis) => {
     return (low + high) / 2;
 };
 
-// The model's parts, read once. A point many lines share is moved and projected once, and the place it is moved to is
-// kept between frames, so a frame of the scroll makes nothing anew.
-const PARTS = Object.entries(PLAN).map(([name, plan]) => {
-    const points = Float64Array.from(LAPTOP[name].points, (value) => value / 1000);
+/** Turns points about their own middle and then moves them, in place. */
+export const turnAbout = (moved, from, to, [mx, my, mz], [rx, ry, rz], [x, y, z], scale = 1) => {
+    const [cx, sx, cy, sy, cz, sz] = [Math.cos(rx), Math.sin(rx), Math.cos(ry), Math.sin(ry), Math.cos(rz), Math.sin(rz)];
+    for (let index = from; index < to; index += 3) {
+        const px = (moved[index] - mx) * scale;
+        const py = (moved[index + 1] - my) * scale;
+        const pz = (moved[index + 2] - mz) * scale;
+        // About the upright axis, then toward the eye, then in the plane of the window.
+        const ax = px * cy + pz * sy;
+        const az = pz * cy - px * sy;
+        const by = py * cx - az * sx;
+        moved[index + 2] = py * sx + az * cx + mz + z;
+        moved[index] = ax * cz - by * sz + mx + x;
+        moved[index + 1] = ax * sz + by * cz + my + y;
+    }
+};
 
-    return { ...plan, name, lid: name.startsWith('lid__'), edges: Uint16Array.from(LAPTOP[name].edges), points, moved: points.slice(), middle: [middle(points, 0), middle(points, 2)], alpha: plan.whole };
-});
-const PLAIN = PARTS.filter((part) => !part.fine);
+// A key cap and a screw are pieces of one part, each flying by itself: the points of a piece stand together in the model.
+const piecesOf = (points, reach) => {
+    const pieces = [];
+    for (let index = 0; index < points.length; index += 3) {
+        const near = pieces.find((piece) => Math.hypot(points[index] - piece.x, points[index + 2] - piece.z) < reach);
+        if (near) near.at.push(index);
+        else pieces.push({ x: points[index], z: points[index + 2], at: [index] });
+    }
+
+    return pieces;
+};
+const linkedPieces = (points, edges) => {
+    const owner = Array.from({ length: points.length / 3 }, (_, index) => index);
+    const root = (index) => { let at = index; while (owner[at] !== at) at = owner[at]; return at; };
+    for (let index = 0; index < edges.length; index += 2) owner[root(edges[index])] = root(edges[index + 1]);
+    const pieces = new Map();
+    owner.forEach((_, index) => {
+        const key = root(index);
+        if (!pieces.has(key)) pieces.set(key, { at: [] });
+        pieces.get(key).at.push(index * 3);
+    });
+
+    return [...pieces.values()].map((piece) => {
+        const mean = (axis) => piece.at.reduce((sum, at) => sum + points[at + axis], 0) / piece.at.length;
+        return { ...piece, x: mean(0), z: mean(2) };
+    });
+};
 
 // The lid turns on the axis its hinge barrels share; the page reads the axis from them.
-const barrels = PARTS.find((part) => part.name === 'lid__hinges').points;
+const barrels = LAPTOP.lid__hinges.points.map((value) => value / 1000);
 const AXIS_Y = middle(barrels, 1);
 const AXIS_Z = middle(barrels, 2);
+const layerOf = (name) => (name.startsWith('lid') ? 'lid' : name.startsWith('deck') ? 'deck' : name.startsWith('bottom') ? 'bottom' : /battery|speakers/.test(name) ? 'cells' : 'board');
 
-const move = (part, cos, sin, explode) => {
+const move = (part, { cos, sin, explode, spread, flung }) => {
     const { points, moved } = part;
     const gone = eased(explode, part.leaves);
     const rise = gone * part.rise;
+    part.moving = 4 * gone * (1 - gone);
     part.alpha = part.whole + (part.apart - part.whole) * (part.whole > 0 ? gone : eased(explode, SEEN));
+    // Back at no turn the points stand exactly where the model has them.
+    moved.set(points);
     if (part.lid) {
         const out = gone * (part.out ?? 0);
         for (let index = 0; index < points.length; index += 3) {
@@ -119,57 +185,86 @@ const move = (part, cos, sin, explode) => {
             moved[index + 1] = AXIS_Y + across * cos + along * sin + rise;
             moved[index + 2] = AXIS_Z + along * cos - across * sin;
         }
-
-        return;
+    } else {
+        if (gone && part.spin) turnAbout(moved, 0, moved.length, [part.middle[0], 0, part.middle[2]], [0, gone * part.spin, 0], [0, 0, 0]);
+        for (let index = 1; index < points.length; index += 3) moved[index] += rise;
     }
-    const turn = gone * (part.spin ?? 0);
-    if (turn) {
-        const [x, z] = part.middle;
-        const c = Math.cos(turn);
-        const s = Math.sin(turn);
-        for (let index = 0; index < points.length; index += 3) {
-            const dx = points[index] - x;
-            const dz = points[index + 2] - z;
-            moved[index] = x + dx * c + dz * s;
-            moved[index + 1] = points[index + 1] + rise;
-            moved[index + 2] = z + dz * c - dx * s;
+    if (spread) {
+        const [drift, twist] = AWAY[part.layer];
+        turnAbout(moved, 0, moved.length, [0, 0, 0], [0, twist * spread, 0], [drift * spread, -FLATTER * spread * rise, 0]);
+    }
+    if (!flung) return;
+    if (part.flight) {
+        const { to, turn, during } = part.flight;
+        const way = eased(flung, during);
+        const spin = eased(way, [TURNS_AT, 1]) + Math.max(0, flung - 1);
+        const middleNow = [0, 1, 2].map((axis) => middle(moved, axis));
+        // Past the end of its way a part goes on slowly in the same direction, so it never hangs dead in the air.
+        const far = way + Math.max(0, flung - 1) * 0.35;
+        turnAbout(moved, 0, moved.length, middleNow, turn.map((angle) => angle * spin), to.map((value) => value * far));
+        part.moving = Math.max(part.moving, 4 * way * (1 - way));
+    }
+    if (part.pieces) {
+        for (const piece of part.pieces) {
+            const way = eased(flung, piece.during);
+            if (!way) continue;
+            for (const at of piece.at) {
+                const dx = points[at] - piece.x;
+                const tilt = way * piece.tilt;
+                moved[at] += piece.away[0] * way - dx * (1 - Math.cos(tilt));
+                moved[at + 1] += piece.away[1] * way + dx * Math.sin(tilt);
+                moved[at + 2] += piece.away[2] * way;
+            }
         }
-
-        return;
     }
-    // Back at no turn the points stand exactly where the model has them.
-    moved.set(points);
-    for (let index = 1; index < points.length; index += 3) moved[index] += rise;
 };
 
-// The page draws one pose many times over (the laptop turns, fades and follows the pointer while its parts stay put):
-// what was moved for the last pose stands until another is asked for.
-let last = { open: NaN, explode: NaN };
+const flights = (name, points, edges) => {
+    // The key caps rise off the deck in a wave from its left to its right; the screws go down and apart.
+    if (name === 'deck__keys') {
+        return linkedPieces(points, edges).map((piece, index) => {
+            const from = 0.4 * ((piece.x + 1.6) / 3.2);
+            const loose = ((index * 37) % 11) / 10;
+            return { ...piece, during: [from, from + 0.55], away: [piece.x * 0.16, 0.22 + 0.5 * loose, piece.z * 0.1], tilt: (loose - 0.5) * 1.3 };
+        });
+    }
+    if (name === 'bottom__screws') return piecesOf(points, 0.12).map((piece) => ({ ...piece, during: [0, 0.8], away: [piece.x * 0.34, -0.22, piece.z * 0.34], tilt: 0 }));
+
+    return null;
+};
 
 /**
- * The laptop's parts for a pose, each with its points moved to their places. The arrays belong to the drawing and are
- * written over by the next pose: read them, do not keep them.
- * @param {number} open lid angle in degrees: 0 closed, about 105 in use
- * @param {number} explode 0 assembled, 1 taken apart
- * @param {boolean} plain without the fine detail, for a narrow screen
- * @returns {{name: string, tone: string, alpha: number, moved: Float64Array, edges: Uint16Array}[]}
+ * A laptop to pose: some of the model's parts, or all of them. Each has its own arrays, written over by its next pose, so a
+ * frame of the scroll makes nothing anew; two figures of one frame need a laptop each.
+ * @param {(name: string, plan: object) => boolean} keep
+ * @returns {{parts: object[], pose: (state: {open?: number, explode?: number, spread?: number, flung?: number}) => object[]}}
+ *   open: the lid's angle in degrees, 0 closed, about 105 in use; explode: 0 assembled, 1 apart; spread: how far the stack
+ *   is a fan; flung: how far the loose parts have flown, a little over 1 while they drift on
  */
-export function laptopParts(open, explode, plain = false) {
-    const degrees = clamp(open, 0, 135);
-    const apart = clamp(explode, 0, 1);
-    if (degrees !== last.open || apart !== last.explode) {
-        const angle = (degrees * Math.PI) / 180;
-        for (const part of PARTS) move(part, Math.cos(angle), Math.sin(angle), apart);
-        last = { open: degrees, explode: apart };
-    }
+export function laptop(keep = () => true) {
+    const parts = Object.entries(PLAN).filter(([name, plan]) => keep(name, plan)).map(([name, plan]) => {
+        const points = Float64Array.from(LAPTOP[name].points, (value) => value / 1000);
+        const edges = Uint16Array.from(LAPTOP[name].edges);
 
-    return plain ? PLAIN : PARTS;
+        return { ...plan, name, layer: layerOf(name), lid: name.startsWith('lid__'), edges, points, moved: points.slice(), middle: [0, 1, 2].map((axis) => middle(points, axis)),
+            flight: FLIGHT[name], pieces: flights(name, points, edges), alpha: plan.whole, moving: 0 };
+    });
+    const pose = ({ open = 0, explode = 0, spread = 0, flung = 0 }) => {
+        const angle = (clamp(open, 0, 135) * Math.PI) / 180;
+        const state = { cos: Math.cos(angle), sin: Math.sin(angle), explode: clamp(explode, 0, 1), spread: clamp(spread, 0, 1), flung: clamp(flung, 0, 2) };
+        for (const part of parts) move(part, state);
+
+        return parts;
+    };
+
+    return { parts, pose };
 }
 
 /**
  * A view's projection as a function of a point, its turn worked out once: for drawing many points seen the same way, as
  * an eye before the laptop and above it sees them - the front edge, where the hands are, is the nearest and the largest.
  * The answer is written into an array the caller keeps, so that thousands of points a frame leave nothing to collect.
+ * Nothing comes nearer to the eye than a third of its distance: a part that flies at it grows, and never turns inside out.
  * @param {{yaw: number, pitch: number, size: number, cx: number, cy: number}} view size in pixels per unit at the origin
  * @returns {(points: ArrayLike<number>, at: number, into: number[]|Float64Array, to: number) => void} takes the three
  *   numbers of a point standing in `points` from `at`, and writes x, y and depth (larger is farther) from `to`
@@ -187,33 +282,9 @@ export function projector(view) {
         const z1 = points[at + 2] * cosYaw - points[at] * sinYaw;
         const y1 = y * cosPitch - z1 * sinPitch;
         const z2 = y * sinPitch + z1 * cosPitch;
-        const scale = (camera / (camera - z2)) * view.size;
+        const scale = (camera / Math.max(camera / 3, camera - z2)) * view.size;
         into[to] = view.cx + x1 * scale;
         into[to + 1] = view.cy - y1 * scale;
         into[to + 2] = -z2;
     };
-}
-
-/**
- * Where the laptop's centre stands and how large it is drawn to fill a room of the window as far as it can.
- * @param {{open: number, explode: number, yaw: number, pitch: number}} stance
- * @param {{left: number, top: number, width: number, height: number}} room
- * @returns {{cx: number, cy: number, size: number}} pixels, and pixels per unit
- */
-export function fitIn(stance, room) {
-    const see = projector({ yaw: stance.yaw, pitch: stance.pitch, size: 1, cx: 0, cy: 0 });
-    const spot = [0, 0, 0];
-    const box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const { moved } of laptopParts(stance.open, stance.explode)) {
-        for (let index = 0; index < moved.length; index += 3) {
-            see(moved, index, spot, 0);
-            box[0] = Math.min(box[0], spot[0]);
-            box[1] = Math.min(box[1], spot[1]);
-            box[2] = Math.max(box[2], spot[0]);
-            box[3] = Math.max(box[3], spot[1]);
-        }
-    }
-    const size = Math.max(0, Math.min(room.width / (box[2] - box[0]), room.height / (box[3] - box[1])));
-
-    return { cx: room.left + room.width / 2 - ((box[0] + box[2]) / 2) * size, cy: room.top + room.height / 2 - ((box[1] + box[3]) / 2) * size, size };
 }
