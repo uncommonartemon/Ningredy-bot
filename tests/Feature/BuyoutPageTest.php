@@ -30,7 +30,7 @@ class BuyoutPageTest extends TestCase
         foreach (self::PAGES as $lang => $address) {
             $page = html_entity_decode($this->get(self::HOST.$address)->assertOk()->getContent(), ENT_QUOTES | ENT_HTML5);
             $this->assertStringContainsString('<html lang="'.$lang.'">', $page);
-            foreach (Arr::except($this->dictionary($lang), ['error', 'errors', 'language', 'terms']) as $group => $texts) {
+            foreach (Arr::except($this->dictionary($lang), ['error', 'errors', 'language', 'terms', 'follow']) as $group => $texts) {
                 foreach (Arr::dot([$group => $texts]) as $key => $text) {
                     // Said in another state of the page, or in place of a twin.
                     if (! str_ends_with($key, '_post') && ! in_array($key, ['form.closed', 'form.closed_title', 'form.photos_again', 'privacy.who_unknown'], true)) {

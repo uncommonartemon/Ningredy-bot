@@ -23,11 +23,15 @@ class ListBuyoutRequests extends ListRecords
         $tab = fn (string $label, string $status): Tab => Tab::make($label)->badge((int) ($counts[$status] ?? 0))
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', $status));
 
+        // Eight tabs share one row, so the two about the seller are shorter here than on the badges.
         return [
             'new' => $tab(__('Новые'), BuyoutRequest::NEW),
             'offered' => $tab(__('Цена предложена'), BuyoutRequest::OFFERED),
+            'agreed' => $tab(__('Согласен'), BuyoutRequest::AGREED),
+            'arrived' => $tab(__('Техника у нас'), BuyoutRequest::ARRIVED),
             'bought' => $tab(__('Выкуплено'), BuyoutRequest::BOUGHT),
             'declined' => $tab(__('Отказ'), BuyoutRequest::DECLINED),
+            'withdrawn' => $tab(__('Отказался'), BuyoutRequest::WITHDRAWN),
             'all' => Tab::make(__('Все'))->badge((int) $counts->sum()),
         ];
     }

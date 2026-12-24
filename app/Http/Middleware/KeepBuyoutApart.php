@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutSite;
 use Closure;
@@ -35,7 +36,10 @@ class KeepBuyoutApart
         // The page knows nobody and remembers nobody, whatever a package adds one day.
         $response->headers->remove('Set-Cookie');
 
-        return BuyoutPage::guarded($response);
+        BuyoutPage::guarded($response);
+
+        // Whatever came of it - the page, a refusal, an error - an address with a key in it is said to nobody.
+        return BuyoutLink::isIn($request) ? BuyoutPage::secret($response) : $response;
     }
 
     /** Whether Host is no name at all: `localhost` or a bare address, with or without a port. */

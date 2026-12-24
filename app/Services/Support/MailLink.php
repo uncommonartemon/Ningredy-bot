@@ -8,6 +8,12 @@ namespace App\Services\Support;
  */
 final class MailLink
 {
+    /** A letter to nobody yet, with its words in it: the person's own mail program asks whom to send it to. */
+    public static function letter(string $subject, string $body): string
+    {
+        return 'mailto:?subject='.rawurlencode($subject).'&body='.rawurlencode($body);
+    }
+
     public static function to(string $address): string
     {
         // The last @ parts the name from the domain; one inside a quoted name is a letter like any other.

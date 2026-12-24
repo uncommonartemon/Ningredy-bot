@@ -8,12 +8,15 @@ use App\Filament\Resources\BuyoutRequests\Pages\ViewBuyoutRequest;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Support\NoticeLines;
 use App\Models\BuyoutRequest;
+use App\Services\Buyout\BuyoutLink;
+use App\Services\Buyout\BuyoutProgress;
 use App\Services\Catalog\ProductSearch;
 use App\Services\Support\MailLink;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\ImageEntry;
@@ -27,13 +30,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 
 /**
  * What people offer to the shop from the buyout page (decision of 2026-12-23). A request comes from the page only; here it
- * is read, answered - a price, a refusal, a purchase - and deleted. Writing or calling the person is done by hand: the
- * contact stands as links.
+ * is read, answered - a price, a refusal, a purchase - and deleted. The seller sees the answer on the page of the secret link
+ * (decision of 2026-12-24); writing or calling the person, with that link, is done by hand: the contact stands as links.
  */
 class BuyoutRequestResource extends Resource
 {
@@ -98,7 +102,8 @@ class BuyoutRequestResource extends Resource
     public static function statuses(): array
     {
         return [BuyoutRequest::NEW => __('Новая'), BuyoutRequest::OFFERED => __('Цена предложена'),
-            BuyoutRequest::BOUGHT => __('Выкуплено'), BuyoutRequest::DECLINED => __('Отказ')];
+            BuyoutRequest::AGREED => __('Продавец согласен'), BuyoutRequest::ARRIVED => __('Техника у нас'),
+            BuyoutRequest::BOUGHT => __('Выкуплено'), BuyoutRequest::DECLINED => __('Отказ'), BuyoutRequest::WITHDRAWN => __('Продавец отказался')];
     }
 
     /** @return array<string, string> */
@@ -158,10 +163,19 @@ class BuyoutRequestResource extends Resource
         };
     }
 
+    /** What the seller did last on the request's page, in words. */
+    private static function sellerSaid(BuyoutRequest $record): ?string
+    {
+        return match ($record->seller_answer) {
+            BuyoutRequest::SAID_YES => __('Согласился с ценой'), BuyoutRequest::SAID_NO => __('Отказался от цены'),
+            BuyoutRequest::TOOK_BACK => __('Отозвал заявку'), default => null,
+        };
+    }
+
     public static function statusColor(string $status): string
     {
         return match ($status) {
-            BuyoutRequest::NEW => 'warning', BuyoutRequest::OFFERED => 'info', BuyoutRequest::BOUGHT => 'success', default => 'gray',
+            BuyoutRequest::NEW => 'warning', BuyoutRequest::OFFERED => 'info', BuyoutRequest::AGREED, BuyoutRequest::ARRIVED => 'primary', BuyoutRequest::BOUGHT => 'success', default => 'gray',
         };
     }
 
@@ -248,11 +262,25 @@ class BuyoutRequestResource extends Resource
                 TextEntry::make('status')->label(__('Статус'))->badge()
                     ->formatStateUsing(fn (string $state): string => self::statuses()[$state] ?? $state)
                     ->color(fn (string $state): string => self::statusColor($state)),
-                TextEntry::make('offer_price')->label(__('Наша цена'))->money('CZK', decimalPlaces: 0)->placeholder('—'),
+                TextEntry::make('offer_price')->label(__('Наша цена'))->money('CZK', decimalPlaces: 0)->placeholder('—')
+                    // The day is the one the seller's page shows.
+                    ->helperText(fn (BuyoutRequest $record): ?string => $record->status !== BuyoutRequest::OFFERED || ($day = BuyoutProgress::lastDay($record)) === null ? null
+                        : ($day->isPast() ? __('Срок цены вышел :date', ['date' => $day->format('d.m.Y')]) : __('Действует до :date', ['date' => $day->format('d.m.Y')]))),
                 TextEntry::make('created_at')->label(__('Получено'))->dateTime('d.m.Y H:i'),
                 TextEntry::make('updated_at')->label(__('Последнее изменение'))->dateTime('d.m.Y H:i'),
-                TextEntry::make('note')->label(__('Заметка'))->placeholder('—')->columnSpanFull()->formatStateUsing(self::inLines(...)),
+                TextEntry::make('seller_message')->label(__('Сообщение продавцу'))->placeholder('—')->columnSpanFull()->formatStateUsing(self::inLines(...)),
+                TextEntry::make('note')->label(__('Заметка'))->placeholder('—')->columnSpanFull()->formatStateUsing(self::inLines(...))
+                    ->helperText(__('Заметку продавец не видит.')),
             ]),
+            Section::make(__('Страница продавца'))->columns(['default' => 1, 'lg' => 3])->columnSpanFull()
+                ->description(__('По этой ссылке продавец видит статус, цену и сообщение и сам отвечает. Отправьте её вместе с ценой. Кто знает ссылку, может ответить за продавца.'))
+                ->schema([
+                    TextEntry::make('link')->label(__('Ссылка'))->columnSpan(['default' => 1, 'lg' => 2])->state(fn (BuyoutRequest $record): ?string => BuyoutLink::address($record))
+                        ->placeholder(__('Появится, когда у страницы выкупа будет домен'))->fontFamily(FontFamily::Mono)->copyable()->copyMessage(__('Ссылка скопирована')),
+                    TextEntry::make('seller_answer')->label(__('Ответ продавца'))->state(fn (BuyoutRequest $record): ?string => self::sellerSaid($record))->placeholder('—'),
+                    TextEntry::make('seller_reason')->label(__('Причина продавца'))->columnSpanFull()->formatStateUsing(self::inLines(...))
+                        ->visible(fn (BuyoutRequest $record): bool => $record->seller_reason !== null),
+                ]),
         ]);
     }
 
@@ -280,28 +308,37 @@ class BuyoutRequestResource extends Resource
             Action::make('offer')->label(__('Предложить цену'))->icon(Heroicon::OutlinedBanknotes)
                 ->visible(fn (BuyoutRequest $record): bool => $record->status !== BuyoutRequest::BOUGHT)
                 ->modalHeading(fn (BuyoutRequest $record): string => __('Цена по заявке :number', ['number' => $record->number]))
-                ->modalDescription(__('Цена и заметка остаются в заявке. Человеку они сами не уходят: напишите или позвоните ему по контакту из заявки.'))
+                ->modalDescription(__('Цена и сообщение сразу видны на странице продавца, срок цены считается с сегодняшнего дня. Сам сайт ничего не отправляет: пошлите продавцу ссылку из заявки или позвоните.'))
                 ->modalSubmitActionLabel(__('Записать цену'))
-                ->fillForm(fn (BuyoutRequest $record): array => ['offer_price' => $record->offer_price, 'note' => $record->note])
+                ->fillForm(fn (BuyoutRequest $record): array => ['offer_price' => $record->offer_price, 'seller_message' => $record->seller_message, 'note' => $record->note, 'seen' => $record->status])
                 ->schema([
                     TextInput::make('offer_price')->label(__('Наша цена'))->suffix('Kč')->numeric()->minValue(0)->maxValue(9999999999.99)->required(),
-                    self::noteField(__('Заметка')),
+                    self::messageField(),
+                    self::noteField(__('Заметка'))->helperText(__('Заметку продавец не видит.')),
+                    Hidden::make('seen'),
                 ])
                 ->action(fn (BuyoutRequest $record, array $data) => self::write($record,
-                    ['status' => BuyoutRequest::OFFERED, 'offer_price' => $data['offer_price'], 'note' => $data['note'] ?? null], __('Цена записана'))),
+                    // The day is written each time: the same price named again stands for its whole term again.
+                    ['status' => BuyoutRequest::OFFERED, 'offer_price' => $data['offer_price'], 'offered_at' => now(),
+                        'seller_message' => $data['seller_message'] ?? null, 'note' => $data['note'] ?? null], __('Цена записана'), seen: $data['seen'] ?? null)),
+            // Also while the price is only offered: a seller may agree on the phone and send the thing.
+            Action::make('arrived')->label(__('Техника у нас'))->icon(Heroicon::OutlinedInboxArrowDown)
+                ->visible(fn (BuyoutRequest $record): bool => $record->arrived_at === null && in_array($record->status, [BuyoutRequest::OFFERED, BuyoutRequest::AGREED], true))
+                ->action(fn (BuyoutRequest $record) => self::write($record, ['status' => BuyoutRequest::ARRIVED], __('Отмечено: техника у нас'),
+                    __('Если после проверки цена другая, предложите её заново: продавец ответит на своей странице.'))),
             Action::make('bought')->label(__('Выкуплено'))->icon(Heroicon::OutlinedCheckCircle)->color('success')
                 ->visible(fn (BuyoutRequest $record): bool => $record->status !== BuyoutRequest::BOUGHT)
                 ->action(fn (BuyoutRequest $record) => self::write($record, ['status' => BuyoutRequest::BOUGHT], __('Отмечено как выкупленное'),
-                    __('Саму вещь запишите на склад отдельно, в «Закупках».'))),
+                    __('Продавец видит «выкуплено и оплачено». Саму вещь запишите на склад отдельно, в «Закупках».'))),
             Action::make('decline')->label(__('Отказать'))->icon(Heroicon::OutlinedNoSymbol)->color('gray')
-                ->visible(fn (BuyoutRequest $record): bool => ! in_array($record->status, [BuyoutRequest::DECLINED, BuyoutRequest::BOUGHT], true))
+                ->visible(fn (BuyoutRequest $record): bool => ! in_array($record->status, [BuyoutRequest::DECLINED, BuyoutRequest::BOUGHT, BuyoutRequest::WITHDRAWN], true))
                 ->modalHeading(fn (BuyoutRequest $record): string => __('Отказ по заявке :number', ['number' => $record->number]))
-                ->modalDescription(__('Причина остаётся в заметке заявки, человеку она не отправляется. Через двенадцать месяцев без изменений заявка удалится сама вместе с фото.'))
+                ->modalDescription(__('Страница продавца скажет, что мы не выкупаем, и покажет сообщение, если вы его напишете. Причина остаётся в заметке, продавец её не видит. Через двенадцать месяцев без изменений заявка удалится сама вместе с фото, если техника к нам не приходила.'))
                 ->modalSubmitActionLabel(__('Отказать'))
-                ->fillForm(fn (BuyoutRequest $record): array => ['note' => $record->note])
-                ->schema([self::noteField(__('Причина'))->required()])
+                ->fillForm(fn (BuyoutRequest $record): array => ['note' => $record->note, 'seller_message' => $record->seller_message, 'seen' => $record->status])
+                ->schema([self::noteField(__('Причина'))->required(), self::messageField(), Hidden::make('seen')])
                 ->action(fn (BuyoutRequest $record, array $data) => self::write($record,
-                    ['status' => BuyoutRequest::DECLINED, 'note' => $data['note']], __('Отказ записан'))),
+                    ['status' => BuyoutRequest::DECLINED, 'note' => $data['note'], 'seller_message' => $data['seller_message'] ?? null], __('Отказ записан'), seen: $data['seen'] ?? null)),
             Action::make('backToNew')->label(__('Вернуть в новые'))->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
                 ->visible(fn (BuyoutRequest $record): bool => $record->status !== BuyoutRequest::NEW)
                 ->action(fn (BuyoutRequest $record) => self::write($record, ['status' => BuyoutRequest::NEW], __('Заявка снова среди новых'))),
@@ -317,10 +354,32 @@ class BuyoutRequestResource extends Resource
         return Textarea::make('note')->label($label)->rows(3)->maxLength(2000);
     }
 
-    /** @param  array<string, mixed>  $values */
-    private static function write(BuyoutRequest $record, array $values, string $done, ?string $next = null): void
+    private static function messageField(): Textarea
     {
-        $record->update($values);
+        return Textarea::make('seller_message')->label(__('Сообщение продавцу'))->rows(3)->maxLength(1000)
+            ->helperText(__('Необязательно. Продавец увидит его на своей странице.'));
+    }
+
+    /**
+     * The seller may answer while a window of the admin is open. `seen` is the status that window was opened with: when it is
+     * another one by now, nothing is written over the answer.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private static function write(BuyoutRequest $record, array $values, string $done, ?string $next = null, ?string $seen = null): void
+    {
+        $written = DB::transaction(function () use ($record, $values, $seen): bool {
+            $now = BuyoutRequest::query()->lockForUpdate()->findOrFail($record->id);
+
+            return $now->status === ($seen ?? $record->status) && $now->update($values);
+        });
+        $record->refresh();
+        if (! $written) {
+            Notification::make()->warning()->title(__('Не записано: заявка изменилась'))
+                ->body(NoticeLines::body([$record->number.' · '.(self::statuses()[$record->status] ?? $record->status), __('Посмотрите ответ продавца и решите заново.')]))->send();
+
+            return;
+        }
         Notification::make()->success()->title($done)->body(NoticeLines::body([$record->number.' · '.$record->model, $next]))->send();
     }
 

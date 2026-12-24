@@ -21,7 +21,8 @@ class ManageBuyoutSite implements Tool
     public function description(): Stringable|string
     {
         return 'The settings of the buyout page («страница выкупа»), a separate site where people offer used technology to the shop: '
-            .'name (its wordmark), legal_name, company_id (IČO) and legal_address (who buys), visits (the address for bringing things; empty - only the post is offered), '
+            .'name (its wordmark), legal_name, company_id (IČO) and legal_address (who buys), visits (the address for bringing things; empty - only the post is offered), parcels (the address for parcels, shown only to a seller who agreed to a price; '
+            .'empty - the page says the address comes with the reply), '
             .'phone, email, whatsapp and telegram (buttons beside the form), closed (true stops taking requests). The terms the page tells a seller, each '
             .'optional, and the page is silent about one that is not set: reply_hours, offer_days, postage, return_cost, payout, payout_days, '
             .'kinds_off, examples. Write only a term the person named: it is a promise to strangers. They are apart from the shop\'s own contacts (ManageShopContacts). '
@@ -75,6 +76,7 @@ class ManageBuyoutSite implements Tool
                 'company_id' => $line('IČO.'),
                 'legal_address' => $line('The buyer\'s registered address.'),
                 'visits' => $line('Where things may be brought in person.'),
+                'parcels' => $line('Where parcels are sent; seen only by a seller who agreed to a price.'),
                 'phone' => $line('A phone number.'),
                 'email' => $line('A mail address.'),
                 'whatsapp' => $line('A WhatsApp number with its country code, +420...'),
