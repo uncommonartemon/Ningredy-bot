@@ -107,7 +107,8 @@
 .store-search__key { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; margin: 0 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: 600 13px/1 'Manrope Variable', sans-serif; }
 .store-search__clear { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; padding: 0; border: 0; background: none; }
 .store-search__clear:hover svg { stroke: var(--text); }
-.store-search__results { position: absolute; z-index: 2; top: calc(100% + 8px); right: -1px; left: -1px; max-height: calc(100svh - var(--header) - 24px); overflow: hidden auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 26px 70px #000000a6; }
+/* As wide as the field, and never so narrow that a product's name is broken into a column of single words. */
+.store-search__results { position: absolute; z-index: 2; top: calc(100% + 8px); right: -1px; left: -1px; min-width: 420px; max-height: calc(100svh - var(--header) - 24px); overflow: hidden auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 26px 70px #000000a6; }
 .store-search__note { margin: 0; padding: 16px 18px; color: var(--muted); }
 .store-search__item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 9px 16px 9px 9px; border-bottom: 1px solid var(--line); }
 .store-search__item.active { background: var(--panel-soft); }
@@ -133,6 +134,9 @@
     .store-header__contact { display: none; }
     .store-header__bar { grid-template-columns: auto minmax(0, 1fr) auto; }
     .catalog-menu__sheet { left: 0; }
+    /* The field is short here, so what it finds hangs from the bar, as wide as the page. */
+    .store-search { position: static; }
+    .store-search__results { right: 0; left: 0; min-width: 0; }
 }
 /* A phone: the wordmark, the language and the cart above, the menu and the search under them, as wide as the page. */
 @media (max-width: 600px) {
@@ -144,11 +148,11 @@
     .store-header__word { font-size: 29px; }
     .store-header--compact .store-header__bar { height: 112px; }
     .store-header--compact .store-header__word { font-size: 25px; }
-    .store-search { position: static; flex: 1; }
+    .store-search { flex: 1; }
     .store-search__key { display: none; }
     .store-search__field { gap: 8px; padding-left: 11px; }
     .store-search input { font-size: 16px; }
-    .store-search__results { top: 100%; right: 0; left: 0; }
+    .store-search__results { top: 100%; }
     .store-search__item { grid-template-columns: 52px minmax(0, 1fr); }
     .store-search__item strong { grid-column: 2; }
     .catalog-menu__button { padding: 0 12px 0 10px; gap: 7px; }

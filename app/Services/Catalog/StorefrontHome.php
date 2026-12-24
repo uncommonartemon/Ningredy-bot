@@ -47,7 +47,7 @@ class StorefrontHome
         $withPhotos = fn (Builder $query): Builder => $query->whereHas('media', fn (Builder $media) => $this->catalogImages($media));
 
         return [
-            // On the laptop's screen at the top of the page: the shop's choice first, then laptops
+            // On the laptop's screen under the page's first screen: the shop's choice first, then laptops
             // with photos, newest first - the shop is mostly laptops and this screen is its face.
             'screen' => $this->cardsOf($chosen->concat($withPhotos($this->cardQuery())->whereNotIn('id', $chosen->pluck('id'))
                 ->orderByRaw("CASE WHEN product_type = 'laptop' THEN 0 ELSE 1 END")

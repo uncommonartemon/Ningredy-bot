@@ -130,7 +130,9 @@ search or a list of links of its own beside them. Their left edge is the product
 width of the filter rail is the page's own (`--rail`, `--rail-gap`), and both the header and the
 catalog's layout read it. What hangs from the header (the menu's sheet, the answers of the search)
 is placed against the bar, so nothing between them and the bar may keep a transform: an entrance
-animation clears its own.
+animation clears its own. The answers of the search are never narrower than a product's name needs:
+up to 900 px they hang from the bar as wide as the page, above that they keep 420 px at least
+(`tests/Node/page-layout.test.mjs` lays such places out in a real browser with the shop's own faces).
 
 `StoreMasthead.vue` is on every storefront page. It comes in once per tab (GSAP timeline,
 `sessionStorage`), then follows the scroll by the rule in `resources/js/headerScroll.js`:

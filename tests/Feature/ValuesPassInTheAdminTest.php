@@ -194,6 +194,8 @@ class ValuesPassInTheAdminTest extends TestCase
         $this->shelf('ram', 'marking', ['A', 'B']);
         $this->shelf('gpu', 'marking', ['A', 'B']);
         $line = fn (): Testable => Livewire::test(ListAttributeDefinitions::class)->mountAction('fileValues');
+        // The clock stands still: the line names the minute of each pass, and a minute that turned between them failed the test.
+        $this->travelTo(Carbon::now()->startOfMinute());
         $at = Carbon::now()->format('d.m.Y H:i');
 
         $this->model(fn (string $prompt) => str_contains($prompt, '(gpu)') ? throw new RuntimeException('provider down') : []);

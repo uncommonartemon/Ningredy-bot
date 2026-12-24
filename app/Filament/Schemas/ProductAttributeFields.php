@@ -57,7 +57,7 @@ class ProductAttributeFields
             ->hintAction(fn (Repeater $component): Action => self::pasteAction($component, $ofProduct))
             ->table([
                 TableColumn::make(__('Характеристика'))->width('38%'),
-                TableColumn::make(__('catalog-groups.group'))->width('10rem'),
+                TableColumn::make(__('Группа'))->width('10rem'),
                 TableColumn::make(__('Значение')),
                 TableColumn::make(__('Единица'))->width('6rem'),
             ])->compact()
