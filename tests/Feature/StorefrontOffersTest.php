@@ -298,7 +298,7 @@ class StorefrontOffersTest extends TestCase
             'translations' => ['cs' => ['title' => 'Notebook Lenovo ThinkPad E14 Gen 5']], 'condition' => 'new', 'brand' => 'Lenovo',
             'model' => 'ThinkPad E14 Gen 5', 'type' => 'laptop', 'category' => $category,
             'price' => 18990.0, 'compare_at_price' => 19990.0, 'own_price' => false, 'price_from' => false, 'offers' => 1, 'currency' => 'CZK',
-            'stock_status' => 'in_stock', 'image' => $url, 'attributes' => [$cpu, $ram], 'card_keys' => [],
+            'stock_status' => 'in_stock', 'image' => $url, 'image_set' => [], 'attributes' => [$cpu, $ram], 'card_keys' => [],
         ];
         $this->assertSame($card, $this->card('/catalog', $product));
         $this->assertSame($card, $this->card('/catalog?sort=price_asc&condition[]=new', $product));
@@ -306,7 +306,7 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame([
             'id' => $product->id, 'url' => $card['url'], 'title' => $card['title'], 'translations' => $card['translations'], 'brand' => 'Lenovo',
             'category' => $category, 'price' => 18990, 'own_price' => false, 'price_from' => false, 'currency' => 'CZK',
-            'stock_status' => 'in_stock', 'image' => $url,
+            'stock_status' => 'in_stock', 'image' => $url, 'image_set' => [],
         ], $this->getJson('/search/suggest?q=lenovo')->json('items.0'));
         $this->assertSame([
             'id' => $product->id, 'slug' => 'lenovo-thinkpad-e14-gen-5', 'selected_variant_id' => null, 'title' => 'Lenovo ThinkPad E14 Gen 5',
@@ -314,7 +314,7 @@ class StorefrontOffersTest extends TestCase
             'translations' => ['cs' => ['title' => 'Notebook Lenovo ThinkPad E14 Gen 5', 'description' => 'Pracovní notebook.']],
             'type' => 'laptop', 'brand' => ['name' => 'Lenovo', 'country' => 'CN', 'website_url' => null, 'country_translations' => []],
             'category' => $category, 'featured' => false, 'published_at' => now()->toIso8601String(),
-            'media' => [['id' => $photo->id, 'variant_id' => null, 'url' => $url, 'alt' => null, 'role' => null, 'primary' => true, 'photo_notice' => null]],
+            'media' => [['id' => $photo->id, 'variant_id' => null, 'url' => $url, 'thumb' => null, 'alt' => null, 'role' => null, 'primary' => true, 'photo_notice' => null]],
             'attributes' => [$cpu],
             'variants' => [[
                 'price' => 18990.0, 'compare_at_price' => 19990.0, 'own_price' => false, 'id' => $only->id, 'name' => null,

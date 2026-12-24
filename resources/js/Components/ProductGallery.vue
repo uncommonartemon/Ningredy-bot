@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { A11y } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/vue';
 import 'swiper/css';
+import { shownOnCard } from '../clickedPhoto';
 import { useI18n } from '../i18n';
 
 const props = defineProps({ media: { type: Array, default: () => [] }, title: { type: String, default: '' } });
@@ -19,12 +20,37 @@ const dialog = ref(null);
 const closeButton = ref(null);
 const isOpen = ref(false);
 const failed = ref(new Set());
+// A slide asks for its photo when it is the one shown or stands beside it, and keeps it then. A narrow row of slides lies
+// within the distance at which a browser loads «lazy» pictures, so left to it a phone loaded every photo at once.
+const asked = ref(new Set());
+watch([selected, () => props.media], () => {
+    asked.value = new Set([...asked.value, ...props.media.slice(Math.max(0, selected.value - 1), selected.value + 2).map((image) => image.id)]);
+}, { immediate: true });
+// Until a photo is drawn its small copy stands under it: for the first one the very picture the visitor pressed on a card,
+// for the others the one of the thumbnail, which is loaded anyway. Not «lazy»: a slide jumped to would stand empty for a
+// moment, though its copy is here already.
+const arrived = props.media.length ? shownOnCard(props.media[0].url) : null;
+const uncovered = ref(new Set());
+const underlayOf = (image, index) => (uncovered.value.has(image.id) ? null : (index === 0 && arrived) || image.thumb);
+const uncover = (id) => { uncovered.value = new Set([...uncovered.value, id]); };
+const photoLoaded = async (event, id) => {
+    try { await event.target.decode(); } catch { /* It is drawn as soon as it can be. */ }
+    // Decoded is not yet on the screen. The copy lies under the photo and is covered by it, so it may wait for that.
+    requestAnimationFrame(() => requestAnimationFrame(() => uncover(id)));
+};
 const current = computed(() => props.media[selected.value]);
 // The notice is said in the visitor's language from the facts the server sends.
 const noticeLines = computed(() => photoNoticeLines(current.value?.photo_notice));
 let previousOverflow;
 let opener;
 const imageFailed = (id) => { failed.value = new Set([...failed.value, id]); };
+// A thumbnail is a small copy of the photo. A copy that does not load says nothing of the photo itself, which stays.
+const withoutThumb = ref(new Set());
+const thumbOf = (image) => (image.thumb && !withoutThumb.value.has(image.id) ? image.thumb : image.url);
+const thumbFailed = (image) => {
+    if (thumbOf(image) === image.url) imageFailed(image.id);
+    else withoutThumb.value = new Set([...withoutThumb.value, image.id]);
+};
 const rememberSwiper = (value) => { swiper.value = value; };
 const select = (index) => {
     selected.value = Math.max(0, Math.min(index, props.media.length - 1));
@@ -77,12 +103,15 @@ onBeforeUnmount(() => { if (isOpen.value) document.body.style.overflow = previou
 
 <template>
     <section class="product-gallery" :aria-label="labels.gallery" @keydown="keys">
-        <!-- The first photo is the largest thing on the first screen (decision of 2026-12-24): the head asks for it with the page, and nothing here delays or outruns it. -->
+        <!-- The main photo of the first slide is the largest thing on the first screen (decision of 2026-12-24): the head asks for it with the page, and nothing here delays or outruns it. -->
         <div class="product-gallery__frame">
             <Swiper v-if="media.length" :modules="[A11y]" :slides-per-view="1" :space-between="16" :a11y="{ containerMessage: labels.gallery }" class="product-gallery__swiper" @swiper="rememberSwiper" @slide-change="onSlide">
                 <SwiperSlide v-for="(image, index) in media" :key="image.id" :aria-hidden="selected !== index">
                     <button v-if="!failed.has(image.id)" class="product-gallery__image" type="button" :aria-label="`${labels.expand}: ${image.alt || title}`" :tabindex="selected === index ? 0 : -1" @click="open">
-                        <img :fetchpriority="index === 0 ? 'high' : 'low'" :src="image.url" :alt="image.alt || title" :loading="index === 0 ? 'eager' : 'lazy'" decoding="async" @error="imageFailed(image.id)" />
+                        <span class="product-gallery__photo">
+                            <img v-if="underlayOf(image, index)" class="product-gallery__underlay" fetchpriority="low" decoding="sync" :src="underlayOf(image, index)" alt="" aria-hidden="true" @error="uncover(image.id)" />
+                            <img v-if="asked.has(image.id)" class="product-gallery__main" :fetchpriority="index === 0 ? 'high' : 'low'" :loading="index === 0 ? 'eager' : 'lazy'" decoding="async" :src="image.url" :alt="image.alt || title" @load="photoLoaded($event, image.id)" @error="imageFailed(image.id)" />
+                        </span>
                     </button>
                     <div v-else class="product-gallery__placeholder"><span aria-hidden="true">◇</span>{{ t('photoUnavailable') }}</div>
                 </SwiperSlide>
@@ -96,7 +125,7 @@ onBeforeUnmount(() => { if (isOpen.value) document.body.style.overflow = previou
             <span v-else class="product-gallery__hint">{{ labels.hint }}</span>
         </div>
         <div v-if="media.length > 1" ref="thumbnails" class="product-gallery__thumbs" :aria-label="labels.gallery">
-            <button v-for="(image, index) in media" :key="image.id" type="button" :class="{ active: selected === index }" :aria-label="`${labels.photo} ${index + 1}`" :aria-pressed="selected === index" @click="select(index)"><img v-if="!failed.has(image.id)" fetchpriority="low" :src="image.url" alt="" loading="lazy" @error="imageFailed(image.id)" /><span v-else>{{ index + 1 }}</span></button>
+            <button v-for="(image, index) in media" :key="image.id" type="button" :class="{ active: selected === index }" :aria-label="`${labels.photo} ${index + 1}`" :aria-pressed="selected === index" @click="select(index)"><img v-if="!failed.has(image.id)" fetchpriority="low" loading="lazy" :src="thumbOf(image)" alt="" @error="thumbFailed(image)" /><span v-else>{{ index + 1 }}</span></button>
         </div>
         <aside v-if="current?.photo_notice" class="product-gallery__notice" aria-live="polite">
             <p>{{ labels.notice }}<template v-if="current.photo_notice.source_model">: <strong>{{ current.photo_notice.source_model }}</strong></template>.</p>

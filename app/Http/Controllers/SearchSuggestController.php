@@ -55,7 +55,7 @@ class SearchSuggestController extends Controller
             'items' => $products->map(function (Product $product) use ($cards): array {
                 $card = $cards->for($product, $product->variants->first());
 
-                return collect($card)->only(['id', 'url', 'title', 'translations', 'brand', 'category', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image'])->all();
+                return collect($card)->only(['id', 'url', 'title', 'translations', 'brand', 'category', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image', 'image_set'])->all();
             })->values(),
             'total' => $total,
         ]);
@@ -81,7 +81,7 @@ class SearchSuggestController extends Controller
                 $card = $cards->for($product, $variant);
                 $rows[] = [
                     'variant_id' => $variant->id,
-                    ...collect($card)->only(['url', 'title', 'translations', 'brand', 'condition', 'price', 'own_price', 'currency', 'stock_status', 'image'])->all(),
+                    ...collect($card)->only(['url', 'title', 'translations', 'brand', 'condition', 'price', 'own_price', 'currency', 'stock_status', 'image', 'image_set'])->all(),
                     'variant' => ProductCardPayload::offerWords($variant),
                 ];
             }

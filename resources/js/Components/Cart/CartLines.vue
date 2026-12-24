@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import CartPhoto from './CartPhoto.vue';
+import { rowPhoto } from '../../smallPhotos';
 import { removeLine, setQuantity, undoRemove, useCart } from '../../cart';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
@@ -59,7 +60,7 @@ const remove = (line) => removeLine(code.value, line, props.sheet.lines.findInde
             </li>
             <li v-else :class="['cart-line', `cart-line--${row.line.state}`, { 'cart-line--busy': state.pending[key(row.line)] !== undefined }]">
                 <component :is="row.line.url ? Link : 'span'" :href="row.line.url || undefined" class="cart-line__photo" tabindex="-1" aria-hidden="true">
-                    <CartPhoto :src="row.line.image" />
+                    <CartPhoto :src="rowPhoto(row.line)" />
                 </component>
                 <div class="cart-line__info">
                     <p v-if="row.line.brand" class="cart-line__brand">{{ row.line.brand }}</p>

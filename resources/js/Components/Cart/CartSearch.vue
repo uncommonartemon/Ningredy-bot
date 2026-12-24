@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import CartPhoto from './CartPhoto.vue';
+import { rowPhoto } from '../../smallPhotos';
 import { addToCart, useCart } from '../../cart';
 import { useI18n } from '../../i18n';
 import '../../../css/cart.css';
@@ -72,7 +73,7 @@ const enter = () => {
                 :class="['cart-search__item', { active: index === active, 'cart-search__item--in': inCart[item.variant_id] }]"
                 @mouseenter="active = index" @mousedown.prevent @click="add(item)">
                 <span class="cart-search__thumb">
-                    <CartPhoto :src="item.image" />
+                    <CartPhoto :src="rowPhoto(item)" />
                 </span>
                 <span class="cart-search__name">
                     <small v-if="item.brand">{{ item.brand }}</small>

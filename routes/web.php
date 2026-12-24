@@ -9,6 +9,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SearchEngineController;
 use App\Http\Controllers\SearchSuggestController;
+use App\Http\Controllers\SmallPhotoController;
 use App\Http\Middleware\AdminerAccess;
 use App\Services\Products\CatalogLocales;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -39,6 +40,10 @@ Route::middleware('throttle:cart')->group(function (): void {
 // What a search engine asks for before it reads a page: the shop's pages and where not to go. No session, no cookie.
 Route::get('/sitemap.xml', [SearchEngineController::class, 'sitemap'])->withoutMiddleware('web')->name('sitemap');
 Route::get('/robots.txt', [SearchEngineController::class, 'robots'])->withoutMiddleware('web')->name('robots');
+
+// A small copy of a product's photo that is not on the disk yet: the web server gives the ones that are (SmallPhotos). The
+// whole address is taken here, so that a wrong one is refused here and by nothing else under /storage. No session, no cookie.
+Route::get('/storage/small/{address}', SmallPhotoController::class)->where('address', '.*')->withoutMiddleware('web')->name('photos.small');
 
 // The shop's accounts: no open sign-up, a customer comes through their group's invitation link.
 Route::get('/account', [AccountController::class, 'show'])->name('account');

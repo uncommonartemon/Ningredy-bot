@@ -15,6 +15,7 @@ use App\Services\Catalog\OfferPhotos;
 use App\Services\Catalog\ProductCardPayload;
 use App\Services\Catalog\SaidOnce;
 use App\Services\Catalog\StorefrontHead;
+use App\Services\Photos\SmallPhotos;
 use App\Services\Products\PhotoSourceNotice;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -83,6 +84,9 @@ class ProductController extends Controller
                     'id' => $media->id,
                     'variant_id' => $media->product_variant_id,
                     'url' => $this->mediaUrl($media),
+                    // The gallery's row of thumbnails; null when the photo is no wider than that. The photo itself keeps
+                    // the address the head preloads.
+                    'thumb' => app(SmallPhotos::class)->address($media->disk, $media->path, SmallPhotos::WIDTHS[0]),
                     // A photo is described by the product's title in the visitor's language. The
                     // stored description is the English title the bot wrote, read aloud and shown
                     // in its place to a buyer whose photo does not load.

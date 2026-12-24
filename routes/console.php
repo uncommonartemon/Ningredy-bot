@@ -30,3 +30,6 @@ Schedule::call(function (): void {
     $cache = config('cache.stores.database');
     DB::connection($cache['connection'])->table($cache['table'])->where('expiration', '<=', now()->timestamp)->delete();
 })->name('cache:clear-expired')->hourly();
+// Small copies of product photos that were deleted or replaced: they are drawn on first request and nothing else takes them
+// away (decision of 2026-12-24).
+Schedule::command('catalog:small-photos')->daily()->withoutOverlapping(60);

@@ -3,11 +3,12 @@ import { usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import CategoryIcon from './CategoryIcon.vue';
 import { useI18n } from '../i18n';
+import { PHOTO_SIZES, photoSet } from '../smallPhotos';
 
 // A product's photograph on a card (decision of 2026-12-24). Until it has arrived its place is a quiet dark ground with
 // the icon of its kind, never an empty white box; then the light plate comes in together with the photograph on it. The
 // place has its shape from the card, so nothing moves when the picture comes.
-const props = defineProps({ product: { type: Object, required: true }, title: { type: String, default: '' } });
+const props = defineProps({ product: { type: Object, required: true }, title: { type: String, default: '' }, view: { type: String, default: 'grid' } });
 const { t } = useI18n();
 const page = usePage();
 const picture = ref(null);
@@ -42,7 +43,8 @@ watch(() => props.product.image, () => {
     <div class="product-visual" :class="{ 'product-visual--missing': missing, 'product-visual--loaded': loaded && !missing, 'product-visual--at-once': atOnce }">
         <div class="product-visual__ground"><CategoryIcon :names="icons" /><span v-if="missing">{{ t('photoUnavailable') }}</span></div>
         <div v-if="!missing" class="product-visual__plate">
-            <img ref="picture" :src="product.image" :alt="title || product.title" loading="lazy" decoding="async" @load="show" @error="failed = true" />
+            <!-- The address stands last: a browser that has read it before the rest may ask for the original too. -->
+            <img ref="picture" loading="lazy" decoding="async" :sizes="PHOTO_SIZES[view]" :srcset="photoSet(product)" :src="product.image" :alt="title || product.title" @load="show" @error="failed = true" />
         </div>
     </div>
 </template>
