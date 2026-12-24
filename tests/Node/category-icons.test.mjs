@@ -12,6 +12,8 @@ test('a name written another way finds the same icon', () => {
     assert.equal(categoryIcon(['Laptops']), 'laptop');
     assert.equal(categoryIcon(['other-tech']), 'devices');
     assert.equal(categoryIcon(['graphics_card']), 'gpu');
+    assert.equal(categoryIcon(['Mobile phones']), 'phone');
+    assert.equal(categoryIcon([null, 'monitors-2', 'other-tech']), 'monitor');
 });
 
 test('an unknown category gets the plain box, never nothing', () => {

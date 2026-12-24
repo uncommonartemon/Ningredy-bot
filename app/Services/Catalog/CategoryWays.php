@@ -165,8 +165,8 @@ final class CategoryWays
         return $category->parent_id === null ? null : $this->categories->firstWhere('id', (int) $category->parent_id);
     }
 
-    /** @return Collection<int, array{category: Category, count: int}> the categories under the parent that hold products */
-    private function withProducts(?Category $parent): Collection
+    /** @return Collection<int, array{category: Category, count: int}> the categories under the parent (the top ones for null) that hold products */
+    public function withProducts(?Category $parent): Collection
     {
         $level = $parent === null ? $this->categories->whereNull('parent_id') : $this->categories->where('parent_id', $parent->id);
 

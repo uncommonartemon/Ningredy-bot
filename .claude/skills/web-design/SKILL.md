@@ -119,10 +119,17 @@ on `<html data-page-transition>` by `resources/js/navigationTransitions.js`. Do 
 live pages for this (a Vue `<Transition>` around the page): each page owns the scroll, its
 ScrollTriggers and the glide, and two of them at once fight over one window.
 
-The header is captured apart (`view-transition-name: store-header`) and stays in place; the
-mark under the current link (`store-nav-mark`) is carried between links by the browser.
+The header is captured apart (`view-transition-name: store-header`) and stays in place.
 
 ### The header
+
+The way around the site is one button and one search (decision of 2026-12-23): `CatalogMenu.vue`
+unfolds every kind of goods, `StoreSearch.vue` is the storefront's only search. No page puts a
+search or a list of links of its own beside them. Their left edge is the products' left edge: the
+width of the filter rail is the page's own (`--rail`, `--rail-gap`), and both the header and the
+catalog's layout read it. What hangs from the header (the menu's sheet, the answers of the search)
+is placed against the bar, so nothing between them and the bar may keep a transform: an entrance
+animation clears its own.
 
 `StoreMasthead.vue` is on every storefront page. It comes in once per tab (GSAP timeline,
 `sessionStorage`), then follows the scroll by the rule in `resources/js/headerScroll.js`:

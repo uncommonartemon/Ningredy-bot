@@ -68,13 +68,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .catalog-breadcrumbs a:hover { color: var(--text); }
 .catalog-breadcrumbs [aria-current='page'] { color: var(--text); overflow-wrap: anywhere; }
 .catalog-main { min-width: 0; }
-.catalog-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 18px; }
-.catalog-heading h1 { flex: 1 1 280px; min-width: 0; margin: 0; font: 600 clamp(28px, 3vw, 42px)/1.16 var(--display); letter-spacing: -.045em; overflow-wrap: anywhere; }
-.catalog-search { display: flex; align-items: center; gap: 12px; flex: 0 1 360px; min-width: 200px; min-height: 46px; padding: 0 15px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
-.catalog-search:focus-within { border-color: var(--accent); }
-.catalog-search svg { width: 20px; flex-shrink: 0; fill: none; stroke: var(--muted); stroke-width: 1.7; }
-.catalog-search input { width: 100%; min-width: 0; padding: 10px 0; border: 0; outline: none !important; color: var(--text); background: transparent; font-size: 14px; }
-.catalog-search input::placeholder { color: var(--muted); }
+.catalog-heading { min-width: 0; margin: 0 0 18px; font: 600 clamp(28px, 3vw, 42px)/1.16 var(--display); letter-spacing: -.045em; overflow-wrap: anywhere; }
 /* What is chosen, right under the heading: one group per filter, each value removable on its own. */
 .active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
 .chip-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; max-width: 100%; min-height: 38px; padding: 4px 4px 4px 12px; border: 1px solid #416459; border-radius: 10px; background: #20312e; }
@@ -86,8 +80,10 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .clear-filters:hover { color: var(--text); }
 /* The kinds under the category: small tiles that wrap, a few rows at most. */
 .category-tiles { margin: 0 0 22px; }
-.category-tiles__grid { --tile-rows: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.category-tiles__grid { --tile-rows: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .category-tiles__grid > li { display: flex; min-width: 0; }
+/* Three and more end where the products under them end; one or two keep the size of a tile. */
+.category-tiles__grid:not(:has(> :nth-child(3))) { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .category-tile { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: var(--panel); font-size: 13px; line-height: 1.3; text-align: left; transition: border-color .18s, background-color .18s; }
 .category-tile:hover { border-color: #5d5d74; background: var(--panel-soft); }
 .category-tile .category-icon { width: 28px; height: 28px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .18s; }
@@ -111,7 +107,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .view-switcher svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .view-switcher rect { fill: currentColor; stroke: none; }
 .catalog-toolbar__phone, .mobile-filter-button { display: none; }
-.catalog-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; padding-top: 18px; }
+.catalog-layout { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); gap: var(--rail-gap); align-items: start; padding-top: 18px; }
 .catalog-filters-root { min-width: 0; }
 .filters-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .filters-panel > header { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
@@ -315,7 +311,6 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 /* A price that is the signed-in customer's own, not the shop's ordinary one. */
 .own-price { align-self: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 500 13px/1.5 var(--display); white-space: nowrap; }
 @media (max-width: 1200px) {
-    .catalog-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
     .products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .products-grid--list { grid-template-columns: 1fr; }
     .product-card--list { grid-template-columns: 150px minmax(0, 1fr); }
@@ -324,8 +319,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 }
 @media (max-width: 900px) {
     .catalog-layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 14px; }
-    .catalog-search { flex: 1 1 100%; }
-    .category-tiles__grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+    .category-tiles__grid { grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
     /* No room for tabs: the count and the view on one line, the sorting and the filters below. */
     .catalog-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; border-bottom: 0; }
     .sort-tabs { display: none; }
@@ -347,13 +341,11 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 600px) {
     .catalog-page { padding: 0 16px 24px; }
     .catalog-breadcrumbs { padding-top: 14px; }
-    .catalog-heading { gap: 12px; margin-bottom: 16px; }
-    .catalog-heading h1 { flex-basis: 100%; font-size: 30px; }
-    .catalog-search { min-width: 0; }
+    .catalog-heading { margin-bottom: 16px; font-size: 30px; }
     .active-filters { margin-bottom: 16px; }
     /* Two tiles a row and three rows: the products stay within the first screens. */
     .category-tiles { margin-bottom: 18px; }
-    .category-tiles__grid { --tile-rows: 3; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .category-tiles__grid:is(*, :not(:has(> :nth-child(3)))) { --tile-rows: 3; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .category-tile { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; min-height: 52px; padding: 7px 10px; }
     .category-tile .category-icon { width: 24px; height: 24px; }
     .catalog-toolbar { margin-bottom: 16px; }

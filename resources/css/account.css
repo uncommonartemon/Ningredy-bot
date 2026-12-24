@@ -2,6 +2,9 @@
    only accent; everything else is hairlines and muted text. */
 .account-page__body { display: grid; justify-items: center; padding: clamp(36px, 9vh, 96px) 0 24px; }
 .account-panel { width: min(100%, 440px); padding: clamp(22px, 4vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+/* A panel that carries everything the shop sells: all of it in sight, nothing folded. */
+.account-panel--wide { width: min(100%, 780px); }
+.account-panel.account-panel--wide .category-tiles__grid { --tile-rows: 12; }
 .account-panel__eyebrow { margin: 0 0 8px; color: var(--muted); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
 .account-panel h1 { margin: 0 0 8px; font: 600 clamp(26px, 3vw, 32px)/1.15 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
 .account-panel__lead { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
