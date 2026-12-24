@@ -3,6 +3,7 @@
 import { line } from './line.js';
 import { crowns } from './price.js';
 import { follow } from './kind.js';
+import { give } from './link.js';
 
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,7 +59,7 @@ function start() {
   form.addEventListener('submit', async (ev) => { ev.preventDefault(); if (busy || preview) return; say(''); const wrong = check(); if (Object.keys(wrong).length) return show(wrong);
     working(true); try { await adding; const body = new FormData(form); body.delete('photos[]'); photos.forEach((p) => body.append('photos[]', p.file, p.file.name)); body.set('price', crowns(body.get('price')));
       const answer = await post(body), json = await answer.json().catch(() => ({}));
-      if (answer.status === 201 && json.ok) { $('[data-number]').textContent = json.number; panel('sent'); const done = $('.label-sent'); done.classList.add('fresh'); done.focus({ preventScroll: true }); go(done); line.sign(); }
+      if (answer.status === 201 && json.ok) { $('[data-number]').textContent = json.number; give(json); panel('sent'); const done = $('.label-sent'); done.classList.add('fresh'); done.focus({ preventScroll: true }); go(done); line.sign(); }
       else if (answer.status === 422 && json.errors) show(json.errors);
       else if (answer.status === 413) show({ photos: [T.errors.photos_heavy] });
       else { say(answer.status === 429 ? json.message || T.errors.limited : T.form.failed); alertBox.focus({ preventScroll: true }); go(alertBox); }

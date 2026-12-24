@@ -19,7 +19,7 @@ final class BuyoutSite
     public const array LANGUAGES = ['cs', 'uk', 'en'];
 
     /** The lines and their longest length. */
-    public const array LINES = ['name' => 60, 'legal_name' => 160, 'company_id' => 40, 'legal_address' => 255, 'visits' => 255, 'phone' => 40, 'email' => 160,
+    public const array LINES = ['name' => 60, 'legal_name' => 160, 'company_id' => 40, 'legal_address' => 255, 'visits' => 255, 'parcels' => 255, 'phone' => 40, 'email' => 160,
         'whatsapp' => 40, 'telegram' => 80];
 
     /** The terms that are a number, from one to this (decision of 2026-12-24). The page is silent about a term nobody set. */
@@ -41,7 +41,7 @@ final class BuyoutSite
     public const int EXAMPLE_PRICE = 9_999_999;
 
     /** Every field, in the order the admin and the chat name them. */
-    public const array FIELDS = ['name', 'legal_name', 'company_id', 'legal_address', 'visits', 'phone', 'email', 'whatsapp', 'telegram', 'closed',
+    public const array FIELDS = ['name', 'legal_name', 'company_id', 'legal_address', 'visits', 'parcels', 'phone', 'email', 'whatsapp', 'telegram', 'closed',
         'reply_hours', 'offer_days', 'postage', 'return_cost', 'payout', 'payout_days', 'kinds_off', 'examples'];
 
     /** The configured host, or null while there is no such site. */
@@ -118,14 +118,14 @@ final class BuyoutSite
      * What the page is given. The form is open once the settings name who buys and one way to reach them, and while the
      * shop has not closed it. While no name is set, the page calls itself what it does, in its own language.
      *
-     * @return array<string, mixed> name, legal, ico, address, visits, phone, email, open, kinds_on, and the terms under their own names
+     * @return array<string, mixed> name, legal, ico, address, visits, parcels (for a seller who agreed, never on the public page), phone, email, open, kinds_on, and the terms under their own names
      */
     public static function forPage(string $lang = 'cs'): array
     {
         $site = self::get();
 
         return ['name' => $site['name'] ?? (string) trans('buyout.brand', [], $lang), 'legal' => $site['legal_name'], 'ico' => $site['company_id'],
-            'address' => $site['legal_address'], 'visits' => $site['visits'], 'phone' => $site['phone'], 'email' => $site['email'],
+            'address' => $site['legal_address'], 'visits' => $site['visits'], 'parcels' => $site['parcels'], 'phone' => $site['phone'], 'email' => $site['email'],
             'open' => self::isReady($site) && ! $site['closed'],
             ...array_intersect_key($site, [...self::NUMBERS, ...self::CHOICES, ...self::LISTS, 'whatsapp' => 1, 'telegram' => 1]),
             // The kinds that are bought now, in the order of the form.

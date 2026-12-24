@@ -55,7 +55,7 @@ class BuyoutRequestsAdminTest extends TestCase
 
         $this->assertSame('1', BuyoutRequestResource::getNavigationBadge());
         $list = Livewire::test(ListBuyoutRequests::class)->assertCanSeeTableRecords([$new])->assertCanNotSeeTableRecords([$offered]);
-        $this->assertSame(['new' => '1', 'offered' => '1', 'bought' => '0', 'declined' => '0', 'all' => '2'],
+        $this->assertSame(['new' => '1', 'offered' => '1', 'agreed' => '0', 'arrived' => '0', 'bought' => '0', 'declined' => '0', 'withdrawn' => '0', 'all' => '2'],
             array_map(fn ($tab): string => (string) $tab->getBadge(), $list->instance()->getCachedTabs()));
         $list->set('activeTab', 'all')->assertCanSeeTableRecords([$new, $offered])
             ->searchTable('V-000002')->assertCanSeeTableRecords([$offered])->assertCanNotSeeTableRecords([$new]);
@@ -93,6 +93,71 @@ class BuyoutRequestsAdminTest extends TestCase
         $this->assertSame([BuyoutRequest::OFFERED, 3500.0, 'Без зарядки'], [$request->refresh()->status, $request->offer_price, $request->note]);
 
         Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id])->callAction('offer', ['offer_price' => null])->assertHasActionErrors(['offer_price']);
+    }
+
+    public function test_the_price_goes_with_a_message_and_its_day_and_the_link_is_there_to_send(): void
+    {
+        BuyoutSite::save(['offer_days' => 14]);
+        $request = $this->request(['lang' => 'uk']);
+        $page = fn () => Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id]);
+        $page()->assertSee('https://buyout.test/uk/nabidka/'.$request->link_key);
+
+        $offer = ['offer_price' => 3500, 'seller_message' => 'Bez nabíječky', 'note' => 'nejvýš 4000'];
+        $page()->callAction('offer', $offer)->assertHasNoActionErrors();
+        $this->assertSame(['Bez nabíječky', now()->format('Y-m-d')], [$request->refresh()->seller_message, $request->offered_at->format('Y-m-d')]);
+        $page()->assertSee('Действует до '.now()->addDays(14)->format('d.m.Y'));
+
+        // The same price again, when it has run out: the term begins anew.
+        $this->travel(20)->days();
+        $page()->assertSee('Срок цены вышел')->callAction('offer', $offer)->assertHasNoActionErrors();
+        $this->assertSame(now()->format('Y-m-d'), $request->refresh()->offered_at->format('Y-m-d'));
+
+        config(['buyout.host' => '']);
+        $page()->assertDontSee($request->link_key)->assertSee('Появится, когда у страницы выкупа будет домен');
+    }
+
+    public function test_the_buttons_follow_the_stages(): void
+    {
+        foreach ([
+            [['status' => BuyoutRequest::NEW], ['offer', 'bought', 'decline']],
+            [['status' => BuyoutRequest::OFFERED], ['offer', 'arrived', 'bought', 'decline', 'backToNew']],
+            [['status' => BuyoutRequest::OFFERED, 'arrived_at' => now()], ['offer', 'bought', 'decline', 'backToNew']],
+            [['status' => BuyoutRequest::AGREED], ['offer', 'arrived', 'bought', 'decline', 'backToNew']],
+            [['status' => BuyoutRequest::ARRIVED], ['offer', 'bought', 'decline', 'backToNew']],
+            [['status' => BuyoutRequest::BOUGHT], ['backToNew']],
+            [['status' => BuyoutRequest::DECLINED], ['offer', 'bought', 'backToNew']],
+            [['status' => BuyoutRequest::WITHDRAWN], ['offer', 'bought', 'backToNew']],
+        ] as [$change, $shown]) {
+            $page = Livewire::test(ViewBuyoutRequest::class, ['record' => $this->request($change)->id]);
+            foreach (['offer', 'arrived', 'bought', 'decline', 'backToNew'] as $button) {
+                in_array($button, $shown, true) ? $page->assertActionVisible($button) : $page->assertActionHidden($button);
+            }
+        }
+        $request = $this->request(['status' => BuyoutRequest::AGREED]);
+        Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id])->callAction('arrived');
+        $this->assertSame(BuyoutRequest::ARRIVED, $request->refresh()->status);
+        $this->assertNotNull($request->arrived_at);
+        Livewire::test(ListBuyoutRequests::class)->set('activeTab', 'arrived')->assertCanSeeTableRecords([$request]);
+    }
+
+    /** The window was opened before the seller answered: what it would write is not laid over the answer. */
+    public function test_a_seller_s_answer_is_not_written_over_by_an_open_window(): void
+    {
+        $request = $this->request(['status' => BuyoutRequest::OFFERED, 'offer_price' => 3500]);
+        foreach (['offer' => ['offer_price' => 3000], 'decline' => ['note' => 'Старый']] as $button => $typed) {
+            $request->update(['status' => BuyoutRequest::OFFERED]);
+            $window = Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id])->mountAction($button);
+            $request->update(['status' => BuyoutRequest::AGREED, 'seller_answer' => BuyoutRequest::SAID_YES]);
+            $window->setActionData($typed)->callMountedAction()->assertNotified('Не записано: заявка изменилась');
+            $this->assertSame([BuyoutRequest::AGREED, 3500.0, null], [$request->refresh()->status, $request->offer_price, $request->note]);
+        }
+    }
+
+    public function test_the_admin_sees_what_the_seller_answered_as_text(): void
+    {
+        $request = $this->request(['status' => BuyoutRequest::WITHDRAWN, 'seller_answer' => BuyoutRequest::SAID_NO, 'seller_reason' => 'Málo <b>peněz</b>
+zkuste víc']);
+        Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id])->assertSee('Отказался от цены')->assertSee('Málo &lt;b&gt;peněz', false)->assertDontSee('<b>peněz', false);
     }
 
     public function test_a_request_is_bought_declined_with_a_reason_and_taken_back(): void
@@ -183,18 +248,20 @@ class BuyoutRequestsAdminTest extends TestCase
         foreach (BuyoutRequest::STATUSES as $status) {
             $old[$status] = $this->request(['status' => $status, 'photos' => [$this->picture()]]);
         }
+        // Another price, or a refusal, after the thing came: it is still with the shop.
+        $here = $this->request(['status' => BuyoutRequest::DECLINED, 'arrived_at' => now()]);
         $touched = $this->request();
         $this->travel(11)->months();
         $touched->update(['note' => 'Пишет ещё раз']);
         $this->artisan('model:prune', ['--model' => [BuyoutRequest::class]])->assertSuccessful();
-        $this->assertSame(5, BuyoutRequest::query()->count());
+        $this->assertSame(count(BuyoutRequest::STATUSES) + 2, BuyoutRequest::query()->count());
 
         $this->travel(32)->days();
         $this->artisan('model:prune', ['--model' => [BuyoutRequest::class]])->assertSuccessful();
 
-        // A purchase stays: it belongs to the shop's papers.
-        $this->assertEqualsCanonicalizing([$old[BuyoutRequest::BOUGHT]->id, $touched->id], BuyoutRequest::query()->pluck('id')->all());
-        $this->assertSame($old[BuyoutRequest::BOUGHT]->photoNames(), Storage::disk(BuyoutPhotos::DISK)->allFiles());
+        // A purchase stays: it belongs to the shop's papers. A thing that is with the shop is never forgotten by age.
+        $this->assertEqualsCanonicalizing([$old[BuyoutRequest::BOUGHT]->id, $old[BuyoutRequest::ARRIVED]->id, $here->id, $touched->id], BuyoutRequest::query()->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([...$old[BuyoutRequest::BOUGHT]->photoNames(), ...$old[BuyoutRequest::ARRIVED]->photoNames()], Storage::disk(BuyoutPhotos::DISK)->allFiles());
         $this->assertCount(1, array_filter(app(Schedule::class)->events(), fn (Event $event): bool => str_contains((string) $event->command, 'BuyoutRequest')
             && $event->expression === '0 0 * * *'));
     }
@@ -233,7 +300,7 @@ class BuyoutRequestsAdminTest extends TestCase
 
     public function test_the_terms_are_set_on_the_page_of_settings_and_a_wrong_one_saves_nothing(): void
     {
-        $page = Livewire::test(BuyoutSettingsPage::class)->fillForm(['legal_name' => 'Jan Test', 'email' => 'vykup@example.com', 'reply_hours' => 24, 'offer_days' => 14,
+        $page = Livewire::test(BuyoutSettingsPage::class)->assertSee('Куда слать посылки')->fillForm(['legal_name' => 'Jan Test', 'email' => 'vykup@example.com', 'reply_hours' => 24, 'offer_days' => 14,
             'postage' => 'refund', 'return_cost' => 'shop', 'payout' => ['transfer'], 'payout_days' => 3, 'kinds_off' => ['monitor'], 'whatsapp' => '+420 777 000 111', 'telegram' => '@vykup_test',
             'examples' => [['model' => 'Dell 5420', 'price' => 5400]]])->call('save')->assertHasNoFormErrors()->assertNotified('Настройки сохранены');
         $site = BuyoutSite::get();
@@ -258,8 +325,12 @@ class BuyoutRequestsAdminTest extends TestCase
         $this->assertSame('Lenovo ThinkPad T14', $row['model']);
         $this->assertSame([3, 'email', ['age' => '1_3', 'accounts' => 'yes']], [$row['quantity'], $row['reply'], $row['details']]);
         // What the chat reads goes to the AI provider: who offers it is opened in the admin only.
-        $this->assertSame([], array_intersect(['name', 'phone', 'email', 'photos'], array_keys($row)));
-        $this->assertStringNotContainsString('eva@example.com', (string) json_encode($operator->query('buyout_requests', []), JSON_UNESCAPED_UNICODE));
+        $this->assertSame([], array_intersect(['name', 'phone', 'email', 'photos', 'link_key', 'link_hash', 'seller_reason'], array_keys($row)));
+        $request->update(['seller_reason' => 'Eva chce víc']);
+        $everything = (string) json_encode([$operator->query('buyout_requests', []), $operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['note' => 'x']]])], JSON_UNESCAPED_UNICODE);
+        foreach (['eva@example.com', $request->link_key, $request->link_hash, 'Eva chce víc'] as $secret) {
+            $this->assertStringNotContainsString($secret, $everything);
+        }
 
         // A price named for a new request is an offer, also when the chat forgets the status.
         $operator->execute($operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['offer_price' => 4000]]]));
@@ -267,7 +338,16 @@ class BuyoutRequestsAdminTest extends TestCase
         $operator->execute($operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'declined', 'note' => 'Старый']]]));
         $this->assertSame([BuyoutRequest::DECLINED, 'Старый'], [$request->refresh()->status, $request->note]);
 
+        // The message to the seller and the later steps are written where the old ones are.
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['offer_price' => 4500, 'status' => 'offered', 'seller_message' => 'S nabíječkou']]]));
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'arrived']]]));
+        $this->assertSame([BuyoutRequest::ARRIVED, 'S nabíječkou'], [$request->refresh()->status, $request->seller_message]);
+        $this->assertNotNull($request->arrived_at);
+
         foreach ([['action' => 'create', 'table' => 'buyout_requests', 'values' => ['status' => 'new']],
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['link_key' => 'x']],
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['seller_answer' => 'agreed']],
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['offered_at' => '2100-01-01']],
             ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['email' => 'other@example.com']],
             ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'lost']],
             ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['quantity' => 5]]] as $refused) {
@@ -289,7 +369,7 @@ class BuyoutRequestsAdminTest extends TestCase
     {
         $update = TelegramUpdate::create(['update_id' => 1, 'telegram_user_id' => '1', 'chat_id' => '1', 'text' => 'выкуп', 'payload' => [], 'status' => 'processing']);
         $agent = new ServerAssistantAgent($update);
-        foreach (['buyout_requests', 'ManageBuyoutSite', '`quantity`', '`details`', '`reply`', ...BuyoutRequest::STATUSES] as $word) {
+        foreach (['buyout_requests', 'ManageBuyoutSite', '`quantity`', '`details`', '`reply`', 'seller_message', 'offered_at', ...BuyoutRequest::STATUSES] as $word) {
             $this->assertStringContainsString($word, (string) $agent->instructions());
         }
         // What the shop sells and what it buys are told apart by one instruction: neither side's words are lost beside the other's.
@@ -313,8 +393,10 @@ class BuyoutRequestsAdminTest extends TestCase
 
             return json_decode((string) (new ManageBuyoutSite($update))->handle(new Request(['action' => 'set', 'fields' => $fields])), true);
         };
-        $this->assertTrue($ask(1, ['reply_hours' => 24, 'postage' => 'shop', 'payout' => ['transfer'], 'examples' => [['model' => 'Dell 5420', 'price' => 5400]]])['ok']);
+        $this->assertTrue($ask(1, ['parcels' => 'Balíková 3, Brno', 'reply_hours' => 24, 'postage' => 'shop', 'payout' => ['transfer'], 'examples' => [['model' => 'Dell 5420', 'price' => 5400]]])['ok']);
         $this->assertSame([24, 'shop', ['transfer']], [BuyoutSite::get()['reply_hours'], BuyoutSite::get()['postage'], BuyoutSite::get()['payout']]);
+
+        $this->assertSame('Balíková 3, Brno', BuyoutSite::get()['parcels']);
 
         $this->assertFalse($ask(2, ['reply_hours' => 48, 'offer_days' => 500])['ok']);
         $this->assertSame(24, BuyoutSite::get()['reply_hours']);

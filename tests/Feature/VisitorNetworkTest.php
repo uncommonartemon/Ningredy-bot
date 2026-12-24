@@ -32,7 +32,7 @@ class VisitorNetworkTest extends TestCase
 
             return array_map(fn (object $limit): string => $limit->key, is_array($limits) ? $limits : [$limits]);
         };
-        foreach (['suggest', 'cart', 'buyout'] as $limiter) {
+        foreach (['suggest', 'cart', 'buyout', 'buyout-link'] as $limiter) {
             $this->assertSame($keys($limiter, '2001:db8:aaaa:1::1'), $keys($limiter, '2001:db8:aaaa:1::2'), $limiter);
             $this->assertNotSame($keys($limiter, '2001:db8:aaaa:1::1'), $keys($limiter, '2001:db8:aaaa:2::1'), $limiter);
             $this->assertNotSame($keys($limiter, '203.0.113.1'), $keys($limiter, '203.0.113.2'), $limiter);

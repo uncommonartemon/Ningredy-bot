@@ -52,7 +52,7 @@ class TellOfBuyoutRequest implements ShouldQueue
         }
     }
 
-    private function text(BuyoutRequest $request): string
+    protected function text(BuyoutRequest $request): string
     {
         $kinds = ['notebook' => 'ноутбук', 'phone' => 'телефон', 'tablet' => 'планшет', 'computer' => 'компьютер', 'monitor' => 'монитор',
             'component' => 'комплектующие', 'other' => 'другое'];
@@ -63,8 +63,6 @@ class TellOfBuyoutRequest implements ShouldQueue
         // Only the marks of the form are told: the free line of parameters is read in the admin, beside the description.
         $details = (array) $request->details;
         $ticked = array_intersect_key($extras, array_flip((array) ($details['extras'] ?? [])));
-        $address = (AppSetting::publicAddress() ?? rtrim((string) config('app.url'), '/'))
-            .BuyoutRequestResource::getUrl('view', ['record' => $request->id], isAbsolute: false, panel: 'admin');
 
         return implode("\n", array_filter([
             '📥 Заявка на выкуп '.$request->number,
@@ -78,7 +76,13 @@ class TellOfBuyoutRequest implements ShouldQueue
             'Передача: '.($request->handover === BuyoutRequest::PERSON ? 'привезёт лично' : 'почтой'),
             $request->city === null ? null : 'Город: '.$request->city,
             ($photos = count($request->photoNames())) === 0 ? null : 'Фото: '.$photos,
-            $address,
+            self::inTheAdmin($request),
         ]));
+    }
+
+    protected static function inTheAdmin(BuyoutRequest $request): string
+    {
+        return (AppSetting::publicAddress() ?? rtrim((string) config('app.url'), '/'))
+            .BuyoutRequestResource::getUrl('view', ['record' => $request->id], isAbsolute: false, panel: 'admin');
     }
 }

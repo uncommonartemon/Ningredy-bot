@@ -102,6 +102,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perDay(40)->by('buyout-day|'.VisitorNetwork::of($request))->response(BuyoutController::limited(...)),
         ]);
 
+        // The page of a request opens by a key in its address (decision of 2026-12-24): every opening counts, a right key or not,
+        // so that keys are not tried in bulk. Answers have a smaller count of their own.
+        RateLimiter::for('buyout-link', fn (Request $request): array => $request->isMethodSafe()
+            ? [Limit::perMinute(30)->by('buyout-link-minute|'.VisitorNetwork::of($request)), Limit::perDay(400)->by('buyout-link-day|'.VisitorNetwork::of($request))]
+            : [Limit::perMinute(8)->by('buyout-answer-minute|'.VisitorNetwork::of($request)), Limit::perDay(60)->by('buyout-answer-day|'.VisitorNetwork::of($request))]);
+
         // Queue workers only run boot() once per process (see the comment on
         // applyStoredSecrets below) - a fresh, random value here is
         // therefore stable for the lifetime of one worker process and

@@ -41,7 +41,7 @@ class BuyoutFormTest extends TestCase
     public function test_a_script_gets_the_number_of_the_request_it_sent(): void
     {
         $this->postJson(self::PAGE, $this->form(['price' => '12 000', 'phone' => '+420 777 000 111', 'lang' => 'uk']))
-            ->assertStatus(201)->assertExactJson(['ok' => true, 'number' => 'V-000001']);
+            ->assertStatus(201)->assertJson(['ok' => true, 'number' => 'V-000001'])->assertJsonStructure(['ok', 'number', 'link', 'letter']);
 
         $kept = BuyoutRequest::query()->sole();
         $this->assertSame(['V-000001', 'new', 'uk', 'notebook', 'Lenovo ThinkPad T14', 'defects', 12000, 'post', 'Eva Zkouška', '+420 777 000 111', 'eva@example.com'],
@@ -53,16 +53,37 @@ class BuyoutFormTest extends TestCase
     {
         $answer = $this->post(self::PAGE, $this->form(['lang' => 'en']))->assertStatus(303);
         $address = (string) $answer->headers->get('Location');
-        $this->assertStringStartsWith('http://buyout.test/hotovo/V-000001?', $address);
+        $key = BuyoutRequest::query()->sole()->link_key;
+        $this->assertStringStartsWith('http://buyout.test/hotovo/'.$key.'?', $address);
 
         // The thank-you stands in place of the form, far below the top of the page.
         $this->assertStringEndsWith('#formular', $address);
 
         $this->get($address)->assertOk()->assertSee(trans('buyout.sent.title', [], 'en'))->assertSee('V-000001')->assertSee('noindex')
             ->assertDontSee('<form', false)->assertDontSee('Lenovo')->assertDontSee('eva@example.com');
-        // The address belongs to this number only.
-        $this->get(str_replace('V-000001', 'V-000002', $address))->assertNotFound();
+        // The number alone opens nothing.
         $this->get('http://buyout.test/hotovo/V-000001')->assertNotFound();
+    }
+
+    /** The link is what a person has to keep: the address itself with scripts off, and a letter with it to nobody yet. */
+    public function test_the_seller_gets_the_link_of_the_request_at_once(): void
+    {
+        $answer = $this->postJson(self::PAGE, $this->form(['lang' => 'uk']))->assertStatus(201);
+        $link = 'http://buyout.test/uk/nabidka/'.BuyoutRequest::query()->sole()->link_key;
+        $this->assertSame($link, $answer->json('link'));
+        $this->assertStringContainsString('no-store', (string) $answer->headers->get('Cache-Control'));
+        $this->assertStringStartsWith('mailto:?subject=', $answer->json('letter'));
+        $this->assertStringContainsString($link, rawurldecode($answer->json('letter')));
+        $this->assertStringNotContainsString('eva@', rawurldecode($answer->json('letter')));
+        $this->get($link)->assertOk()->assertSee('V-000001');
+
+        $page = $this->get((string) $this->post(self::PAGE, $this->form(['lang' => 'cs']))->headers->get('Location'))->assertOk()->getContent();
+        $link = 'http://buyout.test/nabidka/'.BuyoutRequest::query()->latest('id')->first()->link_key;
+        $this->assertMatchesRegularExpression('~href="'.preg_quote($link, '~').'"\s*>'.preg_quote($link, '~').'</a>~', $page);
+        $this->assertStringContainsString('href="mailto:?subject=', $page);
+        // What needs a script is not shown until the script shows it.
+        $this->assertMatchesRegularExpression('/data-copy[^>]*hidden/', $page);
+        $this->assertMatchesRegularExpression('/data-share[^>]*hidden/', $page);
     }
 
     public function test_a_refused_form_comes_back_with_what_was_typed_and_what_is_wrong(): void

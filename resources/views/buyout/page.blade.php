@@ -51,14 +51,7 @@
 <p class="preview" data-preview role="note">{{ __('Предпросмотр страницы выкупа: форма видна, но ничего не отправляет.') }} @unless ($site['open']) {{ __('Сейчас на самом сайте вместо формы стоит строка о том, что она закрыта.') }} @endunless</p>
 @endif
 
-<header class="top wrap">
-    <a class="brand" href="{{ $languages[$lang] }}">{{ $site['name'] }}</a>
-    <nav class="langs" aria-label="{{ $t['nav']['languages'] }}">
-        @foreach (['cs' => 'CZ', 'uk' => 'UA', 'en' => 'EN'] as $language => $short)
-        <a href="{{ $languages[$language] }}" hreflang="{{ $language }}" lang="{{ $language }}" aria-label="{{ trans('buyout.language', [], $language) }}" @if ($language === $lang) aria-current="page" @endif>{{ $short }}</a>
-        @endforeach
-    </nav>
-</header>
+@include('buyout.top', ['home' => $languages[$lang]])
 
 <main id="obsah">
     <section class="hero" id="uvod">
@@ -158,8 +151,18 @@
             <section class="label label-sent" data-state="sent" data-sent tabindex="-1" @if ($sent === null) hidden @endif>
                 <div class="cell">
                     <h2>{{ $t['sent']['title'] }}</h2>
-                    <p class="number"><span>{{ $t['sent']['number'] }}</span> <b class="mono" data-number>{{ $sent }}</b></p>
+                    <p class="number"><span>{{ $t['sent']['number'] }}</span> <b class="mono" data-number>{{ $sent['number'] ?? '' }}</b></p>
                     <p class="lead">{{ $t['sent']['text'] }}</p>
+                    {{-- The address itself first: it can be copied and opened with scripts off. The buttons are shown by link.js where the browser can do it. --}}
+                    <div class="keep">
+                        <p class="keep-link"><span>{{ $t['sent']['link'] }}</span> <a class="mono" data-link @if ($sent !== null) href="{{ $sent['link'] }}" @endif>{{ $sent['link'] ?? '' }}</a></p>
+                        <div class="keep-ways">
+                            <button type="button" class="button plain" data-copy data-done="{{ $t['sent']['copied'] }}" hidden>{{ $t['sent']['copy'] }}</button>
+                            <button type="button" class="button plain" data-share data-title="{{ $t['sent']['share_title'] }}" hidden>{{ $t['sent']['share'] }}</button>
+                            <a class="button plain" data-letter @if ($sent !== null) href="{{ $sent['letter'] }}" @endif>{{ $t['sent']['mail'] }}</a>
+                        </div>
+                        <p class="note">{{ $t['sent']['secret'] }}</p>
+                    </div>
                     <p><a class="again" href="{{ $languages[$lang] }}#formular">{{ $t['sent']['again'] }}</a></p>
                     <div class="sign" aria-hidden="true"></div>
                     <svg class="postmark" viewBox="0 0 320 200" aria-hidden="true">
@@ -228,6 +231,7 @@
                 <p>{{ $t['privacy']['what'] }}</p>
                 <p>{{ $t['privacy']['photos'] }}</p>
                 <p>{{ $t['privacy']['kept'] }}</p>
+                <p>{{ $t['privacy']['link'] }}</p>
                 <p>{{ $t['privacy']['services'] }}</p>
                 @if ($site['whatsapp'] !== null || $site['telegram'] !== null)
                 <p>{{ $t['talk']['services'] }}</p>
@@ -243,38 +247,7 @@
     </section>
 </main>
 
-<footer class="foot">
-    <div class="wrap foot-grid">
-        <p class="foot-brand">{{ $site['name'] }}</p>
-        @if (array_filter([$site['legal'], $site['ico'], $site['address'], $site['visits'], $site['phone'], $site['whatsapp'], $site['telegram'], $site['email']]) !== [])
-        <div class="who">
-            <h2>{{ $t['foot']['buyer'] }}</h2>
-            @if ($site['legal'] !== null)
-            <p class="who-name">{{ $site['legal'] }}</p>
-            @endif
-            <dl>
-                @foreach (['ico' => 'mono', 'address' => '', 'visits' => ''] as $fact => $face)
-                @if ($site[$fact] !== null)
-                <div><dt>{{ $t['foot'][$fact] }}</dt><dd class="{{ $face }}">{{ $site[$fact] }}</dd></div>
-                @endif
-                @endforeach
-                @if ($site['phone'] !== null)
-                <div><dt>{{ $t['foot']['phone'] }}</dt><dd><a href="tel:{{ preg_replace('/[^\d+]/', '', $site['phone']) }}">{{ $site['phone'] }}</a></dd></div>
-                @endif
-                @if ($site['whatsapp'] !== null)
-                <div><dt>WhatsApp</dt><dd><a href="https://wa.me/{{ preg_replace('/\D/', '', $site['whatsapp']) }}" rel="noopener nofollow">{{ $site['whatsapp'] }}</a></dd></div>
-                @endif
-                @if ($site['telegram'] !== null)
-                <div><dt>Telegram</dt><dd><a href="https://t.me/{{ $site['telegram'] }}" rel="noopener nofollow">{{ '@'.$site['telegram'] }}</a></dd></div>
-                @endif
-                @if ($site['email'] !== null)
-                <div><dt>{{ $t['foot']['email'] }}</dt><dd><a href="{{ \App\Services\Support\MailLink::to($site['email']) }}">{{ $site['email'] }}</a></dd></div>
-                @endif
-            </dl>
-        </div>
-        @endif
-    </div>
-</footer>
+@include('buyout.foot')
 
 @if (! $closed && $sent === null)
 {{-- On a phone the way to the form stays under the thumb; resources/buyout/bar.js shows it past the first screen. --}}

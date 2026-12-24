@@ -187,10 +187,11 @@ class DiagnosticReportTest extends TestCase
             ['key' => 'ai.global.model', 'value' => 'gpt-test'],
         ]);
         $live->table('telegram_updates')->insert(['id' => 5, 'text' => 'LG gram 17']);
-        $live->statement('CREATE TABLE buyout_requests (id INTEGER PRIMARY KEY, model TEXT, name TEXT NOT NULL, phone TEXT, email TEXT, city TEXT, description TEXT, note TEXT, details TEXT)');
+        $live->statement('CREATE TABLE buyout_requests (id INTEGER PRIMARY KEY, model TEXT, name TEXT NOT NULL, phone TEXT, email TEXT, city TEXT, description TEXT, note TEXT, details TEXT, link_key TEXT, link_hash TEXT, seller_message TEXT, seller_reason TEXT)');
         $live->table('buyout_requests')->insert(['id' => 1, 'model' => 'Nokia 3310', 'name' => 'Eva Zkouska', 'phone' => '+420777000111', 'email' => 'eva@example.com',
             'city' => 'Ukazkov', 'description' => 'volejte Eve', 'note' => 'Eva nebere telefon',
-            'details' => '{"age":"3_5","specs":"piste Eve na byt 12"}']);
+            'details' => '{"age":"3_5","specs":"piste Eve na byt 12"}',
+            'link_key' => 'secret-page-key', 'link_hash' => 'hash-of-that-key', 'seller_message' => 'mily prodejce', 'seller_reason' => 'malo penez']);
 
         $path = app(DiagnosticReport::class)->build(days: 7, withDatabase: true, connection: 'live_like');
 
@@ -208,7 +209,7 @@ class DiagnosticReportTest extends TestCase
         // What a stranger wrote about themselves on the buyout page stays here, down to the bytes of the file.
         $this->assertSame('Nokia 3310', $pdo->query('SELECT model FROM buyout_requests WHERE id = 1')->fetchColumn());
         $this->assertSame('{"age":"3_5"}', $pdo->query('SELECT details FROM buyout_requests WHERE id = 1')->fetchColumn());
-        foreach (['Eva', 'na byt 12', '777000111', 'eva@', 'Ukazkov', 'volejte', 'sk-live-key'] as $private) {
+        foreach (['Eva', 'na byt 12', '777000111', 'eva@', 'Ukazkov', 'volejte', 'sk-live-key', 'secret-page-key', 'hash-of-that-key', 'mily prodejce', 'malo penez'] as $private) {
             $this->assertStringNotContainsString($private, (string) file_get_contents($copy));
         }
         $pdo = null;

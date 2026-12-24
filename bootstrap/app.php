@@ -4,6 +4,7 @@ use App\Http\Controllers\Buyout\BuyoutController;
 use App\Http\Controllers\StorefrontNotFound;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepBuyoutApart;
+use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutSite;
 use Illuminate\Foundation\Application;
@@ -45,7 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return match (true) {
                     // Drawn already: the limiter's answer.
                     $e instanceof HttpResponseException => $response,
-                    $e instanceof PostTooLargeException => BuyoutController::tooLarge($request),
+                    $e instanceof PostTooLargeException && ! BuyoutLink::isIn($request) => BuyoutController::tooLarge($request),
                     default => BuyoutPage::error($request, $response->getStatusCode()),
                 };
             }
