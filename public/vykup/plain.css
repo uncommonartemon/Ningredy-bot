@@ -1,4 +1,4 @@
-/* heavy.html and away.html: they stand without the build, so the face is the computer's own */
+/* heavy.html, away.html and lost.html: they stand without the build, so the face is the computer's own */
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; background: #f6f4ee; color: #161b33; font: 400 18px/1.5 system-ui, sans-serif; }
 main { width: min(100% - 48px, 1200px); margin: 9vh auto 40px; display: grid; gap: 34px; }

@@ -178,6 +178,17 @@ class BuyoutFormTest extends TestCase
         $this->postJson(self::PAGE, $form, ['X-Forwarded-For' => '198.51.100.20'])->assertStatus(429);
     }
 
+    /** One line with IPv6 is given a whole /64: the next address of it is the same sender. */
+    public function test_the_limit_holds_a_sender_with_a_whole_network_of_addresses(): void
+    {
+        $form = $this->form();
+        for ($sent = 1; $sent <= 6; $sent++) {
+            $this->postJson(self::PAGE, $form, ['X-Forwarded-For' => "2001:db8:aaaa:1::{$sent}"])->assertStatus(201);
+        }
+        $this->postJson(self::PAGE, $form, ['X-Forwarded-For' => '2001:db8:aaaa:1:9:9:9:9'])->assertStatus(429);
+        $this->postJson(self::PAGE, $form, ['X-Forwarded-For' => '2001:db8:aaaa:2::1'])->assertStatus(201);
+    }
+
     public function test_a_counter_that_has_run_out_does_not_stay_in_the_cache_table(): void
     {
         config(['cache.stores.database.connection' => null]);
@@ -253,6 +264,30 @@ class BuyoutFormTest extends TestCase
             ->assertStatus(422)->assertExactJson(['errors' => ['photos' => [trans('buyout.errors.photo_unreadable', [], 'cs')]]]);
         $this->assertSame([], Storage::disk(BuyoutPhotos::DISK)->allFiles());
         $this->assertSame(0, BuyoutRequest::query()->count());
+    }
+
+    /** PHP's own limit does not see the memory opened pictures take, so only a few requests open them at a time. */
+    public function test_pictures_wait_for_their_turn_and_a_request_without_one_keeps_what_was_typed(): void
+    {
+        config(['buyout.photos_at_once' => 1, 'buyout.photos_wait_seconds' => 0]);
+        $form = fn (): array => [...$this->form(), 'photos' => [UploadedFile::fake()->image('a.jpg', 40, 30)]];
+        $failed = trans('buyout.form.failed', [], 'cs');
+
+        Cache::funnel('buyout-photos')->limit(1)->block(0)->then(function () use ($form, $failed): void {
+            $this->postJson(self::PAGE, $form())->assertStatus(503)->assertExactJson(['message' => $failed])->assertHeader('Retry-After', '10');
+            $this->post(self::PAGE, $form())->assertStatus(503)->assertSee($failed)->assertSee('Lenovo ThinkPad T14')
+                ->assertSee(trans('buyout.form.photos_again', [], 'cs'));
+            $this->assertSame([], Storage::disk(BuyoutPhotos::DISK)->allFiles());
+            $this->assertSame(0, BuyoutRequest::query()->count());
+            // Without pictures there is nothing to wait for.
+            $this->postJson(self::PAGE, $this->form())->assertStatus(201);
+        });
+
+        // A turn is given back, also by a request whose picture could not be opened.
+        $broken = "\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.pack('NN', 30, 30)."\x08\x02\x00\x00\x00broken";
+        $this->postJson(self::PAGE, [...$this->form(), 'photos' => [$this->sent('b.png', $broken)]])->assertStatus(422);
+        $this->postJson(self::PAGE, $form())->assertStatus(201);
+        $this->postJson(self::PAGE, $form())->assertStatus(201);
     }
 
     public function test_pictures_are_not_left_behind_when_the_request_could_not_be_kept(): void

@@ -6,8 +6,10 @@ use App\Services\Products\ProductImageEncoder;
 use App\Services\Support\ImageDecoder;
 use App\Services\Support\WorkerMemory;
 use GdImage;
+use Illuminate\Cache\Limiters\LimiterTimeoutException;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -42,12 +44,29 @@ final class BuyoutPhotos
     }
 
     /**
-     * Keeps every picture or none of them.
+     * Keeps every picture or none of them. Only a few requests at a time (config/buyout.php): nothing else bounds the
+     * memory opened pictures take.
      *
      * @param  list<UploadedFile>  $files
      * @return list<string> their names on the disk
+     *
+     * @throws LimiterTimeoutException when no turn came
      */
     public function keep(array $files): array
+    {
+        return $files === [] ? [] : Cache::funnel('buyout-photos')
+            ->limit((int) config('buyout.photos_at_once'))
+            // Longer than php-fpm lets a request live: the turn of a worker that died comes back by itself.
+            ->releaseAfter(120)
+            ->block((int) config('buyout.photos_wait_seconds'))
+            ->then(fn (): array => $this->drawn($files));
+    }
+
+    /**
+     * @param  list<UploadedFile>  $files
+     * @return list<string>
+     */
+    private function drawn(array $files): array
     {
         WorkerMemory::raise('512M');
         $names = [];

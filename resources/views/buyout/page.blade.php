@@ -185,7 +185,7 @@
                 <div><dt>{{ $t['foot']['phone'] }}</dt><dd><a href="tel:{{ preg_replace('/[^\d+]/', '', $site['phone']) }}">{{ $site['phone'] }}</a></dd></div>
                 @endif
                 @if ($site['email'] !== null)
-                <div><dt>{{ $t['foot']['email'] }}</dt><dd><a href="mailto:{{ $site['email'] }}">{{ $site['email'] }}</a></dd></div>
+                <div><dt>{{ $t['foot']['email'] }}</dt><dd><a href="{{ \App\Services\Support\MailLink::to($site['email']) }}">{{ $site['email'] }}</a></dd></div>
                 @endif
             </dl>
         </div>

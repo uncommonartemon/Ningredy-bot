@@ -9,6 +9,7 @@ use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Support\NoticeLines;
 use App\Models\BuyoutRequest;
 use App\Services\Catalog\ProductSearch;
+use App\Services\Support\MailLink;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -190,7 +191,7 @@ class BuyoutRequestResource extends Resource
                 TextEntry::make('phone')->label(__('Телефон'))->placeholder('—')->color('primary')
                     ->url(fn (?string $state): ?string => $state === null ? null : 'tel:'.preg_replace('/[^\d+]/', '', $state)),
                 TextEntry::make('email')->label(__('Почта'))->placeholder('—')->color('primary')
-                    ->url(fn (?string $state): ?string => $state === null ? null : 'mailto:'.$state),
+                    ->url(fn (?string $state): ?string => $state === null ? null : MailLink::to($state)),
                 TextEntry::make('city')->label(__('Город'))->placeholder('—'),
                 TextEntry::make('handover')->label(__('Передача'))->formatStateUsing(fn (string $state): string => self::handovers()[$state] ?? $state),
                 TextEntry::make('lang')->label(__('Язык заявки'))->formatStateUsing(fn (string $state): string => (string) trans('buyout.language', [], $state)),

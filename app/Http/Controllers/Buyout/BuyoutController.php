@@ -10,6 +10,7 @@ use App\Services\Buyout\BuyoutPhotos;
 use App\Services\Buyout\BuyoutSite;
 use App\Services\Buyout\BuyoutStamp;
 use App\Services\Buyout\UnreadablePhoto;
+use Illuminate\Cache\Limiters\LimiterTimeoutException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -39,6 +40,8 @@ class BuyoutController
             $names = $photos->keep($read['photos']);
         } catch (UnreadablePhoto) {
             return self::refused($request, ['photos' => [BuyoutForm::says('photo_unreadable', $lang)]]);
+        } catch (LimiterTimeoutException) {
+            return self::busy($request, $lang);
         }
         try {
             $offered = BuyoutRequest::query()->create([...$read['values'], 'lang' => $lang, 'photos' => $names]);
@@ -92,6 +95,16 @@ class BuyoutController
         $message = BuyoutForm::says('limited', BuyoutPage::languageOf($request));
         $response = $request->expectsJson() ? response()->json(['message' => $message], 429) : self::again($request, ['form' => [$message]], 429);
         $response->headers->add($headers);
+
+        return $response;
+    }
+
+    /** Too many pictures are being opened already: nothing is kept, and what was typed stays. */
+    private static function busy(Request $request, string $lang): Response
+    {
+        $message = (string) trans('buyout.form.failed', [], $lang);
+        $response = $request->expectsJson() ? response()->json(['message' => $message], 503) : self::again($request, ['form' => [$message]], 503);
+        $response->headers->set('Retry-After', '10');
 
         return $response;
     }

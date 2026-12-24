@@ -98,8 +98,9 @@ class AdminPanelProvider extends PanelProvider
             ->authenticatedRoutes(function (): void {
                 Route::get('/buyout-preview/{lang?}', [BuyoutAdminController::class, 'preview'])
                     ->whereIn('lang', BuyoutSite::LANGUAGES)->name('buyout.preview');
+                // Eighteen digits still are an integer of PHP; a longer number is nobody's, and the address is not found.
                 Route::get('/buyout-requests/{request}/photos/{photo}', [BuyoutAdminController::class, 'photo'])
-                    ->whereNumber(['request', 'photo'])->name('buyout.photo');
+                    ->where(['request' => '\d{1,18}', 'photo' => '\d{1,18}'])->name('buyout.photo');
             })
             ->middleware([
                 EncryptCookies::class,

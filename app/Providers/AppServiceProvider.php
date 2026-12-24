@@ -16,6 +16,7 @@ use App\Services\Playwright\PlaywrightRunner;
 use App\Services\Products\BrowserProductImageTransferStore;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Support\SqliteUnicode;
+use App\Services\Support\VisitorNetwork;
 use App\Services\Support\WorkerMemory;
 use App\Services\Telegram\TelegramBotToken;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -85,17 +86,20 @@ class AppServiceProvider extends ServiceProvider
 
         $this->applyStoredSecrets();
 
+        // Every limit counts a visitor by VisitorNetwork, never by the bare address: with IPv6 one line has any number of them.
+        RateLimiter::for('suggest', fn (Request $request): Limit => Limit::perMinute(120)->by('suggest|'.VisitorNetwork::of($request)));
+
         // The cart's answers (decision of 2026-12-17), counted apart from every other limit: reading is cheap and
         // follows the visitor around the shop, a change writes.
         RateLimiter::for('cart', fn (Request $request): Limit => $request->isMethodSafe()
-            ? Limit::perMinute(240)->by('cart-read|'.$request->ip())
-            : Limit::perMinute(120)->by('cart-write|'.$request->ip()));
+            ? Limit::perMinute(240)->by('cart-read|'.VisitorNetwork::of($request))
+            : Limit::perMinute(120)->by('cart-write|'.VisitorNetwork::of($request)));
 
         // The buyout form (decision of 2026-12-23): every send counts, a refused one too - a person corrects a form a few
         // times, a machine does not stop.
         RateLimiter::for('buyout', fn (Request $request): array => [
-            Limit::perMinute(6)->by('buyout-minute|'.$request->ip())->response(BuyoutController::limited(...)),
-            Limit::perDay(40)->by('buyout-day|'.$request->ip())->response(BuyoutController::limited(...)),
+            Limit::perMinute(6)->by('buyout-minute|'.VisitorNetwork::of($request))->response(BuyoutController::limited(...)),
+            Limit::perDay(40)->by('buyout-day|'.VisitorNetwork::of($request))->response(BuyoutController::limited(...)),
         ]);
 
         // Queue workers only run boot() once per process (see the comment on

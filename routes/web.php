@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Route;
 
 // The start page shows the shop; the catalog with its filters lives at /catalog.
 Route::get('/', HomeController::class)->name('home');
-Route::get('/search/suggest', SearchSuggestController::class)->middleware('throttle:120,1')->name('search.suggest');
+Route::get('/search/suggest', SearchSuggestController::class)->middleware('throttle:suggest')->name('search.suggest');
 Route::get('/catalog', CatalogController::class)->name('catalog');
 Route::get('/products/{product:slug}', ProductController::class)->name('products.show');
 
@@ -28,8 +28,9 @@ Route::middleware('throttle:cart')->group(function (): void {
     Route::post('/cart/items', [CartController::class, 'add'])->name('cart.add');
     Route::post('/cart/fresh', [CartController::class, 'fresh'])->name('cart.fresh');
     Route::post('/cart/{code}/items', [CartController::class, 'addTo'])->name('cart.items.add');
-    Route::put('/cart/{code}/items/{variant}', [CartController::class, 'put'])->whereNumber('variant')->name('cart.items.put');
-    Route::delete('/cart/{code}/items/{variant}', [CartController::class, 'remove'])->whereNumber('variant')->name('cart.items.remove');
+    // Eighteen digits still are an integer of PHP; a longer number is no offer's, and the address is not found.
+    Route::put('/cart/{code}/items/{variant}', [CartController::class, 'put'])->where('variant', '\d{1,18}')->name('cart.items.put');
+    Route::delete('/cart/{code}/items/{variant}', [CartController::class, 'remove'])->where('variant', '\d{1,18}')->name('cart.items.remove');
     Route::post('/cart/{code}/use', [CartController::class, 'use'])->name('cart.use');
     Route::post('/cart/{code}/take', [CartController::class, 'take'])->name('cart.take');
     Route::get('/cart/{code}', [CartController::class, 'show'])->name('cart.show');

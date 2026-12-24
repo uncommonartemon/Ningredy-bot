@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\BuyoutRequest;
 use App\Models\User;
+use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutSite;
 use App\Services\Buyout\BuyoutStamp;
 use App\Services\Catalog\Carts;
@@ -12,6 +13,7 @@ use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Route as RouteOfApp;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\StartSession;
@@ -192,11 +194,11 @@ class BuyoutSiteApartTest extends TestCase
         }
     }
 
-    /** Where nginx answers without the application, it shows two files: they are there, and say what the page would say. */
+    /** Where nginx answers without the application, it shows three files: they are there, and say what the page would say. */
     public function test_what_the_web_server_says_by_itself_is_the_site_s_own(): void
     {
         $server = (string) file_get_contents(base_path('deploy/nginx/buyout.conf'));
-        foreach (['413' => ['heavy', 'errors.photos_heavy'], '500 502 503 504' => ['away', 'error.broken.text']] as $codes => [$file, $text]) {
+        foreach (['413' => ['heavy', 'errors.photos_heavy'], '400 405 412 494' => ['lost', 'error.missing.text'], '500 502 503 504' => ['away', 'error.broken.text']] as $codes => [$file, $text]) {
             $this->assertStringContainsString("error_page {$codes} /vykup/{$file}.html;", $server);
             $page = (string) file_get_contents(public_path("vykup/{$file}.html"));
             foreach (BuyoutSite::LANGUAGES as $lang) {
@@ -207,6 +209,15 @@ class BuyoutSiteApartTest extends TestCase
             $this->assertCount(3, $named[1]);
             foreach ($named[1] as $needed) {
                 $this->assertFileExists(public_path($needed));
+            }
+        }
+        // What nginx gives out carries the same headers as the application's answers, on its error pages too.
+        preg_match_all('/^    location \^~ \S+ \{(.+?)^    \}/ms', $server, $places);
+        $this->assertCount(2, $places[1]);
+        $guarded = BuyoutPage::guarded(new Response)->headers;
+        foreach ($places[1] as $place) {
+            foreach (['Content-Security-Policy', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy'] as $header) {
+                $this->assertMatchesRegularExpression('/add_header '.$header.' "?'.preg_quote((string) $guarded->get($header), '/').'"? always;/', $place);
             }
         }
         // More than PHP takes has to reach the application: it answers in the visitor's language.

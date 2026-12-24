@@ -352,6 +352,13 @@ class CartTest extends TestCase
         $this->assertSame($started->json('cart.code').','.$mine, $this->browsers['mine']);
     }
 
+    public function test_a_line_number_longer_than_an_integer_is_not_found_and_not_a_failure(): void
+    {
+        foreach (['PUT', 'DELETE'] as $method) {
+            $this->send($method, '/cart/abcdefgh/items/99999999999999999999', ['quantity' => 1])->assertNotFound();
+        }
+    }
+
     public function test_an_address_no_route_knows_asks_for_the_cart_instead_of_saying_it_is_empty(): void
     {
         $page = $this->get('/no-such-page-here')->assertNotFound()->viewData('page');

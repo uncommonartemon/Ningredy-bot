@@ -121,6 +121,11 @@ class BuyoutRequestsAdminTest extends TestCase
         $this->get(BuyoutRequestResource::getUrl('view', ['record' => $request]))->assertOk()
             ->assertSee('href="tel:+420777000111"', false)->assertSee('href="mailto:eva@example.com"', false)
             ->assertSee('/admin/buyout-requests/'.$request->id.'/photos/0"', false)->assertSee('V-000001');
+
+        // The form takes such an address, and its fields must not reach the letter.
+        $request->update(['email' => 'victim?bcc=evil%40evil.test&body=hello@x.test']);
+        $this->get(BuyoutRequestResource::getUrl('view', ['record' => $request]))->assertOk()
+            ->assertSee('href="mailto:victim%3Fbcc%3Devil%2540evil.test%26body%3Dhello@x.test"', false)->assertDontSee('mailto:victim?', false);
     }
 
     public function test_the_pictures_are_given_to_a_signed_in_admin_only(): void
@@ -131,6 +136,9 @@ class BuyoutRequestsAdminTest extends TestCase
         $this->get($address)->assertOk()->assertHeader('Content-Type', 'image/jpeg')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->get('/admin/buyout-requests/'.$request->id.'/photos/1')->assertNotFound();
         $this->get('/admin/buyout-requests/99/photos/0')->assertNotFound();
+        // A number longer than an integer of PHP is an unknown one, not a failure.
+        $this->get('/admin/buyout-requests/'.$request->id.'/photos/99999999999999999999')->assertNotFound();
+        $this->get('/admin/buyout-requests/99999999999999999999/photos/0')->assertNotFound();
 
         auth()->logout();
         $this->app->forgetScopedInstances();
