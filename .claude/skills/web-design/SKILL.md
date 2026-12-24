@@ -155,7 +155,7 @@ ends or the next navigation will find two elements claiming one name.
 
 ## Layout patterns
 
-- Content max width 1540px, gutters `clamp(18px, 3.5vw, 54px)`.
+- Content max width 1460px with gutters of 24px, 16px on a phone (`.catalog-page` in `app.css`). A page takes its width from there: a narrower width of its own sets it beside the edges of the header and the footer (decision of 2026-12-24, `tests/Node/page-layout.test.mjs`).
 - Catalog: the filter rail stands beside the list above 900px (decision of 2026-12-05): it sticks under the header and scrolls by itself when it is longer than the window, its title and «reset» pinned at its top; a drawer at 900px and below. A rail in the page's flow ran far below a short list, and a value ticked low in it left the list above the window.
 - An option of the colour filter carries a 12px sample of the colour before its name (decision of 2026-12-22; `.colour-dot`, the
   value comes from the server). It is data, not decoration: nothing else in the rail takes a colour of its own.

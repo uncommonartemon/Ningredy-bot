@@ -153,8 +153,9 @@
 .cart-lines--compact .cart-line__asked { justify-self: start; align-self: center; }
 .cart-lines--compact .cart-line__sum { align-self: center; font-size: 16px; }
 
-/* The cart's page. */
-.cart-page__body { max-width: 1360px; margin: 0 auto; padding: clamp(24px, 4vw, 44px) 0 24px; }
+/* The cart's page. How wide it is belongs to `.catalog-page`, as for the header and the footer: a width of its own here
+   would set the cart beside their edges. */
+.cart-page__body { padding: clamp(24px, 4vw, 44px) 0 24px; }
 .cart-page__intro { margin-bottom: 24px; }
 .cart-page__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
 .cart-page__intro h1 { margin: 0; font: 600 clamp(30px, 3.2vw, 44px)/1.1 var(--display); letter-spacing: -.045em; overflow-wrap: anywhere; }
@@ -168,7 +169,8 @@
 .cart-page__notice button.primary { border-color: var(--accent); color: #10201b; background: var(--accent); }
 .cart-page__notice--plain { border-color: var(--line); background: var(--panel); color: #e4c48f; }
 .cart-page__layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 360px); align-items: start; gap: clamp(24px, 3vw, 44px); }
-.cart-page__layout--alone { grid-template-columns: minmax(0, 860px); }
+/* Without a cart there is nothing for the side: the search and the empty box take the whole width. */
+.cart-page__layout--alone { grid-template-columns: minmax(0, 1fr); }
 .cart-page__main { display: grid; gap: 22px; min-width: 0; }
 .cart-page__side { position: sticky; top: calc(var(--header) + 16px); display: grid; gap: 14px; }
 .cart-page__empty { display: grid; justify-items: center; gap: 8px; padding: clamp(40px, 8vw, 88px) 24px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; }
@@ -180,6 +182,8 @@
 
 .cart-side { display: grid; gap: 22px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
 .cart-side__block { display: grid; gap: 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+/* The first block of the side has nothing above it to be divided from. */
+.cart-side__block--first { padding-top: 0; border-top: 0; }
 .cart-side__label { color: var(--muted); font-size: 13px; }
 .cart-side__address { margin: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font: 500 14px/1.35 var(--display); overflow-wrap: anywhere; user-select: all; }
 .cart-side__lead { margin: 0; color: var(--muted); font-size: 13px; }
