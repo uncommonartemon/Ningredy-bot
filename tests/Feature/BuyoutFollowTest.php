@@ -168,8 +168,11 @@ class BuyoutFollowTest extends TestCase
             'details' => ['specs' => 'byt 12'], 'note' => 'nedávat víc', 'quantity' => 3]);
         foreach (BuyoutSite::LANGUAGES as $lang) {
             $page = $this->page($offer, $lang)->assertOk()->getContent();
+            // The key of the link and the stamp of the page are random letters and digits: any short number may stand in them.
+            $read = (string) preg_replace('/(name="started" value=")[^"]*/', '$1', str_replace($offer->link_key, '', $page));
+            $this->assertNotSame($page, $read);
             foreach (['Eva', 'Evě', 'eva@', '777', 'Ukázkov', 'byt 12', 'nedávat', '5000', "5\u{00A0}000"] as $private) {
-                $this->assertStringNotContainsString($private, $page, $private);
+                $this->assertStringNotContainsString($private, $read, $private);
             }
             foreach (['V-000001', 'Lenovo ThinkPad T14', trans('buyout.form.kinds.notebook', [], $lang), trans('buyout.form.conditions.defects', [], $lang), "3\u{00A0}500\u{00A0}Kč",
                 trans_choice('buyout.follow.pieces', 3, [], $lang), BuyoutProgress::day(now(), $lang), '<html lang="'.$lang.'">'] as $said) {
