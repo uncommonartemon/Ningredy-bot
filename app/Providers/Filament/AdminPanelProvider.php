@@ -7,7 +7,9 @@ use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Support\SearchHint;
+use App\Http\Controllers\Buyout\BuyoutAdminController;
 use App\Http\Middleware\SetAdminLocale;
+use App\Services\Buyout\BuyoutSite;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -27,6 +29,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -91,6 +94,14 @@ class AdminPanelProvider extends PanelProvider
             // The box names its key, the first of the two: Ctrl+K is what the shop's own computers have.
             ->globalSearchKeyBindings(['ctrl+k', 'command+k'])
             ->globalSearchFieldKeyBindingSuffix()
+            // The buyout page as its visitors will see it, and the pictures they send: for a signed-in admin only.
+            ->authenticatedRoutes(function (): void {
+                Route::get('/buyout-preview/{lang?}', [BuyoutAdminController::class, 'preview'])
+                    ->whereIn('lang', BuyoutSite::LANGUAGES)->name('buyout.preview');
+                // Eighteen digits still are an integer of PHP; a longer number is nobody's, and the address is not found.
+                Route::get('/buyout-requests/{request}/photos/{photo}', [BuyoutAdminController::class, 'photo'])
+                    ->where(['request' => '\d{1,18}', 'photo' => '\d{1,18}'])->name('buyout.photo');
+            })
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

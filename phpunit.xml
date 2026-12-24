@@ -36,6 +36,8 @@
         <!-- Tests start without a Gemini key, so agents search the way they did before the switch;
              a test of the Gemini search sets its own fake key. -->
         <env name="GEMINI_API_KEY" value="" force="true"/>
+        <!-- The second site answers on this host only (tests/Feature/BuyoutSiteApartTest.php). -->
+        <env name="BUYOUT_HOST" value="buyout.test" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

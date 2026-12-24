@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Account;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Services\Support\VisitorNetwork;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -50,7 +51,7 @@ class AccountController extends Controller
     public function login(Request $request): RedirectResponse
     {
         $credentials = $request->validate(['email' => ['required', 'string', 'email', 'max:255'], 'password' => ['required', 'string', 'max:255']]);
-        $attempts = 'account-login:'.$request->ip();
+        $attempts = 'account-login:'.VisitorNetwork::of($request);
         $this->refuseWhenTooMany($attempts);
         $signedIn = Auth::guard('customer')->attempt([
             'email' => mb_strtolower(trim($credentials['email'])), 'password' => $credentials['password'], 'is_active' => true,
@@ -88,7 +89,7 @@ class AccountController extends Controller
     public function join(Request $request, string $code): RedirectResponse
     {
         $group = $this->groupByInvitation($code);
-        $attempts = 'account-join:'.$request->ip();
+        $attempts = 'account-join:'.VisitorNetwork::of($request);
         $this->refuseWhenTooMany($attempts);
         RateLimiter::hit($attempts, self::ATTEMPTS_DECAY_SECONDS);
         $data = $request->validate([

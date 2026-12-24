@@ -13,6 +13,7 @@ use App\Ai\Tools\GetRecentErrors;
 use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
 use App\Ai\Tools\ManageBuyerNotes;
+use App\Ai\Tools\ManageBuyoutSite;
 use App\Ai\Tools\ManageCart;
 use App\Ai\Tools\ManageCatalogSettings;
 use App\Ai\Tools\ManageCategoryStandard;
@@ -270,6 +271,16 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - How a visitor reaches the shop («контакты», «телефон на сайте», «часы работы», «адрес магазина», «IČO»): ManageShopContacts.
               The site shows them at the foot of every page and under a product's price; while none is set a product page has no way to
               write or call - say so when asked why.
+            - A buyout request (table buyout_requests, «заявка на выкуп», number V-000012) is used technology somebody offers to the
+              shop from the buyout page, a separate site: what it is, its condition, `price` - what the person wants for it -
+              how it would come (handover post / person) and the city. Who offers it - name, phone, mail - is not in the table you
+              read: the operator opens it in the admin, <site address>/admin/buyout-requests/<id>. status: new - nobody answered yet, offered -
+              the shop named its price (offer_price), bought - the shop took it, declined - refused, the reason in note. «Дай за
+              V-000012 четыре тысячи» = status offered with offer_price; «откажи, слишком старый» = declined with the note. Only
+              status, offer_price and note are written, and none of them reaches the person: say that they still have to be
+              written or called. A bought thing is put into the stock by ReceiveStock, not by the status. A request is not a
+              product of the catalog and not an order. The page's own settings («закрой приём заявок», «адрес для выкупа»):
+              ManageBuyoutSite.
             - What the site tells a buyer beside a price («цены с НДС», «без НДС», «что значит б/у», «напиши про доставку», «самовывоз»):
               ManageBuyerNotes. These are facts only the person knows: write what they said, in every language of the site, and never
               propose a guarantee, a term or a price of delivery of your own.
@@ -579,6 +590,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new ManageStorefrontShowcase($this->update),
             new ManageCatalogSettings($this->update),
             new ManageShopContacts($this->update),
+            new ManageBuyoutSite($this->update),
             new ManageBuyerNotes($this->update),
             new ManageCharacteristicDictionary($this->update),
             new ManageCategoryStandard($this->update),

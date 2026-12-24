@@ -25,6 +25,7 @@ Ningredy — магазин ноутбуков и комплектующих. Te
 | Каталог, цены групп, склад по штукам, учёт | `app/Services/Catalog/`, `app/Models/` |
 | Админка (Filament) | `app/Filament/` |
 | Витрина (Vue 3, Inertia) | `resources/js/`, `resources/css/` |
+| Страница выкупа (второй сайт на своём домене) | `resources/buyout/`, `resources/views/buyout/`, `app/Services/Buyout/`, `routes/buyout.php` |
 | Окно программы (Electron) | `desktop/` |
 | Запуск, обновление, браузерные скрипты | `scripts/`, `*.bat` |
 | Решения, журнал изменений, памятка оператору, список сбоев | `PROJECT_STRATEGY.md`, `docs/` |

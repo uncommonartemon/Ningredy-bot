@@ -11,6 +11,7 @@ use App\Models\AttributeGroup;
 use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\BrandCatalog;
+use App\Models\BuyoutRequest;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Category;
@@ -233,6 +234,16 @@ class DatabaseOperatorService
                 ]],
             // Who the shop buys from: the list a unit's supplier is picked from. A new name used on a unit joins it by itself.
             'suppliers' => ['model' => Supplier::class, 'writable' => ['name' => 'required|string|max:255', 'note' => 'nullable|string|max:2000']],
+            // What people offer from the buyout page (decision of 2026-12-23). What a person sent is read and never rewritten;
+            // the shop's answer is written here. Who offers it - name, phone, mail - is not read: a row read in the chat goes to
+            // the AI provider. The contact and the pictures are opened in the admin.
+            'buyout_requests' => ['model' => BuyoutRequest::class, 'create' => false,
+                'action_reason' => 'Заявку на выкуп создаёт только человек со страницы выкупа.',
+                'read' => ['id', 'number', 'status', 'lang', 'kind', 'model', 'condition', 'description', 'price', 'handover', 'city',
+                    'offer_price', 'note', 'created_at', 'updated_at'],
+                'writable' => [
+                    'status' => [Rule::in(BuyoutRequest::STATUSES)], 'offer_price' => 'nullable|numeric|min:0|max:9999999999.99', 'note' => 'nullable|string|max:2000',
+                ]],
             // A rule is a regular expression the agent learns and checks on examples:
             // the chat switches it on or off and annotates it, never rewrites it.
             'image_rendition_rules' => ['model' => ImageRenditionRule::class, 'create' => false, 'delete' => false,

@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\Buyout\BuyoutPage;
+use App\Services\Buyout\BuyoutSite;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+
+/**
+ * Two sites live in one application and never mix (decision of 2026-12-23). On the buyout page's host only the routes
+ * registered for that host answer; every other address - the shop's pages, its admin, its bot, its health - is that site's
+ * own 404, given before any code of the shop runs. On other hosts the page's addresses do not exist: its routes are bound
+ * to the domain. The files of public/ are given by the web server, not from here: deploy/nginx/buyout.conf keeps them apart.
+ */
+class KeepBuyoutApart
+{
+    public function __construct(private readonly Router $router) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        // A request that names a domain in Host came for that domain, whatever else a visitor writes: the tunnel passes
+        // X-Forwarded-Host on as it came, and with it the shop and its admin would answer on this page's domain, and this
+        // page on the shop's. Only a proxy that put this machine itself into Host is believed about the name it was asked for.
+        if (BuyoutSite::host() !== null && ! self::isThisMachine((string) $request->headers->get('Host'))) {
+            $request->headers->remove('X-Forwarded-Host');
+        }
+        if (! BuyoutSite::serves($request)) {
+            return $next($request);
+        }
+        $response = $this->isItsOwn($request) ? $next($request) : BuyoutPage::error($request, 404);
+        // The page knows nobody and remembers nobody, whatever a package adds one day.
+        $response->headers->remove('Set-Cookie');
+
+        return BuyoutPage::guarded($response);
+    }
+
+    /** Whether Host is no name at all: `localhost` or a bare address, with or without a port. */
+    private static function isThisMachine(string $asked): bool
+    {
+        $host = strtolower(trim((string) preg_replace('/:\d+$/', '', trim($asked)), '[]'));
+
+        return $host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP) !== false;
+    }
+
+    private function isItsOwn(Request $request): bool
+    {
+        try {
+            return $this->router->getRoutes()->match($request)->getDomain() === BuyoutSite::host();
+        } catch (HttpExceptionInterface) {
+            // No route, or none for this method.
+            return false;
+        }
+    }
+}

@@ -1,0 +1,21 @@
+---
+paths:
+  - "resources/buyout/**"
+  - "resources/views/buyout/**"
+  - "app/Services/Buyout/**"
+  - "app/Http/Controllers/Buyout/**"
+  - "app/Http/Middleware/KeepBuyoutApart.php"
+  - "app/Filament/Resources/BuyoutRequests/**"
+---
+
+# The buyout page (a second site in the same application)
+
+- It has nothing in common with the shop (decision of 2026-12-23): no name, face, colour, file, link, cookie or package name of the shop on its pages or in its answers. `BuyoutSiteApartTest` holds the list of what would give the neighbour away; a new address, header or file of the page is added to that test.
+- Which site a request belongs to is decided once, in `KeepBuyoutApart`, from the `Host` the web server was asked for. A forwarded host is believed only when `Host` is this machine itself, or a visitor's header would show one site on the other's domain.
+- Its files live in `resources/buyout/` (built to `public/build/vykup/`) and in `public/vykup/`. A font or picture imported from an npm package lands in `build/assets/`, which the web server refuses on this domain: copy it into `resources/buyout/`.
+- No inline script and no `style=""` attribute: the content policy allows only the site's own files. Styles set from a script are fine. The Vite dev server is blocked by the policy, so look at the page after `npm run build`.
+- The page works with scripts off and stands still under `prefers-reduced-motion`. The line is drawn on a 2D canvas; no 3D here.
+- Every text is in `lang/{cs,uk,en}/buyout.php`, the same keys in the three; the three files nginx shows by itself (`public/vykup/heavy.html`, `away.html`, `lost.html`) repeat their sentences, and a test compares them.
+- A seller's name, phone and mail never leave the admin: not into the tables the chat reads, a Telegram notice, a log line or the diagnostic report. A new field of a request is added to those places or kept out of them on purpose, with a test, and the page's privacy text says what is true.
+- The form sets no cookie and asks no outside service. Machines are kept away by the trap field, the signed time (`BuyoutStamp`) and the limiter `buyout`, which counts every send by the visitor's address, IPv6 by its /64 (`VisitorNetwork`, as every limit of the shop).
+- To look at it locally put `BUYOUT_HOST=vykup.localhost` into the worktree's `.env`: the page is `http://vykup.localhost:<port>/` on the copy of the `look-at-pages` skill, the admin's preview is `/admin/buyout-preview/{cs|uk|en}`. PHP's own server gives out every file of `public/`, so the separation of files shows only behind nginx.

@@ -142,10 +142,16 @@ final class DiagnosticReport
             $source->statement('VACUUM INTO ?', [$path]);
         }
         $copy = new PDO('sqlite:'.$path);
+        // What is blanked is overwritten in the file too, not only let go of.
+        $copy->exec('PRAGMA secure_delete = ON');
         $hasSettings = $copy->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'")?->fetchColumn();
         if ($hasSettings) {
             $copy->exec("UPDATE app_settings SET value = '' WHERE key LIKE 'ai.keys.%' OR key LIKE '%token%' OR key LIKE '%secret%'"
                 ." OR key LIKE '%password%' OR key LIKE '%api_key%' OR key LIKE '%proxy%' OR key LIKE '%username%'");
+        }
+        // Strangers who offered something from the buyout page gave their contact for that offer only (decision of 2026-12-23).
+        if ($copy->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'buyout_requests'")?->fetchColumn()) {
+            $copy->exec("UPDATE buyout_requests SET name = '', phone = NULL, email = NULL, city = NULL, description = NULL, note = NULL");
         }
         $copy = null;
 

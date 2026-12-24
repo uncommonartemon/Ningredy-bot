@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Services\Support\VisitorNetwork;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
@@ -25,6 +26,12 @@ class Login extends BaseLogin
             'name' => $data['name'],
             'password' => $data['password'],
         ];
+    }
+
+    /** The package counts attempts by the bare address (WithRateLimiting); here as every limit of the shop does. */
+    protected function getRateLimitKey($method, $component = null): string
+    {
+        return 'livewire-rate-limiter:'.sha1(($component ?? static::class).'|'.$method.'|'.VisitorNetwork::of(request()));
     }
 
     protected function throwFailureValidationException(): never

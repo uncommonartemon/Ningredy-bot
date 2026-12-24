@@ -50,12 +50,12 @@ class AdminMenuTest extends TestCase
 
     /** The first page of each section, and the tabs every page of the section shows. */
     private const SECTIONS = [
-        Stock::class => [ListStockUnits::class, ['Единицы склада', 'Закупки', 'Продажи', 'Учёт', 'Поставщики']],
+        Stock::class => [ListStockUnits::class, ['Единицы склада', 'Закупки', 'Заявки на выкуп', 'Продажи', 'Учёт', 'Поставщики']],
         Clients::class => [ListCustomers::class, ['Клиенты', 'Группы клиентов', 'Корзины']],
         Catalog::class => [ListCategories::class, ['Категории', 'Бренды', 'Характеристики', 'Группы характеристик']],
         Search::class => [ListProductSourceDomains::class, ['Домены источников', 'Рецепты галерей', 'Версии рецептов', 'Каталоги брендов', 'Справочники']],
         Journal::class => [ListTelegramUpdates::class, ['Telegram-журнал', 'AI-запуски', 'AI-операции', 'Попытки источников']],
-        Settings::class => [BotStatus::class, ['Состояние', 'AI', 'Telegram', 'Языки каталога', 'Сервисы', 'Витрина', 'Обзор БД', 'Очистка данных']],
+        Settings::class => [BotStatus::class, ['Состояние', 'AI', 'Telegram', 'Языки каталога', 'Сервисы', 'Витрина', 'Выкуп', 'Обзор БД', 'Очистка данных']],
     ];
 
     protected function setUp(): void
