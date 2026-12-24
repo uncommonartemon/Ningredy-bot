@@ -1,8 +1,8 @@
 {{-- The form of the buyout page, drawn as a shipping label; the variables are those of buyout.page. --}}
-{{-- The address keeps the visitor at the form when the page comes back with errors. A preview has nowhere to send. --}}
+{{-- The address keeps the visitor at the form when the page comes back with errors, and names the page and its language. A preview has nowhere to send. --}}
 @php($bad = fn (string $field): string => empty($errors[$field]) ? '' : 'bad')
 @php($wrong = fn (string $field): string => empty($errors[$field]) ? 'false' : 'true')
-<form class="label" data-state="form" data-opens-with="{{ $kind }}" @unless ($preview) action="/#formular" method="post" enctype="multipart/form-data" @endunless>
+<form class="label" data-state="form" data-opens-with="{{ $kind }}" @unless ($preview) action="{{ \App\Services\Buyout\BuyoutKindPages::sendTo($lang, $page) }}" method="post" enctype="multipart/form-data" @endunless>
     <div class="cell cell-head">
         <div>
             <h2>{{ $t['form']['title'] }}</h2>
