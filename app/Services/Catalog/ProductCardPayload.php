@@ -3,7 +3,9 @@
 namespace App\Services\Catalog;
 
 use App\Models\Product;
+use App\Models\ProductMedia;
 use App\Models\ProductVariant;
+use App\Services\Photos\SmallPhotos;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -16,6 +18,8 @@ class ProductCardPayload
 {
     /** As many characteristics as a card shows. */
     public const int SHOWN = 4;
+
+    public function __construct(private readonly SmallPhotos $small) {}
 
     /**
      * What a product is loaded with for a card that shows its cheapest offer.
@@ -50,6 +54,7 @@ class ProductCardPayload
             ? $product->attributes->whereNull('product_variant_id') : collect();
         $attributes = $attributes->concat($variant?->attributes ?? [])->keyBy('attribute_definition_id');
         $pricing = app(CustomerPricing::class)->for($variant);
+        $photo = $this->photo($product, $variant);
 
         return [
             'id' => $product->id,
@@ -81,7 +86,9 @@ class ProductCardPayload
             'offers' => $offers->count(),
             'currency' => $variant?->currency ?: 'CZK',
             'stock_status' => $variant?->stockOnSite() ?? ProductVariant::UNKNOWN,
-            'image' => $this->imageUrl($product, $variant),
+            'image' => $this->address($photo),
+            // The same photo in the widths there are, the original last; empty when there is only the original.
+            'image_set' => $photo ? $this->small->set($photo->disk, $photo->path) : [],
             'attributes' => self::shown(SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant),
                 $keys = array_values((array) ($product->card_attribute_keys ?? []))),
             'card_keys' => $keys,
@@ -155,9 +162,18 @@ class ProductCardPayload
     /** The first photo the offer shows (OfferPhotos); the caller loads `media` through `OfferPhotos::shown()`. */
     public function imageUrl(Product $product, ?ProductVariant $variant): ?string
     {
-        $photos = $product->relationLoaded('media') ? $product->media : OfferPhotos::shown($product->media())->get();
-        $media = OfferPhotos::of($photos, OfferPhotos::source($photos, $variant))->first();
+        return $this->address($this->photo($product, $variant));
+    }
 
+    private function photo(Product $product, ?ProductVariant $variant): ?ProductMedia
+    {
+        $photos = $product->relationLoaded('media') ? $product->media : OfferPhotos::shown($product->media())->get();
+
+        return OfferPhotos::of($photos, OfferPhotos::source($photos, $variant))->first();
+    }
+
+    private function address(?ProductMedia $media): ?string
+    {
         if (! $media?->path || ! $media?->disk) {
             return $media?->url;
         }

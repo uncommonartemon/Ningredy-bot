@@ -117,7 +117,10 @@
 .product-gallery__frame { position: relative; height: min(580px, calc(100svh - 210px)); min-height: 220px; border: 1px solid var(--line); border-radius: 18px; background: var(--plate); overflow: hidden; }
 .product-gallery__swiper { position: absolute; inset: 0; width: 100%; height: 100%; }
 .product-gallery__image { position: absolute; inset: 0; width: 100%; height: 100%; padding: clamp(14px, 2.2vw, 34px); border: 0; background: var(--plate); cursor: zoom-in !important; }
-.product-gallery__image img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; -webkit-user-drag: none; user-select: none; }
+/* The photo over its small copy. They are blended onto the plate as one: each blended by itself, the two would multiply and
+   the product would be drawn too dark until the copy is taken away. */
+.product-gallery__photo { position: relative; display: block; width: 100%; height: 100%; mix-blend-mode: multiply; }
+.product-gallery__photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 .product-gallery__image:focus-visible { outline-offset: -6px !important; outline-color: #16694f !important; }
 .product-gallery__expand { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 11px; border: 1px solid #d4d4df; border-radius: 50%; color: #24242d; background: #ffffffed; transition: background .2s, transform .2s; }
 .product-gallery__expand:hover { background: #80ffdb; transform: scale(1.06); }

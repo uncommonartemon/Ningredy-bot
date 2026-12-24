@@ -24,7 +24,7 @@ class StorefrontHome
     private const BRANDS = 16;
 
     /** What the first screen's window shows of a product: enough to know it and to open it. */
-    private const PICK = ['id', 'url', 'title', 'translations', 'brand', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image'];
+    private const PICK = ['id', 'url', 'title', 'translations', 'brand', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image', 'image_set'];
 
     public function __construct(private readonly ProductCardPayload $cards) {}
 

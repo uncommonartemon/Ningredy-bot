@@ -9,6 +9,7 @@ import { STAND, headsFor, nextGuide, paceOf, plateMove, startGuide, walks } from
 import { useI18n } from '../../i18n';
 import { ACTORS, actorFor } from '../../kindActors';
 import { usePrice } from '../../price';
+import { rowPhoto } from '../../smallPhotos';
 import '../../../css/first-screen.css';
 
 // The first screen of the start page (decision of 2026-12-23): it is made of things to press. A question, a board with
@@ -213,11 +214,12 @@ watch(() => cells.value.length, () => nextTick(layOut));
 let fetching = true;
 const fetchPhotos = async () => {
     if (phone.value || navigator.connection?.saveData) return;
-    for (const { image } of cells.value.flatMap((cell) => cell.options)) {
+    for (const product of cells.value.flatMap((cell) => cell.options)) {
         if (!fetching) return;
         const photo = new Image();
         photo.fetchPriority = 'low';
-        photo.src = image;
+        // The very address the window asks for (KindWindow), or the photo is loaded twice.
+        photo.src = rowPhoto(product);
         await photo.decode().catch(() => {});
     }
 };

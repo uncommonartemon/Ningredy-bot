@@ -2,6 +2,7 @@
 
 namespace App\Services\Buyout;
 
+use App\Services\Photos\CameraTurn;
 use App\Services\Products\ProductImageEncoder;
 use App\Services\Support\ImageDecoder;
 use App\Services\Support\WorkerMemory;
@@ -103,7 +104,7 @@ final class BuyoutPhotos
         }
         $image = $this->smaller($image);
         // The turn is written in the metadata that is about to be lost, so the picture itself is turned.
-        $image = $this->upright($image, $file);
+        $image = CameraTurn::applied($image, CameraTurn::of($file->getRealPath()));
         // JPEG has no transparency: what was clear becomes white, not black.
         $page = imagecreatetruecolor(imagesx($image), imagesy($image));
         imagefill($page, 0, 0, (int) imagecolorallocate($page, 255, 255, 255));
@@ -124,24 +125,5 @@ final class BuyoutPhotos
         $scaled = imagescale($image, max(1, (int) round(imagesx($image) * $ratio)), max(1, (int) round(imagesy($image) * $ratio)));
 
         return $scaled !== false ? $scaled : throw new RuntimeException('GD could not scale a picture of a buyout request.');
-    }
-
-    private function upright(GdImage $image, UploadedFile $file): GdImage
-    {
-        if (! function_exists('exif_read_data') || $file->getMimeType() !== 'image/jpeg') {
-            return $image;
-        }
-        $exif = @exif_read_data($file->getRealPath());
-        $turn = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
-        if (in_array($turn, [2, 4, 5, 7], true)) {
-            imageflip($image, $turn === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL);
-        }
-        // Counter-clockwise, as GD turns; 5 and 7 are mirrored first and turned after.
-        $angle = match ($turn) {
-            3 => 180, 5, 8 => 90, 6, 7 => 270, default => 0,
-        };
-        $turned = $angle === 0 ? $image : imagerotate($image, $angle, 0);
-
-        return $turned !== false ? $turned : $image;
     }
 }

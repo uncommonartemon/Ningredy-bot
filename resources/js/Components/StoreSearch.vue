@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
 import { useSearchLauncher } from '../searchLauncher';
+import { rowPhoto } from '../smallPhotos';
 
 // The storefront's one search (decision of 2026-12-23): it stands in the header, in the same place on every page.
 // It works like a launcher - answers while typing, arrows to move, Enter opens the highlighted product or the whole
@@ -67,7 +68,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', focusOnSlash));
             <p v-else-if="!items.length" class="store-search__note" role="status">{{ t('header.searchNone') }}</p>
             <a v-for="(item, index) in items" :id="`store-search-${index}`" :key="item.id" :href="item.url" role="option" :aria-selected="index === active"
                 class="store-search__item" :class="{ active: index === active }" @mouseenter="active = index" @click.prevent="router.visit(item.url)">
-                <span class="store-search__thumb"><img v-if="item.image" :src="item.image" alt="" loading="lazy" decoding="async" /></span>
+                <span class="store-search__thumb"><img v-if="item.image" :src="rowPhoto(item)" alt="" loading="lazy" decoding="async" /></span>
                 <span class="store-search__name"><small>{{ item.brand }}</small>{{ titleOf(item) }}</span>
                 <strong><small v-if="priceFrom(item)" class="price-from">{{ priceFrom(item) }}</small> {{ formatPrice(item.price, item.currency) }}</strong>
             </a>

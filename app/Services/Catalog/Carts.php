@@ -336,6 +336,7 @@ final class Carts
                 'currency' => $card['currency'],
                 'sum' => $card['price'] === null || $facts['counted'] === 0 ? null : round($card['price'] * $facts['counted'], 2),
                 'image' => $card['image'],
+                'image_set' => $card['image_set'],
                 'added_at' => $item->created_at?->toIso8601String(),
             ];
         }

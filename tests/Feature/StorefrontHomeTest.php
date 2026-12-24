@@ -258,7 +258,7 @@ class StorefrontHomeTest extends TestCase
         // The shelf over the kinds shows the products of all of them: seven, the fourth by price in the middle.
         $this->assertSame([$modules[0], $drives[1990], $modules[1]], $picks['components']);
         // A row carries what the window shows and nothing else.
-        $this->assertSame(['id', 'url', 'title', 'translations', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image'],
+        $this->assertSame(['id', 'url', 'title', 'translations', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'],
             array_keys($props['picks']['ssd'][0]));
         $this->assertSame('/storage/products/drive-for-990/1.webp', $props['picks']['ssd'][0]['image']);
     }

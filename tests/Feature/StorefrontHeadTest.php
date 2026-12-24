@@ -93,7 +93,7 @@ class StorefrontHeadTest extends TestCase
         $this->photo($product, 'first & main.webp', 1);
 
         $response = $this->get("/products/{$product->slug}")->assertOk();
-        // The very string the gallery's first <img> is given: another spelling of it would be a second download.
+        // The very string the main <img> of the gallery's first slide is given: another spelling of it would be a second download.
         $first = $response->viewData('page')['props']['product']['media'][0]['url'];
         $this->assertSame("/storage/products/{$product->id}/first & main.webp", $first);
         $this->assertSame([$first], $this->preloaded($response->getContent()));

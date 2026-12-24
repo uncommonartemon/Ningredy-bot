@@ -27,7 +27,7 @@ const cta = computed(() => (props.product.offers > 1 ? t('cart.choose') : t('vie
 <template>
     <div v-card-reveal class="product-card-link" data-transition-scope>
         <article class="product-card" :class="{ 'product-card--list': view === 'list' }">
-            <div class="product-card__media" data-transition-photo><ProductVisual :product="product" :title="title" /><span v-if="condition && view === 'grid'" :class="['condition-mark', `condition-mark--${product.condition}`]">{{ condition }}</span></div>
+            <div class="product-card__media" data-transition-photo><ProductVisual :product="product" :title="title" :view="view" /><span v-if="condition && view === 'grid'" :class="['condition-mark', `condition-mark--${product.condition}`]">{{ condition }}</span></div>
             <div class="product-card__body">
                 <div class="product-card__intro"><div class="product-card__meta"><p>{{ product.brand || categoryName(product.category) || t('tech') }}</p><span v-if="condition && view === 'list'" :class="['condition-mark', `condition-mark--${product.condition}`]">{{ condition }}</span><span :class="`stock stock--${product.stock_status}`">{{ t(`stock.${product.stock_status}`, product.stock_status) }}</span></div><h2><Link :href="product.url || `/products/${product.slug}`" class="product-card__link" :title="title" prefetch data-hover-intent>{{ title }}</Link></h2></div>
                 <ul class="product-card__specs" :aria-hidden="line ? undefined : true">

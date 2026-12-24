@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/vue3';
+import { FRESH, rememberPhoto } from './clickedPhoto';
 
 const canAnimate = () => typeof document.startViewTransition === 'function'
     && document.visibilityState === 'visible'
@@ -20,14 +21,14 @@ if (typeof document !== 'undefined') {
         const element = event.target.closest?.('button') ? undefined
             : event.target.closest?.('[data-transition-scope]')?.querySelector('[data-transition-photo]');
         clickedPhoto = element ? { element, at: performance.now() } : undefined;
+        rememberPhoto(element?.querySelector('img'));
     }, true);
 }
 
 function styleTransition(transition, kind) {
     activeTransition = transition;
     document.documentElement.dataset.pageTransition = kind;
-    // A click older than a moment belongs to something else (a later Enter in the search, say).
-    const photo = kind === 'forward' && clickedPhoto && performance.now() - clickedPhoto.at < 5000 ? clickedPhoto.element : undefined;
+    const photo = kind === 'forward' && clickedPhoto && performance.now() - clickedPhoto.at < FRESH ? clickedPhoto.element : undefined;
     if (photo?.isConnected) photo.style.viewTransitionName = 'product-photo';
     // From one product to another the page being left has photos of its own; two elements must not share the name.
     const left = photo ? document.querySelector('.product-gallery__frame') : null;
