@@ -112,3 +112,30 @@ layout('a phone sets the name of a characteristic above its value, a wide window
         if (above) assert.ok(name.height < 30, `${width}: the name takes ${name.height}px`);
     }
 });
+
+layout('the cart stands on the edges of the header and the footer, with goods in it and without', ['app', 'header', 'cart'], async (show, box) => {
+    for (const width of [360, 768, 1440, 1920]) {
+        for (const filled of [false, true]) {
+            await show(width, `<main class="catalog-page cart-page"><header class="store-header"><div class="store-header__bar"></div></header>
+                <div class="cart-page__body"><div class="cart-page__layout${filled ? '' : ' cart-page__layout--alone'}">
+                    <section class="cart-page__main"><div class="cart-search__field"><input></div></section>${filled ? '<aside class="cart-page__side"><div class="cart-side"></div></aside>' : ''}
+                </div></div><footer class="catalog-footer"></footer></main>`);
+            const [header, footer, search] = [await box('.store-header__bar'), await box('.catalog-footer'), await box('.cart-search__field')];
+            const last = filled ? await box('.cart-side') : search;
+            const place = `${width}, ${filled ? 'filled' : 'empty'}: the cart stands from ${search.left} to ${last.right}`;
+            assert.deepEqual([search.left, last.right], [header.left, header.right], place);
+            assert.deepEqual([search.left, last.right], [footer.left, footer.right], place);
+        }
+    }
+});
+
+layout('the first block of the cart\'s side has no line and no gap above it', ['app', 'header', 'cart'], async (show, box) => {
+    // A cart with nothing in it has no totals: the block with its link is then the first one, and a dividing line above
+    // it would divide it from nothing.
+    await show(1440, `<main class="catalog-page cart-page"><div class="cart-page__body"><div class="cart-page__layout"><section class="cart-page__main"></section>
+        <aside class="cart-page__side"><div class="cart-side"><div class="cart-side__block cart-side__block--first"><span class="cart-side__label">Link</span></div>
+        <div class="cart-side__block" id="second"><span class="cart-side__label">Next</span></div></div></aside></div></div></main>`);
+    const [first, second, label] = [await box('.cart-side__block--first'), await box('#second'), await box('.cart-side__label')];
+    assert.equal(first.height, label.height);
+    assert.equal(second.height, label.height + 21);
+});
