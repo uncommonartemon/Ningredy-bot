@@ -4,7 +4,7 @@
 // Usage: node scripts/buyout-art.mjs     after a scene was changed
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CHALK, GLOW, INK, PLATE, pointsOf, SCENES, TEXT } from '../resources/buyout/scenes.js';
+import { CHALK, glance, GLOW, INK, PLATE, pointsOf, SCENES, TEXT } from '../resources/buyout/scenes.js';
 
 const folder = fileURLToPath(new URL('../public/vykup/art/', import.meta.url));
 const round = (value) => Math.round(value * 10) / 10;
@@ -32,7 +32,10 @@ export function picture(name) {
     const glow = GLOW.map(([times, faint]) => `<use href="#l" stroke="${CHALK}" stroke-width="${round(wide * times)}" stroke-opacity="${faint}"/>`).reverse().join('');
     const chalk = `${glow}<use href="#l" stroke="${CHALK}" stroke-width="${wide}"/>`;
     const ink = `<g clip-path="url(#f)"><use href="#l" stroke="${INK}" stroke-width="${wide}"/></g>`;
-    const drawn = `${defs}${fields(flat.filter(([colour]) => colour === PLATE))}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${chalk}</g>${fields(lit)}${word}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${ink}</g>`;
+    // The first of the outlines the line draws on the laptop's screen stands there, in the lit field between its edge and the frame.
+    const outline = scene.glance ? glance(scene.glance, [108 + aside, 40 + aside, 452, 270], 1).map((points) => `M${points.map((point) => point.map(round).join(' ')).join('L')}`).join('') : '';
+    const shown = outline ? `<path d="${outline}" stroke="${INK}" stroke-width="${wide}"/>` : '';
+    const drawn = `${defs}${fields(flat.filter(([colour]) => colour === PLATE))}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${chalk}</g>${fields(lit)}${word}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${ink}${shown}</g>`;
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-left} ${-top} ${width + right + left} ${height + bottom + top}">${scene.tilt ? `<g transform="rotate(${scene.tilt} ${width / 2} ${height / 2})">${drawn}</g>` : drawn}</svg>\n`;
 }

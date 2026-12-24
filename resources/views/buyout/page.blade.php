@@ -68,7 +68,7 @@
                 <p class="lead">{{ $t['hero']['lead'] }}</p>
                 <a class="button" href="#formular">{{ $t['hero']['button'] }}</a>
             </div>
-            <div class="art art-laptop" data-scene="laptop">@include('buyout.art', ['scene' => 'laptop'])</div>
+            <div class="art art-laptop" data-scene="laptop" data-kinds="{{ implode(' ', array_keys($t['what']['items'])) }}">@include('buyout.art', ['scene' => 'laptop'])</div>
         </div>
     </section>
 
