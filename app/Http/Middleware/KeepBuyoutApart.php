@@ -8,6 +8,7 @@ use App\Services\Buyout\BuyoutSite;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -32,7 +33,12 @@ class KeepBuyoutApart
         if (! BuyoutSite::serves($request)) {
             return $next($request);
         }
-        $response = $this->isItsOwn($request) ? $next($request) : BuyoutPage::error($request, 404);
+        $plain = $this->plainAddress($request);
+        $response = match (true) {
+            $plain !== null => new RedirectResponse($plain, 301),
+            $this->isItsOwn($request) => $next($request),
+            default => BuyoutPage::error($request, 404),
+        };
         // The page knows nobody and remembers nobody, whatever a package adds one day.
         $response->headers->remove('Set-Cookie');
 
@@ -48,6 +54,25 @@ class KeepBuyoutApart
         $host = strtolower(trim((string) preg_replace('/:\d+$/', '', trim($asked)), '[]'));
 
         return $host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP) !== false;
+    }
+
+    /**
+     * The one spelling of an address asked for with a slash at its end or through /index.php, or null when it is asked for
+     * plainly, leads nowhere, or carries a key: such an address is answered as it is and never repeated in a header.
+     */
+    private function plainAddress(Request $request): ?string
+    {
+        if (! in_array($request->getMethod(), ['GET', 'HEAD'], true) || $request->getHost() !== BuyoutSite::host() || BuyoutLink::isIn($request)) {
+            return null;
+        }
+        [$asked, $query] = [...explode('?', $request->getRequestUri(), 2), null];
+        $plain = '/'.trim((string) preg_replace('~^/+index\.php(?=/|$)~', '', $asked), '/');
+        if ($plain === $asked) {
+            return null;
+        }
+        $meant = Request::create(BuyoutSite::base($request).$plain);
+
+        return BuyoutLink::isIn($meant) || ! $this->isItsOwn($meant) ? null : BuyoutSite::base($request).$plain.($query === null ? '' : '?'.$query);
     }
 
     private function isItsOwn(Request $request): bool

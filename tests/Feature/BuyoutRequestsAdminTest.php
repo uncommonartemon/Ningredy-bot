@@ -225,6 +225,7 @@ zkuste víc']);
         $this->app->forgetScopedInstances();
         $this->get($address)->assertRedirect('/admin/login');
         $this->get('/admin/buyout-preview')->assertRedirect('/admin/login');
+        $this->get('/admin/buyout-preview/cs/monitors')->assertRedirect('/admin/login');
         // A signed-in account that is not the admin's is refused as well.
         $this->actingAs(User::factory()->create(['name' => 'somebody', 'is_admin' => false]));
         $this->get($address)->assertForbidden();
@@ -278,6 +279,15 @@ zkuste víc']);
         }
         $this->get('/admin/buyout-preview/en')->assertSee(trans('buyout.hero.title', [], 'en'));
         $this->post('/admin/buyout-preview')->assertStatus(405);
+        // A page of one kind is seen before it is public, and its links stay in the preview.
+        $page = $this->get('/admin/buyout-preview/uk/monitors')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSee('data-preview', false)->assertSee(trans('buyout.pages.monitors.h1', [], 'uk'))->assertDontSee('rel="canonical"', false)->getContent();
+        $this->assertSame(1, preg_match('/<form\b([^>]*)>/', $page, $form));
+        $this->assertDoesNotMatchRegularExpression('/action=|method=/', $form[1]);
+        $this->assertStringContainsString('/admin/buyout-preview/en/monitors', $page);
+        $this->assertStringContainsString('/admin/buyout-preview/uk/computers', $page);
+        $this->assertStringNotContainsString('href="/uk/', $page);
+        $this->get('/admin/buyout-preview/cs/nothing')->assertNotFound();
         // It is there before the domain is.
         config(['buyout.host' => '']);
         $this->get('/admin/buyout-preview')->assertOk()->assertDontSee('rel="canonical"', false);

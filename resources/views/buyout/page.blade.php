@@ -4,54 +4,16 @@
     Its Content-Security-Policy takes no inline script or style: both live in resources/buyout. The line that runs through
     the page is laid by the places marked data-scene, .stages, .shelf and .label .cell (resources/buyout/line.js).
 --}}
-@php($bad = fn (string $field): string => empty($errors[$field]) ? '' : 'bad')
-@php($wrong = fn (string $field): string => empty($errors[$field]) ? 'false' : 'true')
-@php($closed = ! $site['open'] && ! $preview)
-<!DOCTYPE html>
-<html lang="{{ $lang }}">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $t['meta']['title'] }}{{ $site['name'] === $t['brand'] ? '' : ' – '.$site['name'] }}</title>
-    <meta name="description" content="{{ $t['meta']['description'] }}">
-    <meta name="theme-color" content="#0e1330">
-    <meta name="color-scheme" content="dark">
-    <link rel="icon" href="{{ $head['icon'] }}" type="image/svg+xml">
-    @unless ($head['index'])
-    <meta name="robots" content="noindex, nofollow">
-    @endunless
-    @if ($head['canonical'] !== null)
-    <link rel="canonical" href="{{ $head['canonical'] }}">
-    @foreach ($head['alternates'] as $language => $address)
-    <link rel="alternate" hreflang="{{ $language }}" href="{{ $address }}">
-    @endforeach
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="{{ $site['name'] }}">
-    <meta property="og:title" content="{{ $t['meta']['title'] }}">
-    <meta property="og:description" content="{{ $t['meta']['description'] }}">
-    <meta property="og:url" content="{{ $head['canonical'] }}">
-    <meta property="og:locale" content="{{ ['cs' => 'cs_CZ', 'uk' => 'uk_UA', 'en' => 'en_GB'][$lang] }}">
-    <meta property="og:image" content="{{ $head['picture'] }}">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta name="twitter:card" content="summary_large_image">
-    @endif
-    @if ($head['organization'] !== null)
-    <script type="application/ld+json">{!! json_encode($head['organization'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
-    @endif
-    @vite('resources/buyout/app.js')
-</head>
+@include('buyout.head')
 <body>
 <a class="skip" href="#formular">{{ $t['nav']['skip'] }}</a>
 
 {{-- The line: its canvas is put here, above the coloured fields and under the words. --}}
 <div class="paper" id="paper" aria-hidden="true"></div>
 
-@if ($preview)
-<p class="preview" data-preview role="note">{{ __('Предпросмотр страницы выкупа: форма видна, но ничего не отправляет.') }} @unless ($site['open']) {{ __('Сейчас на самом сайте вместо формы стоит строка о том, что она закрыта.') }} @endunless</p>
-@endif
+@include('buyout.preview')
 
-@include('buyout.top', ['home' => $languages[$lang]])
+@include('buyout.top')
 
 <main id="obsah">
     <section class="hero" id="uvod">
@@ -78,7 +40,12 @@
             <ul class="shelf">
                 @foreach ($t['what']['items'] as $kind => $name)
                 @if (in_array($kind, $site['kinds_on'], true))
-                <li><a href="#formular" data-kind="{{ $kind }}"><span class="art" data-scene="{{ $kind }}">@include('buyout.art', ['scene' => $kind])</span><span class="name">{{ $name }}</span></a></li>
+                <li><a href="#formular" data-kind="{{ $kind }}"><span class="art" data-scene="{{ $kind }}">@include('buyout.art', ['scene' => $kind])</span><span class="name">{{ $name }}</span></a>
+                    {{-- The tile chooses the kind in the form; the page about it is a link of its own, without data-kind. --}}
+                    @foreach (array_filter($kindPages, fn (array $link): bool => $link['kind'] === $kind) as $link)
+                    <a class="more-of" href="{{ $link['href'] }}">{{ $link['more'] }}</a>
+                    @endforeach
+                </li>
                 @else
                 <li class="off"><span class="art" data-scene="{{ $kind }}">@include('buyout.art', ['scene' => $kind])</span><span class="name">{{ $name }}<small>{{ $t['what']['off'] }}</small></span></li>
                 @endif
@@ -91,16 +58,14 @@
         <div class="wrap">
             <h2>{{ $t['how']['title'] }}</h2>
             {{-- Under each step what the settings say of it; a term nobody set leaves no line (BuyoutTerms). --}}
-            @php($facts = ['offer' => [$terms['reply'], $t['how']['steps']['offer']['before'], $terms['offer']], 'handover' => [$terms['postage']],
-                'payment' => [$t['how']['steps']['payment']['differs'], $terms['return'], $terms['payout'], $terms['payout_days'], $terms['left']]])
             <ol class="stages">
                 @foreach (['describe' => 'sheet', 'offer' => 'open', 'handover' => 'closed', 'payment' => 'van'] as $step => $scene)
                 <li>
                     <div class="art" data-scene="{{ $scene }}">@include('buyout.art', ['scene' => $scene])</div>
                     <div class="words"><h3>{{ $t['how']['steps'][$step]['title'] }}</h3><p>{{ $t['how']['steps'][$step]['text'] }}</p>
-                        @if (($said = array_filter($facts[$step] ?? [])) !== [])
+                        @if ($stepSays[$step] !== [])
                         <ul class="facts">
-                            @foreach ($said as $fact)
+                            @foreach ($stepSays[$step] as $fact)
                             <li>{{ $fact }}</li>
                             @endforeach
                         </ul>
@@ -133,49 +98,7 @@
     </section>
     @endif
 
-    {{-- One label of three: the form, the thank-you in its place, or a line that nothing is taken now. --}}
-    <section class="kraft" id="formular" tabindex="-1">
-        <div class="parcel">
-            @if ($closed && $sent === null)
-            <section class="label label-closed" data-state="closed" data-closed>
-                <div class="cell">
-                    <h2>{{ $t['form']['closed_title'] }}</h2>
-                    <p class="lead">{{ $t['form']['closed'] }}</p>
-                </div>
-            </section>
-            @else
-            @if ($sent === null)
-            @include('buyout.form')
-            @endif
-            {{-- Shown by the server after a plain form, by the script after its own. --}}
-            <section class="label label-sent" data-state="sent" data-sent tabindex="-1" @if ($sent === null) hidden @endif>
-                <div class="cell">
-                    <h2>{{ $t['sent']['title'] }}</h2>
-                    <p class="number"><span>{{ $t['sent']['number'] }}</span> <b class="mono" data-number>{{ $sent['number'] ?? '' }}</b></p>
-                    <p class="lead">{{ $t['sent']['text'] }}</p>
-                    {{-- The address itself first: it can be copied and opened with scripts off. The buttons are shown by link.js where the browser can do it. --}}
-                    <div class="keep">
-                        <p class="keep-link"><span>{{ $t['sent']['link'] }}</span> <a class="mono" data-link @if ($sent !== null) href="{{ $sent['link'] }}" @endif>{{ $sent['link'] ?? '' }}</a></p>
-                        <div class="keep-ways">
-                            <button type="button" class="button plain" data-copy data-done="{{ $t['sent']['copied'] }}" hidden>{{ $t['sent']['copy'] }}</button>
-                            <button type="button" class="button plain" data-share data-title="{{ $t['sent']['share_title'] }}" hidden>{{ $t['sent']['share'] }}</button>
-                            <a class="button plain" data-letter @if ($sent !== null) href="{{ $sent['letter'] }}" @endif>{{ $t['sent']['mail'] }}</a>
-                        </div>
-                        <p class="note">{{ $t['sent']['secret'] }}</p>
-                    </div>
-                    <p><a class="again" href="{{ $languages[$lang] }}#formular">{{ $t['sent']['again'] }}</a></p>
-                    <div class="sign" aria-hidden="true"></div>
-                    <svg class="postmark" viewBox="0 0 320 200" aria-hidden="true">
-                        <defs><path id="ring" d="M100 100m-66 0a66 66 0 1 1 132 0a66 66 0 1 1 -132 0"/></defs>
-                        <g fill="none" stroke="#d92d21" stroke-width="4"><circle cx="100" cy="100" r="92"/><circle cx="100" cy="100" r="58" stroke-width="2.5"/><path stroke-width="3.5" d="M194 62c20-12 34 12 54 0s34 12 54 0M197 87c20-12 34 12 54 0s34 12 54 0M197 112c20-12 34 12 54 0s34 12 54 0M194 137c20-12 34 12 54 0s34 12 54 0"/></g>
-                        <text class="ring-text"><textPath href="#ring" textLength="411">{{ $t['sent']['ring'] }} </textPath></text>
-                        <text class="stamp-text" x="100" y="107" text-anchor="middle">{{ $t['sent']['stamp'] }}</text>
-                    </svg>
-                </div>
-            </section>
-            @endif
-        </div>
-    </section>
+    @include('buyout.label')
 
     <section class="prepare" id="pred-odeslanim">
         <div class="wrap prepare-grid">
@@ -183,18 +106,7 @@
             <div class="prepare-words">
                 <h2>{{ $t['prepare']['title'] }}</h2>
                 <p class="lead">{{ $t['prepare']['text'] }}</p>
-                {{-- The script leaves the lines of the chosen kind; until then, and without it, each line says whom it is for. --}}
-                <ul class="todo" data-follows>
-                    @foreach ($prepare as $item => $kinds)
-                    <li data-for="{{ implode(' ', $kinds) }}">
-                        <h3>{{ $t['prepare']['items'][$item]['title'] }}</h3>
-                        <p>{{ $t['prepare']['items'][$item]['text'] }}</p>
-                        @if (count($kinds) < count(\App\Models\BuyoutRequest::KINDS))
-                        <p class="only">{{ implode(', ', array_intersect_key($t['form']['kinds'], array_flip(array_diff($kinds, ['other'])))) }}</p>
-                        @endif
-                    </li>
-                    @endforeach
-                </ul>
+                @include('buyout.prepare')
             </div>
         </div>
     </section>
@@ -224,7 +136,8 @@
             <h2>{{ $t['privacy']['title'] }}</h2>
             <div>
                 @if ($site['legal'] !== null)
-                <p>{{ $t['privacy']['who'] }} {{ implode(', ', array_filter([$site['legal'], $site['ico'] === null ? null : 'IČO '.$site['ico'], $site['address']])) }}.</p>
+                {{-- One full stop, also after «s.r.o.» --}}
+                <p>{{ $t['privacy']['who'] }} {{ rtrim(implode(', ', array_filter([$site['legal'], $site['ico'] === null ? null : "IČO\u{00A0}".$site['ico'], $site['address']])), '.') }}.</p>
                 @else
                 <p>{{ $t['privacy']['who_unknown'] }}</p>
                 @endif

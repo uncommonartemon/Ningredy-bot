@@ -18,7 +18,10 @@
 .label { color-scheme: only light; --text: var(--ink); --soft: #4d526b; --pen: #2338c9; }
 ::selection { background: var(--pen); color: var(--night); } .label ::selection { color: #fff; }
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; background: var(--night); }
+html { -webkit-text-size-adjust: 100%; background: var(--night); }
+/* A jump glides only once the visitor has pressed something (.moves, app.js). On from the start it also made a slow glide of the way
+   back to one's place after a reload, and whatever moved in the page on the way stopped it near the top. */
+@media (prefers-reduced-motion: no-preference) { html.moves { scroll-behavior: smooth; } }
 body { margin: 0; position: relative; overflow-x: clip; background: var(--night); color: var(--text); font: 400 17px/1.55 Onest, 'Onest Near', system-ui, sans-serif; }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; } ul, ol { list-style: none; } fieldset { border: 0; min-width: 0; } [hidden] { display: none !important; }
 h1, h2, h3 { font-weight: 650; line-height: 1.08; letter-spacing: -.022em; text-wrap: balance; }
@@ -28,7 +31,8 @@ p { text-wrap: pretty; font-kerning: none; } .lead { font-size: 19px; line-heigh
 .wrap { width: min(100% - 48px, clamp(1200px, 74vw, 1420px)); margin-inline: auto; }
 
 /* three layers: coloured fields lie flat, the line runs over them, the words stand above the line */
-.paper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; } .paper canvas { display: block; will-change: transform; }
+/* overflow-anchor: the canvas moves with the scroll, and a browser that took it for its anchor would scroll the page after it */
+.paper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; overflow-anchor: none; } .paper canvas { display: block; will-change: transform; }
 .top, .hero-words, .kinds-head > div:first-child, .shelf .name, .steps h2, .words, .paid-words, .tags li > *, .label > *, .prepare-words, .ask h2, .answers, .privacy .wrap, .foot .wrap, .lost main { position: relative; z-index: 2; }
 .skip { position: absolute; left: 12px; top: -80px; z-index: 5; border-radius: 6px; background: var(--paper); color: var(--ink); font-weight: 600; padding: 14px 20px; } .skip:focus { top: 12px; }
 
@@ -79,7 +83,8 @@ p { text-wrap: pretty; font-kerning: none; } .lead { font-size: 19px; line-heigh
 /* the parcel on the desk: kraft with its lower side in shade and a strip of tape under the label */
 .kraft { padding: 40px 0 130px; } .parcel { position: relative; width: min(100% - 48px, 1120px); margin-inline: auto; padding: 96px 80px 104px; background: linear-gradient(var(--tape), var(--tape)) 50% 0 / 150px calc(100% - 20px) no-repeat, linear-gradient(var(--kraft-edge), var(--kraft-edge)) 0 100% / 100% 20px no-repeat, var(--kraft); }
 .label { position: relative; display: block; width: 100%; background: var(--paper); color: var(--text); border-radius: 4px; scroll-margin: 90px; }
-html:not(.js) .label { border: 3px solid var(--pen); } html:not(.js) .cell + .cell { border-top: 3px solid var(--pen); } html:not(.js) .shelf .art { border-bottom: 3px solid var(--pen); }
+/* the line rules the label; where it is not drawn - scripts off, a page of one kind - the frame is a plain one */
+html:not(.js) .label, .of-kind .label { border: 3px solid var(--pen); } html:not(.js) .cell + .cell, .of-kind .cell + .cell { border-top: 3px solid var(--pen); } html:not(.js) .shelf .art { border-bottom: 3px solid var(--pen); }
 .cell { padding: 38px 44px 40px; } .cell-head { display: flex; justify-content: space-between; align-items: center; gap: 40px; padding-block: 32px; } .cell-head h2 { font-size: clamp(30px, 3vw, 42px); }
 .note, .hint { font-size: 15px; line-height: 1.45; color: var(--soft); } .cell-head .note { margin-top: 10px; }
 .code { display: grid; justify-items: end; gap: 6px; flex: none; } .bars { width: 224px; height: 52px; fill: currentColor; } .code .mono { font-size: 17px; font-weight: 600; } .code .note { margin: 0; font-size: 13px; }
@@ -113,7 +118,7 @@ input:autofill, textarea:autofill { box-shadow: inset 0 0 0 100px #f1f2fc; -webk
 .cell-send { display: flex; align-items: center; gap: 30px; } .cell-send .button { min-width: 250px; flex: none; } .cell-send .note { max-width: 28em; } .cell-send .note a { display: inline-block; padding: 13px 0; margin: -13px 0; } .trap { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .button.busy, .button.busy:active { cursor: progress; background: #ffa487; transform: translateY(4px); box-shadow: 0 1px 0 #a8321a; } .button.busy::after { content: ''; width: 18px; height: 18px; margin-left: 12px; border: 3px solid var(--ink); border-right-color: #0000; border-radius: 50%; animation: turn .8s linear infinite; } @keyframes turn { to { transform: rotate(1turn); } }
 
-.label-sent .cell { padding: 64px 60px 56px; } .label-sent h2 { max-width: 9em; } .label-closed .cell { padding: 72px 60px; } .label-closed .lead { margin-top: 16px; }
+.label-sent .cell { padding: 64px 60px 56px; } .sent-title { max-width: 9em; font-size: clamp(32px, 3.6vw, 52px); font-weight: 650; line-height: 1.08; letter-spacing: -.022em; text-wrap: balance; } .label-closed .cell { padding: 72px 60px; } .label-closed .lead { margin-top: 16px; }
 .number { margin: 30px 0 26px; } .number span { display: block; color: var(--soft); font-size: 16px; } .number b { font-size: clamp(32px, 4.4vw, 54px); font-weight: 600; letter-spacing: 0; line-height: 1.3; } .label-sent .lead { max-width: 27em; } .again { display: inline-block; padding: 12px 0; margin-top: 16px; font-weight: 600; }
 .postmark { position: absolute; right: 24px; top: -34px; width: 350px; transform: rotate(-9deg); mix-blend-mode: multiply; overflow: visible; } .ring-text, .stamp-text { fill: var(--stamp); font-family: Onest, 'Onest Near', system-ui, sans-serif; font-weight: 700; } .ring-text { font-size: 23px; } .stamp-text { font-size: 22px; }
 .sign { position: absolute; right: 90px; bottom: 58px; width: 190px; height: 130px; }
@@ -149,7 +154,7 @@ input:autofill, textarea:autofill { box-shadow: inset 0 0 0 100px #f1f2fc; -webk
 @media (max-width: 360px) { .brand { font-size: 18px; } .langs a { min-width: 44px; } .langs [aria-current]::after { left: 11px; right: 11px; } .cell { padding-inline: 14px; } .choices-kind { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .choices-kind label { gap: 8px; padding: 10px 4px 10px 9px; font-size: 16px; } }
 @media (min-width: 561px) and (max-width: 899px) { .shelf, .choices-kind { grid-template-columns: repeat(3, 1fr); } .choices-kind label:last-child { grid-column: 1 / -1; } }
 @media (min-width: 900px) and (max-height: 760px) { .top { height: 68px; } h1 { font-size: clamp(39px, 4.5vw, 64px); } .hero-words { padding-bottom: 50px; } .hero .lead { margin: 18px 0 24px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* the link to follow an offer by: the address is the thing to keep, the ways to keep it stand under it */
 .button.plain { min-height: 50px; padding: 10px 20px; background: #fff; color: var(--ink); border: 1.5px solid var(--rule); box-shadow: none; font-size: 16px; font-weight: 600; } .button.plain:hover { border-color: var(--ink); } .button.plain:active { transform: none; background: var(--pick); } .button.plain:focus-visible { outline-color: var(--pen); outline-offset: 3px; }
@@ -170,6 +175,28 @@ input:autofill, textarea:autofill { box-shadow: inset 0 0 0 100px #f1f2fc; -webk
 .cell-end .talk { margin: 0 0 10px; } .cell-end > .note { margin-top: 12px; max-width: 44em; } .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 899px) { .follow .kraft { padding-bottom: 60px; } .follow .parcel { padding-block: 28px 44px; } .cell-track { grid-template-columns: minmax(0, 1fr); gap: 36px; } .follow .cell-head { gap: 16px; } .follow .code { display: none; } .answer .button { width: 100%; } }
 @media (max-width: 560px) { .keep-ways .button, .no .button { width: 100%; } .said, .where { padding-inline: 16px; } }
+
+/* the link to the page about a kind, under its tile */
+.shelf .more-of { position: relative; z-index: 2; display: block; width: fit-content; margin: 0 auto; padding: 6px 4px 14px; text-align: center; font-size: 15px; line-height: 1.35; color: #b8bfdd; text-decoration: underline; text-decoration-color: #6875b5; } .shelf .more-of:hover { color: var(--text); text-decoration-color: var(--pen); }
+.foot-kinds { grid-column: 2; order: 2; } .foot-kinds ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; } .foot .foot-kinds a { margin: 0; padding: 10px 0; }
+
+/* the page of one kind: no line and no canvas, its pictures are the still ones */
+.crumbs { position: relative; z-index: 2; } .crumbs ol { display: flex; flex-wrap: wrap; font-size: 15px; } .crumbs li + li::before { content: '/'; margin: 0 10px; color: #6875b5; } .crumbs a { display: inline-block; padding: 10px 0; color: var(--soft); } .crumbs [aria-current] { color: var(--text); text-decoration: none; }
+.of-kind .hero-grid { min-height: 0; padding: 40px 0 90px; align-items: center; } .of-kind .hero-words { padding-bottom: 0; } .art-of-kind { height: 300px; }
+.offer { background: var(--navy); padding: 90px 0; } .offer-grid { display: grid; grid-template-columns: 1fr 1.5fr; gap: 80px; } .offer h2, .tell h2, .after h2, .others h2 { font-size: clamp(30px, 3.2vw, 46px); }
+.offer li { position: relative; padding: 16px 0 16px 34px; font-size: 20px; line-height: 1.4; } .offer li + li { border-top: 1px solid #46529a; } .offer li::before { content: ''; position: absolute; left: 0; top: 1.45em; width: 17px; height: 3px; border-radius: 2px; background: var(--pen); }
+.tell { padding: 100px 0 90px; } .tell-lines { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px 48px; margin-top: 46px; } .tell-lines h3 { font-size: 21px; } .tell-lines p { margin-top: 8px; color: var(--soft); } .near { margin-top: 44px; font-size: 19px; } .near + .near { margin-top: 10px; } .near a { font-weight: 600; }
+.of-kind .label-sent .cell { padding-bottom: 56px; } .of-kind .sign { display: none; }
+.after { padding: 20px 0 100px; } .after-price { max-width: 44em; margin-bottom: 80px; } .after-price .lead { margin-top: 18px; } .after-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px; margin-top: 40px; counter-reset: step; } .after-steps > li { padding-top: 18px; border-top: 3px solid var(--pen); } .after-steps h3 { font-size: 21px; }
+.of-kind .prepare { padding: 0 0 110px; } .of-kind .todo { grid-template-columns: repeat(3, 1fr); }
+.others { padding: 100px 0; } .others ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 34px 24px; margin-top: 44px; } .others a { display: block; border-radius: 6px; text-align: center; color: var(--text); text-decoration: none; font-weight: 600; line-height: 1.3; } .others img { display: block; width: 100%; height: 120px; object-fit: contain; } .others span { display: block; padding: 16px 4px 10px; text-wrap: balance; } .others a:hover span { text-decoration: underline; text-decoration-color: var(--pen); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+@media (max-width: 1100px) { .tell-lines, .of-kind .todo { grid-template-columns: 1fr 1fr; } .after-steps { grid-template-columns: 1fr 1fr; } .others ul { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 899px) {
+  .foot-kinds { grid-column: auto; } .of-kind .hero-grid { padding: 10px 0 60px; gap: 34px; } .of-kind .hero-words { padding-top: 6px; } .art-of-kind { height: 180px; }
+  .offer { padding: 64px 0; } .offer-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; } .offer li { font-size: 18px; } .tell { padding: 70px 0 60px; } .tell-lines { margin-top: 34px; gap: 30px; }
+  .after { padding: 0 0 70px; } .after-price { margin-bottom: 60px; } .of-kind .prepare { padding-bottom: 72px; } .others { padding: 72px 0; } .others ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) { .tell-lines, .of-kind .todo, .after-steps, .foot-kinds ul { grid-template-columns: minmax(0, 1fr); } .near { font-size: 18px; } .others img { height: 96px; } }
 
 /* only the admin sees these: the note over a preview and its button that sends nothing */
 .preview { position: relative; z-index: 2; padding: 12px 24px; background: var(--tape); color: var(--ink); font-size: 15px; text-align: center; } .button:disabled { background: #d5d6df; color: #4d526b; box-shadow: none; cursor: not-allowed; } .button:disabled:active { transform: none; }

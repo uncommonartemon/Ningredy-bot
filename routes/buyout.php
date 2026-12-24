@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Buyout\BuyoutController;
 use App\Http\Controllers\Buyout\FollowController;
+use App\Services\Buyout\BuyoutKindPages;
 use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutSite;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,12 @@ if (BuyoutSite::host() !== null) {
     Route::domain(BuyoutSite::host())->name('buyout.')->group(function (): void {
         Route::get('/', [BuyoutController::class, 'page'])->defaults('lang', 'cs')->name('page');
         Route::get('/{lang}', [BuyoutController::class, 'page'])->whereIn('lang', ['uk', 'en'])->name('page.in');
+        // A page for each kind, at fixed addresses of the list: no free part, so an unknown address stays the site's own 404.
+        foreach (BuyoutKindPages::keys() as $page) {
+            foreach (BuyoutSite::LANGUAGES as $lang) {
+                Route::get(BuyoutKindPages::path($lang, $page), [BuyoutController::class, 'page'])->defaults('lang', $lang)->defaults('page', $page)->name("kind.{$page}.{$lang}");
+            }
+        }
         Route::post('/', [BuyoutController::class, 'store'])->middleware('throttle:buyout')->name('store');
         // The page of one request, by its secret key alone (decision of 2026-12-24). Any text may stand for the key: a malformed
         // one is looked up and refused like a wrong one.

@@ -30,10 +30,11 @@ class BuyoutPageTest extends TestCase
         foreach (self::PAGES as $lang => $address) {
             $page = html_entity_decode($this->get(self::HOST.$address)->assertOk()->getContent(), ENT_QUOTES | ENT_HTML5);
             $this->assertStringContainsString('<html lang="'.$lang.'">', $page);
-            foreach (Arr::except($this->dictionary($lang), ['error', 'errors', 'language', 'terms', 'follow']) as $group => $texts) {
+            foreach (Arr::except($this->dictionary($lang), ['error', 'errors', 'language', 'terms', 'follow', 'kind_page', 'pages']) as $group => $texts) {
                 foreach (Arr::dot([$group => $texts]) as $key => $text) {
                     // Said in another state of the page, or in place of a twin.
-                    if (! str_ends_with($key, '_post') && ! in_array($key, ['form.closed', 'form.closed_title', 'form.photos_again', 'privacy.who_unknown'], true)) {
+                    $text = str_replace(':kinds', $this->kindsSaid($lang), $text);
+                    if (! str_ends_with($key, '_post') && ! in_array($key, ['hero.lead_any', 'what.and', 'form.closed', 'form.closed_title', 'form.photos_again', 'privacy.who_unknown'], true)) {
                         $this->assertStringContainsString($text, $page, "{$lang}: {$key}");
                     }
                 }
@@ -149,7 +150,7 @@ class BuyoutPageTest extends TestCase
             ['uk', 'reply_hours', 'reply', [1 => '1 години', 21 => '21 години', 24 => '24 годин', 48 => '48 годин']],
             ['uk', 'offer_days', 'offer', [1 => '1 день', 2 => '2 дні', 14 => '14 днів', 21 => '21 день', 33 => '33 дні']],
             ['uk', 'payout_days', 'payout_days', [1 => '1 робочого дня', 3 => '3 робочих днів']],
-            ['en', 'reply_hours', 'reply', [1 => '1 hour,', 2 => '2 hours']], ['en', 'offer_days', 'offer', [1 => '1 day.', 14 => '14 days']],
+            ['en', 'reply_hours', 'reply', [1 => '1 hour (', 2 => '2 hours (']], ['en', 'offer_days', 'offer', [1 => '1 day.', 14 => '14 days']],
             ['en', 'payout_days', 'payout_days', [1 => '1 working day of', 3 => '3 working days']],
         ] as [$lang, $field, $name, $forms]) {
             foreach ($forms as $number => $words) {
@@ -194,7 +195,7 @@ class BuyoutPageTest extends TestCase
             $this->assertStringContainsString($part, $page);
         }
         preg_match_all('/<(\w+)[^>]*data-for="([^"]+)"([^>]*)>/', $page, $lines, PREG_SET_ORDER);
-        $this->assertCount(14, $lines);
+        $this->assertCount(15, $lines);
         foreach ($lines as $line) {
             $this->assertStringNotContainsString('hidden', $line[0]);
             $this->assertSame([], array_diff(explode(' ', $line[2]), BuyoutRequest::KINDS));
@@ -257,31 +258,109 @@ class BuyoutPageTest extends TestCase
     public function test_bringing_a_thing_is_offered_only_where_there_is_an_address_for_it(): void
     {
         $this->openTheForm();
-        $this->get(self::HOST.'/')->assertDontSee('value="person"', false)->assertSee(trans('buyout.hero.lead_post', [], 'cs'))
+        $this->get(self::HOST.'/')->assertDontSee('value="person"', false)->assertSee(str_replace(':kinds', $this->kindsSaid('cs'), trans('buyout.hero.lead_post', [], 'cs')))
             ->assertSee(trans('buyout.how.steps.handover.text_post', [], 'cs'))->assertDontSee(trans('buyout.how.steps.handover.text', [], 'cs'));
 
         BuyoutSite::save(['visits' => 'Testovací 1, Praha']);
-        $this->get(self::HOST.'/')->assertSee('value="person"', false)->assertSee('Testovací 1, Praha')->assertSee(trans('buyout.hero.lead', [], 'cs'));
+        $this->get(self::HOST.'/')->assertSee('value="person"', false)->assertSee('Testovací 1, Praha')->assertSee(str_replace(':kinds', $this->kindsSaid('cs'), trans('buyout.hero.lead', [], 'cs')));
     }
 
-    public function test_the_head_names_the_page_its_twins_and_only_what_is_known_of_the_buyer(): void
+    public function test_the_head_names_the_page_its_twins_and_its_pictures(): void
     {
+        $this->openTheForm();
         $page = $this->get(self::HOST.'/uk')->getContent();
         $this->assertStringContainsString('<link rel="canonical" href="http://buyout.test/uk">', $page);
+        $this->assertStringContainsString('<meta property="og:url" content="http://buyout.test/uk">', $page);
         foreach (['cs' => '/', 'uk' => '/uk', 'en' => '/en', 'x-default' => '/'] as $lang => $path) {
             $this->assertStringContainsString('hreflang="'.$lang.'" href="http://buyout.test'.$path.'"', $page);
         }
         $this->assertStringContainsString('<meta property="og:image" content="http://buyout.test/vykup/og-uk.png">', $page);
-        $this->assertStringContainsString('href="/vykup/icon.svg"', $page);
+        $this->assertStringContainsString('<meta property="og:image:alt" content="', $page);
+        // The PNG stands first: search engines take no SVG for the icon of a site.
+        $this->assertMatchesRegularExpression('~href="/vykup/icon-192\.png".+href="/vykup/icon\.svg"~s', $page);
         $this->assertStringNotContainsString('noindex', $page);
-        $this->assertStringNotContainsString('ld+json', $page);
+        $this->assertSame([192, 192], array_slice((array) getimagesize(public_path('vykup/icon-192.png')), 0, 2));
+    }
 
-        BuyoutSite::save(['legal_name' => 'Jan </script> Test', 'email' => 'vykup@example.com', 'name' => 'Výkup Test']);
-        $page = $this->get(self::HOST.'/')->getContent();
-        $this->assertSame(1, preg_match('/<script type="application\/ld\+json">(.+?)<\/script>/s', $page, $facts));
-        $this->assertSame(['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => 'Výkup Test', 'legalName' => 'Jan </script> Test',
-            'email' => 'vykup@example.com', 'url' => 'http://buyout.test/'], json_decode($facts[1], true));
-        $this->assertStringNotContainsString('</script> Test', $page);
+    /** What search engines are told as data is what the settings hold, field by field, and nothing for an empty one. */
+    public function test_the_structured_data_says_only_what_the_settings_hold(): void
+    {
+        $this->openTheForm();
+        $buyer = ['@type' => 'Organization', '@id' => 'http://buyout.test/#organization', 'name' => 'Jan Test', 'legalName' => 'Jan Test', 'email' => 'vykup@example.com',
+            'url' => 'http://buyout.test/', 'logo' => 'http://buyout.test/vykup/icon-192.png'];
+        // Without a name of its own the site has none to tell: the one it falls back to changes with the language.
+        $this->assertSame(['@context' => 'https://schema.org', '@graph' => [$buyer]], $this->facts('/'));
+
+        BuyoutSite::save(['legal_name' => 'Jan </script> Test', 'name' => 'Výkup Test', 'company_id' => '12345678', 'legal_address' => 'Zkušební 2, Brno', 'phone' => '+420 777 000 111']);
+        $buyer = ['@type' => 'Organization', '@id' => 'http://buyout.test/#organization', 'name' => 'Výkup Test', 'legalName' => 'Jan </script> Test', 'identifier' => '12345678',
+            'address' => 'Zkušební 2, Brno', 'telephone' => '+420 777 000 111', 'email' => 'vykup@example.com', 'url' => 'http://buyout.test/', 'logo' => 'http://buyout.test/vykup/icon-192.png'];
+        $this->assertSame([$buyer, ['@type' => 'WebSite', '@id' => 'http://buyout.test/#website', 'name' => 'Výkup Test', 'url' => 'http://buyout.test/', 'inLanguage' => 'cs',
+            'publisher' => ['@id' => 'http://buyout.test/#organization']]], $this->facts('/')['@graph']);
+        // The name of a site is read at the root of its domain only.
+        $this->assertSame([$buyer], $this->facts('/en')['@graph']);
+        $this->assertStringNotContainsString('</script> Test', $this->get(self::HOST.'/')->getContent());
+    }
+
+    public function test_only_a_page_that_can_take_an_offer_is_for_search_engines(): void
+    {
+        $kept = function (string $page): void {
+            $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $page);
+            foreach (['rel="canonical"', '<link rel="alternate"', 'og:url', 'ld+json'] as $sign) {
+                $this->assertStringNotContainsString($sign, $page);
+            }
+        };
+        $kept($this->get(self::HOST.'/')->getContent());
+        BuyoutSite::save(['legal_name' => 'Jan Test']);
+        $kept($this->get(self::HOST.'/')->getContent());
+
+        // Closed for a while is still a site that buys.
+        $this->openTheForm(['closed' => true]);
+        $this->assertStringNotContainsString('noindex', $this->get(self::HOST.'/')->getContent());
+
+        BuyoutSite::save(['closed' => false]);
+        $kept($this->post(self::HOST.'/', ['kind' => 'notebook'])->assertStatus(422)->getContent());
+        $offer = BuyoutRequest::query()->create(['kind' => 'phone', 'model' => 'Nokia 3310', 'condition' => 'works', 'handover' => 'post', 'name' => 'Eva', 'email' => 'eva@example.com']);
+        $kept($this->get(self::HOST.'/hotovo/'.$offer->link_key)->assertOk()->getContent());
+    }
+
+    /** A kind that is switched off is not promised above the tile that says so, nor to those who read only the head. */
+    public function test_neither_the_head_nor_the_lead_names_a_kind_that_is_off(): void
+    {
+        $this->openTheForm(['kinds_off' => ['notebook', 'phone']]);
+        foreach (self::PAGES as $lang => $address) {
+            $page = $this->said($address);
+            preg_match('~<head>.+?</head>~s', $page, $head);
+            preg_match('~<h1>.+?</h1>\s*<p class="lead">(.+?)</p>~s', $page, $lead);
+            $this->assertStringContainsString($this->kindsSaid($lang), $lead[1]);
+            foreach (['notebook', 'phone'] as $kind) {
+                $this->assertStringNotContainsStringIgnoringCase($this->dictionary($lang)['what']['items'][$kind], $head[0].$lead[1], $lang);
+            }
+        }
+
+        BuyoutSite::save(['kinds_off' => array_values(array_diff(BuyoutRequest::KINDS, ['monitor']))]);
+        $this->assertStringContainsString("Vykupujeme použité monitory z\u{00A0}celého Česka.", $this->said('/'));
+
+        // «Other» alone has no name: the sentence does without one.
+        BuyoutSite::save(['kinds_off' => array_values(array_diff(BuyoutRequest::KINDS, ['other']))]);
+        foreach (self::PAGES as $lang => $address) {
+            $page = $this->said($address);
+            $this->assertStringContainsString($this->dictionary($lang)['hero']['lead_any_post'], $page);
+            $this->assertStringNotContainsString(':kinds', $page);
+        }
+    }
+
+    public function test_short_words_and_numbers_stay_with_what_follows_them(): void
+    {
+        foreach (BuyoutSite::LANGUAGES as $lang) {
+            $texts = Arr::dot($this->dictionary($lang));
+            // The views escape what they print: an entity would be read by the visitor.
+            $this->assertSame([], preg_grep('/&\w+;/', $texts), $lang);
+            $seen = array_filter($texts, fn (string $key): bool => preg_match('/^(meta\..+|pages\.\w+\.(title|description))$/', $key) !== 1, ARRAY_FILTER_USE_KEY);
+            $this->assertSame([], preg_grep('/:count \p{L}/u', $seen), $lang);
+            if ($lang !== 'en') {
+                $this->assertSame([], preg_grep('/(?<![\p{L}\p{N}’])\p{L} \S/u', $seen), $lang);
+            }
+        }
     }
 
     public function test_the_privacy_text_and_the_foot_name_the_buyer_of_the_settings(): void
@@ -289,8 +368,8 @@ class BuyoutPageTest extends TestCase
         $this->openTheForm(['company_id' => '12345678', 'legal_address' => 'Zkušební 2, Brno']);
         $page = $this->get(self::HOST.'/')->getContent();
 
-        $this->assertStringContainsString('Vaše údaje zpracovává: Jan Test, IČO 12345678, Zkušební 2, Brno.', $page);
-        $this->assertStringContainsString('dvanáct měsíců od poslední změny', $page);
+        $this->assertStringContainsString("Vaše údaje zpracovává Jan Test, IČO\u{00A0}12345678, Zkušební 2, Brno.", $page);
+        $this->assertStringContainsString('dvanáct měsíců po poslední změně', $page);
         $this->assertStringContainsString('mailto:vykup@example.com', $page);
     }
 
@@ -334,6 +413,22 @@ class BuyoutPageTest extends TestCase
         $this->assertSame(48, BuyoutSite::get()['reply_hours']);
         BuyoutSite::save(array_map(fn (): string => '', self::TERMS));
         $this->assertSame($before, BuyoutSite::get());
+    }
+
+    /** @return array<string, mixed> the structured data of a page */
+    private function facts(string $address): array
+    {
+        $this->assertSame(1, preg_match('/<script type="application\/ld\+json">(.+?)<\/script>/s', (string) $this->get(self::HOST.$address)->getContent(), $facts));
+
+        return json_decode($facts[1], true);
+    }
+
+    /** The kinds that are bought now, as the lead names them. */
+    private function kindsSaid(string $lang): string
+    {
+        $names = array_map(mb_lcfirst(...), array_values(array_intersect_key($this->dictionary($lang)['what']['items'], array_flip(BuyoutSite::forPage()['kinds_on']))));
+
+        return implode(', ', array_slice($names, 0, -1)).$this->dictionary($lang)['what']['and'].end($names);
     }
 
     private function said(string $address): string
