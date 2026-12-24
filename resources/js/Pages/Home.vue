@@ -18,7 +18,6 @@ import { useI18n } from '../i18n';
 // has nothing better to do - or at once, when the visitor scrolls or comes back to a place further down.
 defineProps({
     picks: { type: [Object, Array], default: () => ({}) },
-    screen: { type: Array, required: true },
     arrivals: { type: Array, required: true },
     ways: { type: Array, required: true },
     brands: { type: Array, required: true },
@@ -68,7 +67,7 @@ onBeforeUnmount(() => {
         <FirstScreen :board="board" :picks="picks" :arrivals="arrivals" :stats="stats" />
         <!-- A screen of empty ground stands in for the lower part until it is there: it begins where that part begins, so nothing jumps. -->
         <div ref="below" class="home-below" :style="{ minHeight: room ? `${room}px` : undefined }">
-            <HomeStory v-if="wanted" :screen="screen" :arrivals="arrivals" :ways="ways" :brands="brands" :budgets="budgets" :stats="stats" @drawn="drawn" />
+            <HomeStory v-if="wanted" :arrivals="arrivals" :ways="ways" :brands="brands" :budgets="budgets" :stats="stats" @drawn="drawn" />
         </div>
     </main>
 </template>

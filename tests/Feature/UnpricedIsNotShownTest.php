@@ -98,9 +98,8 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertStringContainsString(url("/products/{$shown->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$waiting->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$zero->slug}"), $sitemap);
-        // The start page: its screen, its row of new products, its ways, kinds with their options, and figures.
+        // The start page: the products it shows for the whole catalog, its ways, kinds with their options, and figures.
         $home = $this->props('/');
-        $this->assertSame([$shown->id, $part->id], array_column($home['screen'], 'id'));
         $this->assertSame([$part->id, $shown->id], array_column($home['arrivals'], 'id'));
         $this->assertSame([['new', 2], ['parts', 1]], array_map(fn (array $way): array => [$way['key'], $way['count']], $home['ways']));
         $this->assertEqualsCanonicalizing([['laptops', 1], ['components', 1]],

@@ -34,7 +34,7 @@ use InvalidArgumentException;
 
 /**
  * Decision of 2026-11-27: the shop picks the products its start page shows first. The first
- * three stand on the laptop's screen under the page's first screen; all of them lead the row of new products.
+ * three are what the page's first screen shows for the whole catalog (decision of 2026-12-24).
  */
 class StorefrontShowcasePage extends Page implements HasForms
 {
@@ -86,7 +86,7 @@ class StorefrontShowcasePage extends Page implements HasForms
                         Product::query()->whereIn('id', $values)->withPricedOffer()->get()))
                     ->searchPrompt(__('Название, бренд, модель или код'))
                     ->noSearchResultsMessage(__('Таких товаров нет'))
-                    ->helperText(__('Первые три стоят на экране ноутбука под первым экраном главной; все выбранные идут первыми в ряду новых товаров, в этом порядке. Товар, снятый с продажи, без цены, без штук в наличии, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
+                    ->helperText(__('Первые три показывает окно первого экрана главной, когда выбрана плитка «Весь каталог», в этом порядке; остальные встают на место тех, что сайт пропускает. Товар, снятый с продажи, без цены, без штук в наличии, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
             ]),
             // The catalog comes in portions of this size (decision of 2026-12-05).
             Section::make(__('Каталог'))->schema([

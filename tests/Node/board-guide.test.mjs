@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAND, headsFor, nextGuide, plateMove, startGuide, walks } from '../../resources/js/boardGuide.js';
+import { PACE, STAND, headsFor, nextGuide, paceOf, plateMove, startGuide, walks } from '../../resources/js/boardGuide.js';
 
 const tick = { type: 'tick' };
 const walked = (guide, steps) => Array.from({ length: steps }, () => { guide = nextGuide(guide, tick); return guide.on; });
@@ -25,6 +25,22 @@ test('the kind the visitor points at is on, the whole catalog too, and stays on'
     assert.equal(guide.on, 2);
     guide = nextGuide(guide, { type: 'point', cell: 3 });
     assert.deepEqual([guide.on, ...walked(guide, 2)], [3, 3, 3]);
+});
+
+test('a visitor is answered twice as fast as the guide walks by itself, in the same order', () => {
+    const plate = ({ lead, follow, after }) => Math.max(lead, after + follow);
+    const guide = startGuide([0, 1, 2]);
+    assert.equal(paceOf(nextGuide(guide, tick)), PACE.walk);
+    assert.equal(paceOf(nextGuide(guide, { type: 'sign' })), PACE.answer);
+    assert.equal(paceOf(nextGuide(guide, { type: 'point', cell: 1 })), PACE.answer);
+
+    assert.ok(plate(PACE.answer) <= 0.21, `the plate is there after ${plate(PACE.answer)} s`);
+    assert.ok(PACE.answer.pause + PACE.answer.turn <= 0.21, 'the window has turned with it');
+    assert.ok(plate(PACE.walk) >= 2 * plate(PACE.answer));
+    for (const { lead, follow, after, act } of Object.values(PACE)) {
+        assert.ok(after > 0 && after < lead && after + follow > lead, 'the trailing edges start later and arrive last');
+        assert.ok(act >= after, 'the drawing acts once the light is on its way');
+    }
 });
 
 test('nobody walks in a hidden tab, on a still page, or where there is nowhere to go', () => {

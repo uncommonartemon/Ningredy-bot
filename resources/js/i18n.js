@@ -63,8 +63,8 @@ const messages = {
             },
             statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
-            arrivals: 'Recently added', openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
-            showcase: 'The shop’s picks', catalogWord: 'Catalog', justLook: 'Just take a look.', previous: 'Previous products', next: 'Next products',
+            openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
+            catalogWord: 'Catalog', justLook: 'Just take a look.',
         },
         product: {
             back: 'Back to catalog', details: 'Product details', specifications: 'Specifications', description: 'About this product',
@@ -195,8 +195,8 @@ const messages = {
             },
             statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
             emptyBench: 'Katalog právě plníme. Nové produkty se tu objeví hned po přidání.',
-            arrivals: 'Nově přidané', openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
-            showcase: 'Náš výběr', catalogWord: 'Katalog', justLook: 'Jen se podívejte.', previous: 'Předchozí produkty', next: 'Další produkty',
+            openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
+            catalogWord: 'Katalog', justLook: 'Jen se podívejte.',
         },
         product: {
             back: 'Zpět do katalogu', details: 'Údaje o produktu', specifications: 'Specifikace', description: 'O produktu',
@@ -327,8 +327,8 @@ const messages = {
             },
             statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
-            arrivals: 'Нещодавно додані', openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
-            showcase: 'Вибір магазину', catalogWord: 'Каталог', justLook: 'Тільки подивіться.', previous: 'Попередні товари', next: 'Наступні товари',
+            openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
+            catalogWord: 'Каталог', justLook: 'Тільки подивіться.',
         },
         product: {
             back: 'До каталогу', details: 'Дані товару', specifications: 'Характеристики', description: 'Про товар',

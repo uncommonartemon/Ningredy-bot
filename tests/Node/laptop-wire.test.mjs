@@ -1,112 +1,115 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STYLE, laptopLines, lidCorners, project, screenCorners, wireOf } from '../../resources/js/laptopWire.js';
+import { PLAN, fitIn, laptopParts, projector, wireOf } from '../../resources/js/laptopWire.js';
 import { LAPTOP } from '../../resources/js/modelLines.js';
 
-const top = (segments) => Math.max(...segments.flatMap(({ a, b }) => [a[1], b[1]]));
+const box = (points) => [Math.min, Math.max].map((pick) => [0, 1, 2].map((axis) => pick(...points.filter((_, index) => index % 3 === axis))));
+// The parts' arrays are written over by the next pose, so a test keeps copies.
+const posed = (open, explode, plain = false) => Object.fromEntries(laptopParts(open, explode, plain).map(({ name, moved, alpha }) => [name, { moved: [...moved], alpha }]));
+const heightOf = (parts, name) => box(parts[name].moved)[0][1];
+const lines = (parts) => parts.reduce((sum, { edges }) => sum + edges.length / 2, 0);
 
 test('the lid lies on the body when closed and stands up when open', () => {
-    assert.ok(top(laptopLines(0, 0).segments) < 0.1);
-    assert.ok(top(laptopLines(100, 0).segments) > 2);
+    const top = (parts) => Math.max(...Object.values(parts).map(({ moved }) => box(moved)[1][1]));
+    assert.ok(top(posed(0, 0)) < 0.1);
+    assert.ok(top(posed(100, 0)) > 2);
 });
 
-test('taking the laptop apart names the parts the shop sells', () => {
-    const assembled = laptopLines(100, 0);
-    const apart = laptopLines(100, 1);
-    assert.deepEqual(apart.labels.map((label) => label.text), ['SSD', 'RAM', 'CPU']);
-    assert.ok(assembled.labels.every((label) => label.alpha === 0));
-    assert.ok(apart.labels.every((label) => label.alpha === 1));
-    assert.ok(top(apart.segments) > top(assembled.segments));
+test('assembled, every part stands exactly where the model has it, also after it has been apart', () => {
+    laptopParts(100, 1);
+    const parts = posed(0, 0);
+    for (const [name, { points }] of Object.entries(LAPTOP)) {
+        parts[name].moved.forEach((value, index) => assert.ok(Math.abs(value - points[index] / 1000) < 1e-9, `${name} has moved`));
+    }
 });
 
 test('a pose outside the range is held at its limit', () => {
-    assert.deepEqual(laptopLines(500, 7), laptopLines(135, 1));
-    assert.deepEqual(screenCorners(500, 7), screenCorners(135, 1));
+    const beyond = posed(500, 7);
+    laptopParts(0, 0);
+    assert.deepEqual(beyond, posed(135, 1));
+});
+
+test('taken apart, the layers stand over one another from the lid down to the screws', () => {
+    const apart = posed(106, 1);
+    const layers = ['lid__shell', 'deck__keys', 'deck__case', 'board__ram', 'board__pcb', 'board__battery', 'bottom__plate', 'bottom__screws'];
+    const heights = layers.map((name) => heightOf(apart, name));
+    assert.deepEqual(heights, [...heights].sort((a, b) => b - a));
+    // The gaps between the large layers are wide enough to look into.
+    const gap = (upper, lower) => heightOf(apart, upper) - box(apart[lower].moved)[1][1];
+    for (const pair of [['deck__case', 'board__pcb'], ['board__pcb', 'board__battery'], ['board__battery', 'bottom__plate']]) assert.ok(gap(...pair) > 0.4, `${pair}: ${gap(...pair)}`);
+});
+
+test('the parts leave in turn: the lid, the deck, the cooling, the screws and the plate they hold, what stands on the board, the battery', () => {
+    const order = ['lid__shell', 'lid__panel', 'deck__case', 'board__pipes', 'board__fan', 'bottom__screws', 'bottom__plate', 'board__ram2', 'board__ssd', 'board__cpu', 'board__battery', 'board__speakers'];
+    const starts = order.map((name) => PLAN[name].leaves[0]);
+    assert.deepEqual(starts, [...starts].sort((a, b) => a - b));
+    for (const [name, { leaves: [from, to] }] of Object.entries(PLAN)) assert.ok(from >= 0 && to <= 1 && to - from >= 0.2, `${name} is not given time to leave`);
+
+    const half = posed(106, 0.46);
+    const whole = posed(106, 0);
+    assert.ok(heightOf(half, 'deck__case') > heightOf(whole, 'deck__case') + 1);
+    assert.equal(heightOf(half, 'bottom__plate'), heightOf(whole, 'bottom__plate'));
+});
+
+test('no part passes through its neighbour on the way', () => {
+    const start = posed(106, 0);
+    const pairs = [['deck__keys', 'deck__case'], ['deck__case', 'board__pipes'], ['board__pipes', 'board__cpu'], ['board__impeller', 'board__fan'], ['board__cpu', 'board__pcb'],
+        ['board__ssd', 'board__pcb'], ['board__pcb', 'board__battery'], ['board__battery', 'bottom__plate'], ['board__speakers', 'bottom__plate'], ['bottom__plate', 'bottom__screws']];
+    for (let explode = 0; explode <= 1; explode += 0.02) {
+        const now = posed(106, explode);
+        const gone = (name) => heightOf(now, name) - heightOf(start, name);
+        for (const [upper, lower] of pairs) assert.ok(gone(upper) >= gone(lower) - 1e-9, `${upper} sinks into ${lower} at ${explode.toFixed(2)}`);
+    }
+});
+
+test('the inside is not drawn while the laptop is whole and is in full light once it is apart', () => {
+    const inside = Object.keys(LAPTOP).filter((name) => PLAN[name].whole === 0);
+    const whole = posed(106, 0);
+    const apart = posed(106, 1);
+    assert.ok(inside.includes('board__cpu') && inside.includes('board__battery') && inside.includes('lid__panel'));
+    for (const name of inside) assert.deepEqual([whole[name].alpha, apart[name].alpha], [0, PLAN[name].apart], name);
+});
+
+test('the fan turns in its own place while it leaves', () => {
+    const flat = (parts) => box(parts.board__impeller.moved).flatMap(([x, , z]) => [x, z]);
+    const [before, after] = [posed(106, 0), posed(106, 0.6)];
+    assert.notDeepEqual(before.board__impeller.moved.slice(0, 3), after.board__impeller.moved.slice(0, 3));
+    flat(before).forEach((edge, index) => assert.ok(Math.abs(edge - flat(after)[index]) < 0.03));
 });
 
 test('the front edge is the nearest: it is drawn larger and reported nearer than the hinge', () => {
-    const view = { yaw: 0, pitch: 0, size: 100, cx: 0, cy: 0 };
-    const [frontX, , frontDepth] = project([1, 0, 1], view);
-    const [hingeX, , hingeDepth] = project([1, 0, -1], view);
-    assert.ok(frontX > hingeX);
-    assert.ok(hingeDepth > frontDepth);
+    const see = projector({ yaw: 0, pitch: 0, size: 100, cx: 0, cy: 0 });
+    const spots = [];
+    see([1, 0, 1], 0, spots, 0);
+    see([1, 0, -1], 0, spots, 3);
+    assert.ok(spots[0] > spots[3]);
+    assert.ok(spots[5] > spots[2]);
 });
 
-test('the screen lies on the body when the lid is closed and stands when it is open', () => {
-    assert.ok(screenCorners(0).every(([, y]) => y === 0));
-    const [topLeft, topRight, bottomRight, bottomLeft] = screenCorners(90);
-    // Read as someone sitting at the laptop reads it: the top is the lid's free edge, left is left.
-    assert.ok(topLeft[1] > bottomLeft[1] + 1.5 && topRight[1] > bottomRight[1] + 1.5);
-    assert.ok(topLeft[0] < topRight[0] && bottomLeft[0] < bottomRight[0]);
-    assert.ok(Math.abs(topLeft[0] - bottomLeft[0]) < 1e-9 && Math.abs(topRight[0] - bottomRight[0]) < 1e-9);
-});
-
-test('the screen has a frame around it: the lid is larger on every side', () => {
-    const [screenTopLeft, , screenBottomRight] = screenCorners(90);
-    const [lidTopLeft, , lidBottomRight] = lidCorners(90);
-    assert.ok(lidTopLeft[0] < screenTopLeft[0] && lidTopLeft[1] > screenTopLeft[1]);
-    assert.ok(lidBottomRight[0] > screenBottomRight[0] && lidBottomRight[1] < screenBottomRight[1]);
-});
-
-test('the corners named are the corners of the screen the drawing shows, in any pose', () => {
-    for (const [open, explode] of [[0, 0], [104, 0], [104, 0.3], [135, 1]]) {
-        const ends = laptopLines(open, explode).segments.flatMap(({ a, b }) => [a, b]);
-        for (const corner of screenCorners(open, explode)) {
-            assert.ok(
-                ends.some((end) => end.every((value, axis) => Math.abs(value - corner[axis]) < 1e-9)),
-                `no line of the drawing ends at a screen corner with the lid at ${open} and the laptop ${explode} apart`,
-            );
-        }
-    }
-});
-
-const boxOf = (segments) => {
-    const ends = segments.flat();
-    return [Math.min, Math.max].map((pick) => [0, 1, 2].map((axis) => pick(...ends.map((end) => end[axis]))));
-};
-const minus = (a, b) => a.map((value, axis) => value - b[axis]);
-const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
-test('the drawing is the model: every layer the page takes apart has lines of its own', () => {
-    const layers = new Set(Object.keys(LAPTOP).map((name) => name.split('__')[0]));
-    assert.deepEqual([...layers].sort(), ['board', 'bottom', 'deck', 'lid']);
+test('the drawing is the model: every part has lines, a tone and a strength, and nothing else has', () => {
+    assert.deepEqual(Object.keys(PLAN).sort(), Object.keys(LAPTOP).sort());
     for (const [name, drawing] of Object.entries(LAPTOP)) {
-        assert.ok(drawing.edges.length > 0, name);
+        assert.ok(wireOf(drawing).length > 0, name);
         assert.ok(drawing.edges.every((index) => index >= 0 && index < drawing.points.length / 3), `${name} joins a point it does not have`);
+        assert.ok(['line', 'accent'].includes(PLAN[name].tone), name);
     }
 });
 
-test('every part of the model is given a tone and a strength, and nothing else is', () => {
-    assert.deepEqual(Object.keys(STYLE).sort(), Object.keys(LAPTOP).sort());
-    assert.ok(Object.values(STYLE).every(([tone]) => tone === 'line' || tone === 'accent'));
-});
-
-test('the lid and the screen named are those of the model: its inner face and the screen set into it', () => {
-    const [[lx0, ly0, lz0], [lx1, , lz1]] = boxOf(wireOf(LAPTOP.lid__shell));
-    const [[sx0, sy0, sz0], [sx1, , sz1]] = boxOf(wireOf(LAPTOP.lid__screen));
-    assert.deepEqual(lidCorners(0), [[lx0, ly0, lz1], [lx1, ly0, lz1], [lx1, ly0, lz0], [lx0, ly0, lz0]]);
-    assert.deepEqual(screenCorners(0), [[sx0, sy0, sz1], [sx1, sy0, sz1], [sx1, sy0, sz0], [sx0, sy0, sz0]]);
-});
-
-test('in any pose the screen lies on the lid\'s inner face, inside its frame', () => {
-    for (const [open, explode] of [[0, 0], [35, 0], [104, 0], [104, 0.6], [135, 1]]) {
-        const [topLeft, topRight, , bottomLeft] = lidCorners(open, explode);
-        const across = minus(topRight, topLeft);
-        const down = minus(bottomLeft, topLeft);
-        const normal = cross(across, down);
-        for (const corner of screenCorners(open, explode)) {
-            const offset = minus(corner, topLeft);
-            assert.ok(Math.abs(dot(offset, normal)) < 1e-9, `a screen corner off the lid's face with the lid at ${open}`);
-            const along = dot(offset, across) / dot(across, across);
-            const below = dot(offset, down) / dot(down, down);
-            assert.ok(along > 0 && along < 1 && below > 0 && below < 1, `a screen corner outside the lid with the lid at ${open}`);
-        }
+test('the laptop fills the room it is given and does not leave it', () => {
+    const room = { left: 700, top: 100, width: 600, height: 640 };
+    for (const stance of [{ open: 106, explode: 0, yaw: -0.5, pitch: 0.3 }, { open: 106, explode: 1, yaw: 0.5, pitch: 0.44 }, { open: 0, explode: 0, yaw: 0.46, pitch: 0.5 }]) {
+        const see = projector({ ...stance, ...fitIn(stance, room) });
+        const spots = [];
+        for (const { moved } of laptopParts(stance.open, stance.explode)) for (let index = 0; index < moved.length; index += 3) see(moved, index, spots, spots.length);
+        const [low, high] = box(spots);
+        const [width, height] = [high[0] - low[0], high[1] - low[1]];
+        assert.ok(low[0] >= 700 - 1e-6 && high[0] <= 1300 + 1e-6 && low[1] >= 100 - 1e-6 && high[1] <= 740 + 1e-6);
+        assert.ok(Math.abs(width - 600) < 1e-6 || Math.abs(height - 640) < 1e-6);
     }
 });
 
-test('the laptop stays a drawing a phone redraws on every scroll frame: at most fifteen hundred lines', () => {
-    const count = Object.values(LAPTOP).reduce((sum, drawing) => sum + drawing.edges.length / 2, 0);
-    assert.ok(count <= 1500, `${count} lines`);
-    assert.equal(laptopLines(104, 0.5).segments.length, count);
+test('the drawing stays cheap: at most twenty-five hundred lines, and sixteen hundred on a phone', () => {
+    const [all, plain] = [lines(laptopParts(106, 0.5)), lines(laptopParts(106, 0.5, true))];
+    assert.ok(all <= 2500, `${all} lines`);
+    assert.ok(plain <= 1600 && plain < all, `${plain} lines on a phone`);
 });
