@@ -48,7 +48,8 @@
 .product-card__link { color: inherit; }
 .product-card__link::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 14px; }
 .catalog-page .product-card__link:focus-visible { outline: none; }
-.product-card__link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* The ring stands inside the card: the card cuts off what is drawn beyond its edge, and a ring outside it was never seen. */
+.product-card__link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 /* The panel: from the right, the whole height; the whole width on a phone. */
 .cart-panel {

@@ -23,22 +23,38 @@ test('a row shows the smallest copy, else the photo itself, else nothing', () =>
     assert.equal(rowPhoto(undefined), null);
 });
 
+test('a row whose copy does not load shows the photo itself, and nothing once that has failed too', () => {
+    const copy = small.image_set[0].url;
+    assert.equal(rowPhoto(small, [copy]), small.image);
+    assert.equal(rowPhoto(small, [copy, small.image]), null);
+    assert.equal(rowPhoto(plain, [plain.image]), null);
+    // The address of a replaced photo is a new one, and is asked for.
+    assert.equal(rowPhoto({ ...small, image_set: [{ url: '/storage/small/480/t/products/1/a.webp', width: 480 }] }, [copy, small.image]), '/storage/small/480/t/products/1/a.webp');
+    const row = read('Components/RowPhoto.vue');
+    assert.match(row, /const src = computed\(\(\) => rowPhoto\(props\.item, failed\.value\)\);/);
+    assert.match(row, /<img v-if="src" [^>]*:src="src" [^>]*@error="failed = \[\.\.\.failed, src\]" \/>\s*<slot v-else \/>/);
+});
+
+test('a card whose copies do not load asks for the original, and says there is no photo only when that fails', () => {
+    const visual = read('Components/ProductVisual.vue');
+    assert.match(visual, /if \(photos\.value\) failedSet\.value = photos\.value;\s*else failed\.value = true;/);
+    assert.match(visual, /return set === failedSet\.value \? undefined : set;/);
+    assert.match(visual, /@error="photoFailed"/);
+    assert.equal(visual.match(/failed\.value = true/g).length, 1);
+});
+
 test('the photo of a card is asked for by its widths, with the original as the plain address', () => {
     const image = read('Components/ProductVisual.vue').match(/<img [^>]*>/)[0];
-    assert.match(image, /:sizes="PHOTO_SIZES\[view\]" :srcset="photoSet\(product\)" :src="product\.image"/);
+    assert.match(image, /:sizes="PHOTO_SIZES\[view\]" :srcset="photos" :src="product\.image"/);
     assert.deepEqual(Object.keys(PHOTO_SIZES), ['grid', 'list']);
     assert.match(read('Components/ProductCard.vue'), /<ProductVisual [^>]*:view="view"/);
 });
 
 test('only the large pictures of a product are drawn from the original', () => {
+    // A row, a line of the cart and the start page's window draw one component: the smallest copy first.
     const drawn = readdirSync(js, { recursive: true }).map((file) => String(file).replaceAll('\\', '/')).filter((file) => file.endsWith('.vue')).sort()
-        .flatMap((file) => [...read(file).matchAll(/<(?:img|CartPhoto) [^>]*?:src="([^"]+)"/g)].map((found) => `${file}: ${found[1]}`));
+        .flatMap((file) => [...read(file).matchAll(/<img [^>]*?:src="([^"]+)"/g)].map((found) => `${file}: ${found[1]}`));
     assert.deepEqual(drawn, [
-        // Handed the address by the rows below.
-        'Components/Cart/CartLines.vue: rowPhoto(row.line)',
-        'Components/Cart/CartPhoto.vue: src',
-        'Components/Cart/CartSearch.vue: rowPhoto(item)',
-        'Components/Home/KindWindow.vue: rowPhoto(product)',
         // The small copy under a main photo; the main photos, the first of which the head preloads by this address; the
         // thumbnails; the enlarged photo.
         'Components/ProductGallery.vue: underlayOf(image, index)',
@@ -46,8 +62,12 @@ test('only the large pictures of a product are drawn from the original', () => {
         'Components/ProductGallery.vue: thumbOf(image)',
         'Components/ProductGallery.vue: current.url',
         'Components/ProductVisual.vue: product.image',
-        'Components/StoreSearch.vue: rowPhoto(item)',
+        'Components/RowPhoto.vue: src',
     ]);
+    for (const [file, photo] of [['Cart/CartLines', '<CartPhoto :item="row.line" />'], ['Cart/CartSearch', '<CartPhoto :item="item" />'],
+        ['Cart/CartPhoto', '<RowPhoto :item="item" '], ['Home/KindWindow', '<RowPhoto :item="product" />'], ['StoreSearch', '<RowPhoto :item="item" ']]) {
+        assert.ok(read(`Components/${file}.vue`).includes(photo), file);
+    }
     // Photos fetched ahead for the start page's window are the ones the window shows.
     assert.match(read('Components/Home/FirstScreen.vue'), /photo\.src = rowPhoto\(product\);/);
 });
