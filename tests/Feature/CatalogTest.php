@@ -201,6 +201,46 @@ class CatalogTest extends TestCase
             ->where('products.data.1.price_from', true));
     }
 
+    public function test_the_product_page_offers_the_nearest_in_price_of_its_kind_that_can_be_bought(): void
+    {
+        $category = Category::query()->where('slug', 'laptops')->firstOrFail();
+        $under = Category::query()->create(['name' => 'Gaming laptops', 'slug' => 'gaming-laptops', 'parent_id' => $category->id, 'is_active' => true]);
+        $elsewhere = Category::query()->where('slug', 'ssd')->firstOrFail();
+        $priced = function (Category $kind, string $title, int $price, array $attributes = [], array $offer = []): Product {
+            $product = $this->product($kind, ['title' => $title, ...$attributes]);
+            $product->variants()->firstOrFail()->update(['price' => $price, ...$offer]);
+
+            return $product->refresh();
+        };
+        $shown = $priced($category, 'Shown', 1000);
+        $far = $priced($category, 'Far', 9000);
+        $dearer = $priced($category, 'Dearer', 1300);
+        $nearest = $priced($under, 'Nearest, in a kind under it', 950);
+        $cheaper = $priced($category, 'Cheaper', 800);
+        // The ordinary price decides, the cheapest offer first; the dearer offer of the same product does not bring it nearer.
+        $two = $priced($category, 'Two offers', 1000);
+        $two->variants()->create(['quantity' => 1, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'used', 'price' => 400, 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true]);
+        // None of these is on offer: another kind, taken off sale, without a price, without units, sold out and shown on purpose.
+        $priced($elsewhere, 'Another kind', 1000);
+        $priced($category, 'Off sale', 1000, ['is_active' => false]);
+        $priced($category, 'No price', 0);
+        $priced($category, 'No units', 1000, [], ['quantity' => 0]);
+        $priced($category, 'Sold out on show', 1000, ['show_sold_out' => true], ['quantity' => 0, 'stock_status' => 'out_of_stock']);
+
+        $this->get('/products/'.$shown->slug)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('more', 4)
+            ->where('more.0.id', $nearest->id)
+            ->where('more.1.id', $cheaper->id)
+            ->where('more.2.id', $dearer->id)
+            ->where('more.3.id', $two->id)
+            ->where('more.3.price', 400)
+            ->where('more.3.price_from', true)
+            ->where('more.0', fn ($card): bool => collect($card)->keys()->intersect(['quantity', 'purchase_price', 'supplier', 'stock_units', 'variants'])->isEmpty()));
+        // The dearest one is told its own neighbours, and a kind with one product has nothing more to offer.
+        $this->get('/products/'.$far->slug)->assertOk()->assertInertia(fn (Assert $page) => $page->where('more.0.id', $dearer->id));
+        $this->get('/products/'.$nearest->slug)->assertOk()->assertInertia(fn (Assert $page) => $page->has('more', 0));
+    }
+
     private function product(Category $category, array $attributes = []): Product
     {
         $brandName = $attributes['brand'] ?? 'Test brand';

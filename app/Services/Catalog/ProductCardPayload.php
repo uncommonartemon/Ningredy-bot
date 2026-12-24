@@ -18,6 +18,23 @@ class ProductCardPayload
     public const int SHOWN = 4;
 
     /**
+     * What a product is loaded with for a card that shows its cheapest offer.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function relations(): array
+    {
+        return [
+            'category:id,name,slug',
+            'category.translations:id,category_id,locale,name',
+            'brand:id,name,slug,aliases,country',
+            'attributes' => fn ($query) => $query->whereNull('product_variant_id')->with('definition.group'),
+            'variants' => fn ($query) => $query->offered()->with('attributes.definition.group')->cheapestFirst(),
+            'media' => fn ($query) => OfferPhotos::shown($query)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
+        ];
+    }
+
+    /**
      * The card of a product, showing the configuration given or, without one, the first the storefront offers. The
      * configurations loaded with the product are the ones the card speaks for - in the catalog those matching its
      * filters: the card says «from» when they have more than one price (decision of 2026-12-14), decided on ordinary

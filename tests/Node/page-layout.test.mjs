@@ -71,3 +71,44 @@ layout('the not-found page names every kind whole on a phone', ['app', 'account'
         assert.ok(name.textRight <= name.right + 1, `tile ${place}: the text ends at ${name.textRight}, its place at ${name.right}`);
     }
 });
+
+// In its longest state: the product is in the cart already.
+const card = (name, price, facts) => `<div class="product-card-link"><article class="product-card"><div class="product-card__media"></div><div class="product-card__body">
+    <div class="product-card__intro"><div class="product-card__meta"><p>Western Digital</p><span class="stock">Na dotaz</span></div><h2><a class="product-card__link">${name}</a></h2></div>
+    <ul class="product-card__specs">${facts.map(([label, value]) => (label ? `<li><span>${label}</span><strong>${value}</strong></li>` : '<li aria-hidden="true"></li>')).join('')}</ul>
+    <div class="product-card__bottom"><div class="product-card__price"><strong>${price}</strong></div><div class="cart-add cart-add--card cart-add--in"><button class="cart-add__button"><span>У кошику · 1</span><svg viewBox="0 0 20 20"></svg></button></div></div>
+</div></article></div>`;
+const FACTS = [['Послідовна швидкість читання', 'До 7 250 MB/s'], ['Послідовна швидкість запису', 'До 6 300 MB/s'], [null, null], ['Форм-фактор', 'M.2 2230, односторонній, з радіатором']];
+
+layout('cards stand in one, two, three or four columns, and neighbours line up (decision of 2026-12-24)', ['app', 'header', 'cart'], async (show, box) => {
+    for (const [width, columns] of [[360, 1], [690, 1], [700, 2], [1199, 2], [1200, 3], [1699, 3], [1700, 4], [1920, 4]]) {
+        await show(width, `<main class="catalog-page"><div class="products-grid">${card('SSD', '152 999 CZK', FACTS)}${card('Модуль пам’яті Patriot Viper Elite 5 Ultra RGB 64 GB DDR5-6400 (комплект 2 × 32 GB) 9DE00436 з радіатором', '900 CZK', FACTS)}${card('C', '1 CZK', FACTS)}${card('D', '1 CZK', FACTS)}</div></main>`);
+        const [first, second] = [await box('.product-card-link'), await box('.product-card-link:nth-child(2)')];
+        const inner = Math.min(width - (width <= 600 ? 32 : 48), 1460);
+        assert.equal(Math.round((inner + 18) / (first.width + 18)), columns, `${width}: a card is ${first.width}px wide`);
+        assert.ok(first.right <= width && second.right <= width, `${width}: a card is wider than the window`);
+        const [price, button] = [await box('.product-card__price'), await box('.cart-add__button')];
+        assert.ok(price.right <= button.left && button.height <= 48, `${width}: the price ends at ${price.right}, the button begins at ${button.left}`);
+        if (columns > 1) assert.equal((await box('h2')).height, (await box('.product-card-link:nth-child(2) h2')).height, `${width}: a short name keeps the room of two lines`);
+        else assert.ok(first.height <= 330, `${width}: a lying card is ${first.height}px high`);
+    }
+});
+
+layout('on a phone the names of a card\'s facts are read to the end, and a fact keeps its place beside an unknown one', ['app', 'header', 'cart'], async (show, box) => {
+    await show(360, `<main class="catalog-page"><div class="products-grid">${card('SSD', '900 CZK', FACTS)}</div></main>`);
+    for (const place of [1, 2]) {
+        const name = await box(`.product-card__specs li:nth-child(${place}) span`);
+        assert.ok(name.textRight <= name.right + 1, `fact ${place}: the text ends at ${name.textRight}, its place at ${name.right}`);
+    }
+    const [second, last] = [await box('.product-card__specs li:nth-child(2)'), await box('.product-card__specs li:nth-child(4)')];
+    assert.equal(last.left, second.left);
+});
+
+layout('a phone sets the name of a characteristic above its value, a wide window beside it', ['app', 'header', 'product'], async (show, box) => {
+    for (const [width, above] of [[360, true], [480, true], [768, false], [1440, false]]) {
+        await show(width, `<main class="catalog-page product-show"><dl class="product-show__specs"><div><dt>Максимальна тактова частота</dt><dd>4,5 GHz</dd></div></dl></main>`);
+        const [name, value] = [await box('dt'), await box('dd')];
+        assert.equal(value.left === name.left, above, `${width}: the name begins at ${name.left}, the value at ${value.left}`);
+        if (above) assert.ok(name.height < 30, `${width}: the name takes ${name.height}px`);
+    }
+});
