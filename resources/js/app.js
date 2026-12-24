@@ -8,6 +8,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { BRAND } from './brand';
 import { startCart } from './cart';
+import { startHoverIntent } from './hoverIntent';
 import { navigationVisitOptions } from './navigationTransitions';
 import { configureCatalogLocales } from './i18n';
 
@@ -18,6 +19,7 @@ createInertiaApp({
     setup({ el, App, props, plugin }) {
         configureCatalogLocales(props.initialPage?.props?.catalogLocales);
         startCart(props.initialPage);
+        startHoverIntent();
         createApp({ render: () => h(App, props) }).use(plugin).mount(el);
     },
     progress: {
