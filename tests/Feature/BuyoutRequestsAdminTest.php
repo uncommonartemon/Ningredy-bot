@@ -128,6 +128,22 @@ class BuyoutRequestsAdminTest extends TestCase
             ->assertSee('href="mailto:victim%3Fbcc%3Devil%2540evil.test%26body%3Dhello@x.test"', false)->assertDontSee('mailto:victim?', false);
     }
 
+    public function test_the_list_and_the_page_show_what_was_said_further(): void
+    {
+        $request = $this->request(['quantity' => 12, 'reply' => 'call', 'phone' => '+420 777 000 111', 'city' => 'Brno',
+            'details' => ['age' => '3_5', 'extras' => ['charger', 'box'], 'accounts' => 'no', 'specs' => 'Core i5, 16 GB']]);
+
+        Livewire::test(ListBuyoutRequests::class)->assertSee('Ноутбук · 12 шт. · 3–5 лет · Зарядка, Коробка')->assertSee('Ещё не вышел')->assertSee('Brno · Позвонить');
+        $page = Livewire::test(ViewBuyoutRequest::class, ['record' => $request->id]);
+        foreach (['12 шт.', '3–5 лет', 'Зарядка, Коробка', 'Ещё не вышел', 'Core i5, 16 GB', 'Позвонить'] as $said) {
+            $page->assertSee($said);
+        }
+        // A request that says none of it, as every one before these fields.
+        $plain = $this->request();
+        Livewire::test(ViewBuyoutRequest::class, ['record' => $plain->id])->assertSee('1 шт.')->assertSee('не указано');
+        Livewire::test(ListBuyoutRequests::class)->assertCanSeeTableRecords([$plain]);
+    }
+
     public function test_the_pictures_are_given_to_a_signed_in_admin_only(): void
     {
         $request = $this->request(['photos' => [$this->picture()]]);
@@ -215,14 +231,32 @@ class BuyoutRequestsAdminTest extends TestCase
         Livewire::test(BuyoutSettingsPage::class)->assertSee('BUYOUT_HOST');
     }
 
+    public function test_the_terms_are_set_on_the_page_of_settings_and_a_wrong_one_saves_nothing(): void
+    {
+        $page = Livewire::test(BuyoutSettingsPage::class)->fillForm(['legal_name' => 'Jan Test', 'email' => 'vykup@example.com', 'reply_hours' => 24, 'offer_days' => 14,
+            'postage' => 'refund', 'return_cost' => 'shop', 'payout' => ['transfer'], 'payout_days' => 3, 'kinds_off' => ['monitor'], 'whatsapp' => '+420 777 000 111', 'telegram' => '@vykup_test',
+            'examples' => [['model' => 'Dell 5420', 'price' => 5400]]])->call('save')->assertHasNoFormErrors()->assertNotified('Настройки сохранены');
+        $site = BuyoutSite::get();
+        $this->assertSame([24, 14, 'refund', 'shop', ['transfer'], 3, ['monitor'], '+420 777 000 111', 'vykup_test', [['model' => 'Dell 5420', 'price' => 5400]]],
+            [$site['reply_hours'], $site['offer_days'], $site['postage'], $site['return_cost'], $site['payout'], $site['payout_days'], $site['kinds_off'], $site['whatsapp'], $site['telegram'], $site['examples']]);
+
+        $page->fillForm(['reply_hours' => 500])->call('save')->assertHasFormErrors(['reply_hours']);
+        $page->fillForm(['reply_hours' => 48, 'whatsapp' => '777 000 111'])->call('save')->assertNotified('Не сохранено');
+        $this->assertSame($site, BuyoutSite::get());
+
+        $page->fillForm(['whatsapp' => '', 'reply_hours' => null, 'postage' => null, 'payout' => [], 'examples' => []])->call('save')->assertHasNoFormErrors();
+        $this->assertSame([null, null, null, [], []], array_values(array_intersect_key(BuyoutSite::get(), array_flip(['whatsapp', 'reply_hours', 'postage', 'payout', 'examples']))));
+    }
+
     public function test_the_chat_reads_requests_answers_them_and_deletes_them_after_a_confirmation(): void
     {
-        $request = $this->request(['photos' => [$this->picture()]]);
+        $request = $this->request(['photos' => [$this->picture()], 'quantity' => 3, 'reply' => 'email', 'details' => ['age' => '1_3', 'accounts' => 'yes']]);
         $operator = app(DatabaseOperatorService::class);
         $where = ['filters' => [['column' => 'number', 'operator' => '=', 'value' => 'V-000001']]];
 
         $row = $operator->query('buyout_requests', $where)['rows'][0];
         $this->assertSame('Lenovo ThinkPad T14', $row['model']);
+        $this->assertSame([3, 'email', ['age' => '1_3', 'accounts' => 'yes']], [$row['quantity'], $row['reply'], $row['details']]);
         // What the chat reads goes to the AI provider: who offers it is opened in the admin only.
         $this->assertSame([], array_intersect(['name', 'phone', 'email', 'photos'], array_keys($row)));
         $this->assertStringNotContainsString('eva@example.com', (string) json_encode($operator->query('buyout_requests', []), JSON_UNESCAPED_UNICODE));
@@ -235,7 +269,8 @@ class BuyoutRequestsAdminTest extends TestCase
 
         foreach ([['action' => 'create', 'table' => 'buyout_requests', 'values' => ['status' => 'new']],
             ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['email' => 'other@example.com']],
-            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'lost']]] as $refused) {
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['status' => 'lost']],
+            ['action' => 'update', 'table' => 'buyout_requests', 'selection' => $where, 'values' => ['quantity' => 5]]] as $refused) {
             try {
                 $operator->prepare([$refused]);
                 $this->fail('Taken: '.json_encode($refused));
@@ -254,7 +289,7 @@ class BuyoutRequestsAdminTest extends TestCase
     {
         $update = TelegramUpdate::create(['update_id' => 1, 'telegram_user_id' => '1', 'chat_id' => '1', 'text' => 'выкуп', 'payload' => [], 'status' => 'processing']);
         $agent = new ServerAssistantAgent($update);
-        foreach (['buyout_requests', 'ManageBuyoutSite', ...BuyoutRequest::STATUSES] as $word) {
+        foreach (['buyout_requests', 'ManageBuyoutSite', '`quantity`', '`details`', '`reply`', ...BuyoutRequest::STATUSES] as $word) {
             $this->assertStringContainsString($word, (string) $agent->instructions());
         }
         // What the shop sells and what it buys are told apart by one instruction: neither side's words are lost beside the other's.
@@ -269,6 +304,24 @@ class BuyoutRequestsAdminTest extends TestCase
         $this->assertTrue($answer['ok']);
         $this->assertTrue($answer['form_open'] ?? $answer['result']['form_open'] ?? false);
         $this->assertSame('Jan Test', BuyoutSite::get()['legal_name']);
+    }
+
+    public function test_the_chat_sets_a_term_and_takes_it_back(): void
+    {
+        $ask = function (int $message, array $fields): array {
+            $update = TelegramUpdate::create(['update_id' => $message, 'telegram_user_id' => '1', 'chat_id' => '1', 'text' => 'условия', 'payload' => [], 'status' => 'processing']);
+
+            return json_decode((string) (new ManageBuyoutSite($update))->handle(new Request(['action' => 'set', 'fields' => $fields])), true);
+        };
+        $this->assertTrue($ask(1, ['reply_hours' => 24, 'postage' => 'shop', 'payout' => ['transfer'], 'examples' => [['model' => 'Dell 5420', 'price' => 5400]]])['ok']);
+        $this->assertSame([24, 'shop', ['transfer']], [BuyoutSite::get()['reply_hours'], BuyoutSite::get()['postage'], BuyoutSite::get()['payout']]);
+
+        $this->assertFalse($ask(2, ['reply_hours' => 48, 'offer_days' => 500])['ok']);
+        $this->assertSame(24, BuyoutSite::get()['reply_hours']);
+
+        // A number and a choice have no empty value in the tool's schema.
+        $this->assertTrue($ask(3, ['reply_hours' => 0, 'postage' => 'none', 'payout' => [], 'examples' => []])['ok']);
+        $this->assertSame([null, null, [], []], [BuyoutSite::get()['reply_hours'], BuyoutSite::get()['postage'], BuyoutSite::get()['payout'], BuyoutSite::get()['examples']]);
     }
 
     /** @param  array<string, mixed>  $change */

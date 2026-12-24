@@ -3,7 +3,8 @@
 /**
  * Every text of the buyout page in Czech, its first language (decision of 2026-12-23). The same keys stand in lang/uk and
  * lang/en. Nothing here promises what the shop has not said: how fast an answer comes, who pays the postage and how the
- * money is paid come with the offer. A key ending in `_post` replaces its twin while nobody can come in person.
+ * money is paid stand in `terms`, one sentence for each value of a setting, said only when it is set (BuyoutTerms).
+ * A key ending in `_post` replaces its twin while nobody can come in person.
  * One-letter words are followed by a hard space, so that none is left alone at the end of a line.
  */
 return [
@@ -28,6 +29,7 @@ return [
         'title' => 'Co vykupujeme',
         'text' => 'Věci, které vám doma leží v šuplíku nebo na skříni. Vyberte, co máte, a my se na to podíváme.',
         'faulty' => 'Prasklý displej, slabá baterie, nejde zapnout? Nabídněte nám i techniku s vadou.',
+        'off' => 'dočasně nevykupujeme',
         'items' => [
             'notebook' => 'Notebooky',
             'phone' => 'Telefony',
@@ -47,6 +49,7 @@ return [
             'offer' => [
                 'title' => 'My si to prohlédneme',
                 'text' => 'Každou nabídku procházíme jednotlivě. Když budeme mít zájem, pošleme vám podle popisu a fotek cenu.',
+                'before' => 'Dokud se nedomluvíme na ceně, nic neposíláte.',
             ],
             'handover' => [
                 'title' => 'Zabalíte a pošlete',
@@ -54,10 +57,39 @@ return [
                 'text_post' => 'Když vám cena vyhovuje, techniku zabalíte a pošlete poštou.',
             ],
             'payment' => [
-                'title' => 'Balík dorazí k nám',
-                'text' => 'Jak dostanete peníze a kdo platí poštovné, to všechno najdete přímo v naší odpovědi s cenou.',
+                'title' => 'Zkontrolujeme a zaplatíme',
+                'text' => 'Techniku si vyzkoušíme a porovnáme s tím, co jste napsali. Když to sedí, platí domluvená cena.',
+                'differs' => 'Když najdeme něco, co v popisu nebylo, navrhneme novou cenu. Bez vašeho souhlasu nic nekoupíme.',
             ],
         ],
+    ],
+    'terms' => [
+        'reply' => 'Odpovíme do :count hodiny, počítáme jen pracovní dny.|Odpovíme do :count hodin, počítáme jen pracovní dny.|Odpovíme do :count hodin, počítáme jen pracovní dny.',
+        'offer' => 'Cena, kterou vám pošleme, platí :count den.|Cena, kterou vám pošleme, platí :count dny.|Cena, kterou vám pošleme, platí :count dní.',
+        'postage' => [
+            'seller' => 'Poštovné k nám platíte vy.',
+            'shop' => 'Poštovné k nám platíme my.',
+            'refund' => 'Poštovné k nám zaplatíte vy a po výkupu vám ho vrátíme.',
+        ],
+        'return' => [
+            'shop' => 'Když se po kontrole nedohodneme, pošleme vám techniku zpátky a poštovné zaplatíme my.',
+            'seller' => 'Když se po kontrole nedohodneme, pošleme vám techniku zpátky a poštovné zaplatíte vy.',
+        ],
+        'payout' => [
+            'cash' => 'Platíme hotově při osobním předání.',
+            'transfer' => 'Platíme převodem na účet.',
+            'both' => 'Platíme hotově při osobním předání, nebo převodem na účet.',
+        ],
+        'payout_days' => 'Peníze vyplatíme do :count pracovního dne po kontrole.|Peníze vyplatíme do :count pracovních dnů po kontrole.|Peníze vyplatíme do :count pracovních dnů po kontrole.',
+        'left' => [
+            'both' => 'Jak dostanete peníze a kdo platí poštovné, najdete v naší odpovědi s cenou.',
+            'payout' => 'Jak dostanete peníze, najdete v naší odpovědi s cenou.',
+            'postage' => 'Kdo platí poštovné, najdete v naší odpovědi s cenou.',
+        ],
+    ],
+    'paid' => [
+        'title' => 'Kolik jsme zaplatili',
+        'text' => 'Skutečné výkupy. U vaší techniky rozhodne její stav a výbava.',
     ],
     'map' => [
         'title' => 'Z kteréhokoli kouta Česka',
@@ -82,6 +114,54 @@ return [
         ],
         'model' => 'Značka a model',
         'model_hint' => 'Jak to znáte vy. Často to stojí na spodní straně.',
+        'model_help' => [
+            'title' => 'Neznáte model?',
+            'lines' => [
+                'notebook' => 'Notebook: štítek zespodu. Ve Windows Nastavení > Systém > O systému, nebo stiskněte Win + R a napište msinfo32.',
+                'mac' => 'Mac: nabídka Apple v rohu obrazovky > O tomto Macu.',
+                'phone' => 'Telefon a tablet: Nastavení > Informace o telefonu nebo tabletu, u iPhonu a iPadu Nastavení > Obecné > Informace.',
+                'computer' => 'Počítač: štítek na skříni. Ve Windows Nastavení > Systém > O systému, nebo stiskněte Win + R a napište msinfo32.',
+                'monitor' => 'Monitor: štítek na zadní straně.',
+                'component' => 'Díl: potisk nebo nálepka přímo na něm.',
+            ],
+            'photo' => 'Stačí i fotka štítku nebo snímek obrazovky s parametry. Přidejte je k fotkám a do pole napište, co víte.',
+        ],
+        'specs' => 'Parametry',
+        'specs_hint' => 'Co víte, zbytek dohledáme.',
+        'specs_examples' => [
+            'notebook' => 'např. Core i5, 16 GB RAM, SSD 512 GB',
+            'phone' => 'např. 128 GB, černý',
+            'tablet' => 'např. 64 GB, Wi-Fi',
+            'computer' => 'např. Ryzen 5, 16 GB RAM, SSD 1 TB',
+            'monitor' => 'např. 27 palců, 2560 × 1440',
+            'component' => 'např. DDR4, 2 × 8 GB, 3200 MHz',
+            'other' => 'co o té věci víte',
+        ],
+        'quantity' => 'Počet kusů',
+        'quantity_hint' => 'Firma nebo škola? Napište celkový počet a modely vypište do popisu.',
+        'more' => 'Pár podrobností',
+        'more_hint' => 'Nemusíte je vyplňovat. S nimi ale cenu určíme přesněji.',
+        'age' => 'Jak je to staré',
+        'ages' => [
+            'under_1' => 'Méně než rok',
+            '1_3' => '1 až 3 roky',
+            '3_5' => '3 až 5 let',
+            'over_5' => 'Víc než 5 let',
+            'unknown' => 'Nevím',
+        ],
+        'extras' => 'Co k tomu máte',
+        'extras_names' => [
+            'charger' => 'Nabíječka',
+            'box' => 'Původní krabice',
+            'receipt' => 'Doklad o koupi',
+        ],
+        'accounts' => 'Jste odhlášení z účtů?',
+        'accounts_hint' => 'Z iCloudu nebo Googlu, bez hesla a zámku. Týká se notebooku, telefonu, tabletu a počítače.',
+        'accounts_names' => [
+            'yes' => 'Ano',
+            'no' => 'Zatím ne',
+            'unknown' => 'Nevím',
+        ],
         'condition' => 'V jakém je stavu',
         'conditions' => [
             'works' => 'Funguje',
@@ -99,6 +179,7 @@ return [
         'photos_add' => 'Vyberte fotky',
         'photos_drop' => 'nebo je sem přetáhněte',
         'photos_hint' => 'Nejvýš 6 fotek ve formátu JPEG, PNG nebo WebP, každá do 8 MB.',
+        'photos_tips' => 'Nejvíc nám pomůže celá věc, štítek s modelem, zapnutá obrazovka a závady zblízka.',
         'photos_again' => 'Fotky prosím vyberte znovu, prohlížeč si je nepamatuje.',
         'photos_remove' => 'Odebrat fotku {number}',
         'price' => 'Vaše představa o ceně',
@@ -116,6 +197,12 @@ return [
         'phone' => 'Telefon',
         'email' => 'E-mail',
         'city' => 'Město nebo obec',
+        'reply' => 'Jak se vám máme ozvat',
+        'replies' => [
+            'call' => 'Zavolejte',
+            'message' => 'Napište zprávu',
+            'email' => 'Pošlete e-mail',
+        ],
         'website' => 'Toto pole nevyplňujte',
         'privacy' => 'Údaje použijeme jen k vyřízení vaší nabídky.',
         'privacy_link' => 'Jak s nimi zacházíme',
@@ -131,14 +218,45 @@ return [
         'stamp' => 'Doručeno',
         'ring' => 'výkup techniky • celé Česko •',
     ],
+    'talk' => [
+        'title' => 'Chcete se nejdřív zeptat?',
+        'services' => 'Když nám napíšete přes některou z odkazovaných aplikací, zpracovává zprávu i její provozovatel podle svých pravidel.',
+    ],
+    'prepare' => [
+        'title' => 'Než techniku pošlete',
+        'text' => 'Seznam se řídí tím, co vyberete ve formuláři.',
+        'items' => [
+            'backup' => ['title' => 'Zálohujte si data', 'text' => 'Fotky, kontakty a dokumenty. Z techniky, kterou nám předáte, už je nedostanete.'],
+            'accounts' => ['title' => 'Odhlaste se z účtů', 'text' => 'Z iCloudu, Googlu i Microsoftu. Techniku zamčenou na cizí účet nejde znovu nastavit.'],
+            'reset' => ['title' => 'Obnovte tovární nastavení', 'text' => 'Smažou se tím vaše data i hesla. Když se technika nezapne, napište nám to předem.'],
+            'cards' => ['title' => 'Vyndejte SIM a paměťovou kartu', 'text' => 'Snadno se na ně zapomene.'],
+            'battery' => ['title' => 'Nafouklou baterii neposílejte', 'text' => 'Do balíku nepatří. Napište nám a domluvíme se, co s ní.'],
+            'pack' => ['title' => 'Zabalte ji napevno', 'text' => 'V krabici se nesmí nic hýbat. Obrazovku a všechno křehké chraňte kartonem.'],
+            'photo' => ['title' => 'Vyfoťte techniku i balík', 'text' => 'Ze všech stran, než ho předáte. Kdyby se cestou něco stalo, bude to vidět.'],
+        ],
+    ],
+    'ask' => [
+        'title' => 'Na co se lidé ptají',
+        'items' => [
+            'broken' => ['q' => 'Berete i rozbitou nebo starou techniku?', 'a' => 'Klidně ji nabídněte. I notebook, který se nespustí, může posloužit na díly. Napište, co nefunguje, ať víme, s čím počítat.'],
+            'price' => ['q' => 'Jak stanovíte cenu?', 'a' => 'Ručně. Nabídku si přečte člověk, prohlédne fotky a podle stavu, stáří a výbavy navrhne cenu. Konečná je po kontrole, až techniku uvidíme.'],
+            'charger' => ['q' => 'Potřebuji nabíječku a krabici?', 'a' => 'Nepotřebujete. Napište jen, co chybí, a my s tím v ceně budeme počítat.'],
+            'data' => ['q' => 'Co bude s mými daty?', 'a' => 'Zálohujte si je a před předáním techniku obnovte do továrního nastavení. Když to nejde, třeba proto, že se nezapne, napište nám to předem.'],
+            'packing' => ['q' => 'Jak techniku zabalit?', 'a' => 'Do pevné krabice, ze všech stran obalenou něčím měkkým. Když krabicí zatřesete, nesmí se uvnitř nic pohnout. Staré štítky z krabice strhněte.'],
+            'payment' => ['q' => 'Jak dostanu peníze?'],
+            'disagree' => ['q' => 'Co když se mi cena nebude líbit?', 'a' => 'Napište nám, že ji nechcete, a tím to končí. Když cenu změníme až po kontrole, zase rozhodujete vy: bez vašeho souhlasu nic nekoupíme.'],
+            'firms' => ['q' => 'Můžu nabídnout víc kusů, třeba z firmy nebo školy?', 'a' => 'Můžete. Do formuláře napište celkový počet a do popisu vypište modely a kolik jich je.'],
+            'identity' => ['q' => 'Proč je při výkupu potřeba doklad totožnosti?', 'a' => 'Ukládá nám to zákon. Kdo v Česku vykupuje použité zboží jako podnikatel, musí si před uzavřením smlouvy zapsat, kdo mu ho prodává. V tomto formuláři doklad nechceme.'],
+        ],
+    ],
     'privacy' => [
         'title' => 'Co se děje s vašimi údaji',
         'who' => 'Vaše údaje zpracovává:',
         'who_unknown' => 'Kdo údaje zpracovává, tu uvedeme dřív, než formulář otevřeme.',
-        'what' => 'Z formuláře si bereme jen to, co do něj napíšete, a fotky, které přiložíte. Slouží k tomu, abychom nabídku posoudili, odpověděli vám a případně od vás techniku koupili.',
+        'what' => 'Z formuláře si bereme jen to, co do něj napíšete nebo v něm vyberete, a fotky, které přiložíte. Slouží k tomu, abychom nabídku posoudili, odpověděli vám a případně od vás techniku koupili.',
         'photos' => 'Z fotek před uložením odstraníme údaje, které k nim přidal telefon nebo fotoaparát, například místo a čas pořízení.',
         'kept' => 'Nabídku, kterou odmítneme nebo která zůstane bez pohybu, smažeme i s fotkami dvanáct měsíců od poslední změny. Pokud od vás techniku koupíme, nabídka se automaticky nesmaže. V záložních kopiích, které si děláme pro případ poruchy, mohou údaje i fotky zůstat déle.',
-        'services' => 'Při vyřizování používáme i cizí služby pro zasílání zpráv a umělou inteligenci. Popis nabídky a obec se k nim dostat mohou, jméno, telefon a e-mail z formuláře jim nepředáváme.',
+        'services' => 'Při vyřizování používáme i cizí služby pro zasílání zpráv a umělou inteligenci. Popis nabídky, parametry, stáří, příslušenství, počet kusů, odpověď o účtech, přání, jak se vám ozvat, a obec se k nim dostat mohou, jméno, telefon a e-mail z formuláře jim nepředáváme.',
         'machines' => 'Kvůli ochraně před roboty počítáme odeslané formuláře podle IP adresy, nejdéle jeden den.',
         'cookies' => 'Stránka neukládá cookies a nic nenačítá z cizích serverů.',
         'rights' => 'Můžete se nás zeptat, co o vás máme, nechat to opravit nebo smazat:',
@@ -161,6 +279,10 @@ return [
     ],
     'errors' => [
         'kind' => 'Vyberte, co prodáváte.',
+        'kind_off' => 'Tohle teď dočasně nevykupujeme. Vyberte prosím něco jiného.',
+        'quantity' => 'Počet kusů napište jako číslo od 1 do 999.',
+        'specs_long' => 'Parametry se musí vejít do 200 znaků. Zbytek napište do popisu.',
+        'choice' => 'Vyberte prosím jednu z nabízených možností.',
         'model' => 'Napište značku a model.',
         'model_long' => 'Značka a model se musí vejít do 160 znaků.',
         'condition' => 'Vyberte, v jakém je technika stavu.',
@@ -171,6 +293,8 @@ return [
         'name' => 'Napište, jak se jmenujete.',
         'name_long' => 'Jméno se musí vejít do 120 znaků.',
         'contact' => 'Nechte nám telefonní číslo nebo e-mail, ať vám můžeme odpovědět.',
+        'reply_phone' => 'Abychom vám mohli zavolat nebo napsat zprávu, potřebujeme telefonní číslo.',
+        'reply_email' => 'Abychom vám mohli poslat e-mail, potřebujeme e-mailovou adresu.',
         'phone' => 'Tohle nevypadá jako telefonní číslo. Zkontrolujte ho prosím.',
         'email' => 'Tohle nevypadá jako e-mailová adresa. Zkontrolujte ji prosím.',
         'city_long' => 'Název obce se musí vejít do 120 znaků.',

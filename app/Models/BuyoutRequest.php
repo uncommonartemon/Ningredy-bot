@@ -38,17 +38,34 @@ class BuyoutRequest extends Model
 
     public const string PERSON = 'person';
 
+    /** What a valuation asks further, all of it optional: kept together in `details` under these names. @var list<string> */
+    public const array AGES = ['under_1', '1_3', '3_5', 'over_5', 'unknown'];
+
+    /** @var list<string> */
+    public const array EXTRAS = ['charger', 'box', 'receipt'];
+
+    /** Whether the person signed out and took the lock off: `no` and `unknown` are asked about before the thing is sent. @var list<string> */
+    public const array ACCOUNTS = ['yes', 'no', 'unknown'];
+
+    /** The kinds that can be locked to somebody's account. @var list<string> */
+    public const array KINDS_WITH_ACCOUNTS = ['notebook', 'phone', 'tablet', 'computer'];
+
+    /** How the person wants the answer. @var list<string> */
+    public const array REPLIES = ['call', 'message', 'email'];
+
+    public const int MOST_PIECES = 999;
+
     /** A request that came to nothing is kept this long after its last change; the page's privacy text says the same. */
     public const int KEPT_MONTHS = 12;
 
-    protected $fillable = ['status', 'lang', 'kind', 'model', 'condition', 'description', 'price', 'handover', 'name', 'phone',
-        'email', 'city', 'photos', 'offer_price', 'note'];
+    protected $fillable = ['status', 'lang', 'kind', 'model', 'condition', 'description', 'price', 'quantity', 'details', 'handover', 'name', 'phone',
+        'email', 'reply', 'city', 'photos', 'offer_price', 'note'];
 
-    protected $attributes = ['status' => self::NEW, 'lang' => 'cs'];
+    protected $attributes = ['status' => self::NEW, 'lang' => 'cs', 'quantity' => 1];
 
     protected function casts(): array
     {
-        return ['photos' => 'array', 'price' => 'integer', 'offer_price' => 'float'];
+        return ['photos' => 'array', 'details' => 'array', 'price' => 'integer', 'quantity' => 'integer', 'offer_price' => 'float'];
     }
 
     protected static function booted(): void

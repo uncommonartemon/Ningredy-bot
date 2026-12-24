@@ -2,6 +2,7 @@
    The server checks everything again and says the same words (App\Services\Buyout\BuyoutForm). */
 import { line } from './line.js';
 import { crowns } from './price.js';
+import { follow } from './kind.js';
 
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -14,7 +15,8 @@ if (form) start(); else if ($('[data-sent]')) line.sign();
 function start() {
   const T = JSON.parse($('#page-data').textContent); // {errors, form}: the texts the script says
   const preview = $('[data-preview]') !== null; // the admin's look at the page: the form is seen and sends nothing
-  $$('[data-kind]').forEach((a) => a.addEventListener('click', () => { const r = $(`[name=kind][value=${a.dataset.kind}]`); r.checked = true; clear('kind'); }));
+  $$('[data-kind]').forEach((a) => a.addEventListener('click', () => { const r = $(`[name=kind][value=${a.dataset.kind}]`); r.checked = true; clear('kind'); follow(T.form.specs_examples); }));
+  $$('[name=kind]', form).forEach((r) => r.addEventListener('change', () => follow(T.form.specs_examples))); follow(T.form.specs_examples);
   form.noValidate = true;
 
   const MAX = +$('#photos').dataset.most, BIG = 8 * 1024 * 1024, KINDS = ['image/jpeg', 'image/png', 'image/webp'];
@@ -31,8 +33,12 @@ function start() {
     const first = $('.bad', form); if (first) { const f = $('input,textarea', first); f.focus({ preventScroll: true }); go(first); } else { alertBox.focus({ preventScroll: true }); go(alertBox); } };
   const check = () => { const v = new FormData(form), e = {}, has = (k) => String(v.get(k) || '').trim();
     if (!v.get('kind')) e.kind = T.errors.kind; if (!has('model')) e.model = T.errors.model; if (has('price') && !/^\d+$/.test(crowns(has('price')))) e.price = T.errors.price; if (!v.get('condition')) e.condition = T.errors.condition; if (!v.get('handover')) e.handover = T.errors.handover;
-    if (!has('name')) e.name = T.errors.name; if (!has('phone') && !has('email')) e.phone = T.errors.contact; if (has('email') && !/^\S+@\S+\.\S+$/.test(has('email'))) e.email = T.errors.email; return e; };
-  form.addEventListener('input', (ev) => { const h = ev.target.closest('[data-field]'); if (!h || h.dataset.field === 'photos') return; clear(h.dataset.field); if (h.dataset.field === 'email') { const p = $('#e-phone'); if (p.textContent === T.errors.contact) clear('phone'); } });
+    if (has('quantity') && !/^0*[1-9]\d*$/.test(has('quantity'))) e.quantity = T.errors.quantity;
+    if (!has('name')) e.name = T.errors.name; const reply = v.get('reply');
+    if ((reply === 'call' || reply === 'message') && !has('phone')) e.phone = T.errors.reply_phone; else if (reply === 'email' && !has('email')) e.email = T.errors.reply_email; else if (!has('phone') && !has('email')) e.phone = T.errors.contact;
+    if (has('email') && !/^\S+@\S+\.\S+$/.test(has('email'))) e.email = T.errors.email; return e; };
+  form.addEventListener('input', (ev) => { const h = ev.target.closest('[data-field]'); if (!h || h.dataset.field === 'photos') return; clear(h.dataset.field); if (h.dataset.field === 'email') { const p = $('#e-phone'); if (p.textContent === T.errors.contact) clear('phone'); }
+    if (h.dataset.field === 'reply') { if ($('#e-phone').textContent === T.errors.reply_phone) clear('phone'); if ($('#e-email').textContent === T.errors.reply_email) clear('email'); } }); // another way to answer needs another contact
 
   /* pictures: made smaller here when the browser can, shown on small canvases (no blob: addresses: the page's policy does not allow them) */
   const smaller = async (file) => { if (!window.createImageBitmap) return { file }; let bitmap; try { bitmap = await createImageBitmap(file); } catch { return null; } // null: not a picture the browser can open
@@ -57,7 +63,7 @@ function start() {
       else if (answer.status === 413) show({ photos: [T.errors.photos_heavy] });
       else { say(answer.status === 429 ? json.message || T.errors.limited : T.form.failed); alertBox.focus({ preventScroll: true }); go(alertBox); }
     } catch { say(T.form.failed); alertBox.focus({ preventScroll: true }); go(alertBox); } finally { working(false); } });
-  $('.again').addEventListener('click', (ev) => { ev.preventDefault(); ['model', 'description', 'price'].forEach((k) => { form[k].value = ''; }); $$('[name=kind],[name=condition]', form).forEach((r) => { r.checked = false; }); photos = []; list(); say(''); panel('form'); line.unsign(); go($('.cell-what', form)); $('[name=kind]', form).focus({ preventScroll: true }); });
+  $('.again').addEventListener('click', (ev) => { ev.preventDefault(); ['model', 'description', 'price', 'specs'].forEach((k) => { form[k].value = ''; }); form.quantity.value = '1'; $$('[name=kind],[name=condition],[name=age],[name=accounts],[name="extras[]"]', form).forEach((r) => { r.checked = false; }); follow(T.form.specs_examples); photos = []; list(); say(''); panel('form'); line.unsign(); go($('.cell-what', form)); $('[name=kind]', form).focus({ preventScroll: true }); });
 
   /* the page came back from a plain post with errors drawn by the server: the first of them is shown */
   const refused = $('.bad', form) || (alertBox.hidden ? null : alertBox); if (refused) go(refused);

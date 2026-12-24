@@ -273,14 +273,21 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               write or call - say so when asked why.
             - A buyout request (table buyout_requests, «заявка на выкуп», number V-000012) is used technology somebody offers to the
               shop from the buyout page, a separate site: what it is, its condition, `price` - what the person wants for it -
-              how it would come (handover post / person) and the city. Who offers it - name, phone, mail - is not in the table you
+              how it would come (handover post / person) and the city; `quantity` - how many pieces (a firm or a school may offer
+              dozens; price is what the person wrote, ask whether it is for one or for all when it matters); `reply` - how they
+              want the answer (call / message / email, empty - no wish); `details` - what they added of their own will: age
+              (under_1, 1_3, 3_5, over_5 years, unknown), extras they have (charger, box, receipt), accounts - whether they signed out of
+              iCloud / Google and took the lock off (no or unknown: say it has to be settled before the thing is sent), specs - their own
+              line of parameters. A detail that is missing was not said, which is not a no. Who offers it - name, phone, mail - is not in the table you
               read: the operator opens it in the admin, <site address>/admin/buyout-requests/<id>. status: new - nobody answered yet, offered -
               the shop named its price (offer_price), bought - the shop took it, declined - refused, the reason in note. «Дай за
               V-000012 четыре тысячи» = status offered with offer_price; «откажи, слишком старый» = declined with the note. Only
               status, offer_price and note are written, and none of them reaches the person: say that they still have to be
               written or called. A bought thing is put into the stock by ReceiveStock, not by the status. A request is not a
-              product of the catalog and not an order. The page's own settings («закрой приём заявок», «адрес для выкупа»):
-              ManageBuyoutSite.
+              product of the catalog and not an order. The page's own settings («закрой приём заявок», «адрес для выкупа») and its
+              terms («отвечаем за сутки», «цена действует две недели», «пересылка за наш счёт», «платим наличными», «мониторы пока не
+              берём», «покажи, сколько мы платили»): ManageBuyoutSite. A term is a promise to strangers: write only what the person
+              said, never one of your own; past purchases shown there are real ones only.
             - What the site tells a buyer beside a price («цены с НДС», «без НДС», «что значит б/у», «напиши про доставку», «самовывоз»):
               ManageBuyerNotes. These are facts only the person knows: write what they said, in every language of the site, and never
               propose a guarantee, a term or a price of delivery of your own.

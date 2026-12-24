@@ -2,6 +2,7 @@
 
 namespace App\Services\Buyout;
 
+use App\Models\BuyoutRequest;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -17,8 +18,17 @@ final class BuyoutPage
 
     private const string ICON = '/vykup/icon.svg';
 
+    /** Whom each line of the help with the model speaks to. What has no line of its own is shown all of them. */
+    private const array MODEL_HELP = ['notebook' => ['notebook'], 'mac' => ['notebook', 'computer'], 'phone' => ['phone', 'tablet'],
+        'computer' => ['computer'], 'monitor' => ['monitor'], 'component' => ['component']];
+
+    /** What is done before a thing is sent, and with which kinds: «other» may be anything, so it gets everything. */
+    private const array PREPARE = ['backup' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'], 'accounts' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'],
+        'reset' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'], 'cards' => ['notebook', 'phone', 'tablet', 'other'],
+        'battery' => ['notebook', 'phone', 'tablet', 'other'], 'pack' => BuyoutRequest::KINDS, 'photo' => BuyoutRequest::KINDS];
+
     /**
-     * @param  array{old?: array<string, string>, errors?: array<string, list<string>>, sent?: ?string, started?: ?string, photos_again?: bool}  $state
+     * @param  array{old?: array<string, string|list<string>>, errors?: array<string, list<string>>, sent?: ?string, started?: ?string, photos_again?: bool}  $state
      */
     public static function show(Request $request, string $lang, array $state = [], int $status = 200, bool $preview = false): Response
     {
@@ -34,6 +44,9 @@ final class BuyoutPage
             'lang' => $lang,
             't' => $texts,
             'site' => $site,
+            'terms' => BuyoutTerms::said($site, $lang),
+            'modelHelp' => self::MODEL_HELP,
+            'prepare' => self::PREPARE,
             'old' => $state['old'] ?? [],
             'errors' => $state['errors'] ?? [],
             'photosAgain' => $state['photos_again'] ?? false,

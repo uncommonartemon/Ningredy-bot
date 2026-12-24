@@ -6,7 +6,8 @@
    LIT is what shines or is paper, PLATE is what only stands in the dark. */
 export const CHALK = '#9db0ff', INK = '#2338c9', GLOW = [[2.8, .2], [6, .08]], TEXT = '#161b33', TAPE = '#f0dcb8';
 export const PLATE = '#303c80';
-const KRAFT = '#cfae82', LIT = '#f7f3e9', RED = '#d92d21';
+export const KRAFT = '#cfae82';
+const LIT = '#f7f3e9', RED = '#d92d21';
 const n = (v) => Math.round(v * 10) / 10;
 const scribble = (x0, x1, y, size, loops) => { let s = ''; const N = loops * 16, gap = (x1 - x0) / loops; for (let i = 0; i <= N; i++) { const t = i / N, a = t * loops * Math.PI * 2; s += n(x0 + (x1 - x0) * t + Math.sin(a) * gap * .34) + ',' + n(y - (1 - Math.cos(a)) * size * (.5 + .2 * Math.sin(i / 23))) + ' '; } return s; };
 const chip = () => { // a processor: a square with legs on every side, standing on the ground
@@ -43,6 +44,12 @@ export const SCENES = {
   map: { box: [600, 345], fills: [['land', PLATE, `${land} ${landBack}`]],
     d: `R3 ${land} ${landBack} =land C 60,160 96,130 142,150 C 214,184 150,226 226,234 C 316,240 238,100 332,112 C 430,124 330,226 392,246 C 446,264 429,300 429,334` }
 };
+/* before a thing is sent: a telephone with its SIM taken out */
+SCENES.sim = { box: [300, 250], fills: [['phone', LIT, '62,14 178,14 178,250 62,250'], ['card', TAPE, '210,66 262,66 284,88 284,166 210,166']],
+  d: `0,250 R0 62,250 R20 62,14 R3 98,14 104,26 136,26 142,14 R20 178,14 R0 178,116 210,116 R6 210,66 262,66 284,88 284,166 210,166 R0 210,116 R4 226,116 226,96 268,96 268,140 226,140 226,116 R0 268,116 247,116 247,96 247,140 247,116 210,116 =card 178,116 R20 178,250 R0 62,250 =phone 300,250` };
+/* the questions: the line asks one itself, and the point under it is a parcel */
+SCENES.ask = { box: [220, 300], fills: [['box', KRAFT, '78,232 142,232 142,296 78,296'], ['box', TAPE, '102,232 118,232 118,254 102,254']],
+  d: `24,104 C 20,44 58,10 110,10 C 164,10 198,46 198,88 C 198,146 110,146 110,204 =box R0 110,232 R3 142,232 142,296 78,296 78,232 110,232 R0 102,232 102,254 118,254 118,232` };
 /* the page that is not there: the line loses its way before it finds the parcel */
 SCENES.lost = { box: [1200, 290], fills: [['box', KRAFT, '830,110 950,50 1070,110 1070,230 950,290 830,230'], ['box', TAPE, '876,133 996,73 1022,86 902,146 902,184 876,171']],
   d: `-400,230 C -100,230 60,250 190,190 C 330,120 420,20 330,10 C 230,0 230,200 380,210 C 540,220 560,40 440,50 C 330,60 380,250 530,240 C 690,228 640,70 560,100 C 480,132 560,268 680,246 C 750,234 770,230 830,230 R0 830,110 950,50 1070,110 1070,230 950,290 830,230 950,290 950,170 830,110 =box 950,170 1070,110 950,170 902,146 902,184 895,174 889,184 883,168 876,171 876,133 996,73 1022,86 902,146 950,170 1070,110 1070,230 C 1200,230 1300,190 1700,200` };

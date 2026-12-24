@@ -68,7 +68,7 @@
                 <p class="lead">{{ $t['hero']['lead'] }}</p>
                 <a class="button" href="#formular">{{ $t['hero']['button'] }}</a>
             </div>
-            <div class="art art-laptop" data-scene="laptop" data-kinds="{{ implode(' ', array_keys($t['what']['items'])) }}">@include('buyout.art', ['scene' => 'laptop'])</div>
+            <div class="art art-laptop" data-scene="laptop" data-kinds="{{ implode(' ', $site['kinds_on']) }}">@include('buyout.art', ['scene' => 'laptop'])</div>
         </div>
     </section>
 
@@ -84,7 +84,11 @@
             </div>
             <ul class="shelf">
                 @foreach ($t['what']['items'] as $kind => $name)
+                @if (in_array($kind, $site['kinds_on'], true))
                 <li><a href="#formular" data-kind="{{ $kind }}"><span class="art" data-scene="{{ $kind }}">@include('buyout.art', ['scene' => $kind])</span><span class="name">{{ $name }}</span></a></li>
+                @else
+                <li class="off"><span class="art" data-scene="{{ $kind }}">@include('buyout.art', ['scene' => $kind])</span><span class="name">{{ $name }}<small>{{ $t['what']['off'] }}</small></span></li>
+                @endif
                 @endforeach
             </ul>
         </div>
@@ -93,11 +97,22 @@
     <section class="steps" id="jak">
         <div class="wrap">
             <h2>{{ $t['how']['title'] }}</h2>
+            {{-- Under each step what the settings say of it; a term nobody set leaves no line (BuyoutTerms). --}}
+            @php($facts = ['offer' => [$terms['reply'], $t['how']['steps']['offer']['before'], $terms['offer']], 'handover' => [$terms['postage']],
+                'payment' => [$t['how']['steps']['payment']['differs'], $terms['return'], $terms['payout'], $terms['payout_days'], $terms['left']]])
             <ol class="stages">
                 @foreach (['describe' => 'sheet', 'offer' => 'open', 'handover' => 'closed', 'payment' => 'van'] as $step => $scene)
                 <li>
                     <div class="art" data-scene="{{ $scene }}">@include('buyout.art', ['scene' => $scene])</div>
-                    <div class="words"><h3>{{ $t['how']['steps'][$step]['title'] }}</h3><p>{{ $t['how']['steps'][$step]['text'] }}</p></div>
+                    <div class="words"><h3>{{ $t['how']['steps'][$step]['title'] }}</h3><p>{{ $t['how']['steps'][$step]['text'] }}</p>
+                        @if (($said = array_filter($facts[$step] ?? [])) !== [])
+                        <ul class="facts">
+                            @foreach ($said as $fact)
+                            <li>{{ $fact }}</li>
+                            @endforeach
+                        </ul>
+                        @endif
+                    </div>
                 </li>
                 @endforeach
             </ol>
@@ -107,6 +122,23 @@
             </div>
         </div>
     </section>
+
+    @if ($site['examples'] !== [])
+    {{-- Price tags on the line: real purchases, from the settings. --}}
+    <section class="paid" id="ceny">
+        <div class="wrap">
+            <div class="paid-words">
+                <h2>{{ $t['paid']['title'] }}</h2>
+                <p class="lead">{{ $t['paid']['text'] }}</p>
+            </div>
+            <ul class="tags">
+                @foreach ($site['examples'] as $example)
+                <li><span>{{ $example['model'] }}</span><b>{{ number_format($example['price'], 0, ',', "\u{00A0}") }}{{ "\u{00A0}" }}{{ $t['form']['currency'] }}</b></li>
+                @endforeach
+            </ul>
+        </div>
+    </section>
+    @endif
 
     {{-- One label of three: the form, the thank-you in its place, or a line that nothing is taken now. --}}
     <section class="kraft" id="formular" tabindex="-1">
@@ -142,6 +174,48 @@
         </div>
     </section>
 
+    <section class="prepare" id="pred-odeslanim">
+        <div class="wrap prepare-grid">
+            <div class="art art-sim" data-scene="sim">@include('buyout.art', ['scene' => 'sim'])</div>
+            <div class="prepare-words">
+                <h2>{{ $t['prepare']['title'] }}</h2>
+                <p class="lead">{{ $t['prepare']['text'] }}</p>
+                {{-- The script leaves the lines of the chosen kind; until then, and without it, each line says whom it is for. --}}
+                <ul class="todo" data-follows>
+                    @foreach ($prepare as $item => $kinds)
+                    <li data-for="{{ implode(' ', $kinds) }}">
+                        <h3>{{ $t['prepare']['items'][$item]['title'] }}</h3>
+                        <p>{{ $t['prepare']['items'][$item]['text'] }}</p>
+                        @if (count($kinds) < count(\App\Models\BuyoutRequest::KINDS))
+                        <p class="only">{{ implode(', ', array_intersect_key($t['form']['kinds'], array_flip(array_diff($kinds, ['other'])))) }}</p>
+                        @endif
+                    </li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="ask" id="otazky">
+        <div class="wrap ask-grid">
+            <div class="ask-head">
+                <h2>{{ $t['ask']['title'] }}</h2>
+                <div class="art art-ask" data-scene="ask">@include('buyout.art', ['scene' => 'ask'])</div>
+            </div>
+            <div class="answers">
+                @foreach ($t['ask']['items'] as $item => $about)
+                {{-- What the shop has set is added to the answer; with nothing to say of the payment, it is not asked. --}}
+                @php($more = match ($item) { 'payment' => [$terms['payout'], $terms['payout'] === null ? null : $terms['payout_days']], 'disagree' => [$terms['return']], default => [] })
+                @continue ($item === 'payment' && $terms['payout'] === null)
+                <details>
+                    <summary>{{ $about['q'] }}</summary>
+                    <p>{{ implode(' ', array_filter([$about['a'] ?? null, ...$more])) }}</p>
+                </details>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
     <section class="privacy" id="udaje">
         <div class="wrap privacy-grid">
             <h2>{{ $t['privacy']['title'] }}</h2>
@@ -155,6 +229,9 @@
                 <p>{{ $t['privacy']['photos'] }}</p>
                 <p>{{ $t['privacy']['kept'] }}</p>
                 <p>{{ $t['privacy']['services'] }}</p>
+                @if ($site['whatsapp'] !== null || $site['telegram'] !== null)
+                <p>{{ $t['talk']['services'] }}</p>
+                @endif
                 <p>{{ $t['privacy']['machines'] }}</p>
                 <p>{{ $t['privacy']['cookies'] }}</p>
                 @if ($site['email'] !== null || $site['phone'] !== null)
@@ -169,7 +246,7 @@
 <footer class="foot">
     <div class="wrap foot-grid">
         <p class="foot-brand">{{ $site['name'] }}</p>
-        @if (array_filter([$site['legal'], $site['ico'], $site['address'], $site['visits'], $site['phone'], $site['email']]) !== [])
+        @if (array_filter([$site['legal'], $site['ico'], $site['address'], $site['visits'], $site['phone'], $site['whatsapp'], $site['telegram'], $site['email']]) !== [])
         <div class="who">
             <h2>{{ $t['foot']['buyer'] }}</h2>
             @if ($site['legal'] !== null)
@@ -184,6 +261,12 @@
                 @if ($site['phone'] !== null)
                 <div><dt>{{ $t['foot']['phone'] }}</dt><dd><a href="tel:{{ preg_replace('/[^\d+]/', '', $site['phone']) }}">{{ $site['phone'] }}</a></dd></div>
                 @endif
+                @if ($site['whatsapp'] !== null)
+                <div><dt>WhatsApp</dt><dd><a href="https://wa.me/{{ preg_replace('/\D/', '', $site['whatsapp']) }}" rel="noopener nofollow">{{ $site['whatsapp'] }}</a></dd></div>
+                @endif
+                @if ($site['telegram'] !== null)
+                <div><dt>Telegram</dt><dd><a href="https://t.me/{{ $site['telegram'] }}" rel="noopener nofollow">{{ '@'.$site['telegram'] }}</a></dd></div>
+                @endif
                 @if ($site['email'] !== null)
                 <div><dt>{{ $t['foot']['email'] }}</dt><dd><a href="{{ \App\Services\Support\MailLink::to($site['email']) }}">{{ $site['email'] }}</a></dd></div>
                 @endif
@@ -192,5 +275,10 @@
         @endif
     </div>
 </footer>
+
+@if (! $closed && $sent === null)
+{{-- On a phone the way to the form stays under the thumb; resources/buyout/bar.js shows it past the first screen. --}}
+<div class="bar" id="bar"><a class="button" href="#formular">{{ $t['hero']['button'] }}</a></div>
+@endif
 </body>
 </html>

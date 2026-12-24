@@ -1,7 +1,7 @@
 /* The one line of the page, drawn on a canvas as the page is scrolled: where it goes between the scenes of scenes.js, how much of
    it is due at a place of the page, and one redraw. The canvas is as large as the window and moves with the scroll; nothing runs at rest. */
 import { OPENING, pace, SWING, sway, swing } from './pace.js';
-import { CHALK, corners, curve, GLOW, INK, PLATE, pointsOf, SCENES, TAPE, TEXT } from './scenes.js';
+import { CHALK, corners, curve, GLOW, INK, KRAFT, PLATE, pointsOf, SCENES, TAPE, TEXT } from './scenes.js';
 import { screen } from './screen.js';
 
 const root = document.documentElement; root.classList.add('js'); // first: the look with scripts is another one, and the line is laid by measured places
@@ -11,7 +11,7 @@ export const line = (() => {
   const host = $('#paper'); if (!host) return { sign() {}, unsign() {} };
   const canvas = host.appendChild(document.createElement('canvas')), g = canvas.getContext('2d'); const still = matchMedia('(prefers-reduced-motion: reduce)');
   const SPARE = 160; // the canvas is this much taller than the window at both ends, so a fast flick never shows its edge
-  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3, kraft = null, inkFrom = 0, hung = null, glass = null, litFrom = 0, lit = false;
+  let W = 0, H = 0, X = [], Y = [], L = [], total = 0, fills = [], words = [], stations = [], rides = [], bounds = [], shown = 0, signed = false, frameEnd = 0, thick = 3, kraft = null, inkFrom = 0, inkTo = 0, lifts = [], hung = null, glass = null, litFrom = 0, lit = false;
   /* The first screen draws itself once, and only for a visitor who comes in at the top of the page: 'wait' until it can be seen, then
      the time the pen has been on its way, null when the pen follows the scroll. `swung` is the same for the tag: 0 until it hangs. */
   let opening = still.matches || scrollY > 0 || location.hash.length > 1 ? null : 'wait', swung = opening && 0;
@@ -21,9 +21,11 @@ export const line = (() => {
   const art = (name) => $(`[data-scene="${name}"]`);
 
   function build() {
-    W = root.clientWidth; H = innerHeight; X = []; Y = []; L = []; total = 0; fills = []; words = []; stations = []; rides = []; const wide = W >= 900, side = wide ? 34 : 0; thick = wide ? 3 : 2.4;
+    if ($$('[data-scene]').some((e) => !e.offsetWidth || !e.offsetHeight)) return; // a page that is not laid out has no places to measure: the line stays as it was, and the observer below calls again when the page has a size
+    W = root.clientWidth; H = innerHeight; X = []; Y = []; L = []; total = 0; fills = []; words = []; stations = []; rides = []; lifts = []; const wide = W >= 900, side = wide ? 34 : 0; thick = wide ? 3 : 2.4;
     let dir = [1, 0];
     const put = (x, y) => { const i = X.length; if (i) { x = Math.min(W - 7, Math.max(7, x)); const d = Math.hypot(x - X[i - 1], y - Y[i - 1]); if (d < .05) return; total += d; dir = [(x - X[i - 1]) / d, (y - Y[i - 1]) / d]; } X.push(x); Y.push(y); L.push(total); };
+    const lift = (x, y) => { total += .01; lifts.push(X.length); X.push(x); Y.push(y); L.push(total); dir = [0, 1]; }; // the pen is taken up and set down elsewhere; the hair of length keeps it resting at the end of what it drew before
     const at = (y) => { const last = stations[stations.length - 1]; stations.push([total, last ? Math.max(y, last[1] + 1) : y]); };
     const here = () => [X[X.length - 1], Y[Y.length - 1]];
     const route = (pts, r) => { const out = []; corners([[...here(), 0], ...pts.map((p) => [...p, r])], out); out.forEach((p) => put(...p)); };
@@ -69,9 +71,18 @@ export const line = (() => {
     const map = scene('map', art('map')); { const edge = wide ? place(stages[3]).l - 44 : 9; if (wide) { sweep(Math.max(10, Math.min(edge, map.first[0] - 70)), map.first[1] - 60, 0, 1, .45, .4); sweep(...map.first, 1, 0, .6, .5); } else route([[edge, here()[1]], [edge, map.first[1] - 4], map.first], 22); }
     at(map.r.t + 20); map.draw(); at(map.r.b + 30);
 
-    // 6. it lands on the label and rules its frame, one field after another
+    // 6. what was paid: the line is the string the price tags hang on, row by row, there and back
+    const tags = $$('.tags li').map(place); let side6 = 0;
+    if (tags.length) { const strung = []; tags.forEach((r) => { const row = strung.find((q) => Math.abs(q.t - r.t) < 8); row ? row.e.push(r) : strung.push({ t: r.t, b: r.b, e: [r] }); });
+      const rack = place($('.tags')), l6 = wide ? Math.max(10, rack.l - side) : 9, r6 = wide ? Math.min(W - 10, rack.r + side) : W - 9; const low = strung[0].t - 26; let back6 = !wide;
+      if (wide) { sweep(l6, (here()[1] + low) / 2, 0, 1, .5, .4); route([[l6, low], [l6 + 60, low]], 50); } else route([[here()[0], map.r.b + 15], [r6, map.r.b + 15], [r6, low], [r6 - 12, low]], 16);
+      strung.forEach((row, i) => { const y = row.t - 26; at(y - 30); (back6 ? [...row.e].reverse() : row.e).forEach((r) => { const cx = (r.l + r.r) / 2; route([[cx, y], [cx, r.t + 17]], 0);
+        fills.push({ from: total, over: 160, colour: KRAFT, dx: 0, dy: 0, top: r.t, foot: r.b, q: [[r.l, r.t + 24], [r.l + 24, r.t], [r.r - 24, r.t], [r.r, r.t + 24], [r.r, r.b], [r.l, r.b]] }); put(cx, y); });
+        at(row.b); const edge = back6 ? l6 : r6; if (strung[i + 1]) { const next = strung[i + 1].t - 26; route([[edge, y], [edge, next], [edge + (back6 ? 12 : -12), next]], wide ? 26 : 12); back6 = !back6; } else side6 = edge; }); }
+
+    // 7. it lands on the label and rules its frame, one field after another
     const label = $$('.label').find((e) => !e.hidden); const box = place(label), inset = 0; const lx = box.l + inset, rx = box.r - inset;
-    if (wide) { const turn = Math.max(10, lx - 46); sweep(turn, (here()[1] + box.t) / 2 + 40, 0, 1, .5, .4); route([[turn, box.t], [lx + 20, box.t]], 40); } else route([[here()[0], map.r.b + 15], [W - 9, map.r.b + 15], [W - 9, box.t - 30], [lx, box.t - 30], [lx, box.t]], 16);
+    if (side6) { const seam6 = place($('.parcel')).t - 34, turn = wide ? Math.max(10, lx - 46) : lx, way = [[side6, here()[1]], [side6, seam6]]; if (Math.abs(side6 - turn) > 4) way.push([turn, seam6]); route([...way, [turn, box.t], [lx + 20, box.t]], wide ? 34 : 9); } else if (wide) { const turn = Math.max(10, lx - 46); sweep(turn, (here()[1] + box.t) / 2 + 40, 0, 1, .5, .4); route([[turn, box.t], [lx + 20, box.t]], 40); } else route([[here()[0], map.r.b + 15], [W - 9, map.r.b + 15], [W - 9, box.t - 30], [lx, box.t - 30], [lx, box.t]], 16);
     rides[0].push(total); kraft = place($('.parcel'));
     const parts = $$('.cell', label); let atLeft = true;
     parts.forEach((cell, i) => { const c = place(cell), top = c.t, foot = i === parts.length - 1 ? box.b : c.b; at(Math.min(top + 40, box.b)); const x0 = atLeft ? lx : rx, x1 = atLeft ? rx : lx; const split = cell.classList.contains('cell-two') && cell.children.length === 2 && wide ? place(cell.children[1]).l - 28 : 0; const last = i === parts.length - 1, r0 = i ? 0 : 4, r1 = last ? 4 : 0;
@@ -79,16 +90,27 @@ export const line = (() => {
       const out = []; corners(pts, out); out.forEach((p) => put(...p)); at(foot); });
     frameEnd = total;
 
-    // 7. sent: the line signs the label off with a tick
+    // 8. sent: the line signs the label off with a tick
     const sign = $('.sign', label);
-    if (sign) { const r = place(sign), cx = (f) => r.l + r.w * f, cy = (f) => r.t + r.h * f; route([[lx, box.b], [r.l - 10, box.b]], 0); sweep(cx(.12), cy(.5), .55, .83, .4, .3); route([[cx(.36), cy(.94)], [cx(.98), cy(.04)]], 6); stations[stations.length - 1][0] = frameEnd; }
+    if (sign) { const r = place(sign), cx = (f) => r.l + r.w * f, cy = (f) => r.t + r.h * f; route([[lx, box.b], [r.l - 10, box.b]], 0); sweep(cx(.12), cy(.5), .55, .83, .4, .3); route([[cx(.36), cy(.94)], [cx(.98), cy(.04)]], 6); stations[stations.length - 1] = [total, Math.max(stations[stations.length - 2][1] + 1, box.b - H * .3)]; }
+
+    // 9. it leaves the parcel and goes on in the dark: the telephone with its card out, and the question
+    const sim = art('sim'), ask = art('ask');
+    if (sim && ask) { const s = scene('sim', sim), q = scene('ask', ask), gutter = wide ? Math.max(10, place($('.prepare .wrap')).l - 44) : 9; lift(lx, box.b); at(Math.max(stations[stations.length - 1][1] + 1, box.b + 20));
+      if (wide) { route([[lx, box.b + 50]], 0); sweep(gutter, (box.b + s.first[1]) / 2, 0, 1, .5, .4); sweep(...s.first, ...s.dir, .5, .5); }
+      else route([[lx, box.b + 20], [gutter, box.b + 20], [gutter, s.first[1]], s.first], 9);
+      at(s.r.t + 20); s.draw(); at(s.r.b + 30); const top = place($('.ask')).t + (wide ? 40 : 26);
+      if (wide) { const turn = here()[0] + 40; sweep(turn, here()[1] + 44, 0, 1, .55); route([[turn, top], [gutter, top], [gutter, q.first[1] - 30]], 44); sweep(...q.first, 0, -1, .8, .8); }
+      else route([[W - 9, here()[1]], [W - 9, top], [gutter, top], [gutter, q.first[1] + 50], [q.first[0], q.first[1] + 50], q.first], 18);
+      at(q.r.t + 30); q.draw(); at(q.r.b + 20); }
 
     wobble(); hang(laptop, before, after); const N = X.length; inkFrom = N - 1; for (let i = N - 1; i > 0 && Y[i] > kraft.t; i--) inkFrom = i; // from the parcel's edge on it runs on paper
+    inkTo = N; for (let i = N - 1; i > 0 && Y[i] > kraft.b; i--) inkTo = i; // and below the parcel in the dark again
     bounds = []; for (let i = 0; i < N; i += 32) { let a = Infinity, b = -Infinity; for (let k = i; k <= Math.min(N - 1, i + 32); k++) { a = Math.min(a, Y[k]); b = Math.max(b, Y[k]); } bounds.push([i, a, b]); }
   }
   /* the hand: long strokes are cut into short ones and swayed by less than a pixel */
-  function wobble() { const nx = [], ny = [], nl = [];
-    for (let i = 0; i < X.length; i++) { const steps = i ? Math.max(1, Math.ceil((L[i] - L[i - 1]) / 14)) : 1; for (let k = 1; k <= steps; k++) { const t = i ? k / steps : 1, j = i ? i - 1 : 0, x = X[j] + (X[i] - X[j]) * t, y = Y[j] + (Y[i] - Y[j]) * t, l = L[j] + (L[i] - L[j]) * t; nx.push(x + sway(y * 1.3 + x * .21)); ny.push(y + sway(x * 1.1 + y * .17 + 50)); nl.push(l); } } X = nx; Y = ny; L = nl; }
+  function wobble() { const nx = [], ny = [], nl = [], up = new Set(lifts); lifts = [];
+    for (let i = 0; i < X.length; i++) { const steps = i && !up.has(i) ? Math.max(1, Math.ceil((L[i] - L[i - 1]) / 14)) : 1; for (let k = 1; k <= steps; k++) { const t = i ? k / steps : 1, j = i ? i - 1 : 0; if (up.has(i)) lifts.push(nx.length); const x = X[j] + (X[i] - X[j]) * t, y = Y[j] + (Y[i] - Y[j]) * t, l = L[j] + (L[i] - L[j]) * t; nx.push(x + sway(y * 1.3 + x * .21)); ny.push(y + sway(x * 1.1 + y * .17 + 50)); nl.push(l); } } X = nx; Y = ny; L = nl; }
 
   /* The tag on its string: which points of the line hang, and how far each follows. The string gives way from its crest down, the tag is stiff. */
   function hang({ map }, from, to) { const { crest, pin, rigid, fill } = SCENES.laptop.swing, [cx, cy] = map(crest), [px, py] = map(pin), stiff = map([0, rigid])[1], floor = map([0, 200])[1]; hung = { px, py, turn: 0, points: [], fill: fills.find((f) => f.name === fill) };
@@ -107,15 +129,15 @@ export const line = (() => {
     flat(false);
     for (const w of words) if (w.from < shown && w.y > top && w.y < foot + 40) { g.globalAlpha = Math.min(1, (shown - w.from) / 160); g.fillStyle = TEXT; g.font = `700 ${w.size}px Onest, sans-serif`; g.textAlign = 'center'; tilted(() => g.fillText(w.text, w.x, w.y)); g.globalAlpha = 1; }
     let a = 0, b = L.length - 1; while (a < b) { const m = (a + b + 1) >> 1; L[m] <= shown ? a = m : b = m - 1; } const end = a;
-    let x = X[end], y = Y[end]; if (end < L.length - 1) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; }
-    const trace = (from, to) => { const path = new Path2D(); let pen = -1; for (const [i, lo, hi] of bounds) { const p = Math.max(i, from), z = Math.min(to, i + 32); if (p > to) break; if (z < p || hi < top - 12 || lo > foot + 12) continue; if (pen !== p) path.moveTo(X[p], Y[p]); for (let k = p + 1; k <= z; k++) path.lineTo(X[k], Y[k]); pen = z; } if (to === end) { if (pen !== end) path.moveTo(X[end], Y[end]); path.lineTo(x, y); } return path; };
+    let x = X[end], y = Y[end]; if (end < L.length - 1 && !lifts.includes(end + 1)) { const t = (shown - L[end]) / (L[end + 1] - L[end] || 1); x += (X[end + 1] - x) * t; y += (Y[end + 1] - y) * t; }
+    const trace = (from, to) => { const path = new Path2D(); let pen = -1; for (const [i, lo, hi] of bounds) { const p = Math.max(i, from), z = Math.min(to, i + 32); if (p > to) break; if (z < p || hi < top - 12 || lo > foot + 12) continue; if (pen !== p) path.moveTo(X[p], Y[p]); for (let k = p + 1; k <= z; k++) lifts.includes(k) ? path.moveTo(X[k], Y[k]) : path.lineTo(X[k], Y[k]); pen = z; } if (to === end) { if (pen !== end) path.moveTo(X[end], Y[end]); path.lineTo(x, y); } return path; };
     const stroke = (path, colour, wide, how = 'source-over', faint = 1) => { g.globalCompositeOperation = how; g.globalAlpha = faint; g.strokeStyle = colour; g.lineWidth = wide; g.stroke(path); };
     const dot = (colour, wide, how = 'source-over', faint = 1) => { g.globalCompositeOperation = how; g.globalAlpha = faint; g.fillStyle = colour; g.beginPath(); g.arc(x, y, wide, 0, 7); g.fill(); };
-    const pen = !still.matches && x > -10, ride = pen && rides[0] && shown > rides[0][0] && shown < rides[0][1], tip = pen && !ride, dark = end <= inkFrom; g.lineJoin = g.lineCap = 'round';
+    const pen = !still.matches && x > -10, ride = pen && rides[0] && shown > rides[0][0] && shown < rides[0][1], tip = pen && !ride, dark = end <= inkFrom || end >= inkTo; g.lineJoin = g.lineCap = 'round';
     /* Ink where the canvas already holds a lit thing, chalk where it is still empty: the canvas itself tells the two apart, so
        nothing is clipped or measured. The glow is two wide faint strokes under the chalk: a blur would cost every frame. */
-    if (top < kraft.t) { const path = trace(0, Math.min(end, inkFrom)), on = 'source-atop', under = 'destination-over'; stroke(path, INK, thick, on); if (tip && dark) dot(INK, thick * 2, on); stroke(path, CHALK, thick, under); if (tip && dark) { dot(CHALK, thick * 2, under); dot(CHALK, thick * 4.5, under, .22); } GLOW.forEach(([wide, faint]) => stroke(path, CHALK, thick * wide, under, faint)); g.globalCompositeOperation = under; flat(true); }
-    if (end > inkFrom && foot > kraft.t) { stroke(trace(inkFrom, end), INK, thick); if (tip) dot(INK, thick * 2); }
+    if (top < kraft.t || foot > kraft.b) { const path = trace(0, Math.min(end, inkFrom)), on = 'source-atop', under = 'destination-over'; if (end >= inkTo) path.addPath(trace(inkTo, end)); stroke(path, INK, thick, on); if (tip && dark) dot(INK, thick * 2, on); stroke(path, CHALK, thick, under); if (tip && dark) { dot(CHALK, thick * 2, under); dot(CHALK, thick * 4.5, under, .22); } GLOW.forEach(([wide, faint]) => stroke(path, CHALK, thick * wide, under, faint)); g.globalCompositeOperation = under; flat(true); }
+    if (end > inkFrom && foot > kraft.t) { stroke(trace(inkFrom, Math.min(end, inkTo)), INK, thick); if (tip && !dark) dot(INK, thick * 2); }
     if (ride) { const s = W >= 900 ? 11 : 8, box = new Path2D(); box.rect(x - s, y - s, s * 2, s * 2); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = TAPE; g.fill(box); box.moveTo(x, y - s); box.lineTo(x, y + s); stroke(box, INK, thick * .8); }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
