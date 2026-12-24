@@ -8,7 +8,7 @@
             @include('buyout.talk')
         </div>
         <div class="code" aria-hidden="true">
-            <svg class="bars" viewBox="0 0 180 44" preserveAspectRatio="none"><path d="M0 0h3v44H0zM6 0h1.5v44H6zM10 0h5v44h-5zM18 0h1.5v44H18zM23 0h3v44h-3zM28 0h1.5v44H28zM33 0h5v44h-5zM41 0h3v44h-3zM47 0h1.5v44H47zM51 0h1.5v44H51zM56 0h5v44h-5zM63 0h1.5v44H63zM68 0h3v44h-3zM75 0h5v44h-5zM82 0h1.5v44H82zM87 0h1.5v44H87zM91 0h5v44h-5zM99 0h3v44h-3zM105 0h1.5v44H105zM110 0h1.5v44H110zM114 0h5v44h-5zM122 0h3v44h-3zM128 0h1.5v44H128zM133 0h5v44h-5zM140 0h1.5v44H140zM145 0h3v44h-3zM151 0h1.5v44H151zM156 0h5v44h-5zM164 0h1.5v44H164zM168 0h3v44h-3zM174 0h1.5v44H174zM177 0h3v44h-3z"/></svg>
+            @include('buyout.bars')
             <span class="mono">V-······</span>
             <span class="note">{{ $t['form']['number_later'] }}</span>
         </div>

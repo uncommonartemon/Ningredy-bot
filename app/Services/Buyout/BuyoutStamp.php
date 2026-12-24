@@ -4,7 +4,8 @@ namespace App\Services\Buyout;
 
 /**
  * The signed time the server puts into the form. The page has no session, so this is what tells a person from a machine:
- * nobody fills the form in a few seconds, and a stamp cannot be made up or kept for longer than a day.
+ * nobody fills the form in a few seconds, and a stamp cannot be made up or kept for longer than a day. It is signed for one
+ * form: a stamp of the public form opens nothing on the page of a request.
  */
 final class BuyoutStamp
 {
@@ -18,16 +19,18 @@ final class BuyoutStamp
 
     public const string STALE = 'stale';
 
-    public static function make(): string
+    public const string FORM = 'buyout-form';
+
+    public static function make(string $form = self::FORM): string
     {
-        return self::signed((string) now()->timestamp);
+        return self::signed((string) now()->timestamp, $form);
     }
 
     /** `good`, `too_soon`, or `stale` for one too old, missing or not signed here. */
-    public static function check(mixed $stamp): string
+    public static function check(mixed $stamp, string $form = self::FORM): string
     {
         $time = is_string($stamp) && preg_match('/^(\d{1,12})\.[0-9a-f]{64}$/D', $stamp, $part) === 1 ? $part[1] : null;
-        if ($time === null || ! hash_equals(self::signed($time), $stamp)) {
+        if ($time === null || ! hash_equals(self::signed($time, $form), $stamp)) {
             return self::STALE;
         }
         $age = now()->timestamp - (int) $time;
@@ -39,8 +42,8 @@ final class BuyoutStamp
         };
     }
 
-    private static function signed(string $time): string
+    private static function signed(string $time, string $form): string
     {
-        return $time.'.'.hash_hmac('sha256', 'buyout-form|'.$time, (string) config('app.key'));
+        return $time.'.'.hash_hmac('sha256', $form.'|'.$time, (string) config('app.key'));
     }
 }

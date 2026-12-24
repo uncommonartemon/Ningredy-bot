@@ -5,16 +5,17 @@ namespace App\Http\Controllers\Buyout;
 use App\Jobs\TellOfBuyoutRequest;
 use App\Models\BuyoutRequest;
 use App\Services\Buyout\BuyoutForm;
+use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutPhotos;
 use App\Services\Buyout\BuyoutSite;
 use App\Services\Buyout\BuyoutStamp;
 use App\Services\Buyout\UnreadablePhoto;
+use App\Services\Support\MailLink;
 use Illuminate\Cache\Limiters\LimiterTimeoutException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\URL;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -59,22 +60,35 @@ class BuyoutController
         defer(fn () => TellOfBuyoutRequest::dispatch($id));
 
         return $request->expectsJson()
-            ? response()->json(['ok' => true, 'number' => $offered->number], 201)
+            // The link is in the answer: no copy of it is kept on the way.
+            ? response()->json(['ok' => true, ...self::given($request, $offered, $lang)], 201, ['Cache-Control' => 'no-store'])
             // To the place of the form: the thank-you stands there, far below the top of the page.
-            : redirect()->to(URL::signedRoute('buyout.sent', ['number' => $offered->number, 'lang' => $lang]).'#formular', 303);
+            : redirect()->to(route('buyout.sent', ['key' => $offered->link_key, 'lang' => $lang]).'#formular', 303);
     }
 
-    /** The thank-you of a browser without scripts: the number and nothing of the request. */
-    public function sent(Request $request, string $number): Response
+    /** What the seller gets for the offer: its number, the link to follow it by, and a letter with the link to send to oneself. */
+    private static function given(Request $request, BuyoutRequest $offered, string $lang): array
     {
-        return $request->hasValidSignature()
-            ? BuyoutPage::show($request, BuyoutPage::languageOf($request), ['sent' => $number])
-            : BuyoutPage::error($request, 404);
+        $link = $request->getSchemeAndHttpHost().BuyoutLink::path($lang, $offered->link_key);
+        $says = fn (string $key): string => (string) trans('buyout.follow.letter.'.$key, ['number' => $offered->number, 'link' => $link], $lang);
+
+        return ['number' => $offered->number, 'link' => $link, 'letter' => MailLink::letter($says('subject'), $says('body'))];
+    }
+
+    /** The thank-you of a browser without scripts: the number, the link and nothing of the request. */
+    public function sent(Request $request, string $key): Response
+    {
+        $offered = BuyoutLink::find($key);
+        $lang = BuyoutPage::languageOf($request);
+
+        return $offered === null ? BuyoutPage::error($request, 404) : BuyoutPage::show($request, $lang, ['sent' => self::given($request, $offered, $lang)]);
     }
 
     public function robots(Request $request): Response
     {
-        return response("User-agent: *\nDisallow: /hotovo/\n\nSitemap: ".$request->getSchemeAndHttpHost()."/sitemap.xml\n",
+        // The secret addresses are not named here: a search engine kept from opening one could still list it, and one that
+        // opens it is told not to (BuyoutPage::secret).
+        return response("User-agent: *\nDisallow:\n\nSitemap: ".$request->getSchemeAndHttpHost()."/sitemap.xml\n",
             200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 

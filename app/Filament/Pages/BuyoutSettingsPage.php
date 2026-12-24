@@ -80,6 +80,8 @@ class BuyoutSettingsPage extends Page implements HasForms
                     TextInput::make('legal_address')->label(__('Юридический адрес'))->maxLength(BuyoutSite::LINES['legal_address']),
                     TextInput::make('visits')->label(__('Куда привозить технику'))->maxLength(BuyoutSite::LINES['visits'])
                         ->helperText(__('Если пусто, страница предлагает только почту.')),
+                    TextInput::make('parcels')->label(__('Куда слать посылки'))->maxLength(BuyoutSite::LINES['parcels'])
+                        ->helperText(__('Продавец видит этот адрес на своей странице, только когда согласился с ценой. Пусто — страница говорит, что адрес будет в нашем ответе.')),
                     TextInput::make('phone')->label(__('Телефон'))->tel()->maxLength(BuyoutSite::LINES['phone']),
                     TextInput::make('email')->label(__('Почта'))->maxLength(BuyoutSite::LINES['email']),
                     TextInput::make('whatsapp')->label('WhatsApp')->tel()->maxLength(BuyoutSite::LINES['whatsapp'])->placeholder('+420 777 000 111')

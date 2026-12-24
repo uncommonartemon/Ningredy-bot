@@ -58,7 +58,7 @@ class BuyoutSiteApartTest extends TestCase
 
         // Named outright as well: these must stay closed whatever the walk above finds.
         foreach (['/admin', '/admin/login', '/admin/adminer', '/catalog', '/cart', '/account', '/account/login', '/products/some-laptop', '/search/suggest?q=dell',
-            '/up', '/livewire/update', '/storage/products/1.webp', '/favicon.svg', '/index', '/no-such-page', '/uk/admin', '/hotovo/V-000001', '/cs'] as $address) {
+            '/up', '/livewire/update', '/storage/products/1.webp', '/favicon.svg', '/index', '/no-such-page', '/uk/admin', '/hotovo/V-000001', '/nabidka', '/uk/nabidka', '/cs/nabidka/1', '/cs'] as $address) {
             $this->assertOwn404($this->get(self::HOST.$address), $address);
         }
         $this->assertOwn404($this->post(self::HOST.'/api/telegram/webhook', ['update_id' => 1]), 'the webhook');
@@ -80,7 +80,7 @@ class BuyoutSiteApartTest extends TestCase
         $ofTheShop = function () use (&$read): array {
             return array_values(array_filter(array_keys($read), fn (string $sql): bool => ! str_contains($sql, '"app_settings"')));
         };
-        $asked = ['/', '/uk', '/en', '/robots.txt', '/sitemap.xml', '/index', '/hotovo/V-000001'];
+        $asked = ['/', '/uk', '/en', '/robots.txt', '/sitemap.xml', '/index'];
         foreach (Route::getRoutes()->getRoutes() as $route) {
             if ($route->getDomain() === null && in_array('GET', $route->methods(), true)) {
                 $asked[] = '/'.ltrim((string) preg_replace('/\{[^}]+\}/', '1', $route->uri()), '/');
@@ -109,6 +109,13 @@ class BuyoutSiteApartTest extends TestCase
         foreach (['/', '/uk', '/en', '/robots.txt', '/sitemap.xml'] as $address) {
             $answer = $this->get(self::HOST.$address)->assertOk();
             $this->assertNothingForeign($answer, $address);
+        }
+        $offer = BuyoutRequest::query()->create(['kind' => 'phone', 'model' => 'Nokia 3310', 'condition' => 'works', 'handover' => 'post', 'name' => 'Eva', 'email' => 'eva@example.com']);
+        foreach (['/nabidka/', '/uk/nabidka/', '/en/nabidka/', '/hotovo/'] as $place) {
+            $this->assertNothingForeign($this->get(self::HOST.$place.$offer->link_key)->assertOk(), $place);
+            $this->assertOwn404($this->get(self::HOST.$place.'nothing'), $place);
+            // On the shop's domain there is no such page, right key or not.
+            $this->get('http://localhost'.$place.$offer->link_key)->assertNotFound()->assertDontSee('V-000001');
         }
         // robots.txt and the sitemap name this host, not the shop's.
         $this->assertStringContainsString('Sitemap: http://buyout.test/sitemap.xml', $this->get(self::HOST.'/robots.txt')->getContent());

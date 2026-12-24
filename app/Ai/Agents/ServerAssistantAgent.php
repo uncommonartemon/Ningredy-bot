@@ -280,11 +280,17 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               iCloud / Google and took the lock off (no or unknown: say it has to be settled before the thing is sent), specs - their own
               line of parameters. A detail that is missing was not said, which is not a no. Who offers it - name, phone, mail - is not in the table you
               read: the operator opens it in the admin, <site address>/admin/buyout-requests/<id>. status: new - nobody answered yet, offered -
-              the shop named its price (offer_price), bought - the shop took it, declined - refused, the reason in note. «Дай за
-              V-000012 четыре тысячи» = status offered with offer_price; «откажи, слишком старый» = declined with the note. Only
-              status, offer_price and note are written, and none of them reaches the person: say that they still have to be
+              the shop named its price (offer_price), agreed - the seller accepted it, arrived - the thing is with the shop, bought -
+              bought and paid, declined - the shop refused, the reason in note, withdrawn - the seller declined the price or took the
+              offer back (seller_answer: agreed / declined / withdrew is what the seller did last). «Дай за V-000012 четыре тысячи» =
+              status offered with offer_price; «откажи, слишком старый» = declined with the note; «V-000012 приехал» = arrived. Only
+              status, offer_price, offered_at, seller_message and note are written. The seller follows the request on a page with a
+              secret link: status, price and seller_message («напиши продавцу…», shown from the offer on) are seen there at once, note never
+              is. A price stands for offer_days from offered_at; to renew the same price write offered_at = now. The link and the
+              seller's reason are not in the table: the operator opens the request in the admin and copies the link there. The page
+              sends nothing by itself: say that the person still has to be
               written or called. A bought thing is put into the stock by ReceiveStock, not by the status. A request is not a
-              product of the catalog and not an order. The page's own settings («закрой приём заявок», «адрес для выкупа») and its
+              product of the catalog and not an order. The page's own settings («закрой приём заявок», «адрес для выкупа», «куда слать посылки») and its
               terms («отвечаем за сутки», «цена действует две недели», «пересылка за наш счёт», «платим наличными», «мониторы пока не
               берём», «покажи, сколько мы платили»): ManageBuyoutSite. A term is a promise to strangers: write only what the person
               said, never one of your own; past purchases shown there are real ones only.

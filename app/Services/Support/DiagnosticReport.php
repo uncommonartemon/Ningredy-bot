@@ -152,8 +152,13 @@ final class DiagnosticReport
         // Strangers who offered something from the buyout page gave their contact for that offer only (decision of 2026-12-23).
         if ($copy->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'buyout_requests'")?->fetchColumn()) {
             $copy->exec("UPDATE buyout_requests SET name = '', phone = NULL, email = NULL, city = NULL, description = NULL, note = NULL");
+            $columns = $copy->query("PRAGMA table_info('buyout_requests')")->fetchAll(PDO::FETCH_COLUMN, 1);
+            // The key of a seller's page opens it to whoever has it, and what the two wrote to each other is theirs.
+            foreach (array_intersect(['link_key', 'link_hash', 'seller_message', 'seller_reason'], $columns) as $private) {
+                $copy->exec("UPDATE buyout_requests SET {$private} = NULL");
+            }
             // The line of parameters is free text like the description; the marks beside it are not. An older copy has no such column.
-            if (in_array('details', $copy->query("PRAGMA table_info('buyout_requests')")->fetchAll(PDO::FETCH_COLUMN, 1), true)) {
+            if (in_array('details', $columns, true)) {
                 $copy->exec("UPDATE buyout_requests SET details = CASE WHEN json_valid(details) THEN json_remove(details, '$.specs') END");
             }
         }

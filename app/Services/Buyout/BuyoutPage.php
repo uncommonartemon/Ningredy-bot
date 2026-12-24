@@ -28,7 +28,7 @@ final class BuyoutPage
         'battery' => ['notebook', 'phone', 'tablet', 'other'], 'pack' => BuyoutRequest::KINDS, 'photo' => BuyoutRequest::KINDS];
 
     /**
-     * @param  array{old?: array<string, string|list<string>>, errors?: array<string, list<string>>, sent?: ?string, started?: ?string, photos_again?: bool}  $state
+     * @param  array{old?: array<string, string|list<string>>, errors?: array<string, list<string>>, sent?: array{number: string, link: string, letter: string}|null, started?: ?string, photos_again?: bool}  $state
      */
     public static function show(Request $request, string $lang, array $state = [], int $status = 200, bool $preview = false): Response
     {
@@ -69,6 +69,47 @@ final class BuyoutPage
         ], $status);
     }
 
+    /**
+     * The page of one request (decision of 2026-12-24). It names no person: the link can be passed on.
+     *
+     * @param  array{error?: ?string, reason?: string, did?: mixed, started?: mixed}  $state
+     */
+    public static function follow(string $lang, BuyoutRequest $request, array $state = [], int $status = 200): Response
+    {
+        $site = BuyoutSite::forPage($lang);
+        $texts = self::texts($lang, $site);
+        $day = BuyoutProgress::lastDay($request);
+        $stage = BuyoutProgress::state($request);
+
+        return self::html('buyout.request', [
+            'lang' => $lang,
+            't' => $texts,
+            'site' => $site,
+            'icon' => self::ICON,
+            'home' => self::path($lang),
+            'languages' => array_combine(BuyoutSite::LANGUAGES, array_map(fn (string $language): string => BuyoutLink::path($language, $request->link_key), BuyoutSite::LANGUAGES)),
+            // Only these leave the row: the view is not given the person.
+            'number' => $request->number,
+            'what' => array_filter([$texts['form']['kinds'][$request->kind] ?? null, $texts['form']['conditions'][$request->condition] ?? null,
+                $request->quantity > 1 ? trans_choice('buyout.follow.pieces', $request->quantity, [], $lang) : null]),
+            'model' => $request->model,
+            'sentOn' => BuyoutProgress::day($request->created_at, $lang),
+            'stage' => $stage,
+            'steps' => BuyoutProgress::steps($request),
+            'facts' => BuyoutProgress::facts($request, $site, $lang),
+            'price' => $request->offer_price === null || in_array($stage, ['new', 'declined', 'refused', 'withdrawn'], true) ? null : BuyoutProgress::crowns($request->offer_price),
+            'named' => SellerAnswer::named($request),
+            'until' => $day === null ? null : BuyoutProgress::day($day, $lang),
+            'byPost' => $request->handover === BuyoutRequest::POST,
+            'message' => $stage === 'new' ? null : $request->seller_message,
+            'canWithdraw' => BuyoutProgress::canWithdraw($request),
+            'error' => $state['error'] ?? null,
+            'did' => $state['did'] ?? null,
+            'reason' => $state['reason'] ?? '',
+            'started' => $state['started'] ?? BuyoutStamp::make(SellerAnswer::stampOf($request)),
+        ], $status);
+    }
+
     /** An error of this site in its own words; it never fails itself, whatever has broken. */
     public static function error(Request $request, int $status): Response
     {
@@ -101,6 +142,19 @@ final class BuyoutPage
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'same-origin');
+
+        return $response;
+    }
+
+    /**
+     * What an answer that carries a request's key adds: no copy of it is kept on the way, no search engine takes it, and the
+     * address does not travel on in a Referer, not even to this site's own files.
+     */
+    public static function secret(Response $response): Response
+    {
+        $response->headers->set('Cache-Control', 'no-store');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
         return $response;
     }
