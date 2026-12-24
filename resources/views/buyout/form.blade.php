@@ -1,6 +1,8 @@
 {{-- The form of the buyout page, drawn as a shipping label; the variables are those of buyout.page. --}}
 {{-- The address keeps the visitor at the form when the page comes back with errors. A preview has nowhere to send. --}}
-<form class="label" data-state="form" @unless ($preview) action="/#formular" method="post" enctype="multipart/form-data" @endunless>
+@php($bad = fn (string $field): string => empty($errors[$field]) ? '' : 'bad')
+@php($wrong = fn (string $field): string => empty($errors[$field]) ? 'false' : 'true')
+<form class="label" data-state="form" data-opens-with="{{ $kind }}" @unless ($preview) action="/#formular" method="post" enctype="multipart/form-data" @endunless>
     <div class="cell cell-head">
         <div>
             <h2>{{ $t['form']['title'] }}</h2>
@@ -22,7 +24,7 @@
             <div class="choices choices-kind">
                 @foreach ($t['form']['kinds'] as $value => $name)
                 @if (in_array($value, $site['kinds_on'], true))
-                <label><input type="radio" name="kind" value="{{ $value }}" required @checked(($old['kind'] ?? '') === $value)><span>{{ $name }}</span></label>
+                <label><input type="radio" name="kind" value="{{ $value }}" required @checked($chosen === $value)><span>{{ $name }}</span></label>
                 @else
                 <label class="off"><input type="radio" name="kind" value="{{ $value }}" disabled><span>{{ $name }}<small>{{ $t['what']['off'] }}</small></span></label>
                 @endif
@@ -40,7 +42,7 @@
                     <summary>{{ $t['form']['model_help']['title'] }}</summary>
                     <ul data-follows>
                         @foreach ($modelHelp as $line => $kinds)
-                        <li data-for="{{ implode(' ', $kinds) }}">{{ $t['form']['model_help']['lines'][$line] }}</li>
+                        <li data-for="{{ implode(' ', $kinds) }}" @if (in_array($line, $notHelped ?? [], true)) hidden @endif>{{ $t['form']['model_help']['lines'][$line] }}</li>
                         @endforeach
                     </ul>
                     <p>{{ $t['form']['model_help']['photo'] }}</p>
@@ -56,7 +58,7 @@
         <div class="pair pair-model">
             <div class="field {{ $bad('specs') }}" data-field="specs">
                 <label for="specs">{{ $t['form']['specs'] }}</label>
-                <input id="specs" name="specs" type="text" maxlength="200" autocomplete="off" value="{{ $old['specs'] ?? '' }}" placeholder="{{ $t['form']['specs_examples'][$old['kind'] ?? ''] ?? $t['form']['specs_examples']['notebook'] }}" aria-invalid="{{ $wrong('specs') }}" aria-describedby="h-specs e-specs">
+                <input id="specs" name="specs" type="text" maxlength="200" autocomplete="off" value="{{ $old['specs'] ?? '' }}" placeholder="{{ $t['form']['specs_examples'][$chosen] ?? $t['form']['specs_examples']['notebook'] }}" aria-invalid="{{ $wrong('specs') }}" aria-describedby="h-specs e-specs">
                 <p class="hint" id="h-specs">{{ $t['form']['specs_hint'] }}</p>
                 @include('buyout.problem', ['field' => 'specs'])
             </div>
@@ -123,7 +125,7 @@
                 </div>
                 @include('buyout.problem', ['field' => 'extras'])
             </fieldset>
-            <fieldset class="{{ $bad('accounts') }}" data-field="accounts" data-for="{{ implode(' ', \App\Models\BuyoutRequest::KINDS_WITH_ACCOUNTS) }}" aria-describedby="h-accounts e-accounts">
+            <fieldset class="{{ $bad('accounts') }}" data-field="accounts" data-for="{{ implode(' ', \App\Models\BuyoutRequest::KINDS_WITH_ACCOUNTS) }}" @if ($chosen !== '' && ! in_array($chosen, \App\Models\BuyoutRequest::KINDS_WITH_ACCOUNTS, true)) hidden @endif aria-describedby="h-accounts e-accounts">
                 <legend>{{ $t['form']['accounts'] }}</legend>
                 <div class="choices">
                     @foreach ($t['form']['accounts_names'] as $value => $name)
@@ -190,10 +192,15 @@
     <div class="cell cell-send">
         <div class="trap" data-trap aria-hidden="true"><label for="website">{{ $t['form']['website'] }}</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
         <input type="hidden" name="lang" value="{{ $lang }}">
+        @if ($page !== null)
+        {{-- A refused form comes back on the page it was sent from. --}}
+        <input type="hidden" name="page" value="{{ $page }}">
+        @endif
         {{-- autocomplete: a browser that keeps a form over a reload must not keep a stamp that is out of date. --}}
         <input type="hidden" name="started" value="{{ $started }}" autocomplete="off">
         <button type="submit" @disabled($preview) class="button" id="send"><span>{{ $t['form']['submit'] }}</span></button>
-        <p class="note">{{ $t['form']['privacy'] }} <a href="#udaje">{{ $t['form']['privacy_link'] }}</a></p>
+        <p class="note">{{ $t['form']['privacy'] }} {{-- The whole text stands on the start page; from another page it opens beside the form, or the filled-in form would be lost. --}}
+            <a href="{{ $page === null ? '' : $home }}#udaje" @if ($page !== null) target="_blank" @endif>{{ $t['form']['privacy_link'] }}</a></p>
     </div>
 </form>
 {{-- What the script says itself. Data, not a script. --}}

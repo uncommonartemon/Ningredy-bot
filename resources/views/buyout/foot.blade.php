@@ -2,6 +2,15 @@
 <footer class="foot">
     <div class="wrap foot-grid">
         <p class="foot-brand">{{ $site['name'] }}</p>
+        @if ($kindPages !== [])
+        <nav class="foot-kinds" aria-label="{{ $t['what']['title'] }}">
+            <ul>
+                @foreach ($kindPages as $link)
+                <li><a href="{{ $link['href'] }}">{{ $link['name'] }}</a></li>
+                @endforeach
+            </ul>
+        </nav>
+        @endif
         @if (array_filter([$site['legal'], $site['ico'], $site['address'], $site['visits'], $site['phone'], $site['whatsapp'], $site['telegram'], $site['email']]) !== [])
         <div class="who">
             <h2>{{ $t['foot']['buyer'] }}</h2>

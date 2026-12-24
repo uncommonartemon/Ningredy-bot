@@ -16,7 +16,8 @@ final class BuyoutPage
     /** The files the page names at fixed paths; the design puts them there. The picture of a shared link carries words. */
     private const array PICTURES = ['cs' => '/vykup/og.png', 'uk' => '/vykup/og-uk.png', 'en' => '/vykup/og-en.png'];
 
-    private const string ICON = '/vykup/icon.svg';
+    /** The mark of the page: the PNG for search engines, which take no SVG, and as the logo of the structured data. */
+    private const array ICONS = ['png' => '/vykup/icon-192.png', 'svg' => '/vykup/icon.svg'];
 
     /** Whom each line of the help with the model speaks to. What has no line of its own is shown all of them. */
     private const array MODEL_HELP = ['notebook' => ['notebook'], 'mac' => ['notebook', 'computer'], 'phone' => ['phone', 'tablet'],
@@ -24,49 +25,154 @@ final class BuyoutPage
 
     /** What is done before a thing is sent, and with which kinds: «other» may be anything, so it gets everything. */
     private const array PREPARE = ['backup' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'], 'accounts' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'],
-        'reset' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'], 'cards' => ['notebook', 'phone', 'tablet', 'other'],
+        'reset' => [...BuyoutRequest::KINDS_WITH_ACCOUNTS, 'other'], 'disk' => ['component', 'other'], 'cards' => ['notebook', 'phone', 'tablet', 'other'],
         'battery' => ['notebook', 'phone', 'tablet', 'other'], 'pack' => BuyoutRequest::KINDS, 'photo' => BuyoutRequest::KINDS];
 
     /**
+     * The start page, or with `page` the page of one kind (BuyoutKindPages): the same head, form and thank-you around words of
+     * its own.
+     *
      * @param  array{old?: array<string, string|list<string>>, errors?: array<string, list<string>>, sent?: array{number: string, link: string, letter: string}|null, started?: ?string, photos_again?: bool}  $state
      */
-    public static function show(Request $request, string $lang, array $state = [], int $status = 200, bool $preview = false): Response
+    public static function show(Request $request, string $lang, array $state = [], int $status = 200, bool $preview = false, ?string $page = null): Response
     {
         $site = BuyoutSite::forPage($lang);
-        $base = $preview ? (BuyoutSite::host() === null ? null : 'https://'.BuyoutSite::host()) : $request->getSchemeAndHttpHost();
+        $base = $preview ? (BuyoutSite::host() === null ? null : 'https://'.BuyoutSite::host()) : BuyoutSite::base($request);
         $texts = self::texts($lang, $site);
-        $public = [];
-        foreach (BuyoutSite::LANGUAGES as $language) {
-            $public[$language] = $base.self::path($language);
-        }
+        $off = $page !== null && ! in_array(BuyoutKindPages::kind($page), $site['kinds_on'], true);
+        $words = self::words($texts, $page, $off);
+        $terms = BuyoutTerms::said($site, $lang);
+        // The kind the form opens with: none on the start page and none that is not bought. What a visitor sent stands above
+        // it, a choice left empty too.
+        $kind = $page === null || $off ? '' : BuyoutKindPages::kind($page);
+        $chosen = $state['old']['kind'] ?? $kind;
+        $chosen = in_array($chosen, $site['kinds_on'], true) ? $chosen : '';
+        $stored = BuyoutSite::get();
+        // For search engines: only a page that can take an offer, and not the preview, not an answer to a form. A page whose
+        // kind is off keeps its address and its links, but is no answer to anybody's search.
+        $robots = match (true) {
+            $preview, $status !== 200, ($state['sent'] ?? null) !== null, ! BuyoutSite::isReady($stored) => 'noindex, nofollow',
+            $off => 'noindex, follow',
+            default => null,
+        };
+        $twins = $base === null ? [] : self::twins($base, $page);
 
-        return self::html('buyout.page', [
+        return self::html($page === null ? 'buyout.page' : 'buyout.kind', [
             'lang' => $lang,
             't' => $texts,
             'site' => $site,
-            'terms' => BuyoutTerms::said($site, $lang),
+            'terms' => $terms,
+            'stepSays' => self::stepSays($terms, $texts),
             'modelHelp' => self::MODEL_HELP,
+            'notHelped' => self::notAbout($chosen, self::MODEL_HELP),
             'prepare' => self::PREPARE,
+            'notPrepared' => self::notAbout($chosen, self::PREPARE),
+            'chosen' => $chosen,
+            'closed' => ! $site['open'] && ! $preview,
             'old' => $state['old'] ?? [],
             'errors' => $state['errors'] ?? [],
             'photosAgain' => $state['photos_again'] ?? false,
             'sent' => $state['sent'] ?? null,
             'started' => $state['started'] ?? BuyoutStamp::make(),
             'preview' => $preview,
-            // Where the language links lead: a preview stays a preview.
-            'languages' => $preview
-                ? array_combine(BuyoutSite::LANGUAGES, array_map(fn (string $language): string => route('filament.admin.buyout.preview', ['lang' => $language]), BuyoutSite::LANGUAGES))
-                : array_combine(BuyoutSite::LANGUAGES, array_map(self::path(...), BuyoutSite::LANGUAGES)),
+            'page' => $page,
+            'kind' => $kind,
+            'off' => $off,
+            'words' => $words,
+            'home' => self::address($lang, null, $preview),
+            'self' => self::address($lang, $page, $preview),
+            // Where the language links lead: to the same page, and a preview stays a preview.
+            'languages' => self::languages($page, $preview),
+            'kindPages' => self::kindPages($texts, $site, $lang, $preview),
             'head' => [
-                // Only the page itself is for search engines: not the preview, not an answer to a form.
-                'index' => ! $preview && $status === 200 && ($state['sent'] ?? null) === null,
-                'canonical' => $base === null ? null : $public[$lang],
-                'alternates' => $base === null ? [] : [...$public, 'x-default' => $public['cs']],
+                'title' => $words['title'],
+                'description' => $words['description'],
+                'robots' => $robots,
+                // A canonical address and twins beside `noindex` would be two opposite signs.
+                'canonical' => $robots === null ? $twins[$lang] : null,
+                'alternates' => $robots === null ? $twins : [],
                 'picture' => $base === null ? null : $base.self::PICTURES[$lang],
-                'icon' => self::ICON,
-                'organization' => $base === null ? null : self::organization($site, $public['cs']),
+                'pictureSays' => $texts['hero']['title'].'. '.$texts['map']['title'].'.',
+                'icons' => self::ICONS,
+                'facts' => $robots === null ? self::facts($stored, $base, $lang, $page, $texts) : null,
             ],
         ], $status);
+    }
+
+    /** @return array<string, string> the page in each language, and the one for everybody else: the Czech one */
+    public static function twins(string $base, ?string $page): array
+    {
+        $twins = [];
+        foreach (BuyoutSite::LANGUAGES as $lang) {
+            $twins[$lang] = $base.BuyoutKindPages::path($lang, $page);
+        }
+
+        return [...$twins, 'x-default' => $twins['cs']];
+    }
+
+    private static function address(string $lang, ?string $page, bool $preview): string
+    {
+        return $preview ? route('filament.admin.buyout.preview', array_filter(['lang' => $lang, 'page' => $page])) : BuyoutKindPages::path($lang, $page);
+    }
+
+    /** @return array<string, string> */
+    private static function languages(?string $page, bool $preview = false): array
+    {
+        return array_combine(BuyoutSite::LANGUAGES, array_map(fn (string $lang): string => self::address($lang, $page, $preview), BuyoutSite::LANGUAGES));
+    }
+
+    /**
+     * The links to the pages of the kinds bought now, by their key.
+     *
+     * @return array<string, array{kind: string, href: string, name: string, more: string}>
+     */
+    private static function kindPages(array $texts, array $site, string $lang, bool $preview = false): array
+    {
+        $links = [];
+        foreach (BuyoutKindPages::on($site['kinds_on']) as $key) {
+            $links[$key] = ['kind' => BuyoutKindPages::kind($key), 'href' => self::address($lang, $key, $preview),
+                'name' => $texts['pages'][$key]['h1'], 'more' => $texts['pages'][$key]['more']];
+        }
+
+        return $links;
+    }
+
+    /**
+     * Under each step what the settings say of it; a term nobody set leaves no line (BuyoutTerms).
+     *
+     * @return array<string, list<string>>
+     */
+    private static function stepSays(array $terms, array $texts): array
+    {
+        return array_map(fn (array $said): array => array_values(array_filter($said)), ['describe' => [],
+            'offer' => [$terms['reply'], $texts['how']['steps']['offer']['before'], $terms['offer']], 'handover' => [$terms['postage']],
+            'payment' => [$texts['how']['steps']['payment']['differs'], $terms['return'], $terms['payout'], $terms['payout_days'], $terms['left']]]);
+    }
+
+    /**
+     * The lines of a list that are not about the chosen kind, or null when the whole list stands: nothing is chosen, or no line
+     * is about it. The same rule is in resources/buyout/kind.js, which follows the choice from there on.
+     *
+     * @param  array<string, list<string>>  $lines
+     * @return list<string>|null
+     */
+    private static function notAbout(string $kind, array $lines): ?array
+    {
+        $own = array_filter($lines, fn (array $kinds): bool => in_array($kind, $kinds, true));
+
+        return $own === [] ? null : array_keys(array_diff_key($lines, $own));
+    }
+
+    /** What the page calls itself, in the head and at its top; a kind that is not bought now promises nothing in either. */
+    private static function words(array $texts, ?string $page, bool $off): array
+    {
+        if ($page === null) {
+            return ['title' => $texts['meta']['title'], 'description' => $texts['meta']['description']];
+        }
+        $words = $texts['pages'][$page];
+
+        return $off ? [...$words, 'title' => str_replace(':name', $words['h1'], $texts['kind_page']['off']['title']), 'description' => $texts['kind_page']['off']['text'],
+            'lead' => $texts['kind_page']['off']['text']] : $words;
     }
 
     /**
@@ -85,8 +191,9 @@ final class BuyoutPage
             'lang' => $lang,
             't' => $texts,
             'site' => $site,
-            'icon' => self::ICON,
+            'icons' => self::ICONS,
             'home' => self::path($lang),
+            'kindPages' => self::kindPages($texts, $site, $lang),
             'languages' => array_combine(BuyoutSite::LANGUAGES, array_map(fn (string $language): string => BuyoutLink::path($language, $request->link_key), BuyoutSite::LANGUAGES)),
             // Only these leave the row: the view is not given the person.
             'number' => $request->number,
@@ -122,7 +229,7 @@ final class BuyoutPage
         };
         try {
             return self::html('buyout.error', ['lang' => $lang, 't' => self::texts($lang, $site = BuyoutSite::forPage($lang)), 'site' => $site,
-                'error' => $key, 'home' => self::path($lang), 'icon' => self::ICON], $status);
+                'error' => $key, 'home' => self::path($lang), 'icons' => self::ICONS], $status);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -179,28 +286,54 @@ final class BuyoutPage
 
     /**
      * The dictionary of a language. Where nobody can come in person yet, the texts that speak of it give way to their
-     * `_post` twins, so the view has one key for each place.
+     * `_post` twins, so the view has one key for each place. The lead names the kinds that are bought now and no other.
      *
      * @return array<string, mixed>
      */
     private static function texts(string $lang, array $site): array
     {
         $texts = (array) trans('buyout', [], $lang);
+        $kinds = array_values(array_intersect_key($texts['what']['items'], array_flip($site['kinds_on'])));
+        if ($kinds === []) {
+            // Only «other» is left, and it has no name.
+            $texts['hero']['lead'] = $texts['hero']['lead_any'];
+            $texts['hero']['lead_post'] = $texts['hero']['lead_any_post'];
+        }
         if ($site['visits'] === null) {
             foreach (['meta.description', 'hero.lead', 'how.steps.handover.text'] as $key) {
                 data_set($texts, $key, data_get($texts, $key.'_post'));
             }
         }
+        $kinds = array_map(mb_lcfirst(...), $kinds);
+        $last = array_pop($kinds);
+        $texts['hero']['lead'] = str_replace(':kinds', $kinds === [] ? (string) $last : implode(', ', $kinds).$texts['what']['and'].$last, $texts['hero']['lead']);
 
         return $texts;
     }
 
-    /** Who stands behind the page, for search engines: what the settings hold and nothing else. */
-    private static function organization(array $site, string $address): ?array
+    /**
+     * Who stands behind the site and where the page is in it, for search engines: what the settings hold and nothing else.
+     *
+     * @param  array<string, mixed>  $stored  BuyoutSite::get(): the name as it is set, not the one the page falls back to
+     */
+    private static function facts(array $stored, string $base, string $lang, ?string $page, array $texts): array
     {
-        return $site['legal'] === null ? null : array_filter(['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => $site['name'],
-            'legalName' => $site['legal'], 'identifier' => $site['ico'], 'address' => $site['address'], 'telephone' => $site['phone'],
-            'email' => $site['email'], 'url' => $address]);
+        $start = $base.self::path('cs');
+        $buyer = $base.'/#organization';
+        $graph = [array_filter(['@type' => 'Organization', '@id' => $buyer, 'name' => $stored['name'] ?? $stored['legal_name'], 'legalName' => $stored['legal_name'],
+            'identifier' => $stored['company_id'], 'address' => $stored['legal_address'], 'telephone' => $stored['phone'], 'email' => $stored['email'],
+            'url' => $start, 'logo' => $base.self::ICONS['png']])];
+        if ($page === null && $lang === 'cs' && $stored['name'] !== null) {
+            // The name of a site is read at the root of its domain only.
+            $graph[] = ['@type' => 'WebSite', '@id' => $base.'/#website', 'name' => $stored['name'], 'url' => $start, 'inLanguage' => $lang, 'publisher' => ['@id' => $buyer]];
+        }
+        if ($page !== null) {
+            $crumb = fn (int $place, string $name, string $path): array => ['@type' => 'ListItem', 'position' => $place, 'name' => $name, 'item' => $base.$path];
+            $graph[] = ['@type' => 'BreadcrumbList', 'itemListElement' => [$crumb(1, $texts['kind_page']['home'], self::path($lang)),
+                $crumb(2, $texts['pages'][$page]['h1'], BuyoutKindPages::path($lang, $page))]];
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => $graph];
     }
 
     /** @param  array<string, mixed>  $data */

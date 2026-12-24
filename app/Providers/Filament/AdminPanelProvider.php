@@ -9,6 +9,7 @@ use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Support\SearchHint;
 use App\Http\Controllers\Buyout\BuyoutAdminController;
 use App\Http\Middleware\SetAdminLocale;
+use App\Services\Buyout\BuyoutKindPages;
 use App\Services\Buyout\BuyoutSite;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
@@ -96,8 +97,8 @@ class AdminPanelProvider extends PanelProvider
             ->globalSearchFieldKeyBindingSuffix()
             // The buyout page as its visitors will see it, and the pictures they send: for a signed-in admin only.
             ->authenticatedRoutes(function (): void {
-                Route::get('/buyout-preview/{lang?}', [BuyoutAdminController::class, 'preview'])
-                    ->whereIn('lang', BuyoutSite::LANGUAGES)->name('buyout.preview');
+                Route::get('/buyout-preview/{lang?}/{page?}', [BuyoutAdminController::class, 'preview'])
+                    ->whereIn('lang', BuyoutSite::LANGUAGES)->whereIn('page', BuyoutKindPages::keys())->name('buyout.preview');
                 // Eighteen digits still are an integer of PHP; a longer number is nobody's, and the address is not found.
                 Route::get('/buyout-requests/{request}/photos/{photo}', [BuyoutAdminController::class, 'photo'])
                     ->where(['request' => '\d{1,18}', 'photo' => '\d{1,18}'])->name('buyout.photo');

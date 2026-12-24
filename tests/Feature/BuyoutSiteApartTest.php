@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\BuyoutRequest;
 use App\Models\User;
+use App\Services\Buyout\BuyoutKindPages;
 use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutSite;
 use App\Services\Buyout\BuyoutStamp;
@@ -80,7 +81,7 @@ class BuyoutSiteApartTest extends TestCase
         $ofTheShop = function () use (&$read): array {
             return array_values(array_filter(array_keys($read), fn (string $sql): bool => ! str_contains($sql, '"app_settings"')));
         };
-        $asked = ['/', '/uk', '/en', '/robots.txt', '/sitemap.xml', '/index'];
+        $asked = ['/', '/uk', '/en', '/robots.txt', '/sitemap.xml', '/index', ...$this->kindPages()];
         foreach (Route::getRoutes()->getRoutes() as $route) {
             if ($route->getDomain() === null && in_array('GET', $route->methods(), true)) {
                 $asked[] = '/'.ltrim((string) preg_replace('/\{[^}]+\}/', '1', $route->uri()), '/');
@@ -106,7 +107,7 @@ class BuyoutSiteApartTest extends TestCase
 
     public function test_the_page_s_own_addresses_answer_and_carry_nothing_of_the_shop(): void
     {
-        foreach (['/', '/uk', '/en', '/robots.txt', '/sitemap.xml'] as $address) {
+        foreach (['/', '/uk', '/en', '/robots.txt', '/sitemap.xml', ...$this->kindPages()] as $address) {
             $answer = $this->get(self::HOST.$address)->assertOk();
             $this->assertNothingForeign($answer, $address);
         }
@@ -117,7 +118,7 @@ class BuyoutSiteApartTest extends TestCase
             // On the shop's domain there is no such page, right key or not.
             $this->get('http://localhost'.$place.$offer->link_key)->assertNotFound()->assertDontSee('V-000001');
         }
-        // robots.txt and the sitemap name this host, not the shop's.
+        // robots.txt and the sitemap name this host, not the shop's; while nothing is set, the start pages alone.
         $this->assertStringContainsString('Sitemap: http://buyout.test/sitemap.xml', $this->get(self::HOST.'/robots.txt')->getContent());
         $sitemap = $this->get(self::HOST.'/sitemap.xml')->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
         $this->assertSame(['http://buyout.test/', 'http://buyout.test/uk', 'http://buyout.test/en'],
@@ -130,7 +131,7 @@ class BuyoutSiteApartTest extends TestCase
         BuyoutSite::save(['legal_name' => 'Jan Test', 'phone' => '+420 777 000 111', 'visits' => 'Testovací 1, Praha', 'whatsapp' => '+420 777 000 111', 'reply_hours' => 24, 'offer_days' => 14,
             'postage' => 'shop', 'return_cost' => 'shop', 'payout' => ['cash', 'transfer'], 'payout_days' => 3, 'kinds_off' => ['tablet'],
             'examples' => array_fill(0, 3, ['model' => 'Dell 5420', 'price' => 5400])]);
-        foreach (['/', '/uk', '/en'] as $address) {
+        foreach (['/', '/uk', '/en', ...$this->kindPages()] as $address) {
             $this->assertNothingForeign($this->get(self::HOST.$address)->assertOk(), $address);
         }
     }
@@ -142,6 +143,7 @@ class BuyoutSiteApartTest extends TestCase
 
         $this->assertOwn404($this->get(self::HOST.'/admin'), '/admin');
         $this->assertOwn404($this->get(self::HOST.'/admin/buyout-preview'), 'the preview');
+        $this->assertOwn404($this->get(self::HOST.'/admin/buyout-preview/cs/notebooks'), 'the preview of a page');
         $this->assertOwn404($this->get(self::HOST.'/admin/buyout-requests/1/photos/0'), 'a picture');
     }
 
@@ -176,11 +178,13 @@ class BuyoutSiteApartTest extends TestCase
     {
         $this->assertOwn404($this->put(self::HOST.'/'), 'PUT /');
         $this->assertOwn404($this->post(self::HOST.'/uk'), 'POST /uk');
+        $this->assertOwn404($this->post(self::HOST.'/vykup-notebooku'), 'POST to a page of a kind');
     }
 
     public function test_the_host_is_the_one_the_proxy_in_front_was_asked_for(): void
     {
         $this->assertOwn404($this->get('http://127.0.0.1/admin/login', ['X-Forwarded-Host' => 'buyout.test', 'X-Forwarded-Proto' => 'https']), 'behind a proxy');
+        BuyoutSite::save(['legal_name' => 'Jan Test', 'email' => 'vykup@example.com']);
         $page = $this->get('http://127.0.0.1/', ['X-Forwarded-Host' => 'buyout.test', 'X-Forwarded-Proto' => 'https'])->assertOk()->getContent();
         $this->assertStringContainsString('<link rel="canonical" href="https://buyout.test/">', $page);
     }
@@ -188,6 +192,7 @@ class BuyoutSiteApartTest extends TestCase
     /** The tunnel passes this header on as a visitor wrote it: it must not turn the page's domain into the shop. */
     public function test_a_visitor_cannot_call_the_shop_up_on_the_buyout_domain(): void
     {
+        BuyoutSite::save(['legal_name' => 'Jan Test', 'email' => 'vykup@example.com']);
         foreach (['localhost', 'shop.example.com', 'not a host'] as $claimed) {
             foreach (['/admin/login', '/catalog', '/up'] as $address) {
                 $this->assertOwn404($this->get(self::HOST.$address, ['X-Forwarded-Host' => $claimed]), $address.' as '.$claimed);
@@ -253,7 +258,7 @@ class BuyoutSiteApartTest extends TestCase
 
     public function test_the_buyout_addresses_do_not_exist_on_the_shop_s_host(): void
     {
-        foreach (['/uk', '/en', '/hotovo/V-000001'] as $address) {
+        foreach (['/uk', '/en', '/hotovo/V-000001', ...$this->kindPages()] as $address) {
             $this->get('http://localhost'.$address)->assertNotFound();
         }
         $this->post('http://localhost/', ['kind' => 'notebook'])->assertStatus(405);
@@ -310,6 +315,12 @@ class BuyoutSiteApartTest extends TestCase
         $this->get(self::HOST.'/en/nothing')->assertNotFound()->assertSee(trans('buyout.error.missing.title', [], 'en'))->assertSee('href="/en"', false);
         $this->get(self::HOST.'/uk/nothing')->assertNotFound()->assertSee(trans('buyout.error.missing.title', [], 'uk'));
         $this->get(self::HOST.'/nothing')->assertNotFound()->assertSee(trans('buyout.error.missing.title', [], 'cs'));
+    }
+
+    /** @return list<string> the pages of a kind each, in every language */
+    private function kindPages(): array
+    {
+        return array_merge(...array_map(fn (string $page): array => array_map(fn (string $lang): string => BuyoutKindPages::path($lang, $page), BuyoutSite::LANGUAGES), BuyoutKindPages::keys()));
     }
 
     private function assertOwn404(TestResponse $answer, string $what): void

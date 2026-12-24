@@ -18,6 +18,7 @@ function start() {
   const preview = $('[data-preview]') !== null; // the admin's look at the page: the form is seen and sends nothing
   $$('[data-kind]').forEach((a) => a.addEventListener('click', () => { const r = $(`[name=kind][value=${a.dataset.kind}]`); r.checked = true; clear('kind'); follow(T.form.specs_examples); }));
   $$('[name=kind]', form).forEach((r) => r.addEventListener('change', () => follow(T.form.specs_examples))); follow(T.form.specs_examples);
+  addEventListener('pageshow', () => follow(T.form.specs_examples)); // on the way back the browser puts the chosen kind back only after this script has run
   form.noValidate = true;
 
   const MAX = +$('#photos').dataset.most, BIG = 8 * 1024 * 1024, KINDS = ['image/jpeg', 'image/png', 'image/webp'];
@@ -64,7 +65,7 @@ function start() {
       else if (answer.status === 413) show({ photos: [T.errors.photos_heavy] });
       else { say(answer.status === 429 ? json.message || T.errors.limited : T.form.failed); alertBox.focus({ preventScroll: true }); go(alertBox); }
     } catch { say(T.form.failed); alertBox.focus({ preventScroll: true }); go(alertBox); } finally { working(false); } });
-  $('.again').addEventListener('click', (ev) => { ev.preventDefault(); ['model', 'description', 'price', 'specs'].forEach((k) => { form[k].value = ''; }); form.quantity.value = '1'; $$('[name=kind],[name=condition],[name=age],[name=accounts],[name="extras[]"]', form).forEach((r) => { r.checked = false; }); follow(T.form.specs_examples); photos = []; list(); say(''); panel('form'); line.unsign(); go($('.cell-what', form)); $('[name=kind]', form).focus({ preventScroll: true }); });
+  $('.again').addEventListener('click', (ev) => { ev.preventDefault(); ['model', 'description', 'price', 'specs'].forEach((k) => { form[k].value = ''; }); form.quantity.value = '1'; $$('[name=kind],[name=condition],[name=age],[name=accounts],[name="extras[]"]', form).forEach((r) => { r.checked = r.name === 'kind' && r.value === form.dataset.opensWith; }); /* the page of a kind opens with it again */ follow(T.form.specs_examples); photos = []; list(); say(''); panel('form'); line.unsign(); go($('.cell-what', form)); $('[name=kind]:checked, [name=kind]:enabled', form).focus({ preventScroll: true }); });
 
   /* the page came back from a plain post with errors drawn by the server: the first of them is shown */
   const refused = $('.bad', form) || (alertBox.hidden ? null : alertBox); if (refused) go(refused);

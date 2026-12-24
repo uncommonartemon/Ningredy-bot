@@ -12,9 +12,9 @@ use Symfony\Component\HttpFoundation\Response;
 class BuyoutAdminController
 {
     /** The same page without its domain: the form is seen and does not send. */
-    public function preview(Request $request, string $lang = 'cs'): Response
+    public function preview(Request $request, string $lang = 'cs', ?string $page = null): Response
     {
-        $response = BuyoutPage::show($request, $lang, preview: true);
+        $response = BuyoutPage::show($request, $lang, preview: true, page: $page);
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
 
         return $response;

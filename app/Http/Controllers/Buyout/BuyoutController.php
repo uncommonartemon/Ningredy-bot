@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Buyout;
 use App\Jobs\TellOfBuyoutRequest;
 use App\Models\BuyoutRequest;
 use App\Services\Buyout\BuyoutForm;
+use App\Services\Buyout\BuyoutKindPages;
 use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutPhotos;
@@ -25,9 +26,10 @@ use function Illuminate\Support\defer;
 /** The buyout page and the requests it takes (routes/buyout.php). */
 class BuyoutController
 {
-    public function page(Request $request, string $lang): Response
+    /** The start page, or the page of one kind (BuyoutKindPages). */
+    public function page(Request $request, string $lang, ?string $page = null): Response
     {
-        return BuyoutPage::show($request, $lang);
+        return BuyoutPage::show($request, $lang, page: $page);
     }
 
     public function store(Request $request, BuyoutForm $form, BuyoutPhotos $photos): Response
@@ -63,13 +65,13 @@ class BuyoutController
             // The link is in the answer: no copy of it is kept on the way.
             ? response()->json(['ok' => true, ...self::given($request, $offered, $lang)], 201, ['Cache-Control' => 'no-store'])
             // To the place of the form: the thank-you stands there, far below the top of the page.
-            : redirect()->to(route('buyout.sent', ['key' => $offered->link_key, 'lang' => $lang]).'#formular', 303);
+            : redirect()->to(BuyoutSite::base($request).route('buyout.sent', ['key' => $offered->link_key, 'lang' => $lang], false).'#formular', 303);
     }
 
     /** What the seller gets for the offer: its number, the link to follow it by, and a letter with the link to send to oneself. */
     private static function given(Request $request, BuyoutRequest $offered, string $lang): array
     {
-        $link = $request->getSchemeAndHttpHost().BuyoutLink::path($lang, $offered->link_key);
+        $link = BuyoutSite::base($request).BuyoutLink::path($lang, $offered->link_key);
         $says = fn (string $key): string => (string) trans('buyout.follow.letter.'.$key, ['number' => $offered->number, 'link' => $link], $lang);
 
         return ['number' => $offered->number, 'link' => $link, 'letter' => MailLink::letter($says('subject'), $says('body'))];
@@ -88,18 +90,26 @@ class BuyoutController
     {
         // The secret addresses are not named here: a search engine kept from opening one could still list it, and one that
         // opens it is told not to (BuyoutPage::secret).
-        return response("User-agent: *\nDisallow:\n\nSitemap: ".$request->getSchemeAndHttpHost()."/sitemap.xml\n",
+        return response("User-agent: *\nDisallow:\n\nSitemap: ".BuyoutSite::base($request)."/sitemap.xml\n",
             200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
+    /** The start pages and the pages of the kinds bought now, each with its twins as the head names them (BuyoutPage::twins). */
     public function sitemap(Request $request): Response
     {
-        $address = fn (string $lang): string => e($request->getSchemeAndHttpHost().BuyoutPage::path($lang));
-        $twins = implode('', array_map(fn (string $lang): string => '<xhtml:link rel="alternate" hreflang="'.$lang.'" href="'.$address($lang).'"/>', BuyoutSite::LANGUAGES));
-        $pages = implode("\n", array_map(fn (string $lang): string => '<url><loc>'.$address($lang).'</loc>'.$twins.'</url>', BuyoutSite::LANGUAGES));
+        $site = BuyoutSite::get();
+        $urls = [];
+        // While the site cannot take an offer its pages are kept from search engines; a sitemap with no address is not valid.
+        foreach ([null, ...(BuyoutSite::isReady($site) ? BuyoutKindPages::on(BuyoutSite::forPage()['kinds_on']) : [])] as $page) {
+            $twins = BuyoutPage::twins(BuyoutSite::base($request), $page);
+            $links = implode('', array_map(fn (string $lang, string $address): string => '<xhtml:link rel="alternate" hreflang="'.$lang.'" href="'.e($address).'"/>', array_keys($twins), $twins));
+            foreach (BuyoutSite::LANGUAGES as $lang) {
+                $urls[] = '<url><loc>'.e($twins[$lang]).'</loc>'.$links.'</url>';
+            }
+        }
 
         return response('<?xml version="1.0" encoding="UTF-8"?>'."\n"
-            .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'."\n".$pages."\n</urlset>\n",
+            .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'."\n".implode("\n", $urls)."\n</urlset>\n",
             200, ['Content-Type' => 'application/xml; charset=UTF-8']);
     }
 
@@ -135,15 +145,16 @@ class BuyoutController
         return $request->expectsJson() ? response()->json(['errors' => $errors], 422) : self::again($request, $errors, 422);
     }
 
-    /** The page again with what was typed. A stamp that is still good is kept: a corrected form is sent within seconds. */
+    /** The page the form was sent from again, with what was typed. A stamp that is still good is kept: a corrected form is sent within seconds. */
     private static function again(Request $request, array $errors, int $status): Response
     {
         $stamp = $request->input('started');
         $photos = array_filter((array) ($request->file('photos') ?? []), fn (mixed $file): bool => $file instanceof UploadedFile);
 
         return BuyoutPage::show($request, BuyoutPage::languageOf($request), [
-            'old' => BuyoutForm::typed($request), 'errors' => $errors, 'photos_again' => $photos !== [],
+            // With every field gone there is nothing typed, and the form begins anew.
+            'old' => $request->request->count() === 0 ? [] : BuyoutForm::typed($request), 'errors' => $errors, 'photos_again' => $photos !== [],
             'started' => BuyoutStamp::check($stamp) === BuyoutStamp::STALE ? null : $stamp,
-        ], $status);
+        ], $status, page: BuyoutKindPages::of($request));
     }
 }

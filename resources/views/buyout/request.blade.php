@@ -15,7 +15,7 @@
     <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#0e1330">
     <meta name="color-scheme" content="dark">
-    <link rel="icon" href="{{ $icon }}" type="image/svg+xml">
+    @include('buyout.icons')
     @vite('resources/buyout/app.js')
 </head>
 <body class="follow" data-page="request">

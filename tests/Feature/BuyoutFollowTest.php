@@ -224,7 +224,7 @@ class BuyoutFollowTest extends TestCase
         $says = fn (): string => html_entity_decode((string) $this->page($offer->refresh())->getContent(), ENT_QUOTES | ENT_HTML5);
         $this->assertStringNotContainsString('class="facts"', $says());
         BuyoutSite::save(['reply_hours' => 24, 'offer_days' => 14, 'postage' => 'shop', 'payout' => ['transfer'], 'payout_days' => 3, 'return_cost' => 'shop', 'parcels' => 'Balíková 3, Brno']);
-        $this->assertStringContainsString('Odpovíme do 24 hodin', $says());
+        $this->assertStringContainsString("Odpovíme do 24\u{00A0}hodin", $says());
 
         $offer->update(['offer_price' => 3500]);
         $last = 'Cena platí do '.BuyoutProgress::day(now()->addDays(14), 'cs').'.';
