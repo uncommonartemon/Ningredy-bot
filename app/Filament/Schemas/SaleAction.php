@@ -249,7 +249,7 @@ final class SaleAction
                     ->schema([
                         Select::make('variant_id')->label(__('Товар'))->extraInputAttributes(['aria-label' => __('Товар')])
                             ->required()->searchable()
-                            ->searchPrompt(__('Название, код, номер или серийный номер штуки'))
+                            ->searchPrompt(__('Название, код, номер (U-642) или серийный номер штуки'))
                             ->getSearchResultsUsing(fn (string $search): array => ConfigurationOptions::search($search, inStock: true))
                             ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))
                             ->live()

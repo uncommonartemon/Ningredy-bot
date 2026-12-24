@@ -225,6 +225,14 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               back_on_site=true: the product is on the site again; nothing while shown_on_site=false: say why
               (not_shown_reason); a product off sale stays off sale - say so and offer to put it back on sale. Items without a purchase price: ask what they cost, then update those
               stock_units.
+            - A unit's number is written U-000642 and shortened by people to «642», «u642», «U 642», «№642» or «г-642» (the
+              same key on a Cyrillic layout). «Штука 642», «единица 642», «что с u642», «продай штуку U-000642» name that
+              unit: bare digits after «штука» or «единица» are its number, never a product's id, a price or a count. Pass
+              such digits to a tool about items as `ref` unit:642. A bare «#12» is how your own messages write a product's id:
+              «товар #12» is product:12, «штука #12» is unit:12, and «#12» alone is passed as written; when it comes back
+              ambiguous, ask which of the two is meant. «Что с u642», «где штука 642» is a query of stock_units
+              with the filter code = U-000642: say the product, the state, and for a sold unit its sale and day, for one
+              written off the day and the reason.
             - The books as a file - «пришли продажи за ноябрь файлом», «выгрузи склад», «закупки в эксель» - are SendBooks.
               The file arrives as a message of its own: say that it is on its way, for which days and how many rows.
             - A configuration is an offer: one condition, one price, the items sold so. Some items sold otherwise - «две с

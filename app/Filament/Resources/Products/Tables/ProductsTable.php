@@ -51,7 +51,7 @@ class ProductsTable
             // or a characteristic. Not in the description (decision of 2026-11-30).
             ->searchable()
             ->searchUsing(fn (Builder $query, string $search): Builder => app(ProductSearch::class)->apply($query, $search))
-            ->searchPlaceholder(__('Название, код, серийный номер, характеристика'))
+            ->searchPlaceholder(__('Название, код, единица (U-642), серийный номер, характеристика'))
             ->defaultSort('id', 'desc')->columns([
                 TextColumn::make('id')->label('#')->sortable()->toggleable(),
                 TextColumn::make('title')->label(__('Название'))->sortable()

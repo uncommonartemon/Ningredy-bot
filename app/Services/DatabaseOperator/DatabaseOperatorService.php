@@ -39,6 +39,7 @@ use App\Models\Supplier;
 use App\Models\TelegramUpdate;
 use App\Services\Catalog\Measure;
 use App\Services\Catalog\SiteChange;
+use App\Services\Catalog\UnitNumber;
 use App\Services\Catalog\YesNo;
 use App\Services\Products\CatalogEditRevision;
 use App\Services\Products\CatalogLocales;
@@ -568,6 +569,9 @@ class DatabaseOperatorService
             $operator = self::FILTER_SPELLINGS[strtolower(trim((string) ($filter['operator'] ?? '=')))] ?? ($filter['operator'] ?? '=');
             $this->assert(in_array($column, $this->columns($table, $this->entry($table)), true) && in_array($operator, self::FILTERS, true), 'filters', 'Недопустимая колонка или оператор фильтра.');
             $value = $filter['value'] ?? null;
+            if ($table === 'stock_units' && $column === 'code') {
+                $value = self::unitCode($operator, $value);
+            }
             if (in_array($operator, ['in', 'not_in'], true)) {
                 $this->assert(is_array($value) && array_is_list($value) && collect($value)->every(fn ($item): bool => is_scalar($item) || $item === null), 'filters', 'in/not_in требует список простых значений.');
                 $query->{$operator === 'in' ? 'whereIn' : 'whereNotIn'}($column, $value);
@@ -587,6 +591,24 @@ class DatabaseOperatorService
         $this->applyScope($query, $table, $context);
 
         return $query;
+    }
+
+    /**
+     * A unit's number is selected by however people shorten it (decision of 2026-12-23): «642» and «u642» are U-000642.
+     * A part of a number stays a part; one with its mark that no code contains («u642», «U-0642») is a whole one written short.
+     */
+    private static function unitCode(string $operator, mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map(fn (mixed $one): mixed => self::unitCode($operator, $one), $value);
+        }
+        if (! is_scalar($value) || $operator === 'starts_with') {
+            return $value;
+        }
+        $number = UnitNumber::read((string) $value);
+
+        return $number === null || ($operator === 'contains'
+            && (! $number->marked || StockUnit::query()->whereLike('code', '%'.trim((string) $value).'%')->exists())) ? $value : $number->code;
     }
 
     private function applyScope(Builder $query, string $table, ?TelegramUpdate $context): void

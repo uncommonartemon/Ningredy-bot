@@ -4,6 +4,7 @@ namespace App\Filament\Resources\StockUnits\Pages;
 
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\PurchaseAction;
+use App\Filament\Support\FindsUnitByNumber;
 use App\Models\StockUnit;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ListStockUnits extends ListRecords
 {
+    use FindsUnitByNumber;
+
     protected static string $resource = StockUnitResource::class;
 
     /** Where a unit is now; the stock is what the page opens on. */
@@ -32,6 +35,16 @@ class ListStockUnits extends ListRecords
     public function getDefaultActiveTab(): string|int|null
     {
         return 'in_stock';
+    }
+
+    protected function rowOfUnit(StockUnit $unit): ?int
+    {
+        return $unit->id;
+    }
+
+    protected function tabOfUnit(StockUnit $unit): string
+    {
+        return $unit->status;
     }
 
     protected function getHeaderActions(): array

@@ -212,7 +212,7 @@ class SaleResource extends Resource
                 ActionGroup::make([self::completePurchaseAction(), self::cancelAction()]),
             ])
             ->recordAction('view')
-            ->searchPlaceholder(__('Номер, товар, покупатель, документ'));
+            ->searchPlaceholder(__('Номер продажи или единицы (U-642), товар, покупатель, документ'));
     }
 
     /**

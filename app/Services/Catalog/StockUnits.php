@@ -52,7 +52,7 @@ class StockUnits
             $number = max((int) AppSetting::valueFor(self::LAST_NUMBER, '0'), (int) StockUnit::query()->max('id')) + 1;
             AppSetting::put(self::LAST_NUMBER, (string) $number);
 
-            return 'U-'.str_pad((string) $number, 6, '0', STR_PAD_LEFT);
+            return UnitNumber::written($number);
         });
     }
 
