@@ -33,16 +33,18 @@ class ListProducts extends ListRecords
     {
         return [
             'all' => Tab::make(__('Все')),
-            // What the site really shows: on sale and with a price (decision of 2026-12-19).
+            // What the site really shows: on sale, with a price and with units (decisions of 2026-12-19 and 2026-12-23).
             'visible' => Tab::make(__('На сайте'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->visibleInCatalog()),
             // Asleep: off the storefront, the card kept for when the same product comes in again.
             'hidden' => Tab::make(__('Сняты с продажи'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->where(fn (Builder $hidden) => $hidden
                     ->where('status', '!=', 'published')->orWhere('is_active', false))),
+            // Without units, whatever else is true of it - and with that every product the site does not show for want of
+            // units (decision of 2026-12-23), one whose units are not for sale included: the row's badge says «Нет в наличии».
             'sold_out' => Tab::make(__('Нет в наличии'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->whereDoesntHave('variants',
-                    fn (Builder $variant) => $variant->where('quantity', '>', 0))),
+                ->badge(fn (): ?int => self::withoutUnits(Product::query())->count() ?: null)->badgeColor('gray')
+                ->modifyQueryUsing(fn (Builder $query) => self::withoutUnits($query)),
             // On sale, and not on the site until a configuration gets a price (decision of 2026-12-19). The tab shows
             // while any wait, and stays for whoever is pricing the last of them.
             'unpriced' => Tab::make(__('Без цены'))
@@ -68,6 +70,13 @@ class ListProducts extends ListRecords
                 ->visible(fn (): bool => $this->activeTab === 'untranslated' || $this->untranslatedIds() !== [])
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereKey($this->untranslatedIds())),
         ];
+    }
+
+    private static function withoutUnits(Builder $products): Builder
+    {
+        return $products->where(fn (Builder $without): Builder => $without
+            ->whereDoesntHave('variants', fn (Builder $variant): Builder => $variant->where('quantity', '>', 0))
+            ->orWhere(fn (Builder $waiting): Builder => $waiting->waitingForUnits()));
     }
 
     private function waitingForPriceCount(): int

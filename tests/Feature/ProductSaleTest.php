@@ -13,6 +13,7 @@ use App\Models\StockUnit;
 use App\Models\Supplier;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Services\Catalog\StockUnits;
 use App\Services\Telegram\CatalogTelegramNavigation;
 use App\Services\Telegram\ProductCardPresenter;
 use Filament\Actions\DeleteAction;
@@ -67,6 +68,9 @@ class ProductSaleTest extends TestCase
             ->assertTableActionVisible('putBackOnSale', $asleep)->assertTableActionHidden('takeOffSale', $asleep)
             ->assertTableActionVisible('delete', $onSale)->assertTableActionVisible('delete', $asleep);
 
+        // Filament remembers whether a button is visible by the number of the row's object, and the numbers are used again:
+        // each step below asks a list opened anew.
+        $list = Livewire::test(ListProducts::class);
         $list->callTableAction('takeOffSale', $onSale);
         $this->assertFalse($onSale->fresh()->isOnSale());
         $this->assertSame(1, $onSale->variants()->sum('quantity'));
@@ -153,8 +157,13 @@ class ProductSaleTest extends TestCase
         $this->assertSame(["product:tgedit:{$product->id}", "product:sleep:{$product->id}", "product:remove:{$product->id}"], $buttons($product));
         $caption = app(ProductCardPresenter::class)->caption($product);
         $this->assertStringNotContainsString('Снят с продажи', $caption);
-        $this->assertStringContainsString("https://shop.example/products/{$product->slug}", $caption);
-        $this->assertStringContainsString('В наличии 0 шт.', $navigation->saleNote($product));
+        // On sale and without units it is still not on the site (decision of 2026-12-23): the real reason, and no link.
+        $this->assertStringContainsString(ProductCardPresenter::SOLD_OUT_LINE, $caption);
+        $this->assertStringNotContainsString('https://shop.example/products/', $caption);
+        $this->assertStringContainsString('На сайте он появится сам, когда придут штуки. В наличии 0 шт.', $navigation->saleNote($product));
+        // The first unit brings it back, link and all.
+        app(StockUnits::class)->receive($product->variants()->sole(), 1);
+        $this->assertStringContainsString("https://shop.example/products/{$product->slug}", app(ProductCardPresenter::class)->caption($product->fresh()));
         $product->takeOffSale();
         $this->assertStringContainsString('снят с продажи', $navigation->saleNote($product));
     }

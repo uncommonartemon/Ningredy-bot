@@ -316,7 +316,7 @@ class StoreProductImages implements ShouldQueue
         $footer = match (true) {
             $reason === null => $publicUrl !== '' ? "\n\n{$publicUrl}/products/{$product->slug}" : '',
             $result === ProductCardPresenter::savedNotShown($product, $reason) => '',
-            default => "\n\n".ProductCardPresenter::notShownLine($reason),
+            default => "\n\n".ProductCardPresenter::notShownLine($product, $reason),
         };
         // Still waiting for its translation when the photos are in: said once, in the card that stays.
         $translation = app(CardTranslationState::class)->pendingNote($product);

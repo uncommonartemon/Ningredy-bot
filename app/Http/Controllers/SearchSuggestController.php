@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Services\Catalog\CatalogFacetBuilder;
 use App\Services\Catalog\CatalogFilterQuery;
 use App\Services\Catalog\OfferPhotos;
@@ -63,8 +62,8 @@ class SearchSuggestController extends Controller
     }
 
     /**
-     * The offers the words found that can be put into a cart, cheapest first within a product: a sold-out offer
-     * standing for its product is not one of them.
+     * The offers the words found that can be put into a cart, cheapest first within a product: one that stands for a
+     * product shown without units is not one of them.
      *
      * @param  EloquentCollection<int, Product>  $products
      * @return list<array<string, mixed>>
@@ -74,7 +73,7 @@ class SearchSuggestController extends Controller
         $rows = [];
         foreach ($products as $product) {
             foreach ($product->variants as $variant) {
-                if ($variant->stock_status === ProductVariant::OUT_OF_STOCK || count($rows) >= self::OFFERS) {
+                if (! $variant->isSellable() || count($rows) >= self::OFFERS) {
                     continue;
                 }
                 // A row shows no characteristics: the card's are not read for it.

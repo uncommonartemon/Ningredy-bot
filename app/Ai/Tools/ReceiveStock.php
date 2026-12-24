@@ -12,6 +12,7 @@ use App\Models\ProductVariant;
 use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
 use App\Services\Catalog\Offers;
+use App\Services\Catalog\SiteChange;
 use App\Services\Catalog\StockUnits;
 use App\Services\Products\ProductCondition;
 use Carbon\Exceptions\InvalidFormatException;
@@ -29,7 +30,8 @@ use Stringable;
  * from whom and by which paper, their serial numbers, and - when they are to be sold otherwise than their configuration
  * offers - in an offer of their own (`Offers::sellAs()`), all in one step. A product taken off sale stays off sale: the
  * answer says so, and waking it is the person's word. One without a price is on sale and still not on the site
- * (decision of 2026-12-19): the answer says that too, as every tool says it (`Product::siteState()`).
+ * (decision of 2026-12-19): the answer says that too, as every tool says it (`Product::siteState()`). A sold-out one comes
+ * back to the site with its first unit (decision of 2026-12-23), and the answer says so (`back_on_site`).
  *
  * The same message handled twice receives nothing twice: the operation is written once per Telegram update and what
  * was asked (`RecordsOperations`), as for a sale and a write-off.
@@ -53,7 +55,8 @@ class ReceiveStock implements Tool
             .'it - say so. The items appear in stock with their numbers and the site\'s quantity follows. The '
             .'answer names the units made, what is in stock now, the offers buyers see (`offers`: only configurations with a price; `offer` is the '
             .'one the items went to, price null when it has none) and the product\'s on_sale, shown_on_site and not_shown_reason: a product taken '
-            .'off sale stays off sale - say so and offer to put it back on sale; one without a price is not on the site until it has one - say so. '
+            .'off sale stays off sale - say so and offer to put it back on sale; one without a price is not on the site until it has one - say so; '
+            .'back_on_site=true: it was sold out and these items brought it back to the site - say so. '
             .'`without_purchase_price` counts items nobody said the price of: ask what they were bought for. '
             .'When the ref is not found or names several configurations, nothing is written and `problems` lists the candidates with their '
             .'condition and price: ask the person. Never raise a quantity for items that came: this is the purchase. Needs no confirmation.';
@@ -94,6 +97,7 @@ class ReceiveStock implements Tool
             // items is what the same words find the second time, and a key of that configuration would receive them again.
             $result = $this->recordOperation($this->update, class_basename(self::class), 'receive_stock', $asked,
                 function () use ($variant, $quantity, $asked, $day, $serials, $condition, $price): array {
+                    $site = SiteChange::ofProducts([$variant->product_id]);
                     $units = app(StockUnits::class)->receive($variant, $quantity, [...$asked, 'purchased_at' => $day], $serials);
                     // Sold otherwise than their configuration offers: an offer of their own, as the window «Цена и состояние» makes
                     // it - with no group's price typed, so no group's price of the old offer stays over the new one.
@@ -128,7 +132,7 @@ class ReceiveStock implements Tool
                         // On sale is the shop's switch; whether the site shows the product - a product without a price it does
                         // not (decision of 2026-12-19) - and why not, read after the items came.
                         'product' => ['product_id' => $product->id, 'title' => $product->title, 'in_stock' => (int) $product->variants()->sum('quantity'),
-                            ...$state],
+                            ...$state, ...$site->facts($product->id)],
                         'offers' => self::offersOf($product),
                         ...self::notOnSale($state['not_shown_reason']),
                     ];
@@ -185,6 +189,8 @@ class ReceiveStock implements Tool
         return match ($reason) {
             Product::OFF_SALE => ['hint' => 'The product is taken off sale: the items are in stock, buyers do not see them. Say so and offer to put it back on sale.'],
             Product::NOT_PUBLISHED => ['hint' => 'The product\'s card is not published: the items are in stock, buyers do not see them. Say so and offer to publish it (SetProductActive active=true).'],
+            // The items came and there is still nothing to sell: another purchase would not help.
+            Product::SOLD_OUT => ['hint' => 'The items are in stock, but not for sale: their configuration is switched off, has no price or its stock status was set to out_of_stock by hand. Say so and offer to correct that; more items would not bring the product to the site.'],
             default => [],
         };
     }

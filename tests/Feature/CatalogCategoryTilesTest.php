@@ -135,7 +135,7 @@ class CatalogCategoryTilesTest extends TestCase
             'title' => 'Tile product '.$number, 'slug' => 'tile-product-'.$number, 'canonical_key' => 'tile-product-'.$number,
             ...$attributes,
         ]);
-        $product->variants()->create(['sku' => 'TILE-'.$number, 'price' => 100, 'is_default' => true, 'is_active' => true,
+        $product->variants()->create(['quantity' => ($variant['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'sku' => 'TILE-'.$number, 'price' => 100, 'is_default' => true, 'is_active' => true,
             'stock_status' => 'in_stock', ...$variant]);
 
         return $product;

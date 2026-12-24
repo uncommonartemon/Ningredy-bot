@@ -25,7 +25,9 @@ class StorefrontHomeTest extends TestCase
         $lenovo = Brand::query()->create(['name' => 'Lenovo', 'slug' => 'lenovo']);
         $asus = Brand::query()->create(['name' => 'ASUS', 'slug' => 'asus']);
         $laptop = $this->product('ThinkPad E14', 'laptops', $lenovo, 24990, 'laptop', photo: true);
-        $this->product('Zenbook 14', 'laptops', $asus, 31990, 'laptop', stock: 'out_of_stock');
+        $this->product('Zenbook 14', 'laptops', $asus, 31990, 'laptop', stock: 'preorder');
+        // Sold out: not on the site until units come (decision of 2026-12-23).
+        $this->product('Sold-out laptop', 'laptops', $lenovo, 1990, 'laptop', stock: 'out_of_stock', photo: true);
         $this->product('Samsung 990 Pro', 'components', null, 3490, 'component', photo: true);
         // Taken off sale: it sleeps, so the start page does not count or show it.
         $this->product('Sleeping laptop', 'laptops', $lenovo, 990, 'laptop', active: false, photo: true);
@@ -121,7 +123,7 @@ class StorefrontHomeTest extends TestCase
 
         // The price of a product may stand on a configuration that is not its first one: the screen shows that one.
         $second = $this->product('Vivobook priced by its second configuration', 'laptops', null, null, 'laptop', photo: true);
-        $priced = $second->variants()->create(['name' => '16 GB', 'price' => 15990, 'currency' => 'CZK', 'condition' => 'new',
+        $priced = $second->variants()->create(['quantity' => 1, 'name' => '16 GB', 'price' => 15990, 'currency' => 'CZK', 'condition' => 'new',
             'stock_status' => 'in_stock', 'is_active' => true]);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -260,7 +262,8 @@ class StorefrontHomeTest extends TestCase
     public function test_a_product_with_several_offers_stands_in_its_kind_by_the_price_the_catalog_sorts_by(): void
     {
         $several = $this->product('ThinkPad with two offers', 'laptops', null, 30000, 'laptop', photo: true);
-        $several->variants()->create(['name' => 'Used', 'price' => 9000, 'currency' => 'CZK', 'condition' => 'used', 'stock_status' => 'in_stock', 'is_active' => true]);
+        // Each offer has a unit: without one it is not on the site (decision of 2026-12-23, «What is not in stock is not on the site»).
+        $several->variants()->create(['quantity' => 1, 'name' => 'Used', 'price' => 9000, 'currency' => 'CZK', 'condition' => 'used', 'stock_status' => 'in_stock', 'is_active' => true]);
         $middle = $this->product('ThinkPad E14', 'laptops', null, 12000, 'laptop', photo: true);
         $dearest = $this->product('ThinkPad X1', 'laptops', null, 20000, 'laptop', photo: true);
 
@@ -279,7 +282,7 @@ class StorefrontHomeTest extends TestCase
         foreach ([1000, 3500, 4000, 9000] as $price) {
             $laptop = $this->product("Laptop in two colours for {$price}", 'laptops', null, $price, 'laptop');
             $laptop->variants()->update(['color' => 'black']);
-            $white = $laptop->variants()->create(['name' => 'White', 'color' => 'white', 'price' => $price + 500, 'currency' => 'CZK',
+            $white = $laptop->variants()->create(['quantity' => 1, 'name' => 'White', 'color' => 'white', 'price' => $price + 500, 'currency' => 'CZK',
                 'condition' => 'new', 'stock_status' => 'in_stock', 'is_active' => true]);
             $laptop->media()->create(['product_variant_id' => $white->id, 'type' => 'image', 'disk' => 'public',
                 'path' => "products/white-{$price}/1.webp", 'verification_status' => 'verified']);
@@ -376,7 +379,7 @@ class StorefrontHomeTest extends TestCase
             'brand_id' => $brand?->id, 'title' => $title, 'slug' => $slug, 'product_type' => $type,
             'status' => 'published', 'is_active' => $active, 'published_at' => now()->addMinutes(++$minute),
         ]);
-        $product->variants()->create(['name' => 'Base', 'price' => $price, 'currency' => $currency, 'condition' => $condition,
+        $product->variants()->create(['quantity' => $stock === 'in_stock' ? 1 : 0, 'name' => 'Base', 'price' => $price, 'currency' => $currency, 'condition' => $condition,
             'stock_status' => $stock, 'is_default' => true, 'is_active' => true]);
         if ($photo) {
             $product->media()->create(['type' => 'image', 'disk' => 'public', 'path' => "products/{$slug}/1.webp",

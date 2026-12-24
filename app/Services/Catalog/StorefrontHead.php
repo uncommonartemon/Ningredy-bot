@@ -213,7 +213,7 @@ final class StorefrontHead
             'url' => $alone ? $address : $address.'?variant='.$variant->id,
             'price' => self::amount($variant->price),
             'priceCurrency' => $variant->currency ?: 'CZK',
-            'availability' => self::AVAILABILITY[$variant->stock_status] ?? null,
+            'availability' => self::AVAILABILITY[$variant->stockOnSite()] ?? null,
             'itemCondition' => self::CONDITION[$variant->condition] ?? null,
             ...($alone ? [] : $this->codes($variant)),
         ], fn (mixed $value): bool => $value !== null);

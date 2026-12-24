@@ -7,12 +7,15 @@ use App\Filament\Resources\Products\Schemas\ProductForm;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Support\ActionErrors;
 use App\Filament\Support\ConfigurationOptions;
+use App\Filament\Support\NoticeLines;
 use App\Filament\Support\ProductVariantFormState;
+use App\Filament\Support\SiteNotice;
 use App\Models\CustomerGroup;
 use App\Models\ProductVariant;
 use App\Models\StockUnit;
 use App\Services\Catalog\OfferChange;
 use App\Services\Catalog\Offers;
+use App\Services\Catalog\SiteChange;
 use App\Services\Products\ProductCondition;
 use Closure;
 use Filament\Actions\Action;
@@ -63,6 +66,7 @@ final class OfferAction
                 if (! $livewire instanceof EditProduct || ! is_numeric($variantId)) {
                     $action->cancel();
                 }
+                $site = SiteChange::ofProducts([$livewire->getRecord()->getKey()]);
                 self::saveFirst($livewire, $action);
                 $source = ProductVariant::query()->where('product_id', $livewire->getRecord()->getKey())->find((int) $variantId);
                 try {
@@ -75,7 +79,8 @@ final class OfferAction
                 }
                 // A configuration may have been made or removed: the form shows the books again.
                 $livewire->fillFormAgain();
-                Notification::make()->success()->title(self::became($change))->body(self::went($change))->send();
+                Notification::make()->success()->title(self::became($change))
+                    ->body(NoticeLines::body([self::went($change), ...SiteNotice::lines($site)]))->send();
             });
     }
 
@@ -109,13 +114,14 @@ final class OfferAction
 
                     return;
                 }
+                $site = SiteChange::ofProducts(array_map(fn (array $line): int => (int) $line[0]->product_id, $ticked));
                 try {
                     $done = app(Offers::class)->sellEachAs(array_map(fn (array $line): array => [$line[0], ['unit_ids' => $line[1]]], $ticked),
                         $data['condition'] ?? null, $data['price'] ?? null, (array) ($data['group_prices'] ?? []));
                 } catch (ValidationException $exception) {
                     throw ActionErrors::under($livewire, self::inWindow($exception, 'condition', ['variant_id', 'unit_ids', 'quantity']));
                 }
-                self::toldTicked($done, $leftOut);
+                self::toldTicked($done, $leftOut, $site);
             })
             ->deselectRecordsAfterCompletion();
     }
@@ -340,7 +346,7 @@ final class OfferAction
      * @param  array{changes: list<OfferChange>, unchanged: list<ProductVariant>}  $done
      * @param  Collection<int, StockUnit>  $leftOut
      */
-    private static function toldTicked(array $done, Collection $leftOut): void
+    private static function toldTicked(array $done, Collection $leftOut, SiteChange $site): void
     {
         $several = count($done['changes']) > 1;
         $stayed = array_filter([
@@ -354,7 +360,7 @@ final class OfferAction
         Notification::make()->success()
             ->title($several ? __('Цена и состояние изменены у :count шт.', ['count' => array_sum(array_map(fn (OfferChange $change): int => $change->moved, $done['changes']))])
                 : self::became($done['changes'][0]))
-            ->body(implode(' ', [...$body, ...$stayed]) ?: null)
+            ->body(NoticeLines::body([implode(' ', [...$body, ...$stayed]), ...SiteNotice::lines($site)]))
             ->send();
     }
 

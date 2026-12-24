@@ -141,7 +141,7 @@ class CatalogDynamicFacetsTest extends TestCase
         // 2026-12-14), and this one must be counted where the filters other than its own let it.
         $product = $this->product('laptops', variant: ['color' => 'Red', 'price' => 100, 'stock_status' => 'preorder']);
         $this->attribute($product->defaultVariant, 'ram', '16 GB');
-        $silver = $product->variants()->create(['color' => 'Silver', 'price' => 200,
+        $silver = $product->variants()->create(['quantity' => 1, 'color' => 'Silver', 'price' => 200,
             'stock_status' => 'in_stock', 'is_active' => true]);
         $this->attribute($silver, 'ram', '32 GB');
         $inactive = $product->variants()->create(['color' => 'Red', 'price' => 100,
@@ -168,8 +168,8 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->attribute($product, 'ram', '32 GB');
         $this->attribute($product->defaultVariant, 'ram', '16 GB');
         // Two more offers of the product, inheriting its 32 GB.
-        $product->variants()->create(['is_active' => true, 'price' => 100]);
-        $product->variants()->create(['is_active' => true, 'price' => 100]);
+        $product->variants()->create(['quantity' => 1, 'is_active' => true, 'price' => 100]);
+        $product->variants()->create(['quantity' => 1, 'is_active' => true, 'price' => 100]);
         $second = $this->product('laptops');
         $this->attribute($second->defaultVariant, 'ram', '32 gb');
 
@@ -222,7 +222,7 @@ class CatalogDynamicFacetsTest extends TestCase
     public function test_exact_identifier_limits_price_bounds_and_other_facet_counts_to_its_variant(): void
     {
         $product = $this->product('laptops', ['title' => 'TARGET-SKU laptop'], ['price' => 100, 'color' => 'Red']);
-        $target = $product->variants()->create(['sku' => 'TARGET-SKU', 'mpn' => 'TARGET-MPN', 'gtin' => '1234567890123',
+        $target = $product->variants()->create(['quantity' => 1, 'sku' => 'TARGET-SKU', 'mpn' => 'TARGET-MPN', 'gtin' => '1234567890123',
             'price' => 1800, 'color' => 'Silver', 'is_active' => true]);
 
         foreach (['target-sku', 'TARGET-MPN', '1234567890123'] as $search) {
@@ -389,8 +389,10 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->attribute($other, 'module_type', 'DIMM');
         $this->assertContains('module_type', array_column($this->catalog(['category' => 'components'])['facets']['attributes'], 'key'));
 
-        // A module that is sold out: availability now narrows the category.
+        // A module on preorder: availability now narrows the category. One sold out is not on the site (decision of 2026-12-23).
         $this->product('components', ['brand' => 'Alpha'], ['color' => null, 'stock_status' => 'out_of_stock']);
+        $this->assertSame(['brands'], array_column($this->catalog(['category' => 'components'])['facets']['columns'], 'key'));
+        $this->product('components', ['brand' => 'Alpha'], ['color' => null, 'stock_status' => 'preorder']);
         $this->assertSame(['brands', 'stock'], array_column($this->catalog(['category' => 'components'])['facets']['columns'], 'key'));
     }
 
@@ -430,7 +432,7 @@ class CatalogDynamicFacetsTest extends TestCase
         // What a category's products differ in is chosen before their colour: the page puts the
         // leading sections above the characteristics and the others below them.
         $this->matrix();
-        $component = $this->product('components', ['brand' => 'Alpha'], ['stock_status' => 'out_of_stock']);
+        $component = $this->product('components', ['brand' => 'Alpha'], ['stock_status' => 'preorder']);
         $this->attribute($component->defaultVariant, 'ram', '16 GB');
 
         $columns = $this->catalog()['facets']['columns'];
@@ -466,7 +468,7 @@ class CatalogDynamicFacetsTest extends TestCase
         $this->product('laptops', ['brand' => 'Beta']);
         $this->assertNotContains('condition', array_column($this->catalog(['category' => 'laptops'])['facets']['columns'], 'key'));
 
-        $used = $this->product('laptops', ['brand' => 'Alpha'], ['condition' => 'used', 'stock_status' => 'out_of_stock']);
+        $used = $this->product('laptops', ['brand' => 'Alpha'], ['condition' => 'used', 'stock_status' => 'preorder']);
         $this->product('laptops', ['brand' => 'Beta'], ['condition' => 'refurbished']);
         $page = $this->catalog(['category' => 'laptops']);
 
@@ -614,7 +616,7 @@ class CatalogDynamicFacetsTest extends TestCase
             ...$attributes,
         ]);
         $product->variants()->create([
-            'sku' => 'FACET-SKU-'.$number, 'price' => 100, 'is_default' => true, 'is_active' => true,
+            'quantity' => ($variant['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'sku' => 'FACET-SKU-'.$number, 'price' => 100, 'is_default' => true, 'is_active' => true,
             'color' => 'Black', 'stock_status' => 'in_stock', ...$variant,
         ]);
 

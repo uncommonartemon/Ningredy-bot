@@ -115,7 +115,7 @@ class StorefrontSearchEnginesTest extends TestCase
             'currency' => 'CZK', 'stock_status' => 'preorder', 'is_active' => true, 'sku' => 'SKU-B']);
         // A configuration without a price, at zero or switched off is no offer.
         foreach ([['price' => null], ['price' => 0], ['price' => 100, 'is_active' => false]] as $other) {
-            $product->variants()->create(['fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, ...$other]);
+            $product->variants()->create(['quantity' => ($other['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, ...$other]);
         }
 
         $offers = $this->schemas("/products/{$product->slug}")[0]['offers'];
@@ -152,8 +152,11 @@ class StorefrontSearchEnginesTest extends TestCase
         $this->assertSame(url("/products/{$product->slug}"), $facts['offers']['url']);
         $this->assertSame('SKU-A', $facts['sku']);
 
-        // Everything sold out: the page shows the main configuration as out of stock, and so do the facts.
-        $product->variants()->where('id', '!=', $sold->id)->update(['stock_status' => 'out_of_stock']);
+        // Everything sold out and the product shown on purpose (decision of 2026-12-23): the page shows the main
+        // configuration as out of stock, and so do the facts - whatever word was kept about it.
+        $product->variants()->where('id', '!=', $sold->id)->update(['quantity' => 0, 'stock_status' => 'in_stock']);
+        $this->assertSame([], $this->schemas("/products/{$product->slug}", 404));
+        $product->update(['show_sold_out' => true]);
         $facts = $this->schemas("/products/{$product->slug}")[0];
         $this->assertSame(['Offer', 15000, 'https://schema.org/OutOfStock'], [$facts['offers']['@type'], $facts['offers']['price'], $facts['offers']['availability']]);
     }
@@ -242,7 +245,7 @@ class StorefrontSearchEnginesTest extends TestCase
             'product_type' => 'laptop', 'status' => 'published', 'slug' => fake()->unique()->slug(), 'title' => 'Search test laptop',
             'is_active' => true, 'published_at' => now(), ...$attributes,
         ]);
-        $product->variants()->create(['fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'price' => 1000, 'currency' => 'CZK',
+        $product->variants()->create(['quantity' => ($variant['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'price' => 1000, 'currency' => 'CZK',
             'stock_status' => 'in_stock', 'is_default' => true, 'is_active' => true, ...$variant]);
 
         return $product->refresh();

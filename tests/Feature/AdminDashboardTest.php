@@ -82,11 +82,13 @@ class AdminDashboardTest extends TestCase
 
         $visible = $this->product('Seen and in stock', ['published_at' => now()], quantity: 2);
         $hidden = $this->product('Hidden', ['is_active' => false], quantity: 1);
-        $soldOut = $this->product('Seen and sold out', ['published_at' => now()], quantity: 0);
+        $soldOut = $this->product('On sale and sold out', ['published_at' => now()], quantity: 0);
 
         $list = Livewire::test(ListProducts::class);
         $list->assertCanSeeTableRecords([$visible, $hidden, $soldOut]);
-        $list->set('activeTab', 'visible')->assertCanSeeTableRecords([$visible, $soldOut])->assertCanNotSeeTableRecords([$hidden]);
+        // Without units it is on sale and not on the site (decision of 2026-12-23): «Нет в наличии» lists it, with its count.
+        $list->set('activeTab', 'visible')->assertCanSeeTableRecords([$visible])->assertCanNotSeeTableRecords([$hidden, $soldOut]);
+        $this->assertSame(1, (int) $list->instance()->getTabs()['sold_out']->getBadge());
         $list->set('activeTab', 'hidden')->assertCanSeeTableRecords([$hidden])->assertCanNotSeeTableRecords([$visible, $soldOut]);
         $list->set('activeTab', 'sold_out')->assertCanSeeTableRecords([$soldOut])->assertCanNotSeeTableRecords([$visible, $hidden]);
     }

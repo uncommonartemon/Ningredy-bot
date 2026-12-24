@@ -21,6 +21,7 @@ use App\Models\TelegramUpdate;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\CharacteristicAudit;
 use App\Services\Catalog\FormProposals;
+use App\Services\Catalog\SiteChange;
 use App\Services\Products\CardTranslationState;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductGalleryRecipeRouter;
@@ -657,6 +658,10 @@ class TelegramCallbackHandler
         $unreconciled = $asIs ? $this->draftPresenter->unreconciledFields($draft) : [];
         $approved = in_array($matches[1], ['add', 'approve', 'asisok'], true);
 
+        // An edit of a card may type its quantity: the product may leave the site or come back with it.
+        $target = $draft->isManualUpload() ? data_get($draft->manualIntake(), 'target_product_id') : null;
+        $site = SiteChange::ofProducts([$approved ? $target : null]);
+
         try {
             $product = $approved
                 ? $this->draftWorkflow->approve($draft, telegramReviewerId: $update->telegram_user_id, acceptUnreconciled: $asIs)
@@ -725,8 +730,8 @@ class TelegramCallbackHandler
         // translation is queued with the approval and reaches the site by itself.
         $translation = $approved ? app(CardTranslationState::class)->pendingNote($product->fresh()) : null;
         $result = $approved
-            ? ($draft->isManualUpload() && data_get($draft->manualIntake(), 'target_product_id')
-                ? "✅ Изменения товара #{$product->id} сохранены."
+            ? ($target
+                ? "✅ Изменения товара #{$product->id} сохранены.".(($line = ProductCardPresenter::siteLine(...[...$site->now(), 'aboutOne' => true])) === null ? '' : ' '.$line)
                 // The configuration the card was published as: one without a price in a product the site shows is said
                 // to wait for its price.
                 : ProductCardPresenter::published($product, $draft->fresh()?->variant)).($translation === null ? '' : ' '.$translation)." Операция #{$operation->id}."

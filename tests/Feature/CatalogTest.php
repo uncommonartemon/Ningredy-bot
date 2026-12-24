@@ -94,7 +94,7 @@ class CatalogTest extends TestCase
         $product = $this->product(Category::where('slug', 'laptops')->firstOrFail());
         $default = $product->defaultVariant()->firstOrFail();
         $default->update(['color' => 'Black', 'price' => 1000]);
-        $selected = $product->variants()->create(['color' => 'Silver', 'price' => 2000,
+        $selected = $product->variants()->create(['quantity' => 1, 'color' => 'Silver', 'price' => 2000,
             'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true]);
         $cpu = AttributeDefinition::where('key', 'cpu')->firstOrFail();
         $default->attributes()->create(['attribute_definition_id' => $cpu->id, 'value' => 'Old CPU', 'normalized_value' => 'old cpu']);
@@ -186,7 +186,7 @@ class CatalogTest extends TestCase
         $category = Category::where('slug', 'laptops')->firstOrFail();
         $first = $this->product($category, ['title' => 'Many configurations']);
         $first->defaultVariant()->update(['price' => 3000]);
-        $cheap = $first->variants()->create(['price' => 500, 'is_active' => true, 'is_default' => false]);
+        $cheap = $first->variants()->create(['quantity' => 1, 'price' => 500, 'is_active' => true, 'is_default' => false]);
         $first->variants()->create(['price' => 1, 'is_active' => false]);
         $middle = $this->product($category, ['title' => 'Single configuration']);
         $this->get('/catalog?sort=price_asc')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -223,7 +223,7 @@ class CatalogTest extends TestCase
         ]);
 
         $product->variants()->create([
-            'fingerprint' => fake()->unique()->sha1(),
+            'quantity' => 1, 'fingerprint' => fake()->unique()->sha1(),
             'condition' => 'new',
             'price' => 1000,
             'currency' => 'CZK',

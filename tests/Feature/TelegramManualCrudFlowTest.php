@@ -373,6 +373,28 @@ class TelegramManualCrudFlowTest extends TestCase
         $this->assertDatabaseCount('product_variants', 1);
     }
 
+    /** Decision of 2026-12-23: a product without units is not on the site, and who typed the quantity is told so. */
+    public function test_a_quantity_edited_to_nothing_and_back_says_that_the_product_left_the_site_and_returned(): void
+    {
+        $product = app(ProductDraftWorkflow::class)->approve($this->manualDraft());
+        $product->defaultVariant->update(['price' => 10000]);
+        $image = $this->jpeg();
+        Storage::disk('public')->put('existing.jpg', $image);
+        $product->media()->create(['disk' => 'public', 'path' => 'existing.jpg', 'type' => 'image', 'width' => 320, 'height' => 240,
+            'checksum' => hash('sha256', $image), 'verification_status' => 'manual', 'product_variant_id' => $product->defaultVariant->id]);
+        $this->assertTrue($product->fresh()->isShownOnSite());
+
+        foreach ([[0, 'Товар ушёл с сайта: нет в наличии.', false], [1, 'Товар снова на сайте.', true]] as [$quantity, $line, $shown]) {
+            $this->message('/edit '.$product->id);
+            $edit = ProductDraft::latest('id')->first();
+            $proposal = app(TelegramDraftEditor::class)->propose($edit, $edit->telegramUpdate, "количество: {$quantity}");
+            app(TelegramDraftEditor::class)->apply($edit, $edit->telegramUpdate, $proposal);
+            $this->pressButton($edit, "draft:add:{$edit->id}");
+            $this->assertSame([$quantity, $shown], [(int) $product->defaultVariant->fresh()->quantity, $product->fresh()->isShownOnSite()]);
+            Http::assertSent(fn (Request $request): bool => str_contains((string) data_get($request->data(), 'text'), "Изменения товара #{$product->id} сохранены. {$line}"));
+        }
+    }
+
     public function test_catalog_edit_removes_a_spec_and_photo_without_touching_another_variant(): void
     {
         $product = app(ProductDraftWorkflow::class)->approve($this->manualDraft());

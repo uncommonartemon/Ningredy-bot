@@ -147,16 +147,24 @@ class BuyerNotesTest extends TestCase
 
     public function test_a_sold_out_product_leads_to_its_kind_only_when_something_there_is_in_stock(): void
     {
+        // Decision of 2026-12-23: only a product shown without units on purpose has a page that says it cannot be bought.
         $sold = $this->module([], 'out_of_stock');
+        $this->get(route('products.show', $sold))->assertNotFound();
+        $sold->update(['show_sold_out' => true]);
         $similar = fn (bool $there) => $this->get(route('products.show', $sold))->assertInertia(fn (AssertableInertia $page) => $page->where('similar', $there));
 
         $similar(false);
-        $this->module([], 'unknown');
+        $this->module(['show_sold_out' => true], 'unknown');
+        // Its word promises units and there are none: the catalog's «in stock» would not open on it.
+        $this->module(['show_sold_out' => true])->variants()->update(['quantity' => 0]);
         $similar(false);
         $other = $this->module();
         $similar(true);
         $this->get('/catalog?category=ram&stock[]=in_stock')->assertInertia(fn (AssertableInertia $page) => $page
             ->where('products.total', 1)->where('products.data.0.id', $other->id));
+        // The word kept does not make the page think its own product can be bought.
+        $sold->variants()->update(['stock_status' => 'in_stock']);
+        $similar(true);
         // A product that can be bought asks nothing.
         $this->get(route('products.show', $other))->assertInertia(fn (AssertableInertia $page) => $page->where('similar', false));
     }

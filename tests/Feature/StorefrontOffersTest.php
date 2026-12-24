@@ -17,7 +17,8 @@ use Tests\TestCase;
 /**
  * Decision of 2026-12-14: a configuration is an offer - one condition, one price - and the storefront shows the offers
  * of a model, not every configuration it ever had. A sold-out offer is hidden while another of the model is on sale;
- * a model sold out in every offer keeps one, its main one. A card shows the cheapest offer that matches the filters
+ * a model sold out in every offer is not on the site (decision of 2026-12-23), and one shown without units on purpose
+ * keeps one offer, its main one. A card shows the cheapest offer that matches the filters
  * and says «from» when those offers cost differently; an offer with no photos of its own shows the model's.
  */
 class StorefrontOffersTest extends TestCase
@@ -55,13 +56,15 @@ class StorefrontOffersTest extends TestCase
             ProductVariant::query()->offered()->cheapestFirst()->where('product_id', $product->id)->pluck('id')->all());
     }
 
-    public function test_a_model_sold_out_in_every_offer_keeps_one_its_main_one_else_its_oldest(): void
+    public function test_a_model_sold_out_in_every_offer_and_shown_on_purpose_keeps_one_its_main_one_else_its_oldest(): void
     {
         $product = $this->product('HP ProBook 450 G10');
         $oldest = $this->offer($product, ['price' => 17990, 'condition' => 'used', 'stock_status' => 'out_of_stock']);
         $main = $this->offer($product, ['price' => 21500, 'is_default' => true, 'stock_status' => 'out_of_stock']);
         $this->offer($product, ['price' => 15990, 'condition' => 'refurbished', 'stock_status' => 'out_of_stock']);
 
+        $this->get("/products/{$product->slug}")->assertNotFound();
+        $product->update(['show_sold_out' => true]);
         $this->assertSame([$main->id], array_column($this->page($product)['variants'], 'id'));
         // Its card stands for the same offer, and the model stays in the catalog as one that is not in stock.
         $card = $this->card('/catalog?stock[]=out_of_stock', $product);
@@ -340,7 +343,7 @@ class StorefrontOffersTest extends TestCase
     private function offer(Product $product, array $attributes): ProductVariant
     {
         return $product->variants()->create([
-            'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true,
+            'quantity' => in_array($attributes['stock_status'] ?? 'in_stock', ['in_stock', 'unknown'], true) ? 1 : 0, 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true,
             ...$attributes,
         ]);
     }

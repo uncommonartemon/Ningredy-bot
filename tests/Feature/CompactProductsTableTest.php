@@ -67,27 +67,33 @@ class CompactProductsTableTest extends TestCase
         $this->assertSame('—', $page->instance()->getTable()->getColumn('defaultVariant.price')->getPlaceholder());
     }
 
-    public function test_actual_visibility_requires_both_publication_and_visibility_flag(): void
+    public function test_actual_visibility_requires_publication_the_visibility_flag_a_price_and_units(): void
     {
         $cases = [
-            ['published', true, 1000, true, 'visible'],
+            ['published', true, 1000, true, 1, 'visible'],
+            // On sale without units: not on the site until some come (decision of 2026-12-23); without a price either, it
+            // is told about its price.
+            ['published', true, 1000, true, 0, 'sold_out'],
+            ['published', true, null, true, 0, 'unpriced'],
+            ['published', true, 1000, false, 0, 'variant_off'],
+            ['published', false, 1000, true, 0, 'hidden'],
             // On sale without a price: not on the site until a configuration has one (decision of 2026-12-19).
-            ['published', true, null, true, 'unpriced'],
+            ['published', true, null, true, 1, 'unpriced'],
             // On sale with its price on a configuration switched off: the price is there, the configuration is not.
-            ['published', true, 1000, false, 'variant_off'],
-            ['published', false, 1000, true, 'hidden'],
-            ['published', false, null, true, 'hidden'],
-            ['published', false, 1000, false, 'hidden'],
-            ['draft', true, 1000, true, 'draft'],
-            ['draft', false, 1000, true, 'draft'],
-            ['archived', true, 1000, true, 'archived'],
-            ['archived', false, 1000, true, 'archived'],
+            ['published', true, 1000, false, 1, 'variant_off'],
+            ['published', false, 1000, true, 1, 'hidden'],
+            ['published', false, null, true, 1, 'hidden'],
+            ['published', false, 1000, false, 1, 'hidden'],
+            ['draft', true, 1000, true, 1, 'draft'],
+            ['draft', false, 1000, true, 1, 'draft'],
+            ['archived', true, 1000, true, 1, 'archived'],
+            ['archived', false, 1000, true, 1, 'archived'],
         ];
         $products = [];
-        foreach ($cases as [$status, $active, $price, $offered, $visibility]) {
+        foreach ($cases as [$status, $active, $price, $offered, $quantity, $visibility]) {
             $product = $this->product($status.' '.($active ? 'enabled' : 'disabled').($price === null ? ' without a price' : '')
-                .($offered ? '' : ' switched off'), ['status' => $status, 'is_active' => $active]);
-            $product->variants()->create($this->offer(['price' => $price, 'is_active' => $offered]));
+                .($offered ? '' : ' switched off').($quantity > 0 ? '' : ' without units'), ['status' => $status, 'is_active' => $active]);
+            $product->variants()->create($this->offer(['price' => $price, 'is_active' => $offered, 'quantity' => $quantity]));
             $products[] = [$product, $visibility];
         }
 

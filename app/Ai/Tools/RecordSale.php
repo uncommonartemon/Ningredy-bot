@@ -11,6 +11,7 @@ use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
 use App\Services\Catalog\Carts;
 use App\Services\Catalog\Sales;
+use App\Services\Catalog\SiteChange;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Tool;
@@ -37,7 +38,7 @@ class RecordSale implements Tool
             .'and the number of the receipt or invoice. Each item is named by `ref`: a unit number (U-000123), a serial number, an SKU, MPN '
             .'or GTIN, or a product id; the forms unit:U-000123, variant:45 and product:12 name exactly that. The items leave the stock, the '
             .'quantity on the site goes down by itself. Returns the sale number (S-000012), the units sold, what the deal earned and what is left '
-            .'in stock; `without_purchase_price` counts the units sold that nobody wrote a purchase price for - the profit is not known until it is written. When a '
+            .'in stock, with whether the site shows the product (left_site=true: it left the site with this sale - say so); `without_purchase_price` counts the units sold that nobody wrote a purchase price for - the profit is not known until it is written. When a '
             .'ref is not found, is ambiguous or has nothing in stock, nothing is recorded and `problems` lists what was found: ask the person. '
             .'A cart is sold whole by its address or code in `cart` instead of `items`: its lines at the prices its customer sees, the customer '
             .'becomes the buyer; `total` is the sum the person named. A cart of one line is sold for that sum; for a cart of several lines a sum '
@@ -69,6 +70,7 @@ class RecordSale implements Tool
             $result = $this->recordOperation($this->update, class_basename(self::class), 'record_sale',
                 ['items' => $items, 'cart' => $cart?->code, 'details' => $details],
                 function () use ($lines, $details): array {
+                    $site = SiteChange::ofLines($lines);
                     $sale = app(Sales::class)->record($lines, $details);
                     $units = $sale->units()->with('variant.product')->get();
 
@@ -85,7 +87,8 @@ class RecordSale implements Tool
                             'purchase_price' => $unit->purchase_price === null ? null : (float) $unit->purchase_price])->all(),
                         'left' => $units->pluck('variant.product')->filter()->unique('id')->values()
                             ->map(fn (Product $product): array => ['product_id' => $product->id, 'title' => $product->title,
-                                'in_stock' => (int) $product->variants()->sum('quantity'), ...$product->siteState()])->all(),
+                                'in_stock' => (int) $product->variants()->sum('quantity'), ...$product->siteState(),
+                                ...$site->facts($product->id)])->all(),
                     ];
                 }, Sale::class);
         } catch (ValidationException $exception) {

@@ -8,6 +8,7 @@ use App\Exceptions\CodeHeldByAnotherProductException;
 use App\Jobs\TranslateProductText;
 use App\Models\ProductVariant;
 use App\Models\TelegramUpdate;
+use App\Services\Catalog\SiteChange;
 use App\Services\Products\ProductCondition;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -34,7 +35,7 @@ class UpdateVariant implements Tool
         return 'Update a concrete product variant (a configuration) as a whole, every item of it: price, currency, stock status, color, '
             .'name, SKU, part number (mpn), EAN (gtin), condition, warranty in months. Requires variant ID. Returns the product\'s state after '
             .'the change, as SearchCatalog does: on_sale, shown_on_site and not_shown_reason (not_published, off_sale, priced_variant_inactive, '
-            .'no_price). A price above zero is a price; 0 is none. When the product has other offers and the price or the condition changes, '
+            .'no_price, sold_out: nothing in stock to sell), and left_site or back_on_site when this change took it off the site or brought it back. A price above zero is a price; 0 is none. When the product has other offers and the price or the condition changes, '
             .'`other_offers` names them, each with its condition, price (null: none) and count: they did not change. Some of the items in '
             .'another condition or at another price are OfferUnits. The quantity is not written here: it follows the items - items that came '
             .'are ReceiveStock, items that left RecordSale or WriteOffStock. A code or a condition that brings the code into another product\'s '
@@ -80,6 +81,7 @@ class UpdateVariant implements Tool
                 function () use ($variantId, $changes, &$retranslate): array {
                     $variant = ProductVariant::query()->find($variantId);
                     throw_if(! $variant, ModelNotFoundException::class, 'Product variant not found.');
+                    $site = SiteChange::ofProducts([$variant->product_id]);
                     $variant->update($changes);
                     $retranslate = $variant->wasChanged(['name', 'color']) ? (int) $variant->product_id : null;
                     // The product's other offers stayed as they were: the answer can say so instead of «all at 1400». One switched
@@ -88,10 +90,10 @@ class UpdateVariant implements Tool
                         : ProductVariant::query()->where('product_id', $variant->product_id)->whereKeyNot($variant->id)->where('is_active', true)
                             ->orderByDesc('is_default')->orderBy('id')->get()->map(fn (ProductVariant $other): array => self::offer($other))->all();
 
-                    // Whether the site shows the product now, read after the change: a price brings a product on sale to the
-                    // site, a price of 0 is none (decision of 2026-12-19), and one taken off sale stays off it.
+                    // Whether the site shows the product now, read after the change: a price brings a product on sale
+                    // and with units to the site, a price of 0 is none (decision of 2026-12-19), and one taken off sale stays off it.
                     return ['variant_id' => $variant->id, 'product_id' => $variant->product_id, 'changed' => array_keys($changes),
-                        ...$variant->product->siteState(),
+                        ...$variant->product->siteState(), ...$site->facts((int) $variant->product_id),
                         ...($others === [] ? [] : ['offer' => self::offer($variant), 'other_offers' => $others])];
                 },
                 ProductVariant::class,

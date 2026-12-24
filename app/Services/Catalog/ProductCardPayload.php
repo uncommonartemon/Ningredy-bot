@@ -63,7 +63,7 @@ class ProductCardPayload
             // are chosen on the product's page.
             'offers' => $offers->count(),
             'currency' => $variant?->currency ?: 'CZK',
-            'stock_status' => $variant?->stock_status ?: 'unknown',
+            'stock_status' => $variant?->stockOnSite() ?? ProductVariant::UNKNOWN,
             'image' => $this->imageUrl($product, $variant),
             'attributes' => self::shown(SaidOnce::characteristics(AttributePresentation::values($attributes), $product, $variant),
                 $keys = array_values((array) ($product->card_attribute_keys ?? []))),

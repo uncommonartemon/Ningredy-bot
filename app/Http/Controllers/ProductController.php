@@ -26,7 +26,8 @@ class ProductController extends Controller
 {
     public function __invoke(Product $product, Request $request, StorefrontHead $head): Response
     {
-        // A product the storefront does not show - taken off sale, or without a price - has no page (decision of 2026-12-19).
+        // A product the storefront does not show - taken off sale, without a price, or without units - has no page
+        // (decisions of 2026-12-19 and 2026-12-23): an old link to it gets the shop's own «not found» page.
         abort_unless($product->isShownOnSite(), 404);
 
         $product->load([
@@ -100,7 +101,7 @@ class ProductController extends Controller
                     'translations' => LocalNumbers::fields($variant->translations, ['name' => $variant->name, 'color' => $variant->color],
                         before: ['title' => $product->title, 'description' => $product->description]),
                     'currency' => $variant->currency ?: 'CZK',
-                    'stock_status' => $variant->stock_status,
+                    'stock_status' => $variant->stockOnSite(),
                     'quantity' => $variant->quantity,
                     'warranty_months' => $variant->warranty_months,
                     'is_default' => $variant->is_default,
@@ -124,8 +125,9 @@ class ProductController extends Controller
             ],
             // What the shop itself says about VAT, conditions and delivery; empty until it says it.
             'buyer' => BuyerNotes::forStorefront(),
-            // Whether «similar goods» in stock would open on anything: asked only for a product somebody cannot buy.
-            'similar' => $product->variants->contains('stock_status', 'out_of_stock') && $this->hasSimilarInStock($product),
+            // Whether «similar goods» in stock would open on anything: asked only for a product somebody cannot buy, and
+            // such a page exists only for one shown without units on purpose (`show_sold_out`, decision of 2026-12-23).
+            'similar' => $product->variants->contains(fn (ProductVariant $variant): bool => ! $variant->isSellable()) && $this->hasSimilarInStock($product),
         ];
         // The offer the page opens with - the requested one, else the main one, else the cheapest, as Show.vue selects
         // it - at its ordinary price, with its first photo and the characteristics its card shows: a link preview and a
@@ -166,7 +168,7 @@ class ProductController extends Controller
     {
         return $product->category !== null && Product::query()->visibleInCatalog()->whereKeyNot($product->id)
             ->whereIn('category_id', Category::treeIdsBySlug($product->category->slug))
-            ->whereHas('variants', fn (Builder $variant): Builder => $variant->offered()->where('stock_status', 'in_stock'))->exists();
+            ->whereHas('variants', fn (Builder $variant): Builder => $variant->sellable()->where('stock_status', ProductVariant::IN_STOCK))->exists();
     }
 
     private function attributes($attributes): array

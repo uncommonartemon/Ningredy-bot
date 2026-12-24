@@ -38,12 +38,14 @@ trait TellsOffers
 
     /**
      * What the storefront offers of a product, the cheapest first (`ProductVariant::offeredAmong()`): what its buyers
-     * see once it is on sale - every one with a price.
+     * see once it is on sale - every one with a price and something to sell. A product shown without units on purpose has
+     * the one that stands for it; any other sold-out product has none (decision of 2026-12-23).
      *
      * @return list<array<string, mixed>>
      */
     protected static function offersOf(Product $product): array
     {
-        return ProductVariant::offeredAmong($product->variants()->get())->map(fn (ProductVariant $variant): array => self::offer($variant))->values()->all();
+        return ProductVariant::offeredAmong($product->variants()->get())
+            ->filter(fn (ProductVariant $variant): bool => $variant->isSellable() || $product->show_sold_out)->map(fn (ProductVariant $variant): array => self::offer($variant))->values()->all();
     }
 }

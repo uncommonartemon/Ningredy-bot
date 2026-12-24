@@ -225,7 +225,8 @@ class TelegramCommandHandler
             $this->telegram->sendMessage($chatId, implode("\n", [
                 '🖥 Состояние проекта',
                 'Товаров: '.$status['catalog']['total'].' · на сайте: '.$status['catalog']['shown_on_site']
-                    .($status['catalog']['waiting_for_price'] > 0 ? ' · ждут цены: '.$status['catalog']['waiting_for_price'] : ''),
+                    .($status['catalog']['waiting_for_price'] > 0 ? ' · ждут цены: '.$status['catalog']['waiting_for_price'] : '')
+                    .($status['catalog']['sold_out'] > 0 ? ' · нет в наличии: '.$status['catalog']['sold_out'] : ''),
                 'Черновиков: '.$status['pending_drafts'],
                 'В очереди: '.$status['queue']['pending'].' · упавших заданий: '.$status['queue']['failed'],
                 'Ошибок AI за сутки: '.$status['ai_failures_last_24h'],

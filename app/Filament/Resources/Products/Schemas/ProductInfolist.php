@@ -6,6 +6,7 @@ use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductVisibility;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Catalog\AttributePresentation;
 use App\Services\Products\ProductCondition;
@@ -48,6 +49,9 @@ class ProductInfolist
                     ->formatStateUsing(fn ($state) => ProductOptions::statuses()[$state] ?? $state),
                 // Whether the site shows it, and why not, as the list's badge says (decision of 2026-12-19).
                 ProductVisibility::entry(),
+                // The rare exception is said only where it is made (decision of 2026-12-23).
+                IconEntry::make('show_sold_out')->label(__('Показывать и без наличия'))->boolean()
+                    ->visible(fn (Product $record): bool => (bool) $record->show_sold_out),
                 IconEntry::make('is_featured')->label(__('Рекомендуемый'))->boolean(),
                 TextEntry::make('description')->label(__('Описание'))->columnSpanFull()->placeholder('—'),
             ])->columns(4)->columnSpanFull(),
