@@ -52,6 +52,7 @@ const messages = {
         },
         home: {
             link: 'Home', title: 'Restored and new laptops and parts',
+            question: ['What do', 'you need?'], factInStock: 'in stock', factPrices: 'prices from', showAll: 'Show all', options: 'Products of the chosen kind',
             words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
             lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
             manifesto: 'Ningready restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
@@ -175,6 +176,7 @@ const messages = {
         },
         home: {
             link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
+            question: ['Co', 'potřebujete?'], factInStock: 'skladem', factPrices: 'ceny od', showAll: 'Zobrazit vše', options: 'Produkty z vybrané kategorie',
             words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
             lead: 'Repasované i nové notebooky a komponenty za ceny, které se vyplatí porovnat. Stačí nahlédnout do katalogu.',
             manifesto: 'Ningready repasuje notebooky a prodává nové za ceny, jaké jinde najdete jen těžko. Každý kus prověřujeme do posledního detailu, až po part number. Nemusíte nám věřit na slovo – otevřete katalog a porovnejte sami.',
@@ -298,6 +300,7 @@ const messages = {
         },
         home: {
             link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
+            question: ['Що вам', 'потрібно?'], factInStock: 'у наявності', factPrices: 'ціни від', showAll: 'Показати всі', options: 'Товари з вибраної категорії',
             words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
             lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
             manifesto: 'Ningready відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',

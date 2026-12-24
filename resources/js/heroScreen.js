@@ -1,4 +1,4 @@
-// The showcase of the start page's first screen (decision of 2026-12-05): the screen of the laptop
+// The showcase of the start page's line laptop (decision of 2026-12-05): the screen of the laptop
 // drawn behind the page is lit and shows the shop's products. This module stands the laptop where
 // its screen fills the room the words leave, and lays the plate with the products onto the screen
 // exactly as it is drawn, so the plate opens with the lid, turns with the pointer and leaves with
@@ -21,18 +21,19 @@ const placeWithin = (element, ancestor) => {
 };
 
 /**
- * @param {HTMLElement} hero the first screen
+ * @param {HTMLElement} hero the scene the laptop belongs to
  * @param {{screenOf: Function, standFor: Function, follow: Function}} wire the drawing behind the page
- * @param {{stance: {open: number, yaw: number, pitch: number}, pinned: boolean, moved: () => void}} options
- *   the lid and the turn the laptop rests in; pinned keeps the plate with the drawing while the
+ * @param {{stance: {open: number, yaw: number, pitch: number}, top: () => number, pinned: boolean, moved: () => void}} options
+ *   the lid and the turn the laptop rests in; top is where the scene stands in the window when it is at rest: under the
+ *   header, wherever on the page the scene itself is; pinned keeps the plate with the drawing while the
  *   page is scrolled; moved is called when what the laptop stands beside changed its size
  * @returns {{stand: () => ({x: number, y: number, scale: number}|null), detach: () => void}}
  */
-export function attachScreen(hero, wire, { stance, pinned, moved }) {
+export function attachScreen(hero, wire, { stance, top, pinned, moved }) {
     const plate = hero.querySelector('.hero__screen');
     let width = 0;
     let height = 0;
-    // Where the first screen begins on the page: a plate that scrolls away with it is laid out from there.
+    // Where the scene stands in the window at rest.
     let origin = { left: 0, top: 0 };
 
     // What the laptop stands beside can change after it stood: a font arrives, a number is read
@@ -54,7 +55,9 @@ export function attachScreen(hero, wire, { stance, pinned, moved }) {
     const place = (quad) => {
         // Gone dark with the first screen, the plate is not moved any more; it is placed again in the frame it comes back.
         if (plate.style.visibility === 'hidden') return;
-        const points = pinned ? quad : quad.map(([x, y]) => [x - origin.left, y - origin.top]);
+        // A plate that is part of the scene is laid out from where the scene is now, the drawing having come with it.
+        const box = pinned ? null : hero.getBoundingClientRect();
+        const points = box ? quad.map(([x, y]) => [x - box.left, y - box.top]) : quad;
         const matrix = width ? quadMatrix(width, height, points) : null;
         // A screen seen from its edge or from behind shows nothing.
         plate.style.transform = matrix ? `matrix3d(${matrix.map((value) => value.toFixed(10)).join(',')})` : 'scale(0)';
@@ -66,16 +69,15 @@ export function attachScreen(hero, wire, { stance, pinned, moved }) {
          * screen that fills it. Returns where the laptop must stand; null when there is no room.
          */
         stand() {
-            const box = hero.getBoundingClientRect();
-            origin = { left: box.left + window.scrollX, top: box.top + window.scrollY };
-            const onPage = (rect) => ({ ...rect, left: rect.left + origin.left, top: rect.top + origin.top });
+            origin = { left: hero.getBoundingClientRect().left + window.scrollX, top: top() };
+            const inWindow = (rect) => ({ ...rect, left: rect.left + origin.left, top: rect.top + origin.top });
             const lines = [...hero.querySelectorAll('.hero__word')].map((line) => {
                 const at = placeWithin(line, hero);
                 const size = parseFloat(getComputedStyle(line).fontSize);
                 // A line's box is as wide as the page; its letters end where the text does.
-                return onPage({ left: at.left, top: at.top + size * 0.16, width: line.firstElementChild.offsetWidth, height: at.height - size * 0.16 });
+                return inWindow({ left: at.left, top: at.top + size * 0.16, width: line.firstElementChild.offsetWidth, height: at.height - size * 0.16 });
             });
-            const foot = [...hero.querySelectorAll('.hero__copy, .hero__stats')].map((block) => onPage(placeWithin(block, hero)));
+            const foot = [...hero.querySelectorAll('.hero__copy, .hero__stats')].map((block) => inWindow(placeWithin(block, hero)));
             const gap = Math.max(20, Math.min(hero.clientWidth * 0.03, 48));
             const keepClear = [...lines, ...foot].map((rect) => ({ left: rect.left - gap, top: rect.top - gap * 0.4, width: rect.width + gap * 2, height: rect.height + gap * 0.8 }));
             const first = lines[0] ?? { top: origin.top };
