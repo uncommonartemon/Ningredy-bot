@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
-import { computed, nextTick, reactive } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { useI18n } from './i18n.js';
 
 // The cart with an address of its own (decision of 2026-12-17), as every part of the storefront reads it: the header's
@@ -68,6 +68,85 @@ export function cartMessage(sheet, words) {
     ].filter(Boolean).join('\n');
 }
 
+/**
+ * What a cart's page stands for. The page's own props say which cart was opened, but a page brought back by «Back», or
+ * left open beside another tab, carries them as they were then; which cart the browser fills is read from the state at
+ * hand. `/cart` without a cart means the browser's current one as soon as there is one, as the server answers there;
+ * the page of a cart that is gone keeps saying so. A current cart without lines is no rival of the one opened, as the
+ * server has it when an address is opened; one whose lines are all sold out counts no pieces and is one still.
+ * @param {{shown?: object|null, missing?: boolean, current?: {code?: string|null, lines?: number}|null, sheets?: Object<string, object>}} page
+ * @returns {{sheet: object|null, leadsTo: string|null, other: boolean}} the cart to show; the code of the cart whose
+ *     address this page should stand at; whether the shop's buttons fill another cart, with goods, than the one opened
+ */
+/**
+ * Where the page's own search adds: into the cart shown, else into the one the page is on its way to. Only the page of a
+ * cart that is gone, with neither, starts a new one - once: the second thing added while the page is still moving, or
+ * after the move failed, goes into the cart the first one made.
+ */
+export function searchTarget({ shown = null, goingTo = null, missing = false }) {
+    const code = shown ?? goingTo ?? null;
+
+    return { code, start: Boolean(missing) && !code };
+}
+
+export function cartPage({ shown = null, missing = false, current = null, sheets = {} }) {
+    const mine = current?.code ?? null;
+    const leadsTo = shown || missing ? null : mine;
+    const code = shown?.code ?? leadsTo;
+
+    return { sheet: code ? sheets[code] ?? shown : null, leadsTo, other: Boolean(shown && mine && mine !== shown.code && current.lines !== 0) };
+}
+
+/**
+ * The way of a page without a cart to the address of the cart it stands for. While it lasts, and when it fails, the page
+ * says so: `state` is `still`, `moving` or `failed`, `code` is the cart it goes to, and going there again is a new try.
+ * @param {(url: string, options: object) => void} visit
+ * @param {(listener: () => void) => () => void} nextFinish  calls back when a later visit has ended
+ */
+export function cartMove(visit = (url, options) => router.visit(url, options), nextFinish = (listener) => router.on('finish', listener)) {
+    const state = ref('still');
+    const code = ref(null);
+    let latest = null;
+    let stop = null;
+    const forget = () => { stop?.(); stop = null; };
+
+    return {
+        state,
+        code,
+        go(to) {
+            if (to && to === code.value && state.value === 'moving' && !stop) return;
+            forget();
+            const own = latest = {};
+            code.value = to ?? null;
+            state.value = to ? 'moving' : 'still';
+            if (!to) return;
+            const failed = () => { if (own === latest) state.value = 'failed'; };
+            visit(`/cart/${to}`, {
+                replace: true, preserveState: true, preserveScroll: true,
+                onSuccess: () => { if (own === latest) state.value = 'still'; },
+                // The page says it itself, with a way to try again: no error page over it.
+                onHttpException: () => { failed(); return false; },
+                onNetworkError: () => { failed(); return false; },
+                onFinish: (ended) => {
+                    if (own !== latest || state.value !== 'moving') return;
+                    // The visitor went elsewhere meanwhile, which is no failure - unless that visit leaves them here.
+                    if (ended?.cancelled || ended?.interrupted) stop = nextFinish(() => { forget(); failed(); });
+                    else failed();
+                },
+            });
+        },
+        leave() { latest = null; forget(); },
+    };
+}
+
+/**
+ * How many pieces of each offer a cart counts, as its lines and its total do: of a line asking for more than is left,
+ * what is left.
+ * @param {{lines: object[]}|null|undefined} sheet
+ * @returns {Object<number, number>}
+ */
+export const piecesIn = (sheet) => Object.fromEntries((sheet?.lines ?? []).map((line) => [line.variant_id, line.counted]));
+
 const state = reactive({
     // The browser's current cart as the header reads it: code, pieces, offers, read_at.
     current: null,
@@ -124,9 +203,25 @@ function say(text) {
     nextTick(() => { state.said = text; });
 }
 
-/** «Removed · undo» lasts until the next change of that cart. */
+/** «Removed · undo» lasts until the next change of that cart, and what was said in such a row goes with it. */
 function changed(code) {
-    if (code && state.removed[code]) delete state.removed[code];
+    for (const variantId of Object.keys(state.removed[code] ?? {})) delete state.notes[`${code}:${variantId}`];
+    if (code) delete state.removed[code];
+}
+
+/** One removed row answered: it goes, unless its line was removed anew since; the rows of other lines keep their «undo». */
+function answered(code, slot) {
+    const { [slot.line.variant_id]: own, ...others } = state.removed[code] ?? {};
+    if (own !== slot) return;
+    if (Object.keys(others).length) state.removed[code] = others;
+    else delete state.removed[code];
+}
+
+/** A removed row ended by a later change of its cart: it goes with what was said in it, unless its line was removed anew since. */
+function ended(code, slot) {
+    if (state.removed[code]?.[slot.line.variant_id] !== slot) return;
+    delete state.notes[`${code}:${slot.line.variant_id}`];
+    answered(code, slot);
 }
 
 /**
@@ -181,12 +276,19 @@ export function startCart(initialPage) {
 export function addToCart(variantId, { code = null, quantity = 1, start = false } = {}) {
     const key = `add:${variantId}`;
     delete state.notes[key];
+    // «Removed · undo» ends with this change. The rows that stand now, that is: a line taken out while the answer is on
+    // its way was removed after this change and keeps its own.
+    const into = start ? null : code ?? state.current?.code ?? null;
+    const stood = Object.values(state.removed[into] ?? {});
 
     return queue(async () => {
         try {
             const answer = await ask('post', code ? `/cart/${code}/items` : '/cart/items', { variant_id: variantId, quantity, start });
-            changed(answer.cart?.code);
+            if (answer.cart?.code === into) stood.forEach((slot) => ended(into, slot));
             keep(answer);
+            // What was said before of this button, or of the line it raised, is over.
+            delete state.notes[key];
+            delete state.notes[`${answer.cart?.code}:${variantId}`];
             if (!code) state.added += 1;
             const { t } = useI18n();
             say(`${t('cart.inCart')} · ${answer.current?.pieces ?? 0} ${t('cart.pieces')}`);
@@ -221,6 +323,8 @@ export function setQuantity(code, variantId, quantity) {
             const wanted = state.pending[key];
             try {
                 keep(await ask('put', `/cart/${code}/items/${variantId}`, { quantity: wanted }));
+                // A failure of an earlier change may have come while this one waited.
+                delete state.notes[key];
             } catch (error) {
                 result = refused(error);
                 state.notes[key] = result;
@@ -234,38 +338,67 @@ export function setQuantity(code, variantId, quantity) {
     });
 }
 
-/** A line taken out; «removed · undo» stands in its place until the next change. */
+/**
+ * A line taken out; «removed · undo» stands in its place until the next change, and gives back the quantity the visitor
+ * saw: one still on its way to the shop is newer than the line's own.
+ */
 export function removeLine(code, line, index) {
+    const key = `${code}:${line.variant_id}`;
     changed(code);
-    state.removed[code] = { [line.variant_id]: { line: JSON.parse(JSON.stringify(line)), index } };
+    delete state.notes[key];
+    const quantity = state.pending[key] ?? line.quantity;
+    state.removed[code] = { [line.variant_id]: { line: { ...JSON.parse(JSON.stringify(line)), quantity }, index } };
+    const slot = state.removed[code][line.variant_id];
 
     return queue(async () => {
         try {
             keep(await ask('delete', `/cart/${code}/items/${line.variant_id}`));
-
-            return { ok: true };
-        } catch (error) {
-            changed(code);
-
-            return refused(error);
-        }
-    });
-}
-
-/** The removed line back where it stood, with its quantity. */
-export function undoRemove(code, variantId) {
-    const slot = state.removed[code]?.[variantId];
-    if (!slot) return Promise.resolve({ ok: false, reason: 'failed' });
-    changed(code);
-
-    return queue(async () => {
-        try {
-            keep(await ask('put', `/cart/${code}/items/${variantId}`, { quantity: slot.line.quantity, added_at: slot.line.added_at }));
+            delete state.notes[key];
 
             return { ok: true };
         } catch (error) {
             const result = refused(error);
-            state.notes[`${code}:${variantId}`] = result;
+            // The line is still there: it says so itself.
+            answered(code, slot);
+            state.notes[key] = result;
+
+            return result;
+        }
+    });
+}
+
+/**
+ * The removed line back where it stood, with its quantity - or with what is left of it, and then the line says so. While
+ * it is refused, the removed row stays with the reason in it and «undo» can be pressed again: a line never goes
+ * without a word.
+ */
+export function undoRemove(code, variantId) {
+    const slot = state.removed[code]?.[variantId];
+    // Pressed twice, it is asked for once.
+    if (!slot || slot.asked) return Promise.resolve({ ok: false, reason: 'failed' });
+    slot.asked = true;
+    const key = `${code}:${variantId}`;
+    const page = state.removed;
+    delete state.notes[key];
+
+    return queue(async () => {
+        try {
+            const answer = await ask('put', `/cart/${code}/items/${variantId}`, { quantity: slot.line.quantity, added_at: slot.line.added_at });
+            answered(code, slot);
+            keep(answer);
+            // A removal that failed before this may have left its word.
+            delete state.notes[key];
+            const back = answer.cart?.lines.find((line) => line.variant_id === Number(variantId));
+            if (back && back.quantity < slot.line.quantity) state.notes[key] = { ok: false, reason: 'stock', left: back.quantity, limit: null };
+
+            return { ok: true };
+        } catch (error) {
+            const result = refused(error);
+            // Another change may have cleared the row while this one waited; a page left took it for good.
+            if (state.removed === page) {
+                state.removed[code] = { ...state.removed[code], [variantId]: { ...slot, asked: false } };
+                state.notes[key] = result;
+            }
 
             return result;
         }

@@ -124,7 +124,7 @@ class StorefrontHomeTest extends TestCase
         $this->assertSame([$second->id, $part->id, $older->id], $this->windowOfTheWholeCatalog());
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('arrivals.0.price', 15990)
-            ->where('arrivals.0.variant_id', $priced->id)
+            ->where('arrivals.0.url', "/products/{$second->slug}?variant={$priced->id}")
             ->etc());
 
         // Chosen by the shop, it is still skipped while it has no price, as one without a photo is; priced, it leads.

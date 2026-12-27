@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Throwable;
@@ -88,6 +89,11 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->applyStoredSecrets();
+
+        // The build's addresses are written exactly as the build writes them itself (laravel-vite-plugin: ASSET_URL, else the
+        // root of the site). Vite asks by the literal address whether a stylesheet is on the page already: with the host in
+        // front it did not know its own and attached it once more, after the styles that were to come later.
+        Vite::createAssetPathsUsing(fn (string $path): string => rtrim((string) config('app.asset_url'), '/').'/'.$path);
 
         // Every limit counts a visitor by VisitorNetwork, never by the bare address: with IPv6 one line has any number of them.
         RateLimiter::for('suggest', fn (Request $request): Limit => Limit::perMinute(120)->by('suggest|'.VisitorNetwork::of($request)));

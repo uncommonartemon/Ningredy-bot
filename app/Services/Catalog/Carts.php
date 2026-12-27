@@ -63,38 +63,40 @@ final class Carts
     }
 
     /**
-     * What every page shares for the header and the buttons: the browser's current cart, how many pieces it counts,
-     * which offers are in it and how many, and when it was read. A browser without the cookie costs no query.
+     * What every page shares for the header and the buttons: the browser's current cart, how many lines it has, how many
+     * pieces they count, which offers are in it and how many, and when it was read. The lines tell an empty cart from
+     * one whose goods are all sold out. A browser without the cookie costs no query.
      *
-     * @return array{code: ?string, pieces: int, offers: array<int, int>, read_at: int}
+     * @return array{code: ?string, lines: int, pieces: int, offers: array<int, int>, read_at: int}
      */
     public function summary(Request $request): array
     {
         $read = self::clock();
         $current = $this->current($request);
         if ($current === null) {
-            return ['code' => null, 'pieces' => 0, 'offers' => [], 'read_at' => $read];
+            return ['code' => null, 'lines' => 0, 'pieces' => 0, 'offers' => [], 'read_at' => $read];
         }
         $this->seen($current);
         $offers = [];
-        foreach ($this->standing([$current->id]) as $line) {
+        $lines = $this->standing([$current->id]);
+        foreach ($lines as $line) {
             if ($line['counted'] > 0) {
                 $offers[$line['variant_id']] = $line['counted'];
             }
         }
 
-        return ['code' => $current->code, 'pieces' => array_sum($offers), 'offers' => $offers, 'read_at' => $read];
+        return ['code' => $current->code, 'lines' => count($lines), 'pieces' => array_sum($offers), 'offers' => $offers, 'read_at' => $read];
     }
 
     /**
      * What a page drawn without its middleware shares (an address no route knows: its cookies are still sealed): the
      * cart is not known there, and the page asks for it itself instead of saying that there is none.
      *
-     * @return array{code: null, pieces: int, offers: array<int, int>, read_at: int, unread: true}
+     * @return array{code: null, lines: int, pieces: int, offers: array<int, int>, read_at: int, unread: true}
      */
     public static function unread(): array
     {
-        return ['code' => null, 'pieces' => 0, 'offers' => [], 'read_at' => 0, 'unread' => true];
+        return ['code' => null, 'lines' => 0, 'pieces' => 0, 'offers' => [], 'read_at' => 0, 'unread' => true];
     }
 
     /** The browser's current cart, when it has one that is still there. */
@@ -199,7 +201,8 @@ final class Carts
     /**
      * A line's quantity as the page's controls set it. Lowering needs nothing; raising, or a removed line put back
      * («undo»), needs the offer to be on sale and the stock to have it. A line put back stands where it stood: the
-     * page gives back the moment it was added, which is believed when it falls within the cart's life.
+     * page gives back the moment it was added, which is believed when it falls within the cart's life. It comes back
+     * with no more than is left: fewer pieces are a line the visitor can keep, a refusal would lose it.
      */
     public function put(Cart $cart, int $variantId, int $quantity, ?string $addedAt = null): void
     {
@@ -210,7 +213,11 @@ final class Carts
 
                 return;
             }
-            $this->within($this->buyable($variantId), $quantity);
+            $variant = $this->buyable($variantId);
+            if ($line === null && $addedAt !== null) {
+                $quantity = min($quantity, self::left($variant) ?? $quantity);
+            }
+            $this->within($variant, $quantity);
             if ($line !== null) {
                 $line->update(['quantity' => $quantity]);
 

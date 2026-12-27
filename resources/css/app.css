@@ -1,9 +1,9 @@
-@import 'tailwindcss';
+/* Classes are looked for in the storefront's own templates and scripts only. Left to itself Tailwind reads the whole project,
+   and every word of its code, tests and documents that looks like a class became a rule of the shop's stylesheet. */
+@import 'tailwindcss' source(none);
 @import './navigation-transitions.css';
 
-@source '../**/*.blade.php';
-@source '../**/*.js';
-@source '../**/*.vue';
+@source '../js/**/*.{js,vue}';
 
 :root {
     color-scheme: dark;

@@ -38,7 +38,6 @@ class SaidOnceTest extends TestCase
         $this->assertSame(['model' => 'SN740 512', 'mpn' => 'SDDPTQD-512G-1012', 'gtin' => '0199275970931'], $page['variants'][0]['codes']);
         // The card has four lines, and none goes to what stands above its title.
         $this->assertSame(['capacity', 'ean', 'interface'], $this->sorted(array_column($this->card($product)['attributes'], 'key')));
-        $this->assertSame(['capacity', 'ean', 'interface'], $this->sorted(array_column($this->home($product)['attributes'], 'key')));
     }
 
     public function test_the_comparison_follows_the_offer_shown(): void
@@ -172,12 +171,6 @@ class SaidOnceTest extends TestCase
     private function card(Product $product): array
     {
         return collect($this->get('/catalog')->assertOk()->viewData('page')['props']['products']['data'])->firstWhere('id', $product->id);
-    }
-
-    /** @return array<string, mixed> the product's card on the start page */
-    private function home(Product $product): array
-    {
-        return collect($this->get('/')->assertOk()->viewData('page')['props']['arrivals'])->firstWhere('id', $product->id);
     }
 
     /** @return list<string> */

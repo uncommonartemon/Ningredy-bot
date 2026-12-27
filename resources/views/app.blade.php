@@ -44,7 +44,8 @@
     @foreach (($head['schema'] ?? []) as $schema)
     <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
     @endforeach
-    @vite('resources/js/app.js')
+    {{-- The page's own script and styles are named with the entry, or the browser learns of them only when the entry has run. The name is the one app.js finds the page by. --}}
+    @vite(['resources/js/app.js', "resources/js/Pages/{$page['component']}.vue"])
     {{-- A product's main photo is the largest thing on its first screen, and the gallery that asks for it is drawn only after the scripts have run: it is asked for here (decision of 2026-12-24). The address is that of the main photo in the gallery's first slide, or the photo would be loaded twice. --}}
     @if (filled($head['preload'] ?? null))
     {{-- No fetchpriority here: on a connection that orders its answers the photo must not outrun the scripts that draw the page. The main <img> of that slide asks for it first among the pictures. --}}

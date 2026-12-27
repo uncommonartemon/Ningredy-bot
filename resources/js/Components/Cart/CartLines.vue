@@ -17,7 +17,7 @@ const { formatPrice } = usePrice();
 const { state } = useCart();
 
 const code = computed(() => props.sheet.code);
-// A removed line keeps its place as «removed · undo» until the next change.
+// A removed line keeps its place as «removed · undo» until the next change, and says why when it cannot come back.
 const rows = computed(() => {
     const rows = props.sheet.lines.map((line) => ({ removed: false, line }));
     const removed = state.removed[code.value] ?? {};
@@ -54,7 +54,10 @@ const remove = (line) => removeLine(code.value, line, props.sheet.lines.findInde
     <ol :class="['cart-lines', { 'cart-lines--compact': compact }]">
         <template v-for="row in rows" :key="`${row.removed ? 'removed' : 'line'}-${row.line.variant_id}`">
             <li v-if="row.removed" class="cart-line cart-line--removed">
-                <span class="cart-line__removed"><b>{{ t('cart.removed') }}</b> · {{ [title(row.line), ...words(row.line)].join(' · ') }}</span>
+                <div class="cart-line__info">
+                    <p class="cart-line__removed"><b>{{ t('cart.removed') }}</b> · {{ [title(row.line), ...words(row.line)].join(' · ') }}</p>
+                    <p v-if="noteOf(row.line)" class="cart-line__note" role="status">{{ noteOf(row.line) }}</p>
+                </div>
                 <button type="button" class="cart-line__undo" @click="undoRemove(code, row.line.variant_id)">{{ t('cart.undo') }}</button>
             </li>
             <li v-else :class="['cart-line', `cart-line--${row.line.state}`, { 'cart-line--busy': state.pending[key(row.line)] !== undefined }]">
