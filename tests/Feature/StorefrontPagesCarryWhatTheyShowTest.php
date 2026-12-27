@@ -120,7 +120,7 @@ class StorefrontPagesCarryWhatTheyShowTest extends TestCase
 
         $props = $this->get('/')->assertOk()->viewData('page')['props'];
 
-        $this->assertSame(['id', 'url', 'title', 'translations', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'],
+        $this->assertSame(['id', 'url', 'title', 'translations', 'condition', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'],
             array_keys($props['arrivals'][0]));
         $this->assertSame(array_keys($props['picks']['ssd'][0]), array_keys($props['arrivals'][0]));
     }

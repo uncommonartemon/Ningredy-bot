@@ -7,7 +7,9 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Products\CatalogLocales;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Inertia\Support\Header;
 use NumberFormatter;
 
 /**
@@ -36,68 +38,173 @@ final class StorefrontHead
     /** As many photos as a product's facts name. */
     private const PHOTOS = 10;
 
+    /** As many kinds of goods as the start page's description names. */
+    public const KINDS = 5;
+
     /**
      * The head's words in the interface languages: the same as in resources/js/i18n.js
-     * (`home.title`, `home.lead`, `catalog`, `notFound.title`, `cart.title`, `cart.pieces`, `cart.empty`,
-     * `cart.missing`); StorefrontHeadTest keeps them equal.
+     * (`home.title`, `home.titles`, `home.conditions`, `home.and`, `home.everyOffer`, `home.factPrices`, `catalog`, `notFound.*`,
+     * `cart.*`); StorefrontHeadTest keeps them equal, and the sentences made of them equal to the page's own
+     * (resources/js/homeWords.js).
      */
     public const TEXTS = [
         'en' => [
-            'home' => 'Restored and new laptops and parts',
-            'lead' => 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
+            'home' => 'Laptops and components',
+            'homes' => ['laptop' => 'Laptops', 'component' => 'Components', 'other' => 'Electronics', 'laptop_other' => 'Laptops and other electronics',
+                'component_other' => 'Components and other electronics'],
+            'conditions' => ['new' => 'new', 'open_box' => 'open-box', 'used' => 'used', 'refurbished' => 'refurbished'],
+            'and' => 'and',
+            'everyOffer' => 'Every offer shows its condition, price and availability.',
+            'pricesFrom' => 'prices from',
             'catalog' => 'Electronics catalog',
             'notFound' => 'Page not found',
+            'notFoundLead' => 'This address leads nowhere: the product may have been sold or taken off sale. Try the search above or choose what you need.',
             'cart' => 'Cart',
             'pieces' => 'pcs',
             'cartEmpty' => 'The cart is empty',
             'cartMissing' => 'This cart no longer exists',
+            'cartMissingLead' => 'An address lives half a year after it was last opened. You can start a new cart below.',
         ],
         'cs' => [
-            'home' => 'Repasované i nové notebooky a komponenty',
-            'lead' => 'Repasované i nové notebooky a komponenty za ceny, které se vyplatí porovnat. Stačí nahlédnout do katalogu.',
+            'home' => 'Notebooky a komponenty',
+            'homes' => ['laptop' => 'Notebooky', 'component' => 'Komponenty', 'other' => 'Elektronické přístroje', 'laptop_other' => 'Notebooky a další elektronika',
+                'component_other' => 'Komponenty a další elektronika'],
+            'conditions' => ['new' => 'nové', 'open_box' => 'rozbalené', 'used' => 'použité', 'refurbished' => 'repasované'],
+            'and' => 'i',
+            'everyOffer' => 'U každé nabídky vidíte stav, cenu a dostupnost.',
+            'pricesFrom' => 'ceny od',
             'catalog' => 'Katalog elektroniky',
             'notFound' => 'Stránka nenalezena',
+            'notFoundLead' => 'Tato adresa nikam nevede: produkt mohl být prodán nebo stažen z prodeje. Zkuste hledání nahoře nebo si vyberte, co potřebujete.',
             'cart' => 'Košík',
             'pieces' => 'ks',
             'cartEmpty' => 'Košík je prázdný',
             'cartMissing' => 'Tento košík už neexistuje',
+            'cartMissingLead' => 'Odkaz platí půl roku od posledního otevření. Níže můžete sestavit nový košík.',
         ],
         'uk' => [
-            'home' => 'Відновлені та нові ноутбуки й комплектуючі',
-            'lead' => 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
+            'home' => 'Ноутбуки й комплектуючі',
+            'homes' => ['laptop' => 'Ноутбуки', 'component' => 'Комплектуючі', 'other' => 'Електронні пристрої', 'laptop_other' => 'Ноутбуки та інша техніка',
+                'component_other' => 'Комплектуючі та інша техніка'],
+            'conditions' => ['new' => 'нові', 'open_box' => 'з відкритої упаковки', 'used' => 'вживані', 'refurbished' => 'відновлені'],
+            'and' => 'та',
+            'everyOffer' => 'Біля кожної пропозиції – стан, ціна й наявність.',
+            'pricesFrom' => 'ціни від',
             'catalog' => 'Каталог техніки',
             'notFound' => 'Сторінку не знайдено',
+            'notFoundLead' => 'Ця адреса нікуди не веде: товар могли продати або зняти з продажу. Спробуйте пошук угорі або виберіть, що вам потрібно.',
             'cart' => 'Кошик',
             'pieces' => 'шт.',
             'cartEmpty' => 'Кошик порожній',
             'cartMissing' => 'Цього кошика вже немає',
+            'cartMissingLead' => 'Посилання діє пів року від останнього відкриття. Нижче можна зібрати новий кошик.',
         ],
     ];
 
-    /** @return array<string, mixed> */
-    public function home(Request $request): array
+    /**
+     * The start page: what the shop sells and in which conditions, both as the catalog holds them now.
+     *
+     * @param  list<string>  $goods  as HomeGoods::sorts() gives them
+     * @param  Collection<int, Category>  $kinds  the kinds with the most products, the largest first
+     * @param  list<array{key: string, count: int}>  $conditions  as OfferFacts::conditions() gives them
+     * @param  list<string>  $brands  the names of the brands held: a kind may begin with one
+     * @return array<string, mixed>
+     */
+    public function home(Request $request, array $goods, Collection $kinds, array $conditions, array $brands = []): array
     {
         $text = $this->texts($request);
+        $locale = CatalogLocales::visitorLocale($request);
+        $names = $kinds->values()->map(fn (Category $category, int $index): string => $index === 0
+            ? $this->categoryName($category, $locale) : self::withinSentence($this->categoryName($category, $locale), $brands));
+        $told = fn (Collection $names): string => implode(' ', array_filter([
+            $names->isEmpty() ? null : $names->implode(', ').'.', $this->conditionsLine($text, $conditions), $text['everyOffer']]));
+        // A kind fewer rather than a sentence cut in the middle.
+        while ($names->isNotEmpty() && mb_strlen($told($names)) > self::DESCRIPTION_LENGTH) {
+            $names->pop();
+        }
+        // As `goodsTitle()` in resources/js/homeWords.js.
+        $sells = array_diff(['laptop', 'component'], $goods) === [] ? $text['home'] : $text['homes'][implode('_', $goods) ?: 'other'];
+        $title = implode(': ', array_filter([$sells, $this->conditionNames($text, $conditions)]));
 
-        return [...$this->head($request, $text['home'], $text['lead'], url('/')), 'schema' => [$this->shop($request)]];
+        return [...$this->head($request, $title, $told($names), url('/')), 'schema' => [$this->shop($request)]];
     }
 
     /**
      * A category is a page of its own; a search, a filter or another order is a view of it, and
-     * names the category's page as its own address and asks not to be indexed.
+     * names the category's page as its own address and asks not to be indexed. Its description is made of what it holds:
+     * how many products, from what price, in which conditions.
      *
      * @return array<string, mixed>
      */
     public function catalog(Request $request, ?Category $category, bool $narrowed): array
     {
         $text = $this->texts($request);
-        $name = $category ? $this->categoryName($category, CatalogLocales::visitorLocale($request)) : $text['catalog'];
+        $locale = CatalogLocales::visitorLocale($request);
+        $name = $category ? $this->categoryName($category, $locale) : $text['catalog'];
+        // The head is written into a whole page only: a visit made by the page itself, or its next portion, is not counted for.
+        $holds = $request->hasHeader(Header::INERTIA) ? null : OfferFacts::of($category);
+        $description = $holds === null || $holds['products'] === 0 ? null : implode(' ', array_filter([
+            $name.': '.implode(', ', array_filter([
+                self::productCount($holds['products'], $locale),
+                $holds['lowest'] ? $text['pricesFrom'].' '.$this->price($holds['lowest']['price'], $holds['lowest']['currency'], $locale) : null,
+            ])).'.',
+            $this->conditionsLine($text, $holds['conditions']), $text['everyOffer'],
+        ]));
 
         return [
-            ...$this->head($request, $name, $text['lead'], $category ? self::categoryAddress($category) : url('/catalog')),
+            ...$this->head($request, $name, $description, $category ? self::categoryAddress($category) : url('/catalog')),
             'robots' => $narrowed ? 'noindex, follow' : null,
             'schema' => $category ? [$this->trail($request, $category)] : [],
         ];
+    }
+
+    /**
+     * A category's name after a comma: with a small letter, unless its first word is written with capitals of its own
+     * («SSD disky», «iPhone») or is a brand's name.
+     *
+     * @param  list<string>  $brands
+     */
+    private static function withinSentence(string $name, array $brands): string
+    {
+        $word = (string) strtok($name, ' ');
+        $rest = mb_substr($word, 1);
+
+        return $rest === '' || mb_strtolower($rest) !== $rest || in_array(mb_strtolower($word), array_map(mb_strtolower(...), $brands), true) ? $name : Str::lcfirst($name);
+    }
+
+    /** As `productCount()` in resources/js/i18n.js; StorefrontHeadTest keeps them equal. */
+    public static function productCount(int $count, string $locale): string
+    {
+        [$tens, $hundreds] = [$count % 10, $count % 100];
+
+        return $count.' '.match ($locale) {
+            'cs' => $count === 1 ? 'produkt' : ($count >= 2 && $count <= 4 ? 'produkty' : 'produktů'),
+            'uk' => $tens === 1 && $hundreds !== 11 ? 'товар' : ($tens >= 2 && $tens <= 4 && ($hundreds < 12 || $hundreds > 14) ? 'товари' : 'товарів'),
+            default => $count === 1 ? 'product' : 'products',
+        };
+    }
+
+    /**
+     * «nové, rozbalené i použité»: as `conditionNames()` in resources/js/homeWords.js.
+     *
+     * @param  array<string, mixed>  $text
+     * @param  list<array{key: string}>  $conditions
+     */
+    private function conditionNames(array $text, array $conditions): string
+    {
+        $names = array_map(fn (array $condition): string => $text['conditions'][$condition['key']], $conditions);
+        $last = array_pop($names);
+
+        return $names === [] ? (string) $last : implode(', ', $names)." {$text['and']} {$last}";
+    }
+
+    /**
+     * @param  array<string, mixed>  $text
+     * @param  list<array{key: string}>  $conditions
+     */
+    private function conditionsLine(array $text, array $conditions): ?string
+    {
+        return $conditions === [] ? null : Str::ucfirst($this->conditionNames($text, $conditions)).'.';
     }
 
     /**
@@ -137,7 +244,7 @@ final class StorefrontHead
 
         return [
             ...$this->head($request, $name,
-                trim($line.($line !== '' && filled($own) ? '. ' : '').($own ?? '')) ?: $this->texts($request)['lead'],
+                trim($line.($line !== '' && filled($own) ? '. ' : '').($own ?? '')) ?: null,
                 url('/products/'.$product->slug)),
             'type' => 'product',
             'image' => $image ? url($image) : $this->head($request, '', '', '')['image'],
@@ -196,7 +303,7 @@ final class StorefrontHead
     {
         $text = $this->texts($request);
 
-        return [...$this->head($request, $text['cartMissing'], $text['lead'], null), 'robots' => 'noindex'];
+        return [...$this->head($request, $text['cartMissing'], $text['cartMissingLead'], null), 'robots' => 'noindex'];
     }
 
     /**
@@ -337,7 +444,7 @@ final class StorefrontHead
     {
         $text = $this->texts($request);
 
-        return [...$this->head($request, $text['notFound'], $text['lead'], null), 'robots' => 'noindex'];
+        return [...$this->head($request, $text['notFound'], $text['notFoundLead'], null), 'robots' => 'noindex'];
     }
 
     /** @return array<string, mixed> */
@@ -379,7 +486,7 @@ final class StorefrontHead
         return number_format($price, 0, ',', ' ').' '.$currency;
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, mixed> */
     private function texts(Request $request): array
     {
         $locale = CatalogLocales::visitorLocale($request);

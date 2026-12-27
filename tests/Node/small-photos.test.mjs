@@ -51,7 +51,7 @@ test('the photo of a card is asked for by its widths, with the original as the p
 });
 
 test('only the large pictures of a product are drawn from the original', () => {
-    // A row, a line of the cart and the start page's window draw one component: the smallest copy first.
+    // A row, a line of the cart and the start page's stage draw one component: the smallest copy first.
     const drawn = readdirSync(js, { recursive: true }).map((file) => String(file).replaceAll('\\', '/')).filter((file) => file.endsWith('.vue')).sort()
         .flatMap((file) => [...read(file).matchAll(/<img [^>]*?:src="([^"]+)"/g)].map((found) => `${file}: ${found[1]}`));
     assert.deepEqual(drawn, [
@@ -65,9 +65,9 @@ test('only the large pictures of a product are drawn from the original', () => {
         'Components/RowPhoto.vue: src',
     ]);
     for (const [file, photo] of [['Cart/CartLines', '<CartPhoto :item="row.line" />'], ['Cart/CartSearch', '<CartPhoto :item="item" />'],
-        ['Cart/CartPhoto', '<RowPhoto :item="item" '], ['Home/KindWindow', '<RowPhoto :item="product" />'], ['StoreSearch', '<RowPhoto :item="item" ']]) {
+        ['Cart/CartPhoto', '<RowPhoto :item="item" '], ['Home/KindStage', '<RowPhoto v-if="photos" :item="product" :sizes="index ? undefined : LEAD_SIZES" />'], ['StoreSearch', '<RowPhoto :item="item" ']]) {
         assert.ok(read(`Components/${file}.vue`).includes(photo), file);
     }
-    // Photos fetched ahead for the start page's window are the ones the window shows.
-    assert.match(read('Components/Home/FirstScreen.vue'), /photo\.src = rowPhoto\(product\);/);
+    // Photos fetched ahead for the start page's stage are the ones the stage shows, the large one by its widths too.
+    assert.match(read('Components/Home/FirstScreen.vue'), /sizes: LEAD_SIZES, srcset: set \}\);\s*photo\.src = rowPhoto\(product\);/);
 });

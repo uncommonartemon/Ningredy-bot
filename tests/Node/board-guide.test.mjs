@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PACE, STAND, headsFor, nextGuide, paceOf, plateMove, startGuide, walks } from '../../resources/js/boardGuide.js';
+import { PACE, STAND, headsFor, nextGuide, paceOf, passes, startGuide, trailed, walks } from '../../resources/js/boardGuide.js';
 
 const tick = { type: 'tick' };
 const walked = (guide, steps) => Array.from({ length: steps }, () => { guide = nextGuide(guide, tick); return guide.on; });
@@ -27,20 +27,15 @@ test('the kind the visitor points at is on, the whole catalog too, and stays on'
     assert.deepEqual([guide.on, ...walked(guide, 2)], [3, 3, 3]);
 });
 
-test('a visitor is answered twice as fast as the guide walks by itself, in the same order', () => {
-    const plate = ({ lead, follow, after }) => Math.max(lead, after + follow);
+test('a visitor is answered at once: the frame in no more than 90 ms, the stage in a tenth of a second', () => {
     const guide = startGuide([0, 1, 2]);
     assert.equal(paceOf(nextGuide(guide, tick)), PACE.walk);
     assert.equal(paceOf(nextGuide(guide, { type: 'sign' })), PACE.answer);
     assert.equal(paceOf(nextGuide(guide, { type: 'point', cell: 1 })), PACE.answer);
 
-    assert.ok(plate(PACE.answer) <= 0.21, `the plate is there after ${plate(PACE.answer)} s`);
-    assert.ok(PACE.answer.pause + PACE.answer.turn <= 0.21, 'the window has turned with it');
-    assert.ok(plate(PACE.walk) >= 2 * plate(PACE.answer));
-    for (const { lead, follow, after, act } of Object.values(PACE)) {
-        assert.ok(after > 0 && after < lead && after + follow > lead, 'the trailing edges start later and arrive last');
-        assert.ok(act >= after, 'the drawing acts once the light is on its way');
-    }
+    assert.ok(PACE.answer.frame <= 0.09, `the frame is there after ${PACE.answer.frame} s`);
+    assert.ok(PACE.answer.pause + PACE.answer.turn <= 0.1, 'the stage shows the new kind');
+    assert.ok(PACE.walk.turn <= 0.1 && PACE.walk.frame > PACE.answer.frame, 'the walk is the calmer of the two');
 });
 
 test('nobody walks in a hidden tab, on a still page, or where there is nowhere to go', () => {
@@ -58,27 +53,24 @@ test('a board laid out anew keeps the kind that is on and goes on from it', () =
     assert.equal(nextGuide(guide, tick).on, 3);
 });
 
-test('a pointer on its way to the window is told from one that goes elsewhere', () => {
-    const window = { left: 0, top: 200, right: 400, bottom: 800 };
-    assert.equal(headsFor({ x: 900, y: 500 }, { x: 860, y: 505 }, window), true);
-    assert.equal(headsFor({ x: 900, y: 500 }, { x: 940, y: 500 }, window), false);
-    assert.equal(headsFor({ x: 900, y: 500 }, { x: 898, y: 540 }, window), false);
-    assert.equal(headsFor({ x: 900, y: 500 }, { x: 900, y: 500 }, window), false);
+test('a pointer on its way to the stage is told from one that goes elsewhere', () => {
+    const stage = { left: 0, top: 200, right: 400, bottom: 800 };
+    assert.equal(headsFor({ x: 900, y: 500 }, { x: 860, y: 505 }, stage), true);
+    assert.equal(headsFor({ x: 900, y: 500 }, { x: 940, y: 500 }, stage), false);
+    assert.equal(headsFor({ x: 900, y: 500 }, { x: 898, y: 540 }, stage), false);
+    assert.equal(headsFor({ x: 900, y: 500 }, { x: 900, y: 500 }, stage), false);
     assert.equal(headsFor({ x: 900, y: 500 }, { x: 860, y: 505 }, null), false);
 });
 
-test('the plate goes to a neighbour with its leading edge first and opens on a tile that is no neighbour', () => {
-    const board = { width: 300, height: 200 };
-    const cell = (column, row) => ({ left: column * 100, right: 200 - column * 100, top: row * 100, bottom: 100 - row * 100 });
-
-    const beside = plateMove(cell(0, 0), cell(1, 0), board);
-    assert.deepEqual([beside.start, beside.leading], [cell(0, 0), ['right']]);
-    assert.deepEqual(plateMove(cell(1, 0), cell(1, 1), board).leading, ['bottom']);
-
-    // Across the corner, and past a tile that stands between them.
-    for (const [from, to] of [[cell(0, 0), cell(1, 1)], [cell(0, 0), cell(2, 0)]]) {
-        const { start, leading } = plateMove(from, to, board);
-        assert.deepEqual([start.top, start.bottom, start.left, start.right], [to.top, to.bottom, to.left, 300 - to.left]);
-        assert.deepEqual(leading, ['right']);
-    }
+test('only a fast pointer passes over the board to the stage: a slow one is looking at the tiles', () => {
+    const stage = { left: 0, top: 200, right: 400, bottom: 800 };
+    // Moves 16 ms apart, `step` pixels each.
+    const way = (step, moves = 6) => Array.from({ length: moves }).reduce((trail, _, index) => trailed(trail, { x: 1200 - index * step, y: 500, time: index * 16 }), []);
+    assert.equal(passes(way(6), stage), false, '375 pixels a second');
+    assert.equal(passes(way(25), stage), true, 'some 1,500 pixels a second');
+    assert.equal(passes(way(-25), stage), false, 'fast, but away from it');
+    assert.equal(passes(way(25, 1), stage), false, 'the first place says nothing of a way');
+    // Slowing down counts within the trail, and a long pause before the last step makes it a slow one.
+    assert.ok(way(25, 40).length <= 5);
+    assert.equal(passes(trailed(way(25), { x: 1060, y: 500, time: 900 }), stage), false);
 });

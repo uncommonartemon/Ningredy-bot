@@ -130,7 +130,7 @@ test('spread into a fan, the layers keep their order and their own shape', () =>
 
 test('a figure fills the room it is given and does not leave it', () => {
     const room = { left: 700, top: 100, width: 600, height: 640 };
-    const states = [['machine', { open: 106, explode: 0, yaw: -0.5, pitch: 0.3 }], ['machine', { open: 106, explode: 1, yaw: 0.5, pitch: 0.44 }], ['repair', { work: 1, yaw: 0.3, pitch: 0.44 }], ['carton', { flaps: 1, rise: 1, open: 1, yaw: -0.4, pitch: 0.36 }], ['card', { turn: 3, pass: 0.5, yaw: 0.1, pitch: 0.95 }]];
+    const states = [['machine', { open: 106, explode: 0, yaw: -0.5, pitch: 0.3 }], ['machine', { open: 106, explode: 1, yaw: 0.5, pitch: 0.44 }], ['tagged', { work: 1, yaw: 0.3, pitch: 0.44 }], ['carton', { flaps: 1, rise: 1, open: 1, yaw: -0.4, pitch: 0.36 }], ['card', { turn: 3, pass: 0.5, yaw: 0.1, pitch: 0.95 }]];
     for (const [name, state] of states) {
         const item = figureOf(name);
         const see = projector({ ...state, ...fitIn(item, state, room) });

@@ -3,9 +3,9 @@
 namespace App\Services\Catalog;
 
 use App\Models\Brand;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Services\Products\ProductCondition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -23,10 +23,22 @@ class StorefrontHome
 
     private const BRANDS = 16;
 
-    /** What the start page shows of a product, in its window and on its tape: enough to know it and to open it. */
-    private const PICK = ['id', 'url', 'title', 'translations', 'brand', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image', 'image_set'];
+    /** What the start page shows of a product, on its stage and on its tape: enough to know it and to open it. */
+    private const PICK = ['id', 'url', 'title', 'translations', 'brand', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image', 'image_set', 'condition'];
+
+    private ?CategoryBoard $board = null;
 
     public function __construct(private readonly ProductCardPayload $cards) {}
+
+    /**
+     * The kinds with the most products, for the page's description: read by payload(), which is asked first.
+     *
+     * @return Collection<int, Category>
+     */
+    public function largestKinds(int $limit): Collection
+    {
+        return $this->board?->largest($limit) ?? collect();
+    }
 
     /** @return array<string, mixed> */
     public function payload(): array
@@ -35,23 +47,24 @@ class StorefrontHome
             ->get(['id', 'category_id', 'brand_id', 'product_type', 'published_at']);
         // What the catalog offers (decision of 2026-12-14): a sold-out offer beside others on sale is neither counted nor
         // priced. Every offer has a price (decision of 2026-12-19).
-        $configurations = ProductVariant::query()->offered()->whereIn('product_id', $visible->pluck('id'))
-            ->get(['product_id', 'condition', 'price', 'currency'])
-            ->map(fn (ProductVariant $variant): array => ['product_id' => (int) $variant->product_id,
-                'condition' => (string) $variant->condition, 'price' => (float) $variant->price,
-                'currency' => $variant->currency ?: 'CZK']);
+        $configurations = OfferFacts::offers($visible->pluck('id'));
         $ways = new CategoryWays(CategoryWays::activeCategories(), $visible->countBy('category_id'));
+        $this->board = new CategoryBoard($ways, $visible, $configurations);
+        $goods = new HomeGoods($ways, $visible);
         $chosen = $this->chosen();
 
         return [
-            // The first three with a photo stand in the first screen's window for the whole catalog (decision of 2026-12-24):
-            // the shop's choice, then the newest. Those without a photo come last, so that the window is empty only
+            // The first three with a photo stand on the first screen's stage for the whole catalog (decision of 2026-12-24):
+            // the shop's choice, then the newest. Those without a photo come last, so that the stage is empty only
             // when the shop has no photos; the tape beside the page names them all.
             'arrivals' => $this->rowsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
                 ->withExists(['media as pictured' => fn (Builder $media) => $this->catalogImages($media)])->orderByDesc('pictured')
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
-            'ways' => $this->ways($visible, $configurations),
-            'picks' => $this->picks((new CategoryBoard($ways, $visible, $configurations))->products(), $configurations),
+            // The page names goods and conditions only from these two lists.
+            'goods' => $goods->sorts(),
+            'conditions' => OfferFacts::conditions($configurations),
+            'ways' => $this->ways($ways, $visible, $configurations, $goods),
+            'picks' => $this->picks($this->board->products(), $configurations),
             'brands' => $this->brands($visible),
             'budgets' => $this->budgets($configurations->groupBy('product_id')),
             'stats' => [
@@ -59,7 +72,7 @@ class StorefrontHome
                 // As the catalog's filter counts «in stock»: a word with no unit behind it does not make a product one of them.
                 'in_stock' => ProductVariant::query()->sellable()->where('stock_status', ProductVariant::IN_STOCK)
                     ->whereIn('product_id', $visible->pluck('id'))->distinct()->count('product_id'),
-                'lowest' => $this->lowest($configurations),
+                'lowest' => OfferFacts::lowest($configurations),
                 'updated_at' => $visible->max('published_at')?->toIso8601String(),
             ],
         ];
@@ -78,7 +91,7 @@ class StorefrontHome
 
     /**
      * The showcase picked in the admin, in its order: only products the catalog shows and that
-     * have a photo, because a row of the first screen's window without its photo says nothing.
+     * have a photo, because a place on the first screen's stage without its photo says nothing.
      *
      * @return Collection<int, Product>
      */
@@ -107,37 +120,62 @@ class StorefrontHome
     }
 
     /**
-     * Three ways into the catalog: the restored (any condition but new that the catalog holds),
-     * the new and the parts. Each carries the catalog address that opens exactly the products it
-     * counted - the same condition and type filters the catalog applies - and the lowest price of
-     * that slice. A way that holds nothing is left out.
+     * Three ways into the catalog: what is not new (any condition but new that the catalog holds, named after the most
+     * numerous of them), the new and the parts. Each carries the catalog address that opens exactly the products it
+     * counted - the filters and the category the catalog applies - and the lowest price of that slice, and says
+     * which goods its text may name. A way that holds nothing is left out, and the parts too where nothing is one.
      *
      * @param  Collection<int, array{product_id: int, condition: string, price: float, currency: string}>  $configurations
-     * @return list<array{key: string, count: int, lowest: ?array{price: float, currency: string}, href: string}>
+     * @return list<array{key: string, count: int, lowest: ?array{price: float, currency: string}, conditions: list<string>, goods: list<string>, href: string}>
      */
-    private function ways(Collection $visible, Collection $configurations): array
+    private function ways(CategoryWays $ways, Collection $visible, Collection $configurations, HomeGoods $goods): array
     {
-        $occurring = $configurations->pluck('condition')->unique()->all();
-        $restored = array_values(array_intersect(array_diff(ProductCondition::VALUES, ['new']), $occurring));
-        $parts = $visible->where('product_type', 'component')->pluck('id')->flip();
+        // Equal numbers stand in the catalog's own order.
+        $notNew = collect(OfferFacts::conditions($configurations))->where('key', '!=', 'new');
+        $named = $notNew->sortByDesc('count')->pluck('key')->values()->all();
+        $shelf = $this->shelfOfParts($ways, $goods);
+        $parts = $visible->filter(fn (Product $product): bool => $shelf
+            ? in_array((int) $product->category_id, $shelf['ids'], true) : $product->product_type === 'component')->pluck('id')->flip();
         $slices = [
             // A condition filter lists products with an available configuration in that condition.
-            'restored' => [['condition' => $restored], $configurations->whereIn('condition', $restored)],
-            'new' => [['condition' => ['new']], $configurations->where('condition', 'new')],
-            // A type filter lists the products of that type.
-            'parts' => [['types' => ['component']], $configurations->filter(fn (array $row): bool => $parts->has($row['product_id']))],
+            'not_new' => [['condition' => $notNew->pluck('key')->values()->all()], $configurations->whereIn('condition', $named), $named],
+            'new' => [['condition' => ['new']], $configurations->where('condition', 'new'), ['new']],
+            'parts' => [$shelf ? ['category' => $shelf['slug']] : ['types' => ['component']],
+                $configurations->filter(fn (array $row): bool => $parts->has($row['product_id'])), []],
         ];
 
         return collect($slices)->map(fn (array $slice, string $key): array => [
             'key' => $key,
-            'count' => $key === 'parts' ? $parts->count() : $slice[1]->pluck('product_id')->unique()->count(),
-            'lowest' => $this->lowest($slice[1]),
+            'count' => $slice[1]->pluck('product_id')->unique()->count(),
+            'lowest' => OfferFacts::lowest($slice[1]),
+            'conditions' => $slice[2],
+            'goods' => match ($key) {
+                'new' => $goods->sorts($slice[1]->pluck('product_id')->unique()),
+                'parts' => $goods->parts($slice[1]->pluck('product_id')->unique()),
+                default => [],
+            },
             'href' => '/catalog?'.Arr::query($slice[0]),
-        ])->filter(fn (array $way): bool => $way['count'] > 0)->values()->all();
+        ])->filter(fn (array $way): bool => $way['count'] > 0 && ($way['key'] !== 'parts' || in_array('component', $goods->sorts(), true)))->values()->all();
     }
 
     /**
-     * Up to three real products of every kind the board names, for the window of the first screen (decision of
+     * The shelf the board names for parts: a top category of the parts' type, the only one or the largest with kinds on
+     * it. The way to the parts opens it and counts what it counts, or the page gives two numbers for one word: goods the
+     * shop types as parts stand on other shelves too, as monitors do. Without such a shelf the way is the type itself.
+     *
+     * @return array{slug: string, ids: list<int>}|null
+     */
+    private function shelfOfParts(CategoryWays $ways, HomeGoods $goods): ?array
+    {
+        $tops = $ways->withProducts(null)->filter(fn (array $entry): bool => $entry['category']->product_type_affinity === 'component' && $goods->arePartsOn($entry['category']))->values();
+        $shelf = $tops->count() === 1 ? $tops->first()
+            : $tops->filter(fn (array $entry): bool => $ways->withProducts($entry['category'])->isNotEmpty())->sortByDesc('count')->first();
+
+        return $shelf ? ['slug' => (string) $shelf['category']->slug, 'ids' => $ways->treeIds($shelf['category'])] : null;
+    }
+
+    /**
+     * Up to three real products of every kind the board names, for the stage of the first screen (decision of
      * 2026-12-23): the cheapest, the one in the middle and the dearest, by the price the catalog sorts by. Together they
      * say what a kind costs here. A row without a photo says nothing, so only products with one are taken. Read for
      * all the kinds together, however many there are.
@@ -150,7 +188,7 @@ class StorefrontHome
     {
         $prices = $configurations->groupBy('product_id')->map(fn (Collection $rows): float => (float) $rows->min('price'));
         // Whether a card has a photo is known only by its own offer: photos of another colour do not show it (OfferPhotos).
-        // So it is asked before the three are chosen; asked afterwards, a kind with photos could be left with an empty window.
+        // So it is asked before the three are chosen; asked afterwards, a kind with photos could be left with an empty stage.
         $pictured = Product::query()->whereIn('id', $prices->keys())->select('id')->with([
             'variants' => fn ($query) => $query->offered()->select(['id', 'product_id', 'color'])->cheapestFirst(),
             'media' => fn ($query) => $this->catalogImages($query)->select(['id', 'product_id', 'product_variant_id', 'disk', 'path', 'url']),
@@ -166,22 +204,6 @@ class StorefrontHome
         $cards = collect($this->rowsOf($products))->keyBy('id');
 
         return array_map(fn (array $ids): array => array_values(array_filter(array_map(fn (int $id): ?array => $cards->get($id), $ids))), $chosen);
-    }
-
-    /**
-     * The lowest ordinary price among the configurations: the price the catalog filters and sorts
-     * by. Prices in more than one currency cannot be compared, so they give none.
-     *
-     * @param  Collection<int, array{price: float, currency: string}>  $configurations
-     * @return array{price: float, currency: string}|null
-     */
-    private function lowest(Collection $configurations): ?array
-    {
-        if ($configurations->isEmpty() || $configurations->pluck('currency')->unique()->count() !== 1) {
-            return null;
-        }
-
-        return ['price' => (float) $configurations->min('price'), 'currency' => $configurations->first()['currency']];
     }
 
     /** @return list<array{name: string, count: int}> */

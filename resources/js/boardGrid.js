@@ -2,8 +2,8 @@
 // out so that there is never a hole, whatever the number of kinds. Plain arithmetic, tested apart from the page.
 
 /**
- * How many columns each cell takes. The cells the last row lacks are given to the first tile and then to the last one:
- * in three columns one missing cell makes the first tile two columns wide, two make the first and the last so.
+ * How many columns each cell takes. Every kind takes one; what the last row lacks goes to the last tile, the whole
+ * catalog: it is the way out of the board and no kind, so no kind is ever larger than another.
  * @param {number} cells the kinds and the whole catalog
  * @param {number} columns two on a phone, three elsewhere
  * @returns {number[]}
@@ -11,7 +11,7 @@
 export function boardSpans(cells, columns = 3) {
     const spans = Array.from({ length: cells }, () => 1);
     const missing = cells ? (columns - (cells % columns)) % columns : 0;
-    [0, cells - 1].slice(0, missing).forEach((cell) => { spans[cell] += 1; });
+    if (cells) spans[cells - 1] += missing;
 
     return spans;
 }

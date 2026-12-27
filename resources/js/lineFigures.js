@@ -1,6 +1,6 @@
 // The figures of the start page's line scene (decision of 2026-12-24): what the scroll draws and turns one into the next.
-// Each is a set of bodies - parts of the solid models in resources/models - that a state poses: a laptop, a laptop open
-// for repair under a screwdriver, a carton with a laptop rising from it, a graphics card, a field of parts in flight.
+// Each is a set of bodies - parts of the solid models in resources/models - that a state poses: a laptop, a laptop
+// with a tag, a carton with a laptop rising from it, a graphics card, a field of parts in flight.
 // Nothing here knows the page, the scroll or a clock; resources/js/lineShow.js says which state stands where, and
 // resources/js/lineMorph.js turns the lines of one figure into the lines of the next.
 import { eased, laptop, projector, turnAbout } from './laptopWire.js';
@@ -30,8 +30,8 @@ const LOOK = {
     board__fan: { face: 'dark', weight: 1.3 },
     board__battery: { weight: 1.4 },
     bottom__plate: { face: 'dark', edge: true, weight: 1.4 },
-    driver__blade: { face: 'dark', weight: 1.4 },
-    driver__grip: { face: 'mint', tone: 'accent', weight: 1.7, edge: true },
+    tag__plate: { face: 'mint', edge: true, tone: 'accent', weight: 1.5 },
+    tag__words: { weight: 1.3 },
     carton__front: { face: 'dark', edge: true, weight: 1.7 },
     carton__left: { face: 'dark', edge: true, weight: 1.7 },
     carton__right: { face: 'dark', edge: true, weight: 1.7 },
@@ -119,30 +119,25 @@ const machine = (plain) => {
     });
 };
 
-// The machine as a workshop has it: the keyboard deck is off, the memory and the drive are coming out of their slots, and a
-// screwdriver turns a screw of the cooler. `work` is how far that has gone.
-const repair = (plain) => {
-    const own = laptop((name, plan) => !(plain && plan.fine) && !name.startsWith('deck') && name !== 'bottom__screws');
+// A machine that has had an owner, on a shelf: its lid opens to how it is used, and a tag hangs from the lid's corner and comes
+// to rest. Whatever the shop's goods that are not new are called, each says its condition. `work` is how far that has gone.
+const tagged = (plain) => {
+    const own = laptop((name, plan) => !(plain && plan.fine) && !name.startsWith('board') && !['lid__panel', 'bottom__screws'].includes(name));
     const laid = laidOut(own.parts);
-    const [ram, ssd] = ['board__ram', 'board__ssd'].map((name) => own.parts.find((part) => part.name === name));
-    const spot = [0.06, -0.03, -0.26];
-    const tool = (name) => body(name, FIGURES[name], (item, { work }) => {
-        about(item, O, [0, work * 11, 0]);
-        about(item, O, [0.2, 0, -0.32], [spot[0], spot[1] + 0.1 + 0.16 * work, spot[2]]);
-    });
-    const screw = (x, y, z, spin) => body('screw', PARTS.screw, (item, { work }) => about(item, O, [0.5 + spin * work, spin * 2 * work, 0.4], [x, y + 0.45 * work, z], 0.13), { tone: 'accent' });
-    const tools = [tool('driver__blade'), tool('driver__grip')];
-    const screws = plain ? [] : [screw(1.15, 0.75, 0.75, 1.4), screw(-1.35, 0.9, 0.35, -1.8)];
+    const shell = own.parts.find(({ name }) => name === 'lid__shell');
+    // The corner the tag hangs from: the lid's farthest point to the right and from the hinge.
+    let corner = 0;
+    for (let index = 3; index < shell.points.length; index += 3) if (shell.points[index] + shell.points[index + 2] > shell.points[corner] + shell.points[corner + 2]) corner = index;
+    const hung = (name, drawing, down, look) => body(name, drawing, (item, { work }) => {
+        about(item, O, O, [0, -down, 0.08]);
+        about(item, O, [0, 0, 0.45 * Math.sin(work * 9) * (1 - work)], [0, 1, 2].map((axis) => shell.moved[corner + axis]));
+    }, look);
+    const tag = [hung('tag__string', { points: [-160, 0, 0, 0, -420, 0, 0, -60, 0], edges: [0, 1, 1, 2] }, 0, { tone: 'accent' }), hung('tag__plate', FIGURES.tag__plate, 0.42), hung('tag__words', FIGURES.tag__words, 0.42)];
 
-    return figure('repair', [...laid.all, ...screws, ...tools], (state) => {
-        own.pose({ open: OPEN });
-        // Nothing covers the inside, so it is all in its full light.
-        for (const part of own.parts) part.alpha = part.apart;
-        const out = eased(state.work, [0.1, 0.9]);
-        about(ram, ram.middle, [0.5 * out, 0.25 * out, 0], [-0.1 * out, 0.75 * out, 0.35 * out]);
-        about(ssd, ssd.middle, [0.2 * out, -0.4 * out, 0.35 * out], [-0.35 * out, 0.55 * out, 0.1 * out]);
-        for (const item of [...screws, ...tools]) posed(item, state);
-    }, { layers: (_, view) => [...laid.order(facesGlass(view, OPEN)), ...screws, ...tools], screen: own.parts.find((part) => part.name === 'lid__screen') });
+    return figure('tagged', [...laid.all, ...tag], (state) => {
+        own.pose({ open: OPEN * (0.55 + 0.45 * eased(state.work, [0, 0.7])) });
+        for (const item of tag) posed(item, state);
+    }, { layers: (_, view) => [...laid.order(facesGlass(view, OPEN)), ...tag], screen: own.parts.find((part) => part.name === 'lid__screen') });
 };
 
 // A new machine: the flaps of its carton open one after another, it rises out of it shut, and its lid opens.
@@ -226,11 +221,11 @@ const field = (plain) => {
     return figure('field', bodies, (state) => { for (const item of bodies) posed(item, state); });
 };
 
-const MAKERS = { machine, repair, carton, card, field };
+const MAKERS = { machine, tagged, carton, card, field };
 const made = new Map();
 /**
  * A figure, made once.
- * @param {'machine'|'repair'|'carton'|'card'|'field'} name
+ * @param {'machine'|'tagged'|'carton'|'card'|'field'} name
  * @param {boolean} plain without the fine detail, for a narrow screen
  */
 export function figureOf(name, plain = false) {

@@ -6,18 +6,18 @@
 export const STAND = 3000;
 
 /**
- * How long everything takes that happens when the light goes to another tile, in seconds. The walk of the guide is calm,
- * for nobody asked for it; a visitor who points at a tile is answered about twice as fast (decision of 2026-12-24): the
- * plate stands on the tile and the window beside it has turned in a fifth of a second. The order is the same in both:
- * the plate's leading edges, its trailing ones, then the window and the drawing.
- *   lead   the plate's leading edges; follow and after: its trailing edges, and how much later they start
- *   turn   the window's new sheet; pause: how much later it starts
+ * How long everything takes that happens when the light goes to another tile, in seconds. The light is a frame: it goes
+ * out on one tile and comes on on another and never travels between them. The walk of the guide is calm, for nobody
+ * asked for it; a visitor who points at a tile has the frame there at once and the kind on the stage a tenth of a second
+ * later (decision of 2026-12-27).
+ *   frame  the frame comes on, and goes out where it was
+ *   turn   the stage's new sheet; pause: how much later it starts, so that a pointer passing by turns nothing
  *   act    how much later the drawing on the tile starts to act, and tempo: how fast it acts
  *   back   the drawing left behind goes back to its rest
  */
 export const PACE = {
-    walk: { lead: 0.34, follow: 0.36, after: 0.13, turn: 0.36, pause: 0, act: 0.3, tempo: 1, back: 0.2 },
-    answer: { lead: 0.14, follow: 0.15, after: 0.05, turn: 0.15, pause: 0.02, act: 0.12, tempo: 1.8, back: 0.1 },
+    walk: { frame: 0.2, turn: 0.1, pause: 0, act: 0.3, tempo: 1, back: 0.2 },
+    answer: { frame: 0.06, turn: 0.08, pause: 0.02, act: 0.08, tempo: 1.8, back: 0.1 },
 };
 
 /** The pace a guide goes at: calm until the visitor's first sign. */
@@ -49,7 +49,7 @@ export const walks = (guide, { hidden = false, still = false } = {}) => !guide.l
 
 /**
  * Whether the pointer is on its way to a place: the step brought it nearer by most of its own length. The way from a
- * tile to the window with its three products leads over other tiles, and they must not take the light on the way.
+ * tile to the stage with its three products leads over other tiles, and they must not take the light on the way.
  * @param {{x: number, y: number}} from
  * @param {{x: number, y: number}} to
  * @param {{left: number, top: number, right: number, bottom: number}|null} place
@@ -62,27 +62,21 @@ export function headsFor(from, to, place) {
     return step > 0 && distance(from) - distance(to) > step * 0.6;
 }
 
-/**
- * How the plate of light goes from one tile to another, as insets of the board. It goes only between tiles that stand
- * side by side or one over the other: its leading edges go first and the others follow. Between any others it would
- * light the whole board on the way, so there it opens on the new tile from the side it comes from.
- * @param {{top: number, right: number, bottom: number, left: number}} from
- * @param {{top: number, right: number, bottom: number, left: number}} to
- * @param {{width: number, height: number}} board
- * @returns {{start: object, leading: string[], trailing: string[]}}
- */
-export function plateMove(from, to, board) {
-    const sides = ['top', 'right', 'bottom', 'left'];
-    const across = { near: from.left < board.width - to.right - 1 && to.left < board.width - from.right - 1, gap: Math.max(to.left - (board.width - from.right), from.left - (board.width - to.right)) };
-    const down = { near: from.top < board.height - to.bottom - 1 && to.top < board.height - from.bottom - 1, gap: Math.max(to.top - (board.height - from.bottom), from.top - (board.height - to.bottom)) };
-    const beside = (across.near && down.gap <= 2) || (down.near && across.gap <= 2);
-    let start = from;
-    if (!beside) {
-        start = to.left >= from.left ? { ...to, right: board.width - to.left } : { ...to, left: board.width - to.right };
-        if (down.near === false && across.near) start = to.top >= from.top ? { ...to, bottom: board.height - to.top } : { ...to, top: board.height - to.bottom };
-    }
-    // An inset that shrinks is an edge going outwards.
-    const leading = sides.filter((side) => to[side] < start[side]);
+/** What is remembered of the pointer's way, in milliseconds, and the pace, in pixels in one, below which it is looking. */
+export const TRAIL = 60;
+export const LOOKING = 0.6;
 
-    return { start, leading, trailing: sides.filter((side) => !leading.includes(side)) };
+/** The pointer's way with one place more: what lies further back is forgotten, but never the place before this one. */
+export const trailed = (trail, at) => [...trail.filter(({ time }, index) => index === trail.length - 1 || at.time - time <= TRAIL), at];
+
+/**
+ * Whether the pointer only passes over the board to a place: it heads there, and fast. A slow one is looking at the tiles
+ * it goes over, whichever way it goes, and each of them answers it at once.
+ * @param {{x: number, y: number, time: number}[]} trail
+ */
+export function passes(trail, place) {
+    if (trail.length < 2) return false;
+    const [first, before, now] = [trail[0], trail.at(-2), trail.at(-1)];
+
+    return headsFor(before, now, place) && Math.hypot(now.x - first.x, now.y - first.y) > (now.time - first.time) * LOOKING;
 }

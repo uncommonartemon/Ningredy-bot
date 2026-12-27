@@ -1,0 +1,19 @@
+{
+    "sentences": [
+        { "locale": "cs", "goods": ["laptop", "component", "other"], "conditions": ["new", "open_box", "used"], "title": "Notebooky a komponenty: nové, rozbalené i použité", "line": "Nové, rozbalené i použité." },
+        { "locale": "uk", "goods": ["laptop", "component", "other"], "conditions": ["new", "open_box", "used"], "title": "Ноутбуки й комплектуючі: нові, з відкритої упаковки та вживані", "line": "Нові, з відкритої упаковки та вживані." },
+        { "locale": "en", "goods": ["laptop", "component", "other"], "conditions": ["new", "open_box", "used"], "title": "Laptops and components: new, open-box and used", "line": "New, open-box and used." },
+        { "locale": "cs", "goods": ["laptop", "component"], "conditions": ["new", "refurbished"], "title": "Notebooky a komponenty: nové i repasované", "line": "Nové i repasované." },
+        { "locale": "uk", "goods": ["laptop", "component"], "conditions": ["used", "refurbished"], "title": "Ноутбуки й комплектуючі: вживані та відновлені", "line": "Вживані та відновлені." },
+        { "locale": "en", "goods": ["laptop"], "conditions": ["new"], "title": "Laptops: new", "line": "New." },
+        { "locale": "cs", "goods": ["component", "other"], "conditions": ["used"], "title": "Komponenty a další elektronika: použité", "line": "Použité." },
+        { "locale": "uk", "goods": ["laptop", "other"], "conditions": ["new"], "title": "Ноутбуки та інша техніка: нові", "line": "Нові." },
+        { "locale": "cs", "goods": ["other"], "conditions": ["new"], "title": "Elektronické přístroje: nové", "line": "Nové." },
+        { "locale": "cs", "goods": [], "conditions": [], "title": "Elektronické přístroje", "line": "" }
+    ],
+    "counts": {
+        "cs": { "1": "1 produkt", "3": "3 produkty", "5": "5 produktů", "22": "22 produktů" },
+        "uk": { "1": "1 товар", "3": "3 товари", "5": "5 товарів", "12": "12 товарів", "21": "21 товар", "22": "22 товари", "112": "112 товарів" },
+        "en": { "1": "1 product", "3": "3 products" }
+    }
+}
