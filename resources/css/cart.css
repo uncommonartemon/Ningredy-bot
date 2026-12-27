@@ -211,7 +211,7 @@
 .cart-search__field input { flex: 1; min-width: 0; padding: 14px 0; border: 0; outline: none !important; color: var(--text); background: transparent; font-size: 16px; }
 .cart-search__field input::placeholder { color: var(--muted); }
 .cart-search__field input::-webkit-search-cancel-button { display: none; }
-.cart-search__results { position: absolute; top: calc(100% + 8px); right: 0; left: 0; max-height: min(520px, 60vh); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 24px 60px #00000099; }
+.cart-search__results { position: absolute; top: calc(100% + 8px); right: 0; left: 0; max-height: min(520px, 60vh, max(var(--room, 60vh), 160px)); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 24px 60px #00000099; }
 .cart-search__note { margin: 0; padding: 16px 18px; color: var(--muted); }
 .cart-search__item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .cart-search__item:last-child { border-bottom: 0; }
