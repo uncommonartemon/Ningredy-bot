@@ -127,7 +127,7 @@ class ProductAttributeFields
                 ? app(ManualProductAttributes::class)->defaults($get('category_id'), variant: false)
                 : app(ManualProductAttributes::class)->configurationDefaults($get('../../category_id'), $get('../../attributes') ?? []))
             ->mutateRelationshipDataBeforeCreateUsing(fn (array $data): ?array => app(ManualProductAttributes::class)->normalize($data))
-            ->mutateRelationshipDataBeforeSaveUsing(fn (array $data): ?array => app(ManualProductAttributes::class)->normalize($data))
+            ->mutateRelationshipDataBeforeSaveUsing(fn (array $data, AttributeValue $record): ?array => app(ManualProductAttributes::class)->normalize($data, $record))
             ->addActionLabel(__('Добавить характеристику'))->columnSpanFull();
     }
 

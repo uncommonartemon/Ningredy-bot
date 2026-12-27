@@ -162,6 +162,9 @@ class ProductSpecificationReconciliationAgent implements Agent, HasStructuredOut
             nonessential fields may be dropped without rejecting the entire product.
 
             Return each existing specification key exactly once with evidence confirmed, corrected or dropped.
+            A value of an existing specification that breaks "How the value of a characteristic is written" below is rewritten
+            by it: evidence=corrected, and the reason names the conversion ("3200 MHz is written in MT/s").
+            Two existing keys that hold one fact keep the one the form or the dictionary has; the other is dropped.
             Additional verified specifications are allowed with new stable snake_case keys.
             Every retained fact must have source_url and a short source_excerpt from observed evidence;
             reason explains its applicability or how a conflict was resolved. Do not invent citations.

@@ -289,8 +289,8 @@ class ProductResearchAgent implements Agent, HasProviderOptions, HasStructuredOu
             in research_notes; keep the observed sources and facts. Missing evidence is not not_found.
 
             Write every catalog field in English - title, color, description, specification names and values -
-            whatever language the operator or the source pages use. Keep model codes, part numbers, numbers and
-            units as published. Translations are made later from this English card.
+            whatever language the operator or the source pages use. Keep model codes and part
+            numbers as published; a characteristic's value follows "How the value of a characteristic is written". Translations are made later from this English card.
 
             The description is public storefront copy, not a research report: two to four concise, neutral
             sentences about the product and its technical features. {{DESCRIPTION_RULE}} Never mention

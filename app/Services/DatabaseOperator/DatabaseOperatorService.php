@@ -809,7 +809,7 @@ class DatabaseOperatorService
                     $before = collect($row->specifications ?? [])->keyBy('key');
                     $after = collect($values['specifications'])->keyBy('key');
                     foreach ($before->keys()->merge($after->keys())->unique() as $key) {
-                        if (($before->get($key)['value'] ?? null) !== ($after->get($key)['value'] ?? null) || ($before->get($key)['name'] ?? null) !== ($after->get($key)['name'] ?? null)) {
+                        if (! AttributeValue::sameSpecification($before->get($key), $after->get($key))) {
                             $changedKeys[] = $key;
                         }
                     }

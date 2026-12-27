@@ -583,4 +583,42 @@ class ProductSpecificationEvidenceGuardTest extends TestCase
             'reason' => 'The shop observation describes a different regional revision.',
             'considered_source_urls' => [$other['source_url']]]], [$other], []);
     }
+
+    /** Decision of 2026-12-27: the assembler writes a value by the catalog's rule and the page keeps its own words. */
+    public function test_a_value_written_by_the_rule_of_values_is_a_correction_that_agrees_with_its_sources(): void
+    {
+        $guard = new ProductSpecificationEvidenceGuard;
+        $speed = $this->fact(['key' => 'data_rate', 'name' => 'Data rate', 'value' => '3200 MHz (PC4-25600)', 'source_excerpt' => 'Speed: 3200 MHz (PC4-25600)']);
+        $other = [...$speed, 'value' => '3200 MHz', 'source_url' => 'https://shop.example/m', 'source_excerpt' => 'Speed 3200 MHz'];
+        $type = $this->fact(['key' => 'module_type', 'name' => 'Module type', 'value' => 'RDIMM (registered DIMM)', 'source_excerpt' => 'RDIMM (registered DIMM)']);
+
+        $result = $guard->normalizeAndValidate([$speed, $type], [
+            [...$speed, 'value' => '3200 MT/s', 'evidence' => 'confirmed'], [...$type, 'value' => 'RDIMM', 'evidence' => 'confirmed', 'source_excerpt' => 'registered DIMM'],
+        ], [$other], []);
+
+        $this->assertSame(['corrected', 'corrected'], array_column($result, 'evidence'));
+        $this->assertStringContainsString('3200 MHz (PC4-25600)', $result[0]['reason']);
+        $this->assertContains('https://shop.example/m', $result[0]['considered_source_urls']);
+
+        // Another number is another value, and a note nobody published is no rewriting.
+        foreach ([[$speed, '2933 MT/s'], [$type, 'RDIMM (buffered)']] as [$old, $value]) {
+            try {
+                $guard->normalizeAndValidate([$old], [[...$old, 'value' => $value, 'evidence' => 'confirmed']], [], []);
+                $this->fail($value);
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('confirmed but changed', $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_the_operators_own_words_in_the_unit_said_for_the_catalogs_hold_the_value(): void
+    {
+        $request = 'RAM kit 3200 MHz';
+        $item = ['key' => 'data_rate', 'name' => 'Data rate', 'value' => '3200 MT/s', 'evidence' => 'confirmed', 'source_kind' => 'operator_request',
+            'source_url' => null, 'source_excerpt' => '3200 MHz'];
+
+        (new ProductSpecificationEvidenceGuard)->validate([], [$item], [], [], [], $request);
+        $this->expectExceptionMessage('operator_request excerpt');
+        (new ProductSpecificationEvidenceGuard)->validate([], [[...$item, 'value' => '2933 MT/s']], [], [], [], $request);
+    }
 }

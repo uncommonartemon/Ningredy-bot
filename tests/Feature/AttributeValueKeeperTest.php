@@ -46,15 +46,15 @@ class AttributeValueKeeperTest extends TestCase
 
         // Asked only to show: the changes are named and nothing is written.
         $shown = $keeper->fileCategory($this->category('ram'), false, false);
-        $this->assertEqualsCanonicalizing([['8GB', '8 GB', 'spelling'], ['32GB (2 x 16GB)', '32 GB (2 × 16 GB)', 'spelling']],
+        $this->assertEqualsCanonicalizing([['8GB', '8 GB', 'spelling'], ['32GB (2 x 16GB)', '32 GB (2 x 16GB)', 'spelling']],
             array_map(fn (array $change): array => [$change['from'], $change['to'], $change['by']], $shown));
         $this->assertSame('8GB', $this->value($glued, 'ram')->value);
 
         $keeper->fileCategory($this->category('ram'), false, true);
 
         $this->assertSame(['8 GB', '8 gb'], [$this->value($glued, 'ram')->value, $this->value($glued, 'ram')->normalized_value]);
-        // Of two spellings carried equally the fuller one stays.
-        $this->assertSame('32 GB (2 × 16 GB)', $this->value($latin, 'ram')->value);
+        // Of two spellings carried equally the fuller one stays, and each card keeps its own note (decision of 2026-12-27).
+        $this->assertSame('32 GB (2 x 16GB)', $this->value($latin, 'ram')->value);
         $this->assertSame('32 GB (2 × 16 GB)', $this->value($kit, 'ram')->value);
         $this->assertSame('16 GB', $this->value($other, 'ram')->value);
         $this->assertSame('8 GB', $this->value($spaced[0], 'ram')->value);
@@ -120,16 +120,17 @@ class AttributeValueKeeperTest extends TestCase
     public function test_answers_that_go_round_in_a_circle_leave_the_most_carried_spelling(): void
     {
         AttributeValueKeeperAgent::fake(fn (): array => ['verdicts' => [
-            ['key' => 'module_type', 'value' => 'RDIMM', 'write_as' => 'Registered DIMM (RDIMM)', 'reason' => 'Same.'],
-            ['key' => 'module_type', 'value' => 'Registered DIMM (RDIMM)', 'write_as' => 'RDIMM', 'reason' => 'Same.'],
-            ['key' => 'module_type', 'value' => 'RDIMM (registered DIMM)', 'write_as' => 'Registered DIMM (RDIMM)', 'reason' => 'Same.'],
+            ['key' => 'module_type', 'value' => 'RDIMM', 'write_as' => 'Registered DIMM', 'reason' => 'Same.'],
+            ['key' => 'module_type', 'value' => 'Registered DIMM', 'write_as' => 'RDIMM', 'reason' => 'Same.'],
+            ['key' => 'module_type', 'value' => 'Reg. DIMM', 'write_as' => 'Registered DIMM', 'reason' => 'Same.'],
         ]])->preventStrayPrompts();
         $short = [$this->module(['module_type' => 'RDIMM']), $this->module(['module_type' => 'RDIMM'])];
         $long = $this->module(['module_type' => 'Registered DIMM (RDIMM)']);
-        $other = $this->module(['module_type' => 'RDIMM (registered DIMM)']);
+        $other = $this->module(['module_type' => 'Reg. DIMM']);
 
         app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true);
 
+        // A note that is the spelling joined to has nothing left to say: «Registered DIMM (RDIMM)» is «RDIMM».
         foreach ([...$short, $long, $other] as $module) {
             $this->assertSame('RDIMM', $this->value($module, 'module_type')->value);
         }
@@ -232,16 +233,16 @@ class AttributeValueKeeperTest extends TestCase
         $this->assertSame([['value' => '8 GB', 'products' => 3], ['value' => '2 × 8 GB', 'products' => 2], ['value' => '16 GB', 'products' => 1],
             ['value' => 'Eight gigabytes', 'products' => 1]], $ram['cells']);
         $this->assertEqualsCanonicalizing(['2 × 8 GB', 'Eight gigabytes'], $ram['candidates']);
-        $this->assertEqualsCanonicalizing([['2x8 GB', '2 × 8 GB', 'spelling'], ['Eight gigabytes', '8 GB', 'model']],
+        $this->assertEqualsCanonicalizing([['2x8 GB', '2 × 8 GB', 'spelling'], ['Eight gigabytes', '8 GB (Eight gigabytes)', 'model']],
             array_map(fn (array $change): array => [$change['from'], $change['to'], $change['by']], $changes));
         // Every card keeps its number as written, its note and its translations.
         $this->assertSame(['8GB', '8 gb'], [$this->value($glued, 'ram')->value, $this->value($glued, 'ram')->normalized_value]);
         $this->assertSame(['8 GB DDR4 (1 × 8 GB)', ['cs' => '8 GB DDR4 (1 × 8 GB) (cs)']],
             [$this->value($noted[0], 'ram')->value, $this->value($noted[0], 'ram')->translations]);
         $this->assertSame('16 GB', $this->value($more, 'ram')->value);
-        // A value that is no number joins as any other, written as the row is named: no other card's note comes along.
+        // A value that is no number joins with its own words as the note (decision of 2026-12-27): no other card's note comes along.
         $joined = $this->value($words, 'ram');
-        $this->assertSame(['8 GB', '8 gb', 8.0, null], [$joined->value, $joined->normalized_value, (float) $joined->numeric_value, $joined->translations]);
+        $this->assertSame(['8 GB (Eight gigabytes)', '8 gb', 8.0, null], [$joined->value, $joined->normalized_value, (float) $joined->numeric_value, $joined->translations]);
         $this->assertSame('2 × 8 GB', $this->value($kits[1], 'ram')->value);
     }
 
@@ -352,6 +353,95 @@ class AttributeValueKeeperTest extends TestCase
 
         $this->assertSame(['Yes — ARGB light bar', 'Yes', 'No'], [$this->value($lit[0], 'rgb_lighting')->value,
             $this->value($lit[1], 'rgb_lighting')->value, $this->value($dark, 'rgb_lighting')->value]);
+    }
+
+    public function test_texts_that_differ_only_in_their_notes_are_one_cell_shown_without_them_and_nothing_is_asked_about_it(): void
+    {
+        AttributeValueKeeperAgent::fake(fn () => throw new RuntimeException('must not be asked'))->preventStrayPrompts();
+        $this->module(['module_type' => 'RDIMM']);
+        $noted = $this->module(['module_type' => 'RDIMM (registered DIMM)']);
+
+        $this->assertSame([], app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true));
+        $this->assertSame([], app(AttributeValueKeeper::class)->fileProduct($noted));
+
+        $this->assertSame('RDIMM (registered DIMM)', $this->value($noted, 'module_type')->value);
+        $this->assertSame(0, AiRun::query()->count());
+    }
+
+    public function test_a_text_that_takes_another_spelling_keeps_the_note_of_its_own_card(): void
+    {
+        $prompts = [];
+        AttributeValueKeeperAgent::fake(function (string $prompt) use (&$prompts): array {
+            $prompts[] = $prompt;
+
+            return ['verdicts' => [['key' => 'voltage', 'value' => '1.35 volts DC', 'write_as' => '1.35 V', 'reason' => 'Same.']]];
+        })->preventStrayPrompts();
+        $plain = $this->module(['voltage' => '1.35 V']);
+        $this->value($plain, 'voltage')->update(['translations' => ['cs' => '1,35 V', 'uk' => '1,35 В']]);
+        $this->module(['voltage' => '1.35 V (EXPO profile)']);
+        $words = $this->module(['voltage' => '1.35 volts DC (XMP profile)']);
+        $this->value($words, 'voltage')->update(['translations' => ['cs' => '1,35 voltu DC (profil XMP)']]);
+        $keeper = app(AttributeValueKeeper::class);
+
+        $shown = $keeper->fileCategory($this->category('ram'), true, false);
+
+        $asked = collect(json_decode($prompts[0], true)['characteristics'])->firstWhere('key', 'voltage');
+        $this->assertSame([['value' => '1.35 V', 'products' => 2], ['value' => '1.35 volts DC', 'products' => 1]], $asked['cells']);
+        $this->assertSame([['1.35 volts DC (XMP profile)', '1.35 V (XMP profile)']], array_map(fn (array $change): array => [$change['from'], $change['to']], $shown));
+        // What was shown is what is written, with its note in the language both sides have.
+        $this->assertCount(1, $keeper->joinShown($this->category('ram'), $shown));
+        $joined = $this->value($words, 'voltage');
+        $this->assertSame(['1.35 V (XMP profile)', '1.35 v', ['cs' => '1,35 V (profil XMP)']], [$joined->value, $joined->normalized_value, $joined->translations]);
+    }
+
+    public function test_a_text_joined_to_a_number_keeps_its_words_as_the_note(): void
+    {
+        AttributeValueKeeperAgent::fake(fn (): array => ['verdicts' => [
+            ['key' => 'data_rate', 'value' => 'DDR4-3200 / PC4-25600', 'write_as' => '3200 MT/s', 'reason' => 'One speed.']]])->preventStrayPrompts();
+        $this->module(['data_rate' => '3200 MHz']);
+        $words = $this->module(['data_rate' => 'DDR4-3200 / PC4-25600']);
+        $this->value($words, 'data_rate')->update(['translations' => ['cs' => 'DDR4-3200 nebo PC4-25600']]);
+
+        $changes = app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true);
+
+        $this->assertSame([['DDR4-3200 / PC4-25600', '3200 MT/s (DDR4-3200 / PC4-25600)']], array_map(fn (array $change): array => [$change['from'], $change['to']], $changes));
+        $joined = $this->value($words, 'data_rate');
+        $this->assertSame(['3200 MT/s (DDR4-3200 / PC4-25600)', '3200 mt/s', '3200.0000', 'MT/s', ['cs' => '3200 MT/s (DDR4-3200 nebo PC4-25600)']],
+            [$joined->value, $joined->normalized_value, $joined->numeric_value, $joined->unit, $joined->translations]);
+        // The list of corrections does the same, and leaves the words out when it says they only repeat the number.
+        $more = [$this->module(['data_rate' => 'PC4-25600']), $this->module(['data_rate' => 'DDR4-3200'])];
+        $join = fn (string $from, bool $note): array => app(AttributeValueKeeper::class)->join($this->category('ram'), $this->definition('data_rate'), $from, '3200 MT/s', $note);
+        $this->assertSame('3200 MT/s (PC4-25600)', $join('PC4-25600', true)['to']);
+        $join('DDR4-3200', false);
+        $this->assertSame(['3200 MT/s (PC4-25600)', '3200 MT/s'], array_map(fn (Product $module): string => $this->value($module, 'data_rate')->value, $more));
+    }
+
+    public function test_a_value_of_a_number_characteristic_that_is_no_number_is_a_cell_with_its_note_and_never_loses_it_to_a_join(): void
+    {
+        $noted = '6000 MHz (XMP; base 4800 MHz)';
+        $prompts = [];
+        AttributeValueKeeperAgent::fake(function (string $prompt) use (&$prompts, $noted): array {
+            $prompts[] = $prompt;
+
+            return ['verdicts' => [['key' => 'data_rate', 'value' => $noted, 'write_as' => 'Up to the board', 'reason' => 'Same.']]];
+        })->preventStrayPrompts();
+        $this->module(['data_rate' => 'Up to the board']);
+        $this->module(['data_rate' => 'Up to the board']);
+        $module = $this->module(['data_rate' => $noted]);
+
+        $this->assertSame([], app(AttributeValueKeeper::class)->fileCategory($this->category('ram'), true, true));
+
+        $this->assertContains(['value' => $noted, 'products' => 1], collect(json_decode($prompts[0], true)['characteristics'])->firstWhere('key', 'data_rate')['cells']);
+        $this->assertSame([$noted, mb_strtolower($noted)], [$this->value($module, 'data_rate')->value, $this->value($module, 'data_rate')->normalized_value]);
+    }
+
+    public function test_the_keepers_instruction_calls_a_repeated_notation_one_fact_and_leaves_the_note_to_the_card(): void
+    {
+        $instructions = (string) (new AttributeValueKeeperAgent)->instructions();
+
+        $this->assertStringNotContainsString('tells more than the other', $instructions);
+        $this->assertStringContainsString('"DDR4-3200", "PC4-25600" and "3200 MT/s" are one speed', $instructions);
+        $this->assertStringContainsString('A note in round brackets after a value', $instructions);
     }
 
     public function test_what_two_spellings_have_in_common(): void

@@ -18,6 +18,7 @@ use App\Services\Catalog\CatalogCorrections;
 use App\Services\Catalog\CatalogNames;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Products\CardTranslationState;
+use App\Services\Products\ManualProductAttributes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -314,6 +315,59 @@ class CatalogCorrectionsTest extends TestCase
         $this->assertSame('«screen_size» различает конфигурации, а у товара #'.$several->id.' их 2: не ясно, чья это строка', $skipped['which']);
         $this->assertSame('перевод на cs «Четыре» не годится как перевод', $skipped['czech']);
         $this->assertNull($this->value($several, 'motherboard_sata_connectors'));
+    }
+
+    public function test_a_new_text_keeps_the_translations_given_with_it_and_loses_the_ones_nobody_gave(): void
+    {
+        $same = ['cs' => 'Hliník, černý', 'uk' => 'Алюміній, чорний'];
+        $product = $this->product('ram', ['heat_spreader' => 'Aluminium,black', 'finish_note' => 'Aluminium,black']);
+        // Everything else of the card is translated: only a value can ask for the translator.
+        foreach (['heat_spreader', 'finish_note'] as $key) {
+            $this->definition($key)->update(['translations' => ['en' => 'Name', 'cs' => 'Název', 'uk' => 'Назва', 'ru' => 'Имя']]);
+        }
+        foreach (Category::query()->get() as $category) {
+            foreach (['en' => 'Shelf', 'cs' => 'Police', 'uk' => 'Полиця'] as $locale => $name) {
+                $category->translations()->updateOrCreate(['locale' => $locale], ['name' => $name]);
+            }
+        }
+        $product->forceFill(['translations' => ['cs' => ['title' => 'Modul', 'description' => 'Modul.'], 'uk' => ['title' => 'Модуль', 'description' => 'Модуль.']]])->saveQuietly();
+        AttributeValue::query()->update(['translations' => json_encode($same)]);
+        $line = fn (string $key): array => ['id' => $key, 'do' => 'write', 'product' => $product->id, 'key' => $key, 'value_id' => $this->value($product, $key)->id,
+            'value' => 'Aluminium,black', 'to' => 'Aluminium, black'];
+
+        $given = $this->corrections(['values' => [[...$line('heat_spreader'), ...$same]]], apply: true);
+
+        $this->assertSame([], $given['skipped']);
+        $this->assertSame(['Aluminium, black', $same], [$this->value($product, 'heat_spreader')->value, $this->value($product, 'heat_spreader')->translations]);
+        $this->assertSame([], $given['queued']);
+        Queue::assertNothingPushed();
+
+        $silent = $this->corrections(['values' => [$line('finish_note')]], apply: true);
+
+        $this->assertNull($this->value($product, 'finish_note')->translations);
+        $this->assertSame([$product->id], $silent['queued']);
+        // The same on any writer: translations named with the text stay, a save after that names none.
+        $value = $this->value($product, 'heat_spreader');
+        $value->update(['value' => 'Aluminium (black)', 'translations' => $same]);
+        $this->assertSame($same, $value->fresh()->translations);
+        $value->update(['value' => 'Copper']);
+        $this->assertNull($value->fresh()->translations);
+        // A bare number is read with its unit: with another unit the old translation says another thing.
+        $value->update(['value' => '450', 'unit' => 'W', 'translations' => ['uk' => '450 Вт']]);
+        $this->corrections(['values' => [['do' => 'write', 'product' => $product->id, 'key' => 'heat_spreader', 'value_id' => $value->id, 'value' => '450', 'to' => '450', 'unit' => 'kW']]], apply: true);
+        $this->assertSame(['kW', null], [$value->fresh()->unit, $value->fresh()->translations]);
+    }
+
+    public function test_the_admins_form_carries_the_old_translations_along_and_does_not_give_them_for_a_new_text(): void
+    {
+        $value = $this->value($this->product('ram', ['heat_spreader' => 'Aluminium']), 'heat_spreader');
+        $value->update(['translations' => ['cs' => 'Hliník']]);
+        $save = fn (string $text, array $translations): ?array => tap($value->fresh(), fn (AttributeValue $row) => $row->fill(app(ManualProductAttributes::class)
+            ->normalize(['attribute_definition_id' => $row->attribute_definition_id, 'value' => $text, 'unit' => null, 'translations' => $translations], $row))->save())->fresh()->translations;
+
+        $this->assertSame(['cs' => 'Hliník'], $save('Aluminium', ['cs' => 'Hliník']));
+        $this->assertSame(['cs' => 'Měď'], $save('Copper', ['cs' => 'Měď']));
+        $this->assertNull($save('Steel', ['cs' => 'Měď']));
     }
 
     public function test_a_value_is_not_moved_or_added_where_the_product_already_has_one(): void

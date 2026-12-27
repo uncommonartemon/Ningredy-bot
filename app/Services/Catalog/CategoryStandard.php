@@ -275,6 +275,7 @@ class CategoryStandard
             'form' => $form->map(fn (AttributeDefinition $definition): array => array_filter([
                 'key' => $definition->key,
                 'name' => (string) ($definition->translations['en'] ?? $definition->label),
+                'type' => $definition->kind(),
                 'example' => $definition->pivot->example,
                 'importance' => $definition->pivot->is_required ? 'required' : 'desired',
             ], fn (mixed $value): bool => $value !== null && $value !== ''))->values()->all(),
