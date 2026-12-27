@@ -1,12 +1,12 @@
 <script setup>
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import StoreFooter from '../../Components/StoreFooter.vue';
 import StoreMasthead from '../../Components/StoreMasthead.vue';
 import CartLines from '../../Components/Cart/CartLines.vue';
 import CartSearch from '../../Components/Cart/CartSearch.vue';
 import CartTotals from '../../Components/Cart/CartTotals.vue';
-import { cartMessage, copyText, startFreshCart, takeAllIntoMine, useCart, useThisCart } from '../../cart';
+import { cartMessage, cartMove, cartPage, copyText, searchTarget, startFreshCart, takeAllIntoMine, useCart, useThisCart } from '../../cart';
 import { useI18n } from '../../i18n';
 import { usePrice } from '../../price';
 import { contactHref } from '../../shopHours';
@@ -17,23 +17,25 @@ import '../../../css/cart.css';
 // ways to send it to the shop. Whoever has the address sees the cart and changes it, and the page says so.
 const props = defineProps({
     shown: { type: Object, default: null },
-    relation: { type: String, default: null },
     missing: { type: Boolean, default: false },
     others: { type: Array, default: () => [] },
     missed: { type: Number, default: 0 },
 });
 const { t, translatedText } = useI18n();
 const { formatPrice } = usePrice();
-const { state, current, keep, sheetOf } = useCart();
+const { state, current, keep } = useCart();
 const page = usePage();
 
 // The page starts the cart the module keeps; from then on the newest answer is shown, whichever tab gave it.
 watch(() => props.shown, (shown) => { if (shown) keep({ cart: shown }, false); }, { immediate: true });
-const sheet = computed(() => (props.shown ? sheetOf(props.shown.code) ?? props.shown : null));
+// The browser's current cart comes with the same answer and is taken in the same step: after «new cart» the page must not
+// go by the former one for a moment.
+watch(() => page.props.cart, (cart) => keep({ current: cart }), { immediate: true });
+const standing = computed(() => cartPage({ shown: props.shown, missing: props.missing, current: current.value, sheets: state.sheets }));
+const sheet = computed(() => standing.value.sheet);
 const lines = computed(() => sheet.value?.lines.length ?? 0);
-const isCurrent = computed(() => Boolean(sheet.value && current.value?.code === sheet.value.code));
-// Opened by its address while the browser fills another cart with goods: the page says so and offers both ways.
-const other = computed(() => props.relation === 'other' && !isCurrent.value && Boolean(current.value?.code));
+// The cart opened is not the one the browser fills with goods: the page says so and offers both ways.
+const other = computed(() => standing.value.other);
 const heading = computed(() => (props.missing ? t('cart.missing') : t('cart.title')));
 const address = computed(() => (sheet.value?.url || '').replace(/^https?:\/\//, ''));
 const channels = computed(() => page.props.shop?.channels || []);
@@ -56,10 +58,19 @@ const copy = async () => {
     setTimeout(() => { copied.value = false; }, 2000);
 };
 const share = () => navigator.share({ title: `${t('cart.title')} — ${sheet.value.pieces} ${t('cart.pieces')}`, url: sheet.value.url }).catch(() => {});
-// The first item of a page without a cart makes one: the page goes to its address and keeps the search open.
-const added = (cart) => {
-    if (cart?.code && cart.code !== props.shown?.code) router.visit(`/cart/${cart.code}`, { replace: true, preserveState: true, preserveScroll: true });
-};
+// A page without a cart goes to the address of the one it stands for and keeps the search open: the first item added
+// here, or in the shop before «Back», or in another tab made that cart.
+const move = cartMove();
+const { state: moving, code: goingTo } = move;
+onMounted(() => { if (standing.value.leadsTo) move.go(standing.value.leadsTo); });
+watch(() => standing.value.leadsTo, (code) => move.go(code));
+onBeforeUnmount(() => move.leave());
+const added = (cart) => { if (cart?.code && cart.code !== props.shown?.code) move.go(cart.code); };
+const searchInto = computed(() => searchTarget({ shown: sheet.value?.code, goingTo: goingTo.value, missing: props.missing }));
+// The cart is known and its lines are not here yet: the page says that they are coming, or that they did not come.
+const waiting = computed(() => !sheet.value && Boolean(standing.value.leadsTo || moving.value !== 'still'));
+const again = ref(false);
+const tryAgain = () => { again.value = true; move.go(goingTo.value ?? standing.value.leadsTo); };
 const hostOf = (url) => url.replace(/^https?:\/\//, '').replace(/\/cart\/.*$/, '');
 const totalsOf = (cart) => cart.totals.map((total) => formatPrice(total.sum, total.currency)).join(' + ') || '—';
 </script>
@@ -86,8 +97,13 @@ const totalsOf = (cart) => cart.totals.map((total) => formatPrice(total.sum, tot
             <p v-if="missed" class="cart-page__notice cart-page__notice--plain" role="status">{{ t('cart.full').replace('{n}', sheet?.limit ?? 50) }}</p>
             <div :class="['cart-page__layout', { 'cart-page__layout--alone': !sheet }]">
                 <section class="cart-page__main" :aria-label="heading">
-                    <CartSearch :code="sheet?.code ?? null" :start="missing" @added="added" />
+                    <CartSearch :code="searchInto.code" :start="searchInto.start" @added="added" />
                     <CartLines v-if="sheet && (lines || state.removed[sheet.code])" :sheet="sheet" />
+                    <div v-else-if="waiting" class="cart-page__empty">
+                        <h2 role="status">{{ moving === 'failed' ? t('cart.notLoaded') : t('cart.loading') }}</h2>
+                        <!-- It stays through the next try, so that the keyboard does not lose its place. -->
+                        <button v-if="moving === 'failed' || again" type="button" class="cart-page__again" :aria-disabled="moving !== 'failed'" @click="tryAgain">{{ t('cart.again') }}</button>
+                    </div>
                     <div v-else class="cart-page__empty">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5h2.2l2.2 10.3h10.8" /><path d="M6 7.6h14.4l-1.7 5.2H7" /><path d="M9.2 17.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM16.4 17.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z" /></svg>
                         <h2>{{ missing ? t('cart.fresh') : t('cart.empty') }}</h2>
