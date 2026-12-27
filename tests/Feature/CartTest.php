@@ -128,6 +128,40 @@ class CartTest extends TestCase
         $this->send('PUT', "/cart/{$code}/items/{$second->id}", ['quantity' => 1, 'added_at' => 'not a date'])->assertOk()->assertJsonPath('cart.lines.2.variant_id', $second->id);
     }
 
+    public function test_a_removed_line_comes_back_with_what_is_left_of_it_and_only_a_sold_out_one_is_refused(): void
+    {
+        $offer = $this->offer($this->product('One'), ['price' => 100, 'quantity' => 4]);
+        $sheet = $this->send('POST', '/cart/items', ['variant_id' => $offer->id, 'quantity' => 4])->json('cart');
+        $address = "/cart/{$sheet['code']}/items/{$offer->id}";
+        $undo = ['quantity' => 4, 'added_at' => $sheet['lines'][0]['added_at']];
+
+        // Two were sold elsewhere: refusing the four would lose the visitor the two that can still be had.
+        $offer->update(['quantity' => 2]);
+        $this->send('DELETE', $address)->assertOk();
+        $this->send('PUT', $address, $undo)->assertOk()->assertJsonPath('cart.lines.0.quantity', 2)->assertJsonPath('cart.lines.0.state', 'ok');
+        // A line that is there is not «put back»: raising it above the stock is refused as ever.
+        $this->send('PUT', $address, $undo)->assertStatus(422)->assertJsonPath('reason', 'stock');
+
+        $this->send('DELETE', $address)->assertOk();
+        $offer->update(['quantity' => 0, 'stock_status' => 'out_of_stock']);
+        $this->send('PUT', $address, $undo)->assertStatus(422)->assertJsonPath('reason', 'gone')->assertJsonPath('cart.lines', []);
+    }
+
+    public function test_the_header_tells_an_emptied_cart_from_one_whose_goods_are_all_sold_out(): void
+    {
+        $offer = $this->offer($this->product('One'), ['price' => 100, 'quantity' => 2]);
+        $added = $this->send('POST', '/cart/items', ['variant_id' => $offer->id, 'quantity' => 2])
+            ->assertJsonPath('current.lines', 1)->assertJsonPath('current.pieces', 2);
+        $code = $added->json('cart.code');
+
+        // Both count no pieces, and only the emptied one gives way to a cart opened by its address.
+        $offer->update(['quantity' => 0, 'stock_status' => 'out_of_stock']);
+        $cart = $this->visit("/cart/{$code}")->viewData('page')['props']['cart'];
+        $this->assertSame([$code, 1, 0], [$cart['code'], $cart['lines'], $cart['pieces']]);
+        $this->send('DELETE', "/cart/{$code}/items/{$offer->id}")->assertJsonPath('current.code', $code)
+            ->assertJsonPath('current.lines', 0)->assertJsonPath('current.pieces', 0);
+    }
+
     public function test_the_same_address_in_another_browser_shows_the_same_cart_and_a_change_there_is_seen_here(): void
     {
         $laptop = $this->offer($this->product('HP EliteBook 840'), ['price' => 15000]);
@@ -363,7 +397,7 @@ class CartTest extends TestCase
     {
         $page = $this->get('/no-such-page-here')->assertNotFound()->viewData('page');
         $this->assertSame('Errors/NotFound', $page['component']);
-        $this->assertSame(['code' => null, 'pieces' => 0, 'offers' => [], 'read_at' => 0, 'unread' => true], $page['props']['cart']);
+        $this->assertSame(['code' => null, 'lines' => 0, 'pieces' => 0, 'offers' => [], 'read_at' => 0, 'unread' => true], $page['props']['cart']);
     }
 
     public function test_a_link_to_a_cart_carries_its_pieces_sums_first_names_and_photo_and_is_never_indexed(): void
