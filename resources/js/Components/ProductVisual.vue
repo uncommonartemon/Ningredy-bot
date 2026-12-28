@@ -13,6 +13,17 @@ const { t } = useI18n();
 const page = usePage();
 const picture = ref(null);
 const failed = ref(false);
+// A browser does not turn to `src` when the copy it chose from the set does not load. That says nothing of the photo
+// itself: the set that failed is left out, and the original is asked for.
+const failedSet = ref(null);
+const photos = computed(() => {
+    const set = photoSet(props.product);
+    return set === failedSet.value ? undefined : set;
+});
+const photoFailed = () => {
+    if (photos.value) failedSet.value = photos.value;
+    else failed.value = true;
+};
 const loaded = ref(false);
 // A picture the browser has already is there at once, without a fade.
 const atOnce = ref(false);
@@ -44,7 +55,7 @@ watch(() => props.product.image, () => {
         <div class="product-visual__ground"><CategoryIcon :names="icons" /><span v-if="missing">{{ t('photoUnavailable') }}</span></div>
         <div v-if="!missing" class="product-visual__plate">
             <!-- The address stands last: a browser that has read it before the rest may ask for the original too. -->
-            <img ref="picture" loading="lazy" decoding="async" :sizes="PHOTO_SIZES[view]" :srcset="photoSet(product)" :src="product.image" :alt="title || product.title" @load="show" @error="failed = true" />
+            <img ref="picture" loading="lazy" decoding="async" :sizes="PHOTO_SIZES[view]" :srcset="photos" :src="product.image" :alt="title || product.title" @load="show" @error="photoFailed" />
         </div>
     </div>
 </template>

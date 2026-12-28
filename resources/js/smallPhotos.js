@@ -4,8 +4,12 @@
 /** The `srcset` of a card's photo; undefined when there is only the original, and `src` alone is asked for. */
 export const photoSet = (item) => (item?.image_set?.length ? item.image_set.map(({ url, width }) => `${url} ${width}w`).join(', ') : undefined);
 
-/** The photo for a row or a small window, drawn at most some 200 px wide: the smallest copy is enough there. */
-export const rowPhoto = (item) => item?.image_set?.[0]?.url || item?.image || null;
+/**
+ * The photo for a row or a small window, drawn at most some 200 px wide: the smallest copy is enough there. A copy that does
+ * not load says nothing of the photo itself: with its address among the `failed` ones the answer is the original, and
+ * nothing once that has failed too.
+ */
+export const rowPhoto = (item, failed = []) => [item?.image_set?.[0]?.url, item?.image].find((address) => address && !failed.includes(address)) || null;
 
 /**
  * How wide the photo is drawn on a card, the padding inside its place left out. Measured in the page (2026-12-24) in the

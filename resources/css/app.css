@@ -278,6 +278,13 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .product-card__specs :is(span, strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-card__specs span { flex: 1 1 0; min-width: 5.5em; color: var(--muted); }
 .product-card__specs strong { flex: 0 1 auto; color: #dddde8; font-weight: 500; text-align: right; }
+/* On a tile a name gives way down to 10em and no further: the longest everyday one, «Оперативна пам’ять», is 9.6em. The
+   floor is never more than the name itself, so a short one takes nothing from its value: the automatic minimum of a flex
+   item is the smaller of its width and its words. It is nothing for an item that cuts its own words, so the span inside does. */
+@media (min-width: 700px) {
+    .product-card:not(.product-card--list) .product-card__specs li > span { width: 10em; min-width: auto; overflow: visible; }
+    .product-card:not(.product-card--list) .product-card__specs li > span > span { display: block; min-width: 0; }
+}
 .product-card__line { display: none; }
 /* The price and the one thing to do about it, in one row at every width (decision of 2026-12-24). */
 .product-card__bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; min-height: 48px; padding-top: 4px; }
@@ -288,9 +295,12 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .product-card__cta { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 9px 13px; border: 1px solid #466e61; border-radius: 8px; color: var(--accent); background: linear-gradient(105deg, var(--accent) 0 48%, #263c35 52% 100%); background-size: 215% 100%; background-position: 100% 0; font-size: 13px; font-weight: 700; transition: background-position .3s ease, color .25s ease; }
 .product-card__cta svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform .3s ease; }
 /* A narrow card keeps the row in one line whatever the button says: «in the cart · 1» and «choose an option» go without
-   their icon, «from» stands over its price. Grown to two lines, the row would move the page under the finger. */
-.product-card:not(.product-card--list) .product-card__body { container-type: inline-size; }
-@container (max-width: 290px) {
+   their icon, «from» stands over its price. Grown to two lines, the row would move the page under the finger.
+   What is measured is the block around the card, 34 px of borders and padding wider than the row. Nothing inside the card
+   may be a size container: an older browser (Safari before 18.4) lets it hold what is positioned in it too, and the card's link,
+   stretched from its name, would no longer cover the photograph. A lying card keeps its icons at any width. */
+@media (min-width: 700px) { .product-card-link { container-type: inline-size; } }
+@container (max-width: 324px) {
     .product-card__bottom :is(.cart-add--in, .product-card__cta) svg { display: none; }
     .product-card__bottom :is(.cart-add__button, .product-card__cta) { gap: 8px; padding-inline: 11px; }
     .product-card__price .price-from { display: block; margin-bottom: 1px; }

@@ -40,7 +40,7 @@ const layout = (name, sheets, assertions) => test(name, async (t) => {
             const [own, text] = [node.getBoundingClientRect(), range.getBoundingClientRect()];
             return { left: own.left, right: own.right, width: own.width, height: own.height, textRight: text.right, textHeight: text.height };
         });
-        await assertions(show, box);
+        await assertions(show, box, page);
     } finally {
         await browser.close();
     }
@@ -75,7 +75,7 @@ layout('the not-found page names every kind whole on a phone', ['app', 'account'
 // In its longest state: the product is in the cart already.
 const card = (name, price, facts) => `<div class="product-card-link"><article class="product-card"><div class="product-card__media"></div><div class="product-card__body">
     <div class="product-card__intro"><div class="product-card__meta"><p>Western Digital</p><span class="stock">Na dotaz</span></div><h2><a class="product-card__link">${name}</a></h2></div>
-    <ul class="product-card__specs">${facts.map(([label, value]) => (label ? `<li><span>${label}</span><strong>${value}</strong></li>` : '<li aria-hidden="true"></li>')).join('')}</ul>
+    <ul class="product-card__specs">${facts.map(([label, value]) => (label ? `<li><span><span>${label}</span></span><strong>${value}</strong></li>` : '<li aria-hidden="true"></li>')).join('')}</ul>
     <div class="product-card__bottom"><div class="product-card__price"><strong>${price}</strong></div><div class="cart-add cart-add--card cart-add--in"><button class="cart-add__button"><span>У кошику · 1</span><svg viewBox="0 0 20 20"></svg></button></div></div>
 </div></article></div>`;
 const FACTS = [['Послідовна швидкість читання', 'До 7 250 MB/s'], ['Послідовна швидкість запису', 'До 6 300 MB/s'], [null, null], ['Форм-фактор', 'M.2 2230, односторонній, з радіатором']];
@@ -91,6 +91,68 @@ layout('cards stand in one, two, three or four columns, and neighbours line up (
         assert.ok(price.right <= button.left && button.height <= 48, `${width}: the price ends at ${price.right}, the button begins at ${button.left}`);
         if (columns > 1) assert.equal((await box('h2')).height, (await box('.product-card-link:nth-child(2) h2')).height, `${width}: a short name keeps the room of two lines`);
         else assert.ok(first.height <= 330, `${width}: a lying card is ${first.height}px high`);
+    }
+});
+
+// Until 2024 and 2025 (Chrome 129, Firefox 133, Safari 18.4) a size container also held what is positioned inside it.
+const likeOlderBrowsers = (page) => page.evaluate(() => {
+    const containers = [...document.querySelectorAll('body *')].filter((node) => getComputedStyle(node).containerType !== 'normal');
+    for (const node of containers) node.style.contain = 'layout';
+    return containers.length;
+});
+
+layout('a card is its link all over, the photograph too, in browsers of any age', ['app', 'header', 'cart'], async (show, box, page) => {
+    const list = card('SSD', '900 CZK', FACTS).replace('class="product-card"', 'class="product-card product-card--list"');
+    const pressed = () => page.evaluate(() => [...document.querySelectorAll('.product-card__media')].map((photo) => {
+        const { left, top, width, height } = photo.getBoundingClientRect();
+        return document.elementFromPoint(left + width / 2, top + height / 2)?.className;
+    }));
+    for (const width of [360, 700, 800, 1200, 1300, 1700, 1920]) {
+        for (const [kind, one] of [['', card('SSD', '900 CZK', FACTS)], [' products-grid--four', card('SSD', '900 CZK', FACTS)], [' products-grid--list', list]]) {
+            await show(width, `<main class="catalog-page"><div class="products-grid${kind}">${one}${one}</div></main>`);
+            const links = ['product-card__link', 'product-card__link'];
+            assert.deepEqual(await pressed(), links, `${width}${kind}`);
+            const containers = await likeOlderBrowsers(page);
+            if (width >= 700) assert.ok(containers > 0, `${width}${kind}: nothing to imitate`);
+            assert.deepEqual(await pressed(), links, `${width}${kind}, an older browser`);
+        }
+    }
+});
+
+layout('a narrow tile\'s button goes without its icon, a wider one\'s and a phone\'s keep it', ['app', 'header', 'cart'], async (show, box, page) => {
+    // The row of the price has 290 px or less in the narrow ones.
+    for (const [tile, icon] of [[324, false], [325, true]]) {
+        await show(1440, `<main class="catalog-page"><div style="width: ${tile}px">${card('SSD', '900 CZK', FACTS)}</div></main>`);
+        assert.equal((await box('.product-card__bottom')).width, tile - 34);
+        assert.equal(await page.locator('.cart-add__button svg').isVisible(), icon, `${tile}`);
+    }
+    await show(320, `<main class="catalog-page"><div class="products-grid">${card('SSD', '900 CZK', FACTS)}</div></main>`);
+    assert.equal(await page.locator('.cart-add__button svg').isVisible(), true);
+});
+
+layout('the everyday names of facts are whole on every tile, and the value beside them still begins', ['app', 'header', 'cart'], async (show, box, page) => {
+    const value = 'NVIDIA GeForce RTX 5070 Ti Laptop GPU, 12 GB GDDR7';
+    const names = ['Grafická karta', 'Operační paměť', 'Úložiště', 'Procesor', 'Накопичувач', 'Оперативна пам’ять', 'Відеокарта', 'Процесор'];
+    const facts = () => page.evaluate(() => [...document.querySelectorAll('.product-card__specs li')].map((fact) => {
+        const [name, value, words] = [fact.querySelector('span'), fact.querySelector('strong'), document.createRange()];
+        words.selectNodeContents(name.querySelector('span').firstChild);
+        const width = name.getBoundingClientRect().width;
+        return { name: name.textContent, cut: Math.round(words.getBoundingClientRect().width - width), width, value: value.getBoundingClientRect().width, valueCut: value.scrollWidth > value.clientWidth };
+    }));
+    for (const width of [700, 768, 900, 1200, 1300, 1440, 1700, 1920]) {
+        for (const kind of ['', ' products-grid--four']) {
+            const cards = [names.slice(0, 4), names.slice(4), ['Послідовна швидкість читання']].map((some) => card('SSD', '900 CZK', some.map((name) => [name, value]))).join('');
+            await show(width, `<main class="catalog-page"><div class="products-grid${kind}">${cards}</div></main>`);
+            const shown = await facts();
+            const long = shown.pop();
+            for (const fact of shown) {
+                assert.ok(fact.cut <= 0, `${width}${kind}: «${fact.name}» is cut by ${fact.cut}px`);
+                assert.ok(fact.value >= 90, `${width}${kind}: the value beside «${fact.name}» has ${fact.value}px`);
+            }
+            const short = shown.find((fact) => fact.name === 'Procesor');
+            assert.ok(short.width < 70 || !short.valueCut, `${width}${kind}: a short name holds ${short.width}px it does not need`);
+            if (width >= 1200) assert.ok(long.cut > 0 && long.value > 90, `${width}${kind}: a longer name gives way to its value`);
+        }
     }
 });
 
@@ -138,4 +200,13 @@ layout('the first block of the cart\'s side has no line and no gap above it', ['
     const [first, second, label] = [await box('.cart-side__block--first'), await box('#second'), await box('.cart-side__label')];
     assert.equal(first.height, label.height);
     assert.equal(second.height, label.height + 21);
+});
+
+test('the ring of a card reached by the keyboard is drawn inside the card, where it is not cut off', () => {
+    // The card cuts off what is drawn beyond its edge (its photograph has square corners), so a ring set outside the
+    // card's link was never seen at all.
+    const [app, cart] = ['app', 'cart'].map((name) => read(`resources/css/${name}.css`).toString());
+    assert.match(app, /\.product-card \{[^}]*overflow: hidden/);
+    const offset = cart.match(/\.product-card__link:focus-visible::after \{[^}]*outline-offset: (-?\d+)px/);
+    assert.ok(offset && Number(offset[1]) < 0, 'the ring of a card stands outside it');
 });

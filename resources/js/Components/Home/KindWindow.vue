@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { useI18n } from '../../i18n';
 import { ACTORS } from '../../kindActors';
 import { usePrice } from '../../price';
-import { rowPhoto } from '../../smallPhotos';
+import RowPhoto from '../RowPhoto.vue';
 
 // The window beside the board (decision of 2026-12-23): three real products of the kind that is on, and the way to all
 // of that kind. Another kind brings a sheet of its own over the old one: a link never changes where it leads, and the
@@ -23,7 +23,7 @@ const retire = (sheet) => { sheet.inert = true; };
                 <ul v-if="kind.options.length" class="window__options">
                     <li v-for="product in kind.options" :key="product.id">
                         <Link :href="product.url" class="option" data-transition-scope>
-                            <span class="option__photo" data-transition-photo><img :src="rowPhoto(product)" alt="" decoding="async" /></span>
+                            <span class="option__photo" data-transition-photo><RowPhoto :item="product" /></span>
                             <span class="option__text">
                                 <span class="option__name">{{ titleOf(product) }}</span>
                                 <span class="option__price"><small v-if="priceFrom(product)">{{ priceFrom(product) }}</small> {{ formatPrice(product.price, product.currency) }}</span>

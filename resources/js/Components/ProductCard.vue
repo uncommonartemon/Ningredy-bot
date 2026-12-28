@@ -32,7 +32,7 @@ const cta = computed(() => (props.product.offers > 1 ? t('cart.choose') : t('vie
                 <div class="product-card__intro"><div class="product-card__meta"><p>{{ product.brand || categoryName(product.category) || t('tech') }}</p><span v-if="condition && view === 'list'" :class="['condition-mark', `condition-mark--${product.condition}`]">{{ condition }}</span><span :class="`stock stock--${product.stock_status}`">{{ t(`stock.${product.stock_status}`, product.stock_status) }}</span></div><h2><Link :href="product.url || `/products/${product.slug}`" class="product-card__link" :title="title" prefetch data-hover-intent>{{ title }}</Link></h2></div>
                 <ul class="product-card__specs" :aria-hidden="line ? undefined : true">
                     <li v-for="(attribute, place) in places" :key="attribute ? attribute.key || attribute.label : place" :aria-hidden="attribute ? undefined : true">
-                        <template v-if="attribute"><span :title="attributeLabel(attribute)">{{ attributeLabel(attribute) }}</span><strong :title="valueOf(attribute)">{{ valueOf(attribute) }}</strong></template>
+                        <template v-if="attribute"><span :title="attributeLabel(attribute)"><span>{{ attributeLabel(attribute) }}</span></span><strong :title="valueOf(attribute)">{{ valueOf(attribute) }}</strong></template>
                     </li>
                 </ul>
                 <p v-if="line && view === 'list'" class="product-card__line">{{ line }}</p>
