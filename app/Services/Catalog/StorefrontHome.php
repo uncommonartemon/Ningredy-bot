@@ -23,7 +23,7 @@ class StorefrontHome
 
     private const BRANDS = 16;
 
-    /** What the first screen's window shows of a product: enough to know it and to open it. */
+    /** What the start page shows of a product, in its window and on its tape: enough to know it and to open it. */
     private const PICK = ['id', 'url', 'title', 'translations', 'brand', 'price', 'price_from', 'currency', 'own_price', 'stock_status', 'image', 'image_set'];
 
     public function __construct(private readonly ProductCardPayload $cards) {}
@@ -47,7 +47,7 @@ class StorefrontHome
             // The first three with a photo stand in the first screen's window for the whole catalog (decision of 2026-12-24):
             // the shop's choice, then the newest. Those without a photo come last, so that the window is empty only
             // when the shop has no photos; the tape beside the page names them all.
-            'arrivals' => $this->cardsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
+            'arrivals' => $this->rowsOf($chosen->concat($this->cardQuery()->whereNotIn('id', $chosen->pluck('id'))
                 ->withExists(['media as pictured' => fn (Builder $media) => $this->catalogImages($media)])->orderByDesc('pictured')
                 ->orderByDesc('published_at')->orderByDesc('id')->limit(self::ARRIVALS)->get())->take(self::ARRIVALS)),
             'ways' => $this->ways($visible, $configurations),
@@ -96,13 +96,14 @@ class StorefrontHome
     }
 
     /**
-     * The cards of the products, each with its first offer: the cheapest.
+     * The products as the page shows them, each with its first offer, the cheapest: the catalog's own cards without what
+     * only a card of the catalog shows. The characteristics alone were a third of the page.
      *
      * @return list<array<string, mixed>>
      */
-    private function cardsOf(Collection $products): array
+    private function rowsOf(Collection $products): array
     {
-        return $products->map(fn (Product $product): array => $this->cards->for($product, $product->variants->first()))->values()->all();
+        return $products->map(fn (Product $product): array => Arr::only($this->cards->for($product, $product->variants->first()), self::PICK))->values()->all();
     }
 
     /**
@@ -162,8 +163,7 @@ class StorefrontHome
             return $last < 0 ? [] : $ranked->only([0, intdiv($last, 2), $last])->values()->all();
         }, $kinds);
         $products = $this->cardQuery()->whereIn('id', collect($chosen)->flatten()->unique()->values())->get();
-        $cards = collect($this->cardsOf($products))
-            ->keyBy('id')->map(fn (array $card): array => Arr::only($card, self::PICK));
+        $cards = collect($this->rowsOf($products))->keyBy('id');
 
         return array_map(fn (array $ids): array => array_values(array_filter(array_map(fn (int $id): ?array => $cards->get($id), $ids))), $chosen);
     }

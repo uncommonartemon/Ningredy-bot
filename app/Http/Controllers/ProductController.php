@@ -42,7 +42,6 @@ class ProductController extends Controller
             'attributes.definition:id,key,label,default_unit,sort_order,translations,attribute_group_id',
             'attributes.definition.group',
             'media' => fn ($query) => OfferPhotos::shown($query),
-            'sources:id,product_id,title,url,domain,source_type,retrieved_at',
             // The offers, the cheapest first (decision of 2026-12-14); the page selects the requested one, else the main one.
             'variants' => fn ($query) => $query->offered()->with([
                 'attributes.definition:id,key,label,default_unit,sort_order,translations,attribute_group_id',
@@ -123,9 +122,7 @@ class ProductController extends Controller
                     // The configuration whose photos this offer shows; null for the product's shared photos.
                     'media_variant_id' => $photosOf($variant),
                 ])->values(),
-                'sources' => $product->sources->map->only([
-                    'id', 'title', 'url', 'domain', 'source_type', 'retrieved_at',
-                ])->values(),
+                // The pages a product was researched on (`product_sources`) stay inside: whatever is given here is public.
             ],
             // Which characteristics matter for this kind of thing and in what order (decision of 2026-12-23): the ones chosen
             // for the product's card, then the form of its category, its own or the nearest parent's.
