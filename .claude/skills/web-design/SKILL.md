@@ -215,21 +215,26 @@ Decision of 2026-11-27: its one job is to open the catalog, and the hook is the 
 and counts on it are the catalog's own (`StorefrontHome`), every way in opens the catalog
 already filtered to exactly what it counted, and it promises nothing the shop did not decide.
 
-- The first screen does not rely on the scroll (decision of 2026-12-23; `Components/Home/FirstScreen.vue`,
-  `resources/css/first-screen.css`): a question, a board of every kind the shop has (`CategoryBoard`) and last the whole
-  catalog, and a window with three real products of the kind that is on (`picks`: the cheapest, the middle, the dearest).
-  It is exactly as high as the window leaves. The rules of the grid are in `resources/js/boardGrid.js` (no hole for any
-  number of kinds), those of the light in `resources/js/boardGuide.js`; both are tested.
-  What answers a visitor is about twice as fast as the guide's own walk (`PACE.answer` and `PACE.walk` there,
-  decision of 2026-12-24): a new motion of the board takes its times from `PACE`, not from a number of its own.
-- One kind is always on. A mint plate - the board once more, ink on mint, cut by one `clip-path` - walks from tile to
-  tile until the visitor's first sign, then belongs to the pointer or the focus. Mint marks only what is on: the tile and
-  the head of the window. Nothing moves away from under a pointer, and a link never changes where it leads: another kind
-  brings links of its own. Only `transform`, `opacity` and `clip-path` move there, and at rest nothing runs.
+- The first screen does not rely on the scroll (decisions of 2026-12-23 and 2026-12-27; `Components/Home/FirstScreen.vue`,
+  `resources/css/first-screen.css`): a heading that names the goods, a board of every kind the shop has (`CategoryBoard`)
+  and last the whole catalog, and a stage with three real products of the kind that is on (`KindStage.vue`; `picks`: the
+  cheapest, large, then the middle and the dearest). On a wide window it is exactly as high as the window leaves. The rules
+  of the grid are in `resources/js/boardGrid.js` (every kind one size, the whole catalog takes what is left of its row),
+  those of the light in `resources/js/boardGuide.js`; both are tested, and `tests/Node/first-screen.test.mjs` points at the
+  screen in a browser. A visitor is answered at once (`PACE.answer`), the guide's own walk is calmer (`PACE.walk`): a new
+  motion of the board takes its times from `PACE`, not from a number of its own.
+- One kind is always on. The light is a mint frame inside its tile with a small tab in the corner; the tile keeps its size,
+  its colours and its drawing, and the frame comes on in its place and travels nowhere. It walks by itself until the
+  visitor's first sign, then belongs to the pointer, the finger or the focus. Mint marks only what is on: the tile, its price
+  and the button on the stage. A link never changes where it leads: another kind brings links of its own. Only `transform`
+  and `opacity` move there, and at rest nothing runs.
+- The stage is a light plate with cut corners, the one light surface of the screen, and keeps its size for any kind; with two
+  offers, one or none it has no hole. Its large photo is asked for by `LEAD_SIZES`: change its size and measure that again.
 - The kinds are drawn there as flat paper cut-outs (`resources/js/kindActors.js`): cut corners, four papers, no lines.
   Each acts itself out when the light is on it, starts from "no transform" and is over before the light walks on. A
   new kind joins in the same hand; until then it is a box.
-- On a phone the first screen is the question and all the kinds in two columns; the window is left out.
+- On a phone the heading and all the kinds in two columns come first and the stage stands under them; its photos are asked
+  for once it is on the screen.
 - The rest of the page (`Components/Home/HomeStory.vue`, `home.css`) is fetched after the first screen has been drawn.
   What only it needs - ScrollTrigger, Lenis, the line models - is imported there and nowhere above it. Its scroll is
   counted from `lead`, the scroll at which its first scene stands under the header; the drawing comes up with the scene.
@@ -239,7 +244,7 @@ already filtered to exactly what it counted, and it promises nothing the shop di
 - One scene of lines runs behind everything below the first screen (decision of 2026-12-24;
   `Components/Home/LineScene.vue`). It is only a background: nothing of the page is fitted onto it, it has no labels and
   takes no pointer. The scroll draws a laptop beside the first words, takes it apart beside the manifesto, turns its lines
-  into a figure for each way into the catalog (a machine under repair, a carton with a new one, a graphics card) and into a
+  into a figure for each way into the catalog (a machine with a tag, a carton with a new one, a graphics card) and into a
   field of parts behind the brands, and puts the laptop together again, which shuts under the last words. The acts and their
   places are one pure list (`resources/js/lineShow.js`), the figures are data and poses (`lineFigures.js`), and how the lines
   of one become the lines of the next is worked out once (`lineMorph.js`); all three are tested. Between two figures the same
@@ -248,7 +253,7 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   at most 2500 lines, 1600 on a phone. It is plain canvas; do not add a 3D library for it.
 - No scene holds the page in place (decision of 2026-11-27): every section is scrolled past
   like any other, so each scene below is measured where it stands. The page has no row of products
-  (decision of 2026-12-24): what is new is shown in one place, the first screen's window for the whole catalog. Should a pinned
+  (decision of 2026-12-24): what is new is shown in one place, the first screen's stage for the whole catalog. Should a pinned
   scene ever come back, create it before the scenes below it, or they fire early.
 - Poster type is huge (10-25vw), capitals, one family. Each line is shrunk until it fits its
   box (`fitPoster` in `Components/Home/HomeStory.vue`): Ukrainian and Czech words are longer than English

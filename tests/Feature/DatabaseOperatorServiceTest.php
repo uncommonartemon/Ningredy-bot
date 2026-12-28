@@ -413,6 +413,21 @@ class DatabaseOperatorServiceTest extends TestCase
         $this->rejected(fn () => $this->service()->prepare([['action' => 'update', 'table' => 'product_drafts', 'selection' => ['ids' => [$draft->id]], 'values' => ['specifications' => ['garbage']]]], $context));
     }
 
+    public function test_a_new_unit_of_a_bare_number_in_a_draft_drops_its_translation(): void
+    {
+        $context = $this->update();
+        $draft = $this->draft($context);
+        $power = ['key' => 'power', 'name' => 'Power', 'value' => '450', 'unit' => 'W'];
+        $steel = ['key' => 'case', 'name' => 'Case', 'value' => 'Steel', 'unit' => null];
+        $translated = [['key' => 'power', 'name' => 'Потужність', 'value' => '450 Вт'], ['key' => 'case', 'name' => 'Корпус', 'value' => 'Сталь']];
+        $draft->update(['specifications' => [$power, $steel], 'translations' => ['uk' => ['specifications' => $translated]]]);
+
+        $this->service()->execute($this->service()->prepare([['action' => 'update', 'table' => 'product_drafts', 'selection' => ['ids' => [$draft->id]],
+            'values' => ['specifications' => [[...$power, 'unit' => 'kW'], $steel]]]], $context), $context);
+
+        $this->assertSame([$translated[1]], $draft->fresh()->translations['uk']['specifications']);
+    }
+
     public function test_new_page_evidence_invalidates_draft_deletion_instead_of_cascading_unreviewed_data(): void
     {
         $context = $this->update();

@@ -1,6 +1,6 @@
 <script setup>
 import { router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from '../i18n';
 import { usePrice } from '../price';
 import { useSearchLauncher } from '../searchLauncher';
@@ -14,8 +14,7 @@ const props = defineProps({ modelValue: { type: String, default: null } });
 const emit = defineEmits(['update:modelValue', 'submit']);
 const { t, translatedText } = useI18n();
 const { formatPrice, priceFrom } = usePrice();
-const { query, items, total, open, busy, active, term, showList, move, close } = useSearchLauncher();
-const input = ref(null);
+const { query, items, total, open, busy, active, term, showList, field: input, list, move, point, close, escape } = useSearchLauncher();
 const bound = computed(() => props.modelValue !== null);
 const words = computed({
     get: () => (bound.value ? props.modelValue : query.value),
@@ -52,22 +51,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', focusOnSlash));
 </script>
 
 <template>
-    <form class="store-search" role="search" @submit.prevent="submit" @focusout="(event) => !event.currentTarget.contains(event.relatedTarget) && close()">
+    <form class="store-search" role="search" @submit.prevent="submit" @keydown.esc="escape" @focusout="(event) => !event.currentTarget.contains(event.relatedTarget) && close()">
         <label class="store-search__field">
             <span class="sr-only">{{ t('searchLabel') }}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
             <input ref="input" v-model="words" type="search" autocomplete="off" spellcheck="false" maxlength="120" enterkeyhint="search"
                 :placeholder="t('header.search')" :role="bound ? undefined : 'combobox'" :aria-autocomplete="bound ? undefined : 'list'" :aria-controls="bound ? undefined : 'store-search-results'"
                 :aria-expanded="bound ? undefined : showList" :aria-activedescendant="!bound && active >= 0 ? `store-search-${active}` : undefined"
-                @focus="open = true" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.esc="close" />
+                @focus="open = true" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" />
         </label>
         <button v-if="words" type="button" class="store-search__clear" :aria-label="t('header.clearSearch')" @click="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>
         <kbd v-else class="store-search__key" :title="t('header.searchHint')" aria-hidden="true">/</kbd>
-        <div v-if="!bound" v-show="showList" id="store-search-results" class="store-search__results" role="listbox" :aria-label="t('searchLabel')" :aria-busy="busy">
+        <div v-if="!bound" v-show="showList" id="store-search-results" ref="list" class="store-search__results" role="listbox" :aria-label="t('searchLabel')" :aria-busy="busy">
             <p v-if="busy && !items.length" class="store-search__note" role="status">{{ t('header.searching') }}</p>
             <p v-else-if="!items.length" class="store-search__note" role="status">{{ t('header.searchNone') }}</p>
             <a v-for="(item, index) in items" :id="`store-search-${index}`" :key="item.id" :href="item.url" role="option" :aria-selected="index === active"
-                class="store-search__item" :class="{ active: index === active }" @mouseenter="active = index" @click.prevent="router.visit(item.url)">
+                class="store-search__item" :class="{ active: index === active }" @mousemove="point($event, index)" @click.prevent="router.visit(item.url)">
                 <span class="store-search__thumb"><RowPhoto :item="item" loading="lazy" /></span>
                 <span class="store-search__name"><small>{{ item.brand }}</small>{{ titleOf(item) }}</span>
                 <strong><small v-if="priceFrom(item)" class="price-from">{{ priceFrom(item) }}</small> {{ formatPrice(item.price, item.currency) }}</strong>

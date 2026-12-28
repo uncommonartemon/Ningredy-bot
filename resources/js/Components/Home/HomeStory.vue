@@ -1,5 +1,5 @@
 <script setup>
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -10,14 +10,16 @@ import LineScene from './LineScene.vue';
 import DecodeText from '../DecodeText.vue';
 import StoreFooter from '../StoreFooter.vue';
 import { LIGHT } from '../../homeLight';
+import { bigWords, howToBuy, wayWords } from '../../homeStoryWords';
 import { useI18n } from '../../i18n';
+import { shiftIntoSight } from '../../keepInSight';
 import { showActs, stillFigures } from '../../lineShow';
 import { usePrice } from '../../price';
 import '../../../css/home.css';
 
 // The start page below its first screen (decisions of 2026-11-23, 2026-11-25 and 2026-11-27): a scene tied to the
-// scroll whose one job is to open the catalog, and its hook is the price. Every number and
-// price shown comes from the catalog as it is; nothing is promised that the shop did not decide.
+// scroll whose one job is to open the catalog. Every number, price and condition named comes from the catalog as it is
+// (resources/js/homeStoryWords.js); nothing is promised that the shop did not decide.
 // One scene of lines runs behind all of it (decision of 2026-12-24; resources/js/lineShow.js): the scroll draws a laptop,
 // takes it apart and turns its lines into one figure for every part of the page, and back into the laptop. The page keeps a
 // place for each figure beside or over its text; where words cross the scene they have a quiet ground of their own
@@ -29,6 +31,7 @@ import '../../../css/home.css';
 // where it stood when it was the top of the page: under the header.
 const props = defineProps({
     arrivals: { type: Array, required: true },
+    conditions: { type: Array, default: () => [] },
     ways: { type: Array, required: true },
     brands: { type: Array, required: true },
     budgets: { type: Object, default: null },
@@ -37,6 +40,7 @@ const props = defineProps({
 const emit = defineEmits(['drawn']);
 const { t, locale, localeTag, productCount, translatedText } = useI18n();
 const { formatPrice, cardPrice } = usePrice();
+const visit = usePage();
 const root = ref(null);
 // What is fixed to the window - the drawing, the tape, the rail - is not drawn while the first screen fills it.
 const away = ref(true);
@@ -65,14 +69,15 @@ const titleOf = (item) => translatedText(item.translations, 'title') || item.tit
 const catalogUrl = (query) => `/catalog?${new URLSearchParams(query)}`;
 // "from 390 Kč" wherever the catalog has prices; nothing at all where it has none.
 const fromPrice = (lowest) => (lowest ? `${t('from')} ${formatPrice(lowest.price, lowest.currency)}` : null);
-const words = computed(() => t('home.words', []));
+const words = computed(() => bigWords(t, props.conditions));
 // A big word in letters, each of which moves by itself. One letter with its mark is one letter.
 const lettersOf = (word) => [...word.normalize('NFC')];
-const manifesto = computed(() => t('home.manifesto').split(' '));
+// Word by word, a dash with the word before it: a line does not begin with one.
+const manifesto = computed(() => howToBuy(t, visit.props.shop).split(/ (?!–)/));
 const catalogNote = computed(() => (props.stats.products
     ? [productCount(props.stats.products), fromPrice(props.stats.lowest)].filter(Boolean).join(' · ')
     : null));
-const ways = computed(() => props.ways.map((way) => ({ ...way, word: t(`home.ways.${way.key}.word`), text: t(`home.ways.${way.key}.text`), link: t(`home.ways.${way.key}.link`) })));
+const ways = computed(() => props.ways.map((way) => ({ ...way, ...wayWords(t, way) })));
 // The row of brands runs in a loop, so it is written out enough times to fill any screen twice.
 const brandLoop = computed(() => (props.brands.length ? Array.from({ length: Math.max(2, Math.ceil(16 / props.brands.length)) * 2 }, () => props.brands).flat() : []));
 const budgetLabel = (range) => {
@@ -350,9 +355,34 @@ onMounted(async () => {
         // They stand still while nobody sees them: a row that ran out of sight kept the whole page drawing itself, even
         // left alone at its top. Each starts deep in its loop, so a scroll back up never runs it to its beginning.
         const runs = rows.map((line, index) => gsap.fromTo(line, { xPercent: index % 2 ? -50 : 0 }, { xPercent: index % 2 ? 0 : -50, duration: 46, ease: 'none', repeat: -1, paused: true }).totalTime(46 * 100));
+        let seen = false;
+        let held = false;
+        const rest = (run, index) => run.paused(!seen || (held && index === 0));
+        // Only the first writing of the names in the first row takes the focus, and the run has mostly carried it off. While
+        // a link there has the keyboard's focus the row stands, moved so that the link is in the window.
+        const holdRow = (event) => {
+            if (!event.target.matches(':focus-visible')) return;
+            held = true;
+            runs.forEach(rest);
+            const { left, right } = event.target.getBoundingClientRect();
+            const shift = shiftIntoSight(left, right, 24, document.documentElement.clientWidth - 24);
+            gsap.to(rows[0], { x: gsap.getProperty(rows[0], 'x') + shift, duration: 0.25, ease: 'power2.out', overwrite: 'auto' });
+        };
+        // The row runs on from where it was moved to: both halves of the loop look the same, so nothing jumps.
+        const releaseRow = (event) => {
+            if (!held || rows[0].contains(event.relatedTarget)) return;
+            held = false;
+            gsap.killTweensOf(rows[0], 'x');
+            const gone = gsap.getProperty(rows[0], 'xPercent') / 50 + gsap.getProperty(rows[0], 'x') / (rows[0].offsetWidth / 2);
+            gsap.set(rows[0], { x: 0 });
+            runs[0].totalTime(46 * (100 + gsap.utils.wrap(0, 1, -gone)));
+            runs.forEach(rest);
+        };
         if (runs.length) {
+            rows[0].addEventListener('focusin', holdRow);
+            rows[0].addEventListener('focusout', releaseRow);
             ScrollTrigger.create({ trigger: '.brands', start: 'top bottom', end: 'bottom top',
-                onToggle: (self) => runs.forEach((run) => run.paused(!self.isActive)),
+                onToggle: (self) => { seen = self.isActive; runs.forEach(rest); },
                 onUpdate: (self) => {
                     const speed = gsap.utils.clamp(-7, 7, self.getVelocity() / 240);
                     const pace = (Math.abs(speed) < 1 ? 1 : Math.abs(speed)) * (self.direction < 0 ? -1 : 1);
@@ -381,6 +411,8 @@ onMounted(async () => {
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
+            rows[0]?.removeEventListener('focusin', holdRow);
+            rows[0]?.removeEventListener('focusout', releaseRow);
             ScrollTrigger.removeEventListener('refresh', measure);
             ScrollTrigger.removeEventListener('scrollEnd', settle);
             if (glide) {
@@ -407,7 +439,7 @@ onBeforeUnmount(() => {
         <LineScene ref="wire" />
 
         <section class="hero">
-            <h2 class="hero__words" :aria-label="t('home.headline')">
+            <h2 class="hero__words" :aria-label="words.join(' ')">
                 <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner"><i v-for="(letter, place) in lettersOf(word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span>{{ ' ' }}</span>
             </h2>
             <div class="hero__room" aria-hidden="true"></div>
@@ -431,7 +463,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="manifesto">
-            <p :aria-label="t('home.manifesto')"><span v-for="(word, index) in manifesto" :key="index" class="manifesto__word" aria-hidden="true">{{ word }}</span></p>
+            <p><template v-for="(word, index) in manifesto" :key="index"><span class="manifesto__word">{{ word }}</span>{{ ' ' }}</template></p>
         </section>
 
         <!-- A stretch of the page that is the scene's own: here the laptop fills the window in pieces, with nothing over it. -->
@@ -439,7 +471,7 @@ onBeforeUnmount(() => {
 
         <section v-if="ways.length" class="ways">
             <article v-for="way in ways" :key="way.key" :data-way="way.key" :class="['way', `way--${way.key}`]">
-                <h2 class="way__word" :aria-label="way.word"><span class="way__outline" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place">{{ letter }}</i></span><span class="way__fill" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place">{{ letter }}</i></span></h2>
+                <h2 class="way__word" :aria-label="way.word"><span class="way__outline" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span><span class="way__fill" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span></h2>
                 <div class="way__body">
                     <p class="way__text">{{ way.text }}</p>
                     <p v-if="way.lowest" class="way__price"><small>{{ t('from') }}</small><span>{{ formatPrice(way.lowest.price, way.lowest.currency) }}</span></p>
@@ -465,12 +497,12 @@ onBeforeUnmount(() => {
         <div class="stage stage--foot" aria-hidden="true"></div>
 
         <section class="outro">
+            <p v-if="budgets" class="outro__lead">{{ t('home.startWithBudget') }}</p>
             <ul v-if="budgets" class="outro__budgets" :aria-label="t('home.budgets')">
                 <li v-for="range in budgets.ranges" :key="`${range.min}-${range.max}`">
                     <Link :href="catalogUrl(budgetQuery(range))"><strong>{{ budgetLabel(range) }}</strong><span>{{ productCount(range.count) }}</span></Link>
                 </li>
             </ul>
-            <p class="outro__lead">{{ t('home.justLook') }}</p>
             <Link href="/catalog" class="outro__link" :aria-label="t('home.openCatalog')"><span><i v-for="(letter, place) in lettersOf(t('home.catalogWord'))" :key="place">{{ letter }}</i></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></Link>
             <p v-if="catalogNote" class="outro__count">{{ catalogNote }}</p>
         </section>

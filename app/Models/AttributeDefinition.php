@@ -88,7 +88,8 @@ class AttributeDefinition extends Model
     /**
      * Every value read again by the rules of reading - its cell, answer and number - as this characteristic now is.
      * Quietly, in chunks: nobody edited the values, and their texts stay as written (only a bare answer, «1» of a
-     * characteristic that became yes/no, is written as the catalog writes answers).
+     * characteristic that became yes/no, is written as the catalog writes answers, and a bare number in a unit said for
+     * the new one, «3200 MHz» of a characteristic that is now in MT/s, in that one).
      */
     public function readValuesAgain(): void
     {
@@ -101,6 +102,18 @@ class AttributeDefinition extends Model
                 }
             }
         });
+    }
+
+    /** What a value of the characteristic is, in the words an agent reads beside its key: «number in MT/s», «yes/no», «text». */
+    public function kind(): string
+    {
+        $unit = trim((string) $this->default_unit);
+
+        return match ($this->data_type) {
+            'number' => $unit === '' ? 'number' : 'number in '.$unit,
+            'boolean' => 'yes/no',
+            default => 'text',
+        };
     }
 
     /** Whether every value is an answer («Yes, 2 slots», «No», «1»): a characteristic is of the yes/no type only then. */

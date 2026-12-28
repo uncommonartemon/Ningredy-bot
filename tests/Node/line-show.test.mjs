@@ -6,7 +6,7 @@ import { LIGHTS, sceneAt, showActs, stateAt, stillFigures } from '../../resource
 
 // A page as it is measured: a wide window and a phone.
 const stretch = (top, bottom) => ({ top, bottom });
-const ways = (tops, tall) => ['restored', 'new', 'parts'].map((key, index) => ({ key, top: tops[index], bottom: tops[index] + tall }));
+const ways = (tops, tall) => ['not_new', 'new', 'parts'].map((key, index) => ({ key, top: tops[index], bottom: tops[index] + tall }));
 const wide = {
     wide: true, header: 78, width: 1440, height: 900, max: 7498, manifesto: stretch(900, 1954), stage: stretch(1954, 2854), ways: ways([2854, 3754, 4654], 900),
     brands: stretch(5608, 6323), foot: stretch(6323, 7403), outro: stretch(7403, 8231),
@@ -29,10 +29,10 @@ const at = (page, scroll) => {
 for (const [name, page] of [['a wide window', wide], ['a phone', phone]]) {
     test(`${name}: each part of the page has the figure its text is about`, () => {
         const h = page.height;
-        assert.deepEqual(showActs(page).map(({ figure }) => figure), ['machine', 'repair', 'carton', 'card', 'field', 'machine']);
+        assert.deepEqual(showActs(page).map(({ figure }) => figure), ['machine', 'tagged', 'carton', 'card', 'field', 'machine']);
         const standing = (scroll, figure) => { const now = at(page, scroll); assert.deepEqual([now.figure, now.next], [figure, null], `at ${scroll}`); return now.state; };
         // A way's words are read when its part fills the window.
-        page.ways.forEach(({ top }, index) => standing(top, ['repair', 'carton', 'card'][index]));
+        page.ways.forEach(({ top }, index) => standing(top, ['tagged', 'carton', 'card'][index]));
         standing(page.brands.top - h * 0.3, 'field');
         const first = standing(0, 'machine');
         assert.deepEqual([first.draw, first.explode, first.open], [1, 0, OPEN]);
@@ -90,7 +90,7 @@ test('a page with nothing between its scenes, without ways or brands, keeps the 
 
 test('a still page has a figure standing whole for every part of it', () => {
     const still = stillFigures({ ...wide, hero: stretch(900, 1800), stage: stretch(2854, 3754), brands: stretch(6500, 7200), outro: stretch(7200, 8000) });
-    assert.deepEqual(still.map(({ figure }) => figure), ['machine', 'machine', 'repair', 'carton', 'card', 'field', 'machine']);
+    assert.deepEqual(still.map(({ figure }) => figure), ['machine', 'machine', 'tagged', 'carton', 'card', 'field', 'machine']);
     for (const { state, height } of still) {
         assert.equal(state.draw, 1);
         assert.ok(state.cy > 0 && state.cy < height && state.size > 0);

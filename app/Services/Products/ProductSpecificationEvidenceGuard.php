@@ -2,6 +2,9 @@
 
 namespace App\Services\Products;
 
+use App\Services\Catalog\Measure;
+use App\Services\Catalog\TextValue;
+
 /**
  * Checks provenance and response consistency, not semantic truth. Saved research
  * excerpts are reused as observations; this does not independently fetch them
@@ -97,6 +100,17 @@ class ProductSpecificationEvidenceGuard
 
                 continue;
             }
+            // The same value written as the catalog writes it - its final note left out, its number in the characteristic's
+            // unit - is the correction the rule of values asks for (decision of 2026-12-27), whatever label it came with.
+            if (($item['evidence'] ?? null) === 'confirmed' && $old !== null && $this->rewritten((string) ($old['value'] ?? ''), (string) ($item['value'] ?? ''))) {
+                $result[$index]['evidence'] = 'corrected';
+                if (trim((string) ($item['reason'] ?? '')) === '') {
+                    $result[$index]['reason'] = 'Значение то же, записано по правилам каталога: было «'
+                        .mb_substr($this->literalText((string) ($old['value'] ?? '')), 0, 160).'».';
+                }
+
+                continue;
+            }
             if (($item['evidence'] ?? null) !== 'corrected' || $old === null
                 || ! $this->sameActualValue($old, $item)
                 || trim((string) ($item['reason'] ?? '')) === '') {
@@ -129,6 +143,13 @@ class ProductSpecificationEvidenceGuard
         return $result;
     }
 
+    /** Whether a value is another one without its final note, or the same quantity in the characteristic's unit. Never one with a note added. */
+    private function rewritten(string $old, string $new): bool
+    {
+        return $this->valueText($old) !== $this->valueText($new) && TextValue::note($new) === null
+            && ($this->valueText(TextValue::bare($old)) === $this->valueText($new) || Measure::saidAlike($new, $old));
+    }
+
     /**
      * A source that wrote the same quantity, only with more or less detail, needs no account of
      * its own once the value carries a reason: the server lists it, because it knows it. This was
@@ -150,7 +171,7 @@ class ProductSpecificationEvidenceGuard
             // The value's own source is already counted.
             $agreeing = $facts->where('key', $item['key'] ?? null)
                 ->filter(fn (array $fact): bool => $fact['source_url'] !== ($item['source_url'] ?? null)
-                    && ($this->notation($fact['value']) === $this->notation($item['value'])
+                    && ($this->notation($fact['value']) === $this->notation($item['value']) || Measure::saidAlike($item['value'], $fact['value'])
                         || ($amount !== null && $this->mainAmount($fact['value']) === $amount)))
                 ->pluck('source_url')->unique()->values()->all();
             if ($agreeing !== []) {
@@ -292,7 +313,7 @@ class ProductSpecificationEvidenceGuard
                     $request = $this->text((string) $operatorRequest);
                     if ($request === '' || $quote === '' || $url !== ''
                         || ! $this->observed([$request], $quote, (string) ($item['source_excerpt'] ?? ''))
-                        || ! str_contains($quote, $this->text((string) $item['value']))) {
+                        || ! (str_contains($quote, $this->text((string) $item['value'])) || Measure::saidIn((string) $item['value'], $quote))) {
                         $errors[] = $key.': operator_request excerpt must be copied verbatim from original_operator_request and contain this value; it records the operator\'s statement, not website evidence.';
                     }
                 } elseif (($item['source_kind'] ?? 'web') === 'photo_label') {

@@ -11,6 +11,7 @@ import { Head } from '@inertiajs/vue3';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import FirstScreen from '../Components/Home/FirstScreen.vue';
 import StoreMasthead from '../Components/StoreMasthead.vue';
+import { homeTitle } from '../homeWords';
 import { useI18n } from '../i18n';
 
 // The start page. Its first screen is things to press (decision of 2026-12-23), light and drawn at once. All that the
@@ -19,6 +20,10 @@ import { useI18n } from '../i18n';
 defineProps({
     picks: { type: [Object, Array], default: () => ({}) },
     arrivals: { type: Array, required: true },
+    // The conditions the offers on the site are in, in the catalog's order: the page names no others (homeWords.js).
+    conditions: { type: Array, default: () => [] },
+    // What the shop sells: laptops, components, other things - those the catalog holds.
+    goods: { type: Array, default: () => [] },
     ways: { type: Array, required: true },
     brands: { type: Array, required: true },
     budgets: { type: Object, default: null },
@@ -61,13 +66,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Head :title="t('home.title')" />
+    <Head :title="homeTitle(t, goods, conditions)" />
     <main class="catalog-page home-page">
         <StoreMasthead />
-        <FirstScreen :board="board" :picks="picks" :arrivals="arrivals" :stats="stats" />
+        <FirstScreen :board="board" :picks="picks" :arrivals="arrivals" :goods="goods" :conditions="conditions" :stats="stats" />
         <!-- A screen of empty ground stands in for the lower part until it is there: it begins where that part begins, so nothing jumps. -->
         <div ref="below" class="home-below" :style="{ minHeight: room ? `${room}px` : undefined }">
-            <HomeStory v-if="wanted" :arrivals="arrivals" :ways="ways" :brands="brands" :budgets="budgets" :stats="stats" @drawn="drawn" />
+            <HomeStory v-if="wanted" :arrivals="arrivals" :conditions="conditions" :ways="ways" :brands="brands" :budgets="budgets" :stats="stats" @drawn="drawn" />
         </div>
     </main>
 </template>

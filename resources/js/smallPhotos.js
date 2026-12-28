@@ -21,3 +21,6 @@ export const PHOTO_SIZES = {
     grid: '(max-width: 699px) 100px, (max-width: 1199px) min(50vw - 81px, 400px), (max-width: 1699px) 339px, 304px',
     list: '(max-width: 600px) 70px, 122px',
 };
+
+/** The same for the large photo on the start page's stage, measured in the page on 2026-12-27; its two others are rows. */
+export const LEAD_SIZES = '(max-width: 600px) 160px, (max-width: 1023px) 240px, 480px';

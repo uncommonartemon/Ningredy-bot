@@ -45,8 +45,10 @@ use App\Ai\Tools\UpscaleProductPhoto;
 use App\Ai\Tools\WriteOffStock;
 use App\Models\TelegramUpdate;
 use App\Services\Ai\DatabaseOperatorIntentDetector;
+use App\Services\Catalog\AttributeDictionary;
 use App\Services\Catalog\CatalogMap;
 use App\Services\Catalog\ShopCurrency;
+use App\Services\Products\ProductAttributeConvention;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductImageResolver;
 use App\Services\Products\ProductSearchIntentDetector;
@@ -88,7 +90,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
 
     public function instructions(): Stringable|string
     {
-        return str_replace('{{CURRENCY_RULE}}', ShopCurrency::RULE, <<<'PROMPT'
+        return str_replace(['{{CURRENCY_RULE}}', '{{VALUES_RULE}}'], [ShopCurrency::RULE, ProductAttributeConvention::VALUES], <<<'PROMPT'
             Database operator:
             - You can inspect tables and their columns with DescribeDatabase, locate rows with QueryDatabase,
               and create/update/delete business records with ManageDatabase. These are real tools, not advice.
@@ -314,8 +316,9 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               and wanted in the operator's words. It searches the web by the product's codes and writes only quoted values.
             - Values the operator wrote in the message, or a screenshot whose recognized text is in the message
               (for example a page of a site the bot cannot open) → AddProductSpecifications with facts_json, each
-              fact from_operator=true: key and name in English, the value exactly as the operator wrote it (numbers,
-              units and words unchanged - the server accepts only a value that is literally in their message).
+              fact from_operator=true: the key the dictionary at the end of these instructions has, the name in English,
+              the value by "How the value of a characteristic is written" below, from what their message states and nothing else: «3200 МГц», «DDR4-3200» and «PC4-25600» are
+              "3200 MT/s" under a characteristic in MT/s. The server checks that the message states that very quantity.
             - A used part's state from a SMART screenshot sent with a request («в товар 15», «в черновик 213»): its recognized
               text is in the message, so its values count as the operator's. Keys health_percent, power_on_hours, data_written_tb:
               AddProductSpecifications for a product, EditProductDraft (instruction with those values) for a draft.
@@ -361,8 +364,10 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - {{CURRENCY_RULE}}
             - A yes/no fact is written starting with Yes or No, its note after it («Yes, XMP 3.0», «No (non-ECC)»): the filters
               show one «Да» and one «Нет» for all such values, and the card shows each value as written.
-            - A numeric fact is written starting with its number and unit, a note may follow («16 GB (2 × 8 GB)»): the server
-              reads the number itself, and the filters show one row per number.
+            - A numeric fact is written starting with its number and unit: the server reads the number itself, and the filters show
+              one row per number. A note in brackets after a value stays on the card and never makes a row of its own.
+
+            {{VALUES_RULE}}
 
             When a message starts with "[Пользователь ответил (Reply) на сообщение бота: ...]" - the user
             used Telegram's Reply feature on that exact earlier bot message. Treat its quoted text as the
@@ -570,7 +575,10 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - draft_id — ID созданного интернет-исследованием черновика, иначе null;
             - product_ids — ID товаров из локального ответа;
             - operation_ids — ID выполненных или ожидающих подтверждения операций.
-            PROMPT)."\n\n".app(CatalogMap::class)->forAgents(withIds: true);
+            PROMPT)."\n\n".app(CatalogMap::class)->forAgents(withIds: true)
+            // It writes characteristics itself (facts_json), so it reads which there are and in what unit each is.
+            ."\n\nDictionary of characteristics - key (name; type and unit; its other names), the most used first:\n"
+            .app(AttributeDictionary::class)->vocabulary();
     }
 
     public function tools(): iterable

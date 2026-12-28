@@ -254,7 +254,9 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame([$worn->id, 990.0, true, "/storage/products/{$product->id}/worn.webp"],
             [$catalog['variant_id'], $catalog['price'], $catalog['price_from'], $catalog['image']]);
         $home = $this->props('/');
-        $this->assertSame($catalog, array_intersect_key(collect($home['arrivals'])->firstWhere('id', $product->id), $catalog));
+        // The start page's row is shorter than a card: the address names its offer.
+        $row = array_flip(['url', 'price', 'price_from', 'stock_status', 'image']);
+        $this->assertSame(array_intersect_key($catalog, $row), array_intersect_key(collect($home['arrivals'])->firstWhere('id', $product->id), $row));
         $suggested = collect($this->getJson('/search/suggest?q=samsung')->assertOk()->json('items'))->firstWhere('id', $product->id);
         // JSON writes a whole price without its fraction.
         $this->assertSame(array_intersect_key($catalog, array_flip(['url', 'price', 'price_from', 'stock_status', 'image'])),
@@ -302,7 +304,9 @@ class StorefrontOffersTest extends TestCase
         ];
         $this->assertSame($card, $this->card('/catalog', $product));
         $this->assertSame($card, $this->card('/catalog?sort=price_asc&condition[]=new', $product));
-        $this->assertSame($card, collect($this->props('/')['arrivals'])->firstWhere('id', $product->id));
+        $row = collect($this->props('/')['arrivals'])->firstWhere('id', $product->id);
+        $this->assertSame(['id', 'url', 'title', 'translations', 'condition', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'], array_keys($row));
+        $this->assertSame(array_intersect_key($card, $row), $row);
         $this->assertSame([
             'id' => $product->id, 'url' => $card['url'], 'title' => $card['title'], 'translations' => $card['translations'], 'brand' => 'Lenovo',
             'category' => $category, 'price' => 18990, 'own_price' => false, 'price_from' => false, 'currency' => 'CZK',
@@ -324,7 +328,6 @@ class StorefrontOffersTest extends TestCase
                 // Nothing here repeats a column, and the SKU stands beside the price (decision of 2026-12-18).
                 'said' => [], 'codes' => ['model' => 'ThinkPad E14 Gen 5', 'mpn' => null, 'gtin' => null], 'media_variant_id' => null,
             ]],
-            'sources' => [],
         ], $this->page($product));
         $head = $this->get("/products/{$product->slug}")->assertOk()->viewData('head');
         $this->assertSame([url($url), 18990.0, 'CZK', '18 990 Kč · Intel Core i5-1335U · 16 GB. Pracovní notebook.'],

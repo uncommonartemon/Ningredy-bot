@@ -90,11 +90,11 @@ test('the same two figures are always matched the same way, near to near', () =>
 });
 
 test('a part both figures have stays itself on the way', () => {
-    const plan = planOf('machine', 'repair', false);
+    const plan = planOf('machine', 'tagged', false);
     const nameOf = (figure, line) => figure.bodies.find(({ from, edges }) => line >= from && line < from + edges.length / 2).name;
-    const [machine, repair] = [figureOf('machine'), figureOf('repair')];
+    const [machine, tagged] = [figureOf('machine'), figureOf('tagged')];
     for (let index = 0; index < plan.count; index++) {
-        if (nameOf(machine, plan.a[index]) === 'board__fan') assert.equal(nameOf(repair, plan.b[index]), 'board__fan');
+        if (nameOf(machine, plan.a[index]) === 'deck__case') assert.equal(nameOf(tagged, plan.b[index]), 'deck__case');
     }
 });
 
@@ -107,7 +107,7 @@ test('the pen draws every line of the laptop once and is done when the drawing i
 });
 
 test('each figure stands within the budget, and a part in flight has at most a hundred and fifty lines', () => {
-    for (const name of ['machine', 'repair', 'carton', 'card', 'field']) {
+    for (const name of ['machine', 'tagged', 'carton', 'card', 'field']) {
         assert.ok(figureOf(name).count <= 2500 && figureOf(name, true).count <= 1600, name);
         assert.ok(figureOf(name, true).count < figureOf(name).count, `${name}: a phone draws fewer`);
     }

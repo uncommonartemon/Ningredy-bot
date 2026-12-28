@@ -27,8 +27,8 @@ final class ProductAttributeFilters
     /** @var array<string, string>|null */
     private ?array $labels = null;
 
-    /** @var array<string, ?string>|null key => unit of every characteristic of the type `number` */
-    private ?array $numbers = null;
+    /** @var array<string, object>|null key => type and unit of every characteristic */
+    private ?array $definitions = null;
 
     /**
      * The characteristics worth filtering by in a category and the kinds under it, in the
@@ -143,15 +143,23 @@ final class ProductAttributeFilters
         return $this->optionLabel($row);
     }
 
-    /** The row a ticked value stands for: an old spelling of an answer or a number ticks its row (`FilterableAttributes::chosen()`). */
+    /**
+     * The row a ticked value stands for. A table saved before «Да», «Нет», numbers and texts with a note were one row each
+     * may still name one card's spelling, «no (unbuffered)», «16 gb ddr5» or «rdimm (registered)»: it ticks the row.
+     */
     public function cell(string $key, string $value): string
     {
-        $this->numbers ??= DB::table('attribute_definitions')->where('data_type', 'number')->pluck('default_unit', 'key')->all();
+        $this->definitions ??= DB::table('attribute_definitions')->get(['key', 'data_type', 'default_unit'])->keyBy('key')->all();
+        $definition = $this->definitions[$key] ?? null;
 
-        return FilterableAttributes::chosen($value, array_key_exists($key, $this->numbers) ? 'number' : null, $this->numbers[$key] ?? null);
+        return FilterCell::of($value, $definition?->data_type, $definition?->default_unit);
     }
 
-    /** Values of filterable characteristics of products in these categories, own or of a configuration. */
+    /**
+     * Values of filterable characteristics of products in these categories: a configuration's own, and a product's where at
+     * least one of its configurations has none of its own - as `CatalogFilterQuery::attributes()` finds them, so every row
+     * offered finds its products. The storefront counts by the same rule (`CatalogFacetBuilder::carried()`).
+     */
     private function values(array $categories): QueryBuilder
     {
         return DB::table('attribute_values')
@@ -159,6 +167,12 @@ final class ProductAttributeFilters
             ->leftJoin('product_variants', 'product_variants.id', '=', 'attribute_values.product_variant_id')
             ->join('products', 'products.id', '=', DB::raw('COALESCE(attribute_values.product_id, product_variants.product_id)'))
             ->where('attribute_definitions.is_filterable', true)
+            ->where(fn (QueryBuilder $carried) => $carried->whereNotNull('attribute_values.product_variant_id')
+                ->orWhereExists(fn (QueryBuilder $inheriting) => $inheriting->selectRaw('1')->from('product_variants as inheriting')
+                    ->whereColumn('inheriting.product_id', 'attribute_values.product_id')
+                    ->whereNotExists(fn (QueryBuilder $override) => $override->selectRaw('1')->from('attribute_values as variant_override')
+                        ->whereColumn('variant_override.product_variant_id', 'inheriting.id')
+                        ->whereColumn('variant_override.attribute_definition_id', 'attribute_values.attribute_definition_id'))))
             ->whereNotNull('attribute_values.normalized_value')->where('attribute_values.normalized_value', '!=', '')
             ->whereIn('products.category_id', $categories);
     }
@@ -172,8 +186,8 @@ final class ProductAttributeFilters
 
     /**
      * A row as the list names it, never by the first card's spelling: «Да» and «Нет» by the word, a number by its cell,
-     * both as the admin's language writes them (decisions of 2026-12-14 and 2026-12-17); any other value as written,
-     * a bare number with its unit.
+     * both as the admin's language writes them (decisions of 2026-12-14 and 2026-12-17); any other value as written but
+     * without its note (decision of 2026-12-27), a bare number with its unit, the numbers as the admin's language writes them.
      */
     private function optionLabel(object $row): string
     {
@@ -181,8 +195,12 @@ final class ProductAttributeFilters
             return YesNo::word($answer, app()->getLocale());
         }
 
-        return self::size($row) !== null ? Measure::label((string) $row->normalized_value, app()->getLocale(), $row->default_unit)
-            : CategoryStandard::written((string) $row->option_label, $row->unit);
+        if (self::size($row) !== null) {
+            return Measure::label((string) $row->normalized_value, app()->getLocale(), $row->default_unit);
+        }
+        $written = CategoryStandard::written(FilterCell::bare((string) $row->option_label, $row->data_type), $row->unit);
+
+        return LocalNumbers::in($written, $written, app()->getLocale());
     }
 
     /** A number's size, in the characteristic's own unit; null for a value that is no number. */

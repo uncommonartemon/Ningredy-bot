@@ -26,9 +26,25 @@ class LocalNumbersTest extends TestCase
             'czech thousands' => ['cs', 'Až 14,700 MB/s', 'Up to 14,700 MB/s', "Až 14{$space}700 MB/s"],
             'ukrainian thousands' => ['uk', 'До 14,700 МБ/с', 'Up to 14,700 MB/s', "До 14{$space}700 МБ/с"],
             'russian millions' => ['ru', '1,000,000 часов наработки', '1,000,000 hours MTBF', "1{$space}000{$space}000 часов наработки"],
-            'thousands before a comma' => ['cs', 'Cena 1,000, ne 2,000', 'Price 1,000, not 2,000', "Cena 1{$space}000, ne 2{$space}000"],
+            'thousands before a comma' => ['cs', 'Cena 1,000, ne 2,000', 'Price 1,000, not 2,000', 'Cena 1000, ne 2000'],
+            // Four digits stand together whatever parts them (decision of 2026-12-27).
+            'four digits' => ['uk', 'До 7,250 МБ/с', 'Up to 7,250 MB/s', 'До 7250 МБ/с'],
+            'four digits a translation parts with a space' => ['cs', '5 100 mAh typicky', '5,100 mAh typical', '5100 mAh typicky'],
+            'four digits a translation parts and the source does not' => ['cs', "Až 7{$space}200 ot/min", 'Up to 7200 rpm', 'Až 7200 ot/min'],
+            'a longer number that begins alike' => ['cs', '1 200 000 hodin', '1200000 hours, 1200 TBW', '1 200 000 hodin'],
+            'two numbers side by side' => ['cs', 'Gen 3 200 W, 3200 MHz', 'Gen 3 200 W, 3200 MHz', 'Gen 3 200 W, 3200 MHz'],
             'a decimal comma of the translation stays' => ['cs', 'Hmotnost 1,5 kg', 'Weight 1.5 kg', 'Hmotnost 1,5 kg'],
             'a decimal comma of three digits stays' => ['uk', 'Вага 1,250 кг', 'Weight 1.250 kg', 'Вага 1,250 кг'],
+            // What only looks like the source's number is something else: a decimal comma, two numbers side by side.
+            'a decimal comma beside the same digits' => ['cs', '1187 g (1,187 kg)', '1187 g (1.187 kg)', '1187 g (1,187 kg)'],
+            'a decimal comma before the same digits' => ['cs', 'Váha 1,590 kg (1590 g)', 'Weight 1.590 kg (1590 g)', 'Váha 1,590 kg (1590 g)'],
+            'a decimal comma among other numbers' => ['cs', '3200 MT/s při 1,350 V a 1350 mV', '3200 MT/s at 1.350 V and 1350 mV', '3200 MT/s při 1,350 V a 1350 mV'],
+            'a decimal comma alone' => ['cs', 'Váha 1,250 kg', '1250 g (1.25 kg)', 'Váha 1,250 kg'],
+            'a decimal comma of a long number' => ['cs', '12187 g (12,187 kg)', '12,187 g (12.187 kg)', '12187 g (12,187 kg)'],
+            'thousands beside a decimal point' => ['cs', '1,187 g (1.187 kg)', '1,187 g (1.187 kg)', '1187 g (1,187 kg)'],
+            'a comma the translation dropped' => ['cs', 'Wi-Fi 7 250 W; 7250 MB/s', 'Wi-Fi 7, 250 W; 7250 MB/s', 'Wi-Fi 7 250 W; 7250 MB/s'],
+            'a comma the translation dropped before the number' => ['cs', 'Gen 5 200 W, 5200 MT/s', 'Gen 5, 200 W, 5200 MT/s', 'Gen 5 200 W, 5200 MT/s'],
+            'a word the translation dropped' => ['cs', 'Gen 5 200 W, 5200 MT/s', 'Gen 5 with 200 W, 5200 MT/s', 'Gen 5 200 W, 5200 MT/s'],
             // 2. A decimal point of a quantity becomes a comma.
             'a unit after a space' => ['cs', 'Frekvence 3.4 GHz', 'Frequency 3.4 GHz', 'Frekvence 3,4 GHz'],
             'a unit glued' => ['uk', 'Напруга 1.2V', 'Voltage 1.2V', 'Напруга 1,2V'],
@@ -77,10 +93,15 @@ class LocalNumbersTest extends TestCase
         $this->assertSame($expected, LocalNumbers::in($text, $english, $locale));
     }
 
-    #[DataProvider('texts')]
-    public function test_english_is_never_changed(string $locale, string $text, string $english, string $expected): void
+    public function test_in_english_only_the_comma_of_a_four_digit_number_goes(): void
     {
-        $this->assertSame($english, LocalNumbers::in($english, $english, 'en'));
+        foreach (self::texts() as $name => [, , $english]) {
+            $expected = strtr($english, ['1,000, not 2,000' => '1000, not 2000', '7,250' => '7250', '5,100' => '5100', '1,187' => '1187']);
+            $this->assertSame($expected, LocalNumbers::in($english, $english, 'en'), $name);
+        }
+        $all = '1200 TBW, 14,700 MB/s';
+        $this->assertSame(['en' => $all], array_intersect_key(LocalNumbers::flat(null, '1,200 TBW, 14,700 MB/s'), ['en' => true]));
+        $this->assertSame($all, LocalNumbers::fields(null, ['title' => '1,200 TBW, 14,700 MB/s'])['en']['title']);
     }
 
     public function test_stored_translations_are_shown_with_the_readers_numbers(): void

@@ -17,7 +17,9 @@ use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Ai\ProductSearchTimeBudget;
 use App\Services\Ai\StreamingProductResearch;
 use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\Measure;
 use App\Services\Catalog\RepeatedColumns;
+use App\Services\Catalog\TextValue;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductSourcePriority;
 use App\Services\Products\ProductSourceTypes;
@@ -187,7 +189,7 @@ class AddProductSpecifications implements Tool
     private function rejection(array $fact): ?string
     {
         if ($fact['from_operator']) {
-            return self::quotes($fact['value'], (string) $this->update->text) ? null
+            return self::holds($fact['value'], (string) $this->update->text) ? null
                 : 'этого значения нет в сообщении оператора';
         }
         $url = (string) ($fact['source_url'] ?? '');
@@ -201,8 +203,21 @@ class AddProductSpecifications implements Tool
             return 'страница говорит о другой конфигурации или о всём семействе';
         }
 
-        return self::quotes($fact['value'], (string) ($fact['source_excerpt'] ?? '')) ? null
+        return self::holds($fact['value'], (string) ($fact['source_excerpt'] ?? '')) ? null
             : 'значения нет в цитате со страницы';
+    }
+
+    /**
+     * The quotation says this value, in its own unit or in another notation of the same quantity: the value is written in the
+     * characteristic's unit, the excerpt in the page's words (decision of 2026-12-27) - «3200 MT/s» from «DDR4-3200»,
+     * «3400 MHz» from «3.4 GHz». A note after the value has to stand in the quotation as well.
+     */
+    public static function holds(string $value, string $excerpt): bool
+    {
+        $note = TextValue::note($value);
+
+        return self::quotes($value, $excerpt)
+            || (Measure::saidIn(TextValue::bare($value), $excerpt) && ($note === null || self::quotes($note, $excerpt)));
     }
 
     /**
@@ -352,8 +367,9 @@ class AddProductSpecifications implements Tool
         $model = $settings->modelFor('product_specification_reconciliation');
         $prompt = json_encode([
             'task' => 'This product is already in the catalog. Research only the facts the operator asked for, about this exact product '
-                .'(its codes below), and quote each from the page you read. Write name and value in English; keep numbers and units exactly as the page '
-                .'publishes them. Facts it already has are listed so you do not repeat them.',
+                .'(its codes below), and quote each from the page you read. Write name and value in English, the value as '
+                .'«How the value of a characteristic is written» says; the excerpt keeps the page\'s own words, numbers and units, '
+                .'and is the passage that states the value. Facts it already has are listed so you do not repeat them.',
             'original_operator_request' => $wanted,
             'selected_product' => ['title' => $product->title, 'brand' => $product->brand?->name, 'model' => $product->model,
                 'codes' => $codes, 'category' => $product->category?->name],
@@ -438,7 +454,7 @@ class AddProductSpecifications implements Tool
             'product_id' => $schema->integer()->required(),
             'wanted' => $schema->string()->max(1000)->required()->description('What to add, in the operator\'s words: "скорость чтения и записи".'),
             'facts_json' => $schema->string()->max(50000)->description('Optional JSON array of facts to write: [{"name":"Sequential read speed","value":"2200 MB/s","key":"sequential_read_speed","source_url":"https://…","source_excerpt":"…"}] '
-                .'or, for values the operator wrote, [{"name":"…","value":"…","from_operator":true}]. Name and value in English; numbers and units as given. Omit to search the web.'),
+                .'or, for values the operator wrote, [{"name":"…","value":"…","from_operator":true}]. Name and value in English; a characteristic with a unit is one number in that unit ("3200 MT/s"), the excerpt stays as published. Omit to search the web.'),
             'replace_existing' => $schema->boolean()->description('true only when the operator asked to correct a value the product already has; pass that characteristic\'s key in facts_json.'),
             'product_variant_id' => $schema->integer()->description('The configuration (variant) the operator named when the product has several, for example "для версии 1 ТБ": its id from the catalog tools. Omit for the product as a whole.'),
         ];

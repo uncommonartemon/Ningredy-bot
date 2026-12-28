@@ -6,6 +6,7 @@ use App\Ai\Agents\TelegramDraftEditAgent;
 use App\Ai\Tools\AddProductSpecifications;
 use App\Exceptions\ProductSearchCancelled;
 use App\Models\AiRun;
+use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Models\ProductDraft;
 use App\Models\TelegramUpdate;
@@ -252,8 +253,10 @@ class TelegramDraftEditor
             if ($field === 'specification') {
                 $name = trim((string) $change['name']);
                 throw_if($name === '', RuntimeException::class, 'Для характеристики нужно название.');
-                // The agent may write the unit in English; a number the operator did not say is not theirs.
-                throw_if($value !== null && ! AddProductSpecifications::numbersStandIn((string) $value, $change['evidence_quote']), RuntimeException::class,
+                // The agent may write the unit in English, or the same quantity in the characteristic's unit; a number the
+                // operator did not say is not theirs.
+                throw_if($value !== null && ! AddProductSpecifications::numbersStandIn((string) $value, $change['evidence_quote'])
+                    && ! AddProductSpecifications::holds((string) $value, $change['evidence_quote']), RuntimeException::class,
                     'Агент предложил значение, которого нет в вашем сообщении: '.mb_substr((string) $value, 0, 100));
                 $key = is_string($change['key'] ?? null) && preg_match('/^[a-z0-9_]{1,100}$/', $change['key']) === 1 ? $change['key'] : null;
                 $existing = null;
@@ -516,8 +519,7 @@ class TelegramDraftEditor
             $before = collect($draft->specifications ?? [])->keyBy('key');
             $after = collect($fields['specifications'])->keyBy('key');
             foreach ($before->keys()->merge($after->keys())->unique() as $key) {
-                if (($before->get($key)['value'] ?? null) !== ($after->get($key)['value'] ?? null)
-                    || ($before->get($key)['name'] ?? null) !== ($after->get($key)['name'] ?? null)) {
+                if (! AttributeValue::sameSpecification($before->get($key), $after->get($key))) {
                     $changedKeys[] = $key;
                 }
             }

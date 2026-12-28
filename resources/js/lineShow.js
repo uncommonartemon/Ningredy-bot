@@ -1,6 +1,6 @@
 // The show behind the start page below its first screen (decision of 2026-12-24): one scene of lines, drawn by the scroll.
-// A pen draws the laptop beside the first words; it comes apart beside the text that says how it is checked; its lines become
-// a machine under repair, a carton with a new one rising from it and a graphics card, one for each way into the catalog; they
+// A pen draws the laptop beside the first words; it comes apart beside the text that says how to buy; its lines become
+// a machine with a tag, a carton with a new one rising from it and a graphics card, one for each way into the catalog; they
 // loosen into a field of parts behind the brands, and fly together into the laptop again, which shuts under the last words.
 // One list of acts holds all of it: at any scroll either one figure stands or the lines are on their way between two.
 // Nothing here knows the page or a clock: the page measures its rooms and asks what is drawn.
@@ -8,7 +8,7 @@ import { OPEN, draft, figureOf, fitIn, sheetFor } from './lineFigures.js';
 import { matchLines } from './lineMorph.js';
 
 /** Which figure belongs to which way into the catalog. */
-const WAY_FIGURES = { restored: 'repair', new: 'carton', parts: 'card' };
+const WAY_FIGURES = { not_new: 'tagged', new: 'carton', parts: 'card' };
 
 /** What the machine does and how it is turned at each place of its two acts; `draw` is how far the pen has got, `glow` how lit its screen is. */
 const whole = { open: OPEN, explode: 0, spread: 0, flung: 0, draw: 1, glow: 1, boot: 1 };
@@ -30,7 +30,7 @@ const MACHINE = {
 const still = { draw: 1, glow: 0, boot: 1 };
 /** The other figures at the beginning and at the end of their acts. */
 const ACTS = {
-    repair: [{ ...still, work: 0, glow: 0.5, yaw: 0.55, pitch: 0.5 }, { ...still, work: 1, glow: 0.7, yaw: 0.28, pitch: 0.44 }],
+    tagged: [{ ...still, work: 0, glow: 0.5, yaw: 0.55, pitch: 0.5 }, { ...still, work: 1, glow: 0.7, yaw: 0.28, pitch: 0.44 }],
     carton: [{ ...still, flaps: 0, rise: 0, open: 0, yaw: -0.62, pitch: 0.42 }, { ...still, flaps: 1, rise: 1, open: 1, glow: 1, yaw: -0.36, pitch: 0.36 }],
     card: [{ ...still, turn: 0, pass: 0, yaw: 0.42, pitch: 0.86 }, { ...still, turn: 6, pass: 1, yaw: 0.06, pitch: 0.98 }],
     field: [{ ...still, pass: 0, yaw: -0.1, pitch: 0.06 }, { ...still, pass: 1, yaw: 0.1, pitch: 0.06 }],

@@ -64,10 +64,10 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__stats dd { margin: 2px 0 0; font: 800 30px/1.1 var(--poster); font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 
 
-/* What the shop is, lit word by word as the page moves. */
+/* How to buy, lit word by word as the page moves. */
 .manifesto { display: grid; min-height: 100svh; padding: 12vh 0; align-items: center; }
-.manifesto__word { display: inline-block; margin-right: .22em; }
-.manifesto p { max-width: 24ch; margin: 0; font: 800 clamp(40px, 6.6vw, 118px)/.98 var(--poster); text-transform: uppercase; letter-spacing: -.008em; text-wrap: balance; }
+.manifesto__word { display: inline-block; }
+.manifesto p { max-width: min(24ch, calc(48vw - var(--gutter))); margin: 0; font: 800 clamp(40px, 6.6vw, 118px)/.98 var(--poster); text-transform: uppercase; letter-spacing: -.008em; text-wrap: balance; }
 
 /* Three ways into the catalog, each word filling as it crosses the screen, each with its own
    lowest price and the catalog already filtered behind its link. */
@@ -103,7 +103,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .stage--foot { height: 120svh; }
 
 /* Brands: two lines running against each other, pushed by the scroll. */
-.brands { margin: 0 calc(-1 * var(--gutter)); padding: 22vh 0 24vh; overflow: hidden; }
+.brands { margin: 0 calc(-1 * var(--gutter)); padding: 22vh 0 24vh; overflow: clip; }
 .brands .home-label { padding: 0 var(--gutter); }
 .brands__row { display: flex; width: max-content; gap: clamp(28px, 4vw, 72px); padding-right: clamp(28px, 4vw, 72px); will-change: transform; }
 .brands__row a { font-size: clamp(56px, 9vw, 150px); line-height: 1; white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .5); transition: color .25s; }
@@ -194,6 +194,7 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__stats { justify-content: flex-start; }
     .hero__stats div:first-child { padding-left: 0; border-left: 0; }
     .manifesto { min-height: 0; padding: 14vh 0; }
+    .manifesto p { max-width: 24ch; }
     .way__word { font-size: 23vw; }
     .way__body { grid-template-columns: minmax(0, 1fr) auto; }
     .way__text { grid-column: 1 / -1; }
@@ -204,8 +205,10 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__copy p { font-size: 15px; }
     .hero__stats div { padding: 0 14px; }
     .hero__stats dd { font-size: 24px; }
-    /* The price and the button share a row: neither may lie on the other. */
-    .way__body { column-gap: 14px; }
+    /* The price and the button share a row while both fit it, else the button has the next one: neither may lie on the other. */
+    .way__body { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 14px; }
+    .way__text { flex-basis: 100%; }
+    .way__go { margin-left: auto; }
     .way__price span { font-size: 38px; }
     .way__link { gap: 8px; padding: 10px 15px; font-size: 15px; }
     /* On a phone the way to the catalog is a bar across the bottom. */

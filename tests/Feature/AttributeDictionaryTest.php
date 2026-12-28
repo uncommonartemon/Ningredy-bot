@@ -145,7 +145,7 @@ class AttributeDictionaryTest extends TestCase
 
         $vocabulary = app(AttributeDictionary::class)->vocabulary();
 
-        $this->assertStringContainsString('cooling_fan_count (Cooling fan count; also: fans)', $vocabulary);
+        $this->assertStringContainsString('cooling_fan_count (Cooling fan count; text; also: fans)', $vocabulary);
         // Characteristics without a single value yet are named too: research reuses their keys.
         $this->assertStringContainsString('refresh_rate (', $vocabulary);
     }

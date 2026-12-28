@@ -1,9 +1,9 @@
-@import 'tailwindcss';
+/* Classes are looked for in the storefront's own templates and scripts only. Left to itself Tailwind reads the whole project,
+   and every word of its code, tests and documents that looks like a class became a rule of the shop's stylesheet. */
+@import 'tailwindcss' source(none);
 @import './navigation-transitions.css';
 
-@source '../**/*.blade.php';
-@source '../**/*.js';
-@source '../**/*.vue';
+@source '../js/**/*.{js,vue}';
 
 :root {
     color-scheme: dark;
@@ -149,6 +149,8 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .filter-section:last-of-type { border-bottom: 0; }
 .filter-section__heading { margin: 0; font: inherit; }
 .filter-section__trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 54px; padding: 13px 18px; border: 0; background: none; font-size: 13px; font-weight: 700; text-align: left; }
+/* As wide as the panel, which cuts what stands out of it: its ring is drawn inside. */
+.filters-panel .filter-section__trigger:focus-visible { outline-offset: -3px; }
 .filter-section__trigger small { margin-left: 6px; color: var(--accent); font-size: 13px; }
 .filter-section__trigger svg { width: 17px; flex-shrink: 0; fill: none; stroke: var(--muted); stroke-width: 1.6; transition: transform .25s; }
 .filter-section--open > .filter-section__heading > .filter-section__trigger svg { transform: rotate(180deg); }

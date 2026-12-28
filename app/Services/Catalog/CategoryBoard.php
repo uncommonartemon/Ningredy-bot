@@ -69,6 +69,19 @@ final class CategoryBoard
     }
 
     /**
+     * The kinds with the most products, the largest first. A shelf with kinds on it is not one of them: beside them it
+     * would name the same goods twice.
+     *
+     * @return Collection<int, Category>
+     */
+    public function largest(int $limit): Collection
+    {
+        return $this->kinds($this->ways->withProducts(null))
+            ->filter(fn (array $entry): bool => $this->ways->withProducts($entry['category'])->isEmpty())
+            ->sortByDesc('count')->take($limit)->pluck('category')->values();
+    }
+
+    /**
      * The visible products under a category, the kinds under it included.
      *
      * @return list<int>

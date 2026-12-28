@@ -71,13 +71,13 @@ class CatalogFacetBuilder
         }
         $rows = $this->scopedAttributes($filters['category'] ?? '');
         $allowed = $rows->pluck('key')->flip();
-        $numbers = $rows->where('data_type', 'number')->pluck('default_unit', 'key');
-        // An address made before «Да», «Нет» and numbers were one row each still names «no (unbuffered)» or
-        // «16 gb ddr5»: it ticks «Нет» and «16 GB» (`FilterableAttributes::chosen()`).
+        $definitions = $rows->keyBy('key');
+        // An address made before «Да», «Нет», numbers and texts with a note were one row each still names «no (unbuffered)»,
+        // «16 gb ddr5» or «rdimm (registered)»: it ticks «Нет», «16 GB» and «RDIMM» (`FilterCell`).
         $filters['attributes'] = collect($filters['attributes'] ?? [])
             ->filter(fn ($values, $key) => $allowed->has($key) && is_array($values) && $values !== [])
             ->map(fn (array $values, int|string $key) => array_values(array_unique(array_map(fn (mixed $value): mixed => is_string($value)
-                ? FilterableAttributes::chosen($value, $numbers->has($key) ? 'number' : null, $numbers[$key] ?? null) : $value, $values))))
+                ? FilterCell::of($value, $definitions[$key]->data_type, $definitions[$key]->default_unit) : $value, $values))))
             ->all();
         // «Luna Grey» of an address made before the colours were plain ones ticks «Gray».
         if (! empty($filters['colors'])) {
@@ -209,23 +209,38 @@ class CatalogFacetBuilder
      * before, and a value translated into one language only (an older card) hid the other
      * language every later card of that value had.
      *
+     * A row is named without the note of a card (decision of 2026-12-27): first by the values written without one, then
+     * by a translation whose own note can be left out. One that put the note among its words («64bitový Windows 11
+     * Home») names no row.
+     *
      * @return array<string, array<string, array<string, string>>> key => normalized value => locale => text
      */
     private function valueTranslations(Collection $keys): array
     {
-        $translations = [];
+        $translations = $noted = [];
         DB::table('attribute_values')
             ->join('attribute_definitions', 'attribute_definitions.id', '=', 'attribute_values.attribute_definition_id')
             ->whereIn('attribute_definitions.key', $keys)->whereNotNull('attribute_values.translations')
             ->orderBy('attribute_values.id')
-            ->get(['attribute_definitions.key', 'attribute_values.normalized_value', 'attribute_values.translations'])
-            ->each(function (object $row) use (&$translations): void {
+            ->get(['attribute_definitions.key', 'attribute_definitions.data_type', 'attribute_values.normalized_value', 'attribute_values.value', 'attribute_values.translations'])
+            ->each(function (object $row) use (&$translations, &$noted): void {
+                $hasNote = FilterCell::note((string) $row->value, $row->data_type) !== null;
                 foreach ((array) json_decode((string) $row->translations, true) as $locale => $text) {
-                    if (is_string($text) && trim($text) !== '') {
+                    if (! is_string($text) || trim($text) === '') {
+                        continue;
+                    }
+                    if (! $hasNote) {
                         $translations[$row->key][(string) $row->normalized_value][$locale] ??= $text;
+                    } elseif (TextValue::note($text) !== null) {
+                        $noted[$row->key][(string) $row->normalized_value][$locale] ??= TextValue::bare($text);
                     }
                 }
             });
+        foreach ($noted as $key => $cells) {
+            foreach ($cells as $cell => $texts) {
+                $translations[$key][$cell] = [...$texts, ...($translations[$key][$cell] ?? [])];
+            }
+        }
 
         return $translations;
     }
@@ -335,14 +350,18 @@ class CatalogFacetBuilder
                 'attribute_definitions.default_unit', 'attribute_definitions.sort_order', 'attribute_definitions.attribute_group_id',
                 'carried.normalized_value')
             ->orderBy('attribute_definitions.sort_order')->orderBy('attribute_definitions.key')->get()
-            // An answer's row is named by its word and a number's by its cell, never by the first spelling found:
-            // «Yes; five RGB zones» would name «Да» after one card's note and read as a sentence to the rule of what is
-            // worth a filter, «16 GB DDR5 (2 × 8 GB)» would name every card's «16 GB».
+            // An answer's row is named by its word, a number's by its cell and a text's without its note, never by the first
+            // spelling found: «Yes; five RGB zones» would name «Да» after one card's note and read as a sentence to the rule
+            // of what is worth a filter, «16 GB DDR5 (2 × 8 GB)» would name every card's «16 GB».
             ->each(function (object $row): void {
                 if (($answer = YesNo::ofKey($row->normalized_value)) !== null) {
                     $row->option_label = YesNo::word($answer, CatalogLocales::CONTENT_SOURCE);
                 } elseif ($row->data_type === 'number' && $row->numeric_value !== null) {
                     $row->option_label = Measure::label((string) $row->normalized_value, CatalogLocales::CONTENT_SOURCE, $row->default_unit);
+                } else {
+                    // Its numbers as English writes them, «5000 mAh»: this is the English name of the row.
+                    $label = FilterCell::bare((string) $row->option_label, $row->data_type);
+                    $row->option_label = LocalNumbers::in($label, $label, CatalogLocales::CONTENT_SOURCE);
                 }
             });
         if ($category === '') {

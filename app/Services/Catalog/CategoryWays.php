@@ -44,7 +44,7 @@ final class CategoryWays
     {
         return Category::query()->where('is_active', true)
             ->with('translations:id,category_id,locale,name')
-            ->orderBy('sort_order')->orderBy('id')->get(['id', 'name', 'slug', 'parent_id', 'icon']);
+            ->orderBy('sort_order')->orderBy('id')->get(['id', 'name', 'slug', 'parent_id', 'icon', 'product_type_affinity']);
     }
 
     /** @return Collection<int, Category> */
@@ -167,6 +167,17 @@ final class CategoryWays
         }
 
         return array_values(array_filter($names, fn (string $name): bool => $name !== ''));
+    }
+
+    /**
+     * The same names as one key each, as `categoryIcon()` in resources/js/categoryIcons.js reads them: an address that was
+     * already taken ends with a number (`monitors-2`), and the kind is the same.
+     *
+     * @return list<string>
+     */
+    public function iconKeys(Category $category): array
+    {
+        return array_map(fn (string $name): string => (string) preg_replace(['/[\s_]+/', '/-\d+$/'], ['-', ''], mb_strtolower(trim($name))), $this->icons($category));
     }
 
     /** @return array{name: string, slug: string, translations: array<string, string>} */
