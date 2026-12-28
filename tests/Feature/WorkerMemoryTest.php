@@ -39,6 +39,21 @@ class WorkerMemoryTest extends TestCase
         $this->assertSame(PHP_INT_MAX, WorkerMemory::free());
     }
 
+    public function test_what_a_raise_would_give_is_known_without_raising(): void
+    {
+        // A limit above what the whole run of tests holds by now: PHP refuses to set one below it.
+        $limit = intdiv(memory_get_usage(true), 1024 * 1024) + 64;
+        $more = ($limit + 256).'M';
+        ini_set('memory_limit', $limit.'M');
+        $this->assertSame(($limit + 256) * 1024 * 1024, WorkerMemory::reachable($more));
+        $this->assertSame($limit.'M', ini_get('memory_limit'));
+
+        // More than was asked about is not counted: the answer is the same in a console without a limit.
+        ini_set('memory_limit', '-1');
+        $this->assertSame(($limit + 256) * 1024 * 1024, WorkerMemory::reachable($more));
+        $this->assertSame('-1', ini_get('memory_limit'));
+    }
+
     public function test_every_queued_job_runs_with_the_image_limit(): void
     {
         ini_set('memory_limit', '512M');

@@ -28,8 +28,22 @@ final class WorkerMemory
     {
         $wanted = self::bytes($to);
         if ($wanted !== PHP_INT_MAX && $wanted > self::limit()) {
-            ini_set('memory_limit', $to);
+            // Since PHP 8.5 a server may name a ceiling (max_memory_limit): the limit then stops there, with a warning.
+            @ini_set('memory_limit', $to);
         }
+    }
+
+    /** How much of this raise() would give here: a server may forbid raising the limit. The limit itself stays. */
+    public static function reachable(string $to): int
+    {
+        $before = (string) ini_get('memory_limit');
+        self::raise($to);
+        $reached = min(self::limit(), self::bytes($to));
+        if ((string) ini_get('memory_limit') !== $before) {
+            @ini_set('memory_limit', $before);
+        }
+
+        return $reached;
     }
 
     private static function bytes(string $raw): int

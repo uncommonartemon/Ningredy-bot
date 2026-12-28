@@ -54,7 +54,13 @@ class ProductImageEncoder
      */
     public function fitsInMemory(int $width, int $height): bool
     {
-        return WorkerMemory::free() >= $width * $height * 5 + (int) config('product-images.decode_memory_reserve', 64 * 1024 * 1024);
+        return $this->fitsWithin(WorkerMemory::free(), $width, $height);
+    }
+
+    /** The same, in an amount of memory given in bytes. */
+    public function fitsWithin(int $memory, int $width, int $height): bool
+    {
+        return $memory >= $width * $height * 5 + (int) config('product-images.decode_memory_reserve', 64 * 1024 * 1024);
     }
 
     /** @return array{bytes: string, width: int, height: int} */

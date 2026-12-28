@@ -11,6 +11,7 @@ use App\Services\Catalog\CustomerPricing;
 use App\Services\Catalog\ProductAttributeFilters;
 use App\Services\Catalog\Sales;
 use App\Services\Catalog\StockUnits;
+use App\Services\Photos\SmallPhotos;
 use App\Services\Playwright\BrowserRunner;
 use App\Services\Playwright\PlaywrightRunner;
 use App\Services\Products\BrowserProductImageTransferStore;
@@ -60,6 +61,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ProductAttributeFilters::class);
         // Every path that names a characteristic reads the dictionary; once per request, again after a change.
         $this->app->scoped(AttributeDictionary::class);
+        // A photo shown twice on a page is asked for its colour profile once.
+        $this->app->scoped(SmallPhotos::class);
         // A request whose Google search fell back to OpenAI's own search stays there for the whole job.
         $this->app->scoped(WebSearchTools::class);
     }
