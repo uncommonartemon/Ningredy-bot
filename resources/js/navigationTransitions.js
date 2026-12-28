@@ -12,6 +12,14 @@ const isStorefront = (url) => url.origin === window.location.origin
 // The request Inertia's infinite scroll sends for one more portion names how it joins the list.
 const addsPortion = (options) => Boolean(options.headers?.['X-Inertia-Infinite-Scroll-Merge-Intent']);
 let activeTransition;
+// The page a visit's transition has not put in yet.
+let swap = null;
+/** The promise of that page, or null when the page shown is the one Inertia holds. */
+export const pageBeingSwapped = () => swap;
+/** The drawer opens: a list still being drawn over the page is shown as it is at once. */
+export const endResultsTransition = () => {
+    if (activeTransition && document.documentElement.dataset.pageTransition === 'results') activeTransition.skipTransition();
+};
 // The photo of the product the visitor clicked: it flies into the product page's gallery
 // instead of fading out and back in. Only that one element carries the shared name.
 let clickedPhoto;
@@ -26,6 +34,12 @@ if (typeof document !== 'undefined') {
 }
 
 function styleTransition(transition, kind) {
+    // The browser draws a transition over everything on the page. Under the open drawer of filters the list changes without
+    // one, whenever the drawer was opened: the moment that counts is this one, when the answer is there.
+    if (kind === 'results' && document.querySelector('.filters-panel--open')) {
+        transition.skipTransition();
+        return;
+    }
     activeTransition = transition;
     document.documentElement.dataset.pageTransition = kind;
     const photo = kind === 'forward' && clickedPhoto && performance.now() - clickedPhoto.at < FRESH ? clickedPhoto.element : undefined;
@@ -59,7 +73,11 @@ export function navigationVisitOptions(href, options) {
     let kind = isHome(to) || (isCatalog(to) && !isHome(from)) ? 'back' : 'forward';
     // A change inside the catalog - filters, sorting, another category - moves the results only.
     if (isCatalog(from) && isCatalog(to)) kind = 'results';
-    return { viewTransition: (transition) => styleTransition(transition, kind) };
+    return { viewTransition: (transition) => {
+        const put = transition.updateCallbackDone.catch(() => {}).then(() => { if (swap === put) swap = null; });
+        swap = put;
+        styleTransition(transition, kind);
+    } };
 }
 
 // Capture before the explicit Back action; Inertia restores filters and scroll.
