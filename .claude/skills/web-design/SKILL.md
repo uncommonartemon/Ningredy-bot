@@ -228,8 +228,9 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   visitor's first sign, then belongs to the pointer, the finger or the focus. Mint marks only what is on: the tile, its price
   and the button on the stage. A link never changes where it leads: another kind brings links of its own. Only `transform`
   and `opacity` move there, and at rest nothing runs.
-- The stage is a light plate with cut corners, the one light surface of the screen, and keeps its size for any kind; with two
-  offers, one or none it has no hole. Its large photo is asked for by `LEAD_SIZES`: change its size and measure that again.
+- The stage takes the page's dark surface, one step lighter than its ground, with cut corners and a hairline (decision of
+  2026-12-28). Only the plate under each photo is light, and toned down (`--plate` of `.onstage`): product photos have a white
+  ground and are laid on it with multiply. The stage keeps its size for any kind; with two offers, one or none it has no hole. Its large photo is asked for by `LEAD_SIZES`: change its size and measure that again.
 - The kinds are drawn there as flat paper cut-outs (`resources/js/kindActors.js`): cut corners, four papers, no lines.
   Each acts itself out when the light is on it, starts from "no transform" and is over before the light walks on. A
   new kind joins in the same hand; until then it is a box.

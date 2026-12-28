@@ -3,8 +3,8 @@
 @font-face { font-family: 'Poster Stand-in'; font-weight: 1 1000; size-adjust: 60%; ascent-override: 150%; descent-override: 50%; line-gap-override: 0%;
     src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Liberation Sans Bold'); }
 
-/* The start page's own ground and faces, and its first screen (decisions of 2026-12-23 and 2026-12-27): a heading, a board
-   of everything the shop sells, and a light stage with three real products of the kind that is on. From the header's left
+/* The start page's own ground and faces, and its first screen (decisions of 2026-12-23, 2026-12-27 and 2026-12-28): a heading, a board
+   of everything the shop sells, and a stage with three real products of the kind that is on. From the header's left
    edge to its right one, exactly as high as the window leaves: nothing on it waits for a scroll. */
 .catalog-page.home-page {
     --bg: #0b0c10; --panel: #13141a; --panel-solid: #13141a; --panel-soft: #1b1c25; --line: #2a2c3b;
@@ -53,9 +53,10 @@
 /* The board: every kind is one size, and the whole catalog has what is left of the last row. */
 .board { grid-area: board; min-height: 0; border: 1px solid var(--line); }
 .board__tiles { display: grid; height: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(92px, 1fr); gap: 1px; background: var(--line); }
-/* The four papers of the drawings: light on the board, ink on the plate of the stage. */
+/* The four papers of the drawings: light on the board and on the stage, ink on the plate of a photo. */
 .board { --a: #f1f1ee; --b: #85879b; --c: #323548; --h: var(--bg); }
-.onstage { --a: var(--ink); --b: #85879b; --c: #c9cace; --h: var(--plate); }
+.onstage { --a: #f1f1ee; --b: #85879b; --c: #4a4d60; --h: var(--sheet); }
+.offer__photo { --a: var(--ink); --b: #74768a; --c: #aeb0b5; --h: var(--plate); }
 .kind { --span: var(--wide); position: relative; display: block; min-width: 0; grid-column: span var(--span); overflow: hidden; container-type: size; background: var(--bg); }
 .kind__name, .kind__facts { position: absolute; z-index: 1; left: var(--pad); }
 /* The longest name takes the tile's width up to the tab of the light; the others are as large as that one, the whole
@@ -85,20 +86,23 @@
 /* The focus has a line of its own inside the frame: a pointer may take the light away from the tile in focus. */
 .catalog-page .kind:focus-visible { outline: 2px solid var(--text); outline-offset: -7px; }
 
-/* The stage. Its corners are cut as those of the drawings are. */
+/* The stage takes the page's dark surface (decision of 2026-12-28): a white sheet outshines a dark page. Only the plate under
+   each photo is light, and toned down: product photos have a white ground and are multiplied onto it. The corners are cut as
+   those of the drawings are, and the hairline round the stage is the ground its sheet leaves uncovered. */
 .onstage {
-    --cut: 22px; --side: 24px; --hair: #c9cace;
-    position: relative; grid-area: stage; min-height: 0; max-height: calc(100svh - var(--header) + 60px); overflow: hidden; container: stage / size; color: var(--ink); background: var(--plate);
+    --sheet: #171820; --plate: #c6c9ca; --cut: 22px; --side: 24px; --hair: #2f3141;
+    position: relative; grid-area: stage; min-height: 0; max-height: calc(100svh - var(--header) + 60px); overflow: hidden; container: stage / size; color: var(--text); background: #3a3d4f;
     clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
 }
-.onstage__sheet { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 22px var(--side) 18px; background: var(--plate); }
+.onstage__sheet { position: absolute; inset: 1px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 21px calc(var(--side) - 1px) 17px; background: var(--sheet);
+    --in: calc(var(--cut) - .6px); clip-path: polygon(0 0, calc(100% - var(--in)) 0, 100% var(--in), 100% 100%, var(--in) 100%, 0 calc(100% - var(--in))); }
 .onstage__all { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-width: 0; padding-right: 10px; }
 /* The name is as large as what the button leaves it: the button's words are --said letters long. */
 .onstage__all strong { --beside: calc(80px + var(--said) * 8.2px); min-width: 0; overflow: hidden; padding-top: .1em; font: 800 clamp(26px, (100cqi - 2 * var(--side) - var(--beside)) / (var(--length) * .44), 60px)/.92 var(--poster); text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; word-spacing: .08em; }
-.onstage__all > span { display: flex; flex-shrink: 0; align-items: center; gap: 10px; height: 40px; padding: 0 14px; background: var(--accent); font-size: 15px; font-weight: 700; white-space: nowrap; }
+.onstage__all > span { display: flex; flex-shrink: 0; align-items: center; gap: 10px; height: 40px; padding: 0 14px; color: var(--ink); background: var(--accent); font-size: 15px; font-weight: 700; white-space: nowrap; }
 .onstage__all svg { width: 18px; height: 13px; fill: currentColor; transition: transform .12s cubic-bezier(.2, .7, .2, 1); }
 .onstage__all:hover svg { transform: translateX(3px); }
-.catalog-page :is(.onstage__all, .offer):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.catalog-page :is(.onstage__all, .offer):focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .onstage__actor { width: 60%; height: 60%; margin: auto; }
 .onstage__offers { display: grid; min-height: 0; grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr)); gap: 14px 0; margin: 0; padding: 0; list-style: none; }
 .onstage__offers > li { min-width: 0; min-height: 0; }
@@ -108,14 +112,14 @@
 .onstage__lead, .onstage__offers[data-count='2'] > li { grid-column: 1 / -1; }
 .onstage__offers[data-count='1'] { grid-template-rows: minmax(0, 1fr); }
 .offer { display: grid; height: 100%; min-height: 0; }
-.offer__photo { display: block; min-width: 0; min-height: 0; }
+.offer__photo { display: block; min-width: 0; min-height: 0; --corner: 8px; padding: 6px; background: var(--plate); clip-path: polygon(0 0, calc(100% - var(--corner)) 0, 100% var(--corner), 100% 100%, var(--corner) 100%, 0 calc(100% - var(--corner))); }
 .offer__photo img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
 .offer__text { display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; gap: 5px; min-width: 0; }
 .offer__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .offer:hover .offer__name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 /* The notes stand in a row, and one that finds no room goes under the others. Each has its dot before it, and the edge
    cuts off the dot of the first in every line. */
-.offer__notes { display: flex; flex-wrap: wrap; min-width: 0; margin-left: -1.1em; clip-path: inset(0 0 0 1.1em); color: #585b69; font-size: 13px; font-weight: 600; line-height: 1.3; }
+.offer__notes { display: flex; flex-wrap: wrap; min-width: 0; margin-left: -1.1em; clip-path: inset(0 0 0 1.1em); color: #aaaab9; font-size: 13px; font-weight: 600; line-height: 1.3; }
 .offer__notes > span { position: relative; min-width: 0; padding-left: 1.1em; }
 .offer__notes > span::before { content: '·'; position: absolute; left: 0; width: 1.1em; text-align: center; }
 /* A price itself never breaks (its spaces are hard ones); «from» may stand above it. */
@@ -126,6 +130,7 @@
 .onstage__offers > li:not(.onstage__lead) .offer__photo { height: 96px; align-self: center; }
 .onstage__offers > li:not(.onstage__lead) .offer__text { align-content: center; }
 .onstage__lead .offer { grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
+.onstage__lead .offer__photo { --corner: 16px; padding: 12px; }
 /* The notes beside the price where they fit there, else under it. */
 .onstage__lead .offer__text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
 .onstage__lead .offer__name { flex: 0 0 100%; font-size: 17px; }
@@ -212,9 +217,11 @@
     .onstage__all strong { --beside: calc(63px + var(--said) * 7.2px); font-size: clamp(14px, (100cqi - 2 * var(--side) - var(--beside)) / (var(--length) * .44), 34px); }
     .onstage__all > span { height: 34px; gap: 7px; padding: 0 9px; font-size: 13px; }
     .onstage__all svg { width: 14px; height: 10px; }
-    /* The words are never squeezed: where they take more lines, the photos of the two others give the room. */
+    /* The words are never squeezed: where they take more lines, the photos of the two others give the room. The plate of the
+       large one is never higher than it is wide. */
     .onstage__offers { grid-template: minmax(min-content, 1fr) minmax(0, auto) / repeat(2, minmax(0, 1fr)); gap: 8px 0; }
-    .onstage__lead .offer__photo { contain: size; }
+    .offer__photo { padding: 4px; }
+    .onstage__lead .offer__photo { --corner: 10px; contain: size; align-self: center; height: 100%; max-height: calc((100cqi - 2 * var(--side)) * .44); padding: 8px; }
     .onstage__offers > .onstage__lead, .onstage__offers[data-count='2'] > .onstage__lead { grid-area: 1 / 1 / 2 / -1; }
     .onstage__offers[data-count='2'] > li:not(.onstage__lead) { grid-area: 2 / 1 / 3 / -1; }
     .onstage__offers > li:not(.onstage__lead) { padding: 8px 0 0; border-top: 1px solid var(--hair); }
