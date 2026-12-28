@@ -108,7 +108,9 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .category-tile__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; hyphens: auto; }
 .category-tile__count { color: var(--muted); font: 500 13px/1 var(--display); font-variant-numeric: tabular-nums; }
 .category-tile--more { display: flex; align-items: center; justify-content: center; border-style: dashed; color: var(--accent); background: transparent; font-weight: 700; }
-.catalog-error { margin: 0 0 20px; padding: 12px 16px; border: 1px solid #9d654e; border-radius: 10px; color: #ffceb8; background: #332821; }
+/* The choice was made anywhere along the list, beside it in the rail: the notice stays in sight there. */
+.catalog-error { position: sticky; z-index: 20; top: calc(var(--header) + 12px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 20px; padding: 12px 16px; font-size: 14px; border: 1px solid #9d654e; border-radius: 10px; color: #ffceb8; background: #332821; }
+.catalog-error .catalog-error__again { width: auto; min-height: 40px; padding: 7px 14px; border: 1px solid #9d654e; border-radius: 8px; color: var(--text); background: var(--bg); font-size: 14px; font-weight: 700; }
 /* Above the products: the sorting as tabs, the count on the same line, the page size and the view. */
 .catalog-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .sort-tabs { display: flex; flex-wrap: wrap; gap: 0 22px; margin-right: auto; }
@@ -127,6 +129,9 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .catalog-layout { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); gap: var(--rail-gap); align-items: start; padding-top: 18px; }
 .catalog-filters-root { min-width: 0; }
 .filters-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+/* The keyboard stops clear of what sticks to the panel's edges, with room for its ring (`scroll-padding` where the panel
+   scrolls). The panel itself takes the focus only from a script, after a reset. */
+.filters-panel:focus { outline: none; }
 .filters-panel > header { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .filters-panel > header strong { flex: 1; font-size: 16px; }
 .filters-reset { border: 0; padding: 8px 0; color: var(--accent); background: none; font-size: 13px; }
@@ -137,7 +142,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
    saw the rail and an empty column. Its title and «reset» stay at its top. */
 @media (min-width: 901px) {
     .catalog-filters-root { position: sticky; top: calc(var(--header) + 12px); }
-    .filters-panel { max-height: calc(100svh - var(--header) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    .filters-panel { max-height: calc(100svh - var(--header) - 24px); overflow-y: auto; scroll-padding: 72px 0 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
     .filters-panel > header { position: sticky; z-index: 2; top: 0; background: var(--panel); }
 }
 /* What lies over what inside a section stays inside it: the heading and the foot of the filters stand over all that scrolls. */
@@ -195,8 +200,6 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .price-range--close .price-range__input--min { --thumb-shift: -12px; }
 .price-range--close .price-range__input--max { --thumb-shift: 12px; }
 .price-range--disabled .price-range__control { opacity: .4; }
-.price-range__input:disabled::-webkit-slider-thumb { pointer-events: none; cursor: not-allowed; }
-.price-range__input:disabled::-moz-range-thumb { pointer-events: none; cursor: not-allowed; }
 .price-range__single { position: absolute; top: 24px; left: calc(50% - 8px); width: 16px; height: 16px; border: 3px solid var(--panel); border-radius: 50%; background: var(--accent); }
 .price-range__scale { display: flex; justify-content: space-between; gap: 8px; margin-top: -9px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .price-range__scale--single { justify-content: center; }
@@ -207,10 +210,8 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .filter-apply { width: 100%; min-height: 36px; margin-top: 10px; border: 1px solid #416459; border-radius: 8px; color: var(--accent); background: #24342f; font-size: 13px; font-weight: 700; }
 .price-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .price-actions .filter-apply { flex: 1; width: auto; margin: 0; }
-.filter-apply:disabled { opacity: .45; cursor: not-allowed; }
-.price-fields input:disabled { opacity: .65; }
+.filter-apply[aria-disabled='true'] { opacity: .45; cursor: not-allowed; }
 .filter-price-clear { flex: 1; min-height: 36px; padding: 5px 0; border: 0; color: var(--muted); background: none; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.filter-price-clear:disabled { opacity: .45; cursor: not-allowed; }
 .products-stage { min-width: 0; }
 .products-stage__results { position: relative; }
 .products-stage:focus { outline: none; }
@@ -333,6 +334,7 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .empty-state > svg { width: 45px; margin-bottom: 22px; fill: none; stroke: var(--muted); stroke-width: 1.2; }
 .empty-state h2 { margin: 0 0 8px; font: 600 24px/1.3 var(--display); }
 .empty-state p { margin: 0 0 22px; color: var(--muted); }
+.empty-state__ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .empty-state button { min-height: 42px; padding: 9px 18px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); background: #253b33; font-weight: 700; }
 /* Under the list (decision of 2026-12-05): how much of what was found is on the page, as a number
    and a hairline that fills, and the button for the next portion once portions stop joining by
@@ -345,14 +347,18 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
 .catalog-more__line { width: min(100%, 260px); }
 .catalog-more__line::after, .catalog-bar__line::after { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(var(--share, 0)); transform-origin: 0 50%; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
 .catalog-more__button { min-width: min(100%, 240px); min-height: 48px; padding: 10px 26px; border: 1px solid var(--line-bright); border-radius: 10px; color: var(--text); background: var(--panel); font: 600 15px/1.2 var(--display); cursor: pointer; transition: border-color .2s, color .2s; }
-.catalog-more__button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.catalog-more__button:hover:not([aria-disabled='true']) { border-color: var(--accent); color: var(--accent); }
 .catalog-more__button:focus-visible { outline: 2px solid var(--line-bright); outline-offset: 3px; }
-.catalog-more__button:disabled { border-color: var(--line); color: var(--muted); cursor: progress; }
+.catalog-more__button[aria-disabled='true'] { border-color: var(--line); color: var(--muted); cursor: progress; }
 /* The bar at the foot of the window while the visitor moves down the list (CatalogBar.vue): the
    same number and hairline, and the two ways out of the list. It stays below the header and the
    filters' drawer. */
 .catalog-bar { position: fixed; z-index: 55; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); box-shadow: 0 14px 40px #00000073; opacity: 0; visibility: hidden; transform: translate(-50%, 18px); transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
 .catalog-bar--shown { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .26s ease, transform .42s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
+/* What the keyboard reaches stops above the bar. The window keeps the place: a margin of the link itself, as the product's
+   page has it, ends at its card, which cuts off what overflows it. Only for the list: beside it the rail of filters reaches
+   the window's foot, and the page would run away under every step of the keyboard down the rail. */
+html:has(.products-list :focus) { scroll-padding-bottom: 112px; }
 .catalog-bar__count { margin: 0 12px 0 0; color: var(--muted); font: 500 14px/1.2 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .catalog-bar__count strong { color: var(--text); font-weight: 600; }
 .catalog-bar__line { position: absolute; right: 16px; bottom: -1px; left: 16px; background: none; }
@@ -429,11 +435,13 @@ button, input, select, label { -webkit-tap-highlight-color: transparent; }
     .mobile-filter-button svg { width: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; }
     .mobile-filter-button.active { color: var(--accent); border-color: #466e61; }
     .filter-backdrop { position: fixed; z-index: 60; inset: 0; display: block; background: #000000b3; }
-    .filters-panel { position: fixed; z-index: 70; inset: 0 auto 0 0; width: min(90vw, 370px); overflow-y: auto; visibility: hidden; border-radius: 0 14px 14px 0; transform: translateX(-105%); transition: transform .2s, visibility .2s; overscroll-behavior: contain; }
+    .filters-panel { position: fixed; z-index: 70; inset: 0 auto 0 0; width: min(90vw, 370px); overflow-y: auto; scroll-padding: 72px 0 calc(68px + max(14px, env(safe-area-inset-bottom))); visibility: hidden; border-radius: 0 14px 14px 0; transform: translateX(-105%); transition: transform .2s, visibility .2s; overscroll-behavior: contain; }
     .filters-panel--open { visibility: visible; transform: none; }
     .filters-panel > header { position: sticky; z-index: 2; top: 0; background: var(--panel); }
     .filters-close { display: block; width: 36px; min-height: 36px; margin-left: 6px; padding: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: none; font-size: 25px; line-height: 1; }
     .filters-mobile-footer { position: sticky; z-index: 2; bottom: 0; display: block; padding: 14px 18px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+    .filters-mobile-footer .catalog-error { position: static; margin-bottom: 12px; }
+    .filters-panel:has(.catalog-error) { scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
     .filters-mobile-footer button { width: 100%; min-height: 44px; padding: 8px; border: 0; border-radius: 8px; color: #15281f; background: var(--accent); font-size: 13px; font-weight: 700; }
 }
 @media (max-width: 600px) {
