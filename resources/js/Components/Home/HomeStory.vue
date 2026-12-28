@@ -11,6 +11,7 @@ import DecodeText from '../DecodeText.vue';
 import StoreFooter from '../StoreFooter.vue';
 import { LIGHT } from '../../homeLight';
 import { useI18n } from '../../i18n';
+import { shiftIntoSight } from '../../keepInSight';
 import { showActs, stillFigures } from '../../lineShow';
 import { usePrice } from '../../price';
 import '../../../css/home.css';
@@ -350,9 +351,34 @@ onMounted(async () => {
         // They stand still while nobody sees them: a row that ran out of sight kept the whole page drawing itself, even
         // left alone at its top. Each starts deep in its loop, so a scroll back up never runs it to its beginning.
         const runs = rows.map((line, index) => gsap.fromTo(line, { xPercent: index % 2 ? -50 : 0 }, { xPercent: index % 2 ? 0 : -50, duration: 46, ease: 'none', repeat: -1, paused: true }).totalTime(46 * 100));
+        let seen = false;
+        let held = false;
+        const rest = (run, index) => run.paused(!seen || (held && index === 0));
+        // Only the first writing of the names in the first row takes the focus, and the run has mostly carried it off. While
+        // a link there has the keyboard's focus the row stands, moved so that the link is in the window.
+        const holdRow = (event) => {
+            if (!event.target.matches(':focus-visible')) return;
+            held = true;
+            runs.forEach(rest);
+            const { left, right } = event.target.getBoundingClientRect();
+            const shift = shiftIntoSight(left, right, 24, document.documentElement.clientWidth - 24);
+            gsap.to(rows[0], { x: gsap.getProperty(rows[0], 'x') + shift, duration: 0.25, ease: 'power2.out', overwrite: 'auto' });
+        };
+        // The row runs on from where it was moved to: both halves of the loop look the same, so nothing jumps.
+        const releaseRow = (event) => {
+            if (!held || rows[0].contains(event.relatedTarget)) return;
+            held = false;
+            gsap.killTweensOf(rows[0], 'x');
+            const gone = gsap.getProperty(rows[0], 'xPercent') / 50 + gsap.getProperty(rows[0], 'x') / (rows[0].offsetWidth / 2);
+            gsap.set(rows[0], { x: 0 });
+            runs[0].totalTime(46 * (100 + gsap.utils.wrap(0, 1, -gone)));
+            runs.forEach(rest);
+        };
         if (runs.length) {
+            rows[0].addEventListener('focusin', holdRow);
+            rows[0].addEventListener('focusout', releaseRow);
             ScrollTrigger.create({ trigger: '.brands', start: 'top bottom', end: 'bottom top',
-                onToggle: (self) => runs.forEach((run) => run.paused(!self.isActive)),
+                onToggle: (self) => { seen = self.isActive; runs.forEach(rest); },
                 onUpdate: (self) => {
                     const speed = gsap.utils.clamp(-7, 7, self.getVelocity() / 240);
                     const pace = (Math.abs(speed) < 1 ? 1 : Math.abs(speed)) * (self.direction < 0 ? -1 : 1);
@@ -381,6 +407,8 @@ onMounted(async () => {
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
+            rows[0]?.removeEventListener('focusin', holdRow);
+            rows[0]?.removeEventListener('focusout', releaseRow);
             ScrollTrigger.removeEventListener('refresh', measure);
             ScrollTrigger.removeEventListener('scrollEnd', settle);
             if (glide) {

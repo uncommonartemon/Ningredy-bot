@@ -103,7 +103,7 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .stage--foot { height: 120svh; }
 
 /* Brands: two lines running against each other, pushed by the scroll. */
-.brands { margin: 0 calc(-1 * var(--gutter)); padding: 22vh 0 24vh; overflow: hidden; }
+.brands { margin: 0 calc(-1 * var(--gutter)); padding: 22vh 0 24vh; overflow: clip; }
 .brands .home-label { padding: 0 var(--gutter); }
 .brands__row { display: flex; width: max-content; gap: clamp(28px, 4vw, 72px); padding-right: clamp(28px, 4vw, 72px); will-change: transform; }
 .brands__row a { font-size: clamp(56px, 9vw, 150px); line-height: 1; white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .5); transition: color .25s; }

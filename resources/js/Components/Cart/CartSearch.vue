@@ -20,7 +20,7 @@ const emit = defineEmits(['added']);
 const { t, translatedText, variantText } = useI18n();
 const { formatPrice } = usePrice();
 const { sheetOf } = useCart();
-const { query, items, open, busy, active, showList, move, close } = useSearchLauncher({ offers: 1 });
+const { query, items, open, busy, active, showList, field, list, move, point, close, escape } = useSearchLauncher({ offers: 1 });
 const notes = ref({});
 const adding = ref(null);
 
@@ -56,21 +56,21 @@ const enter = () => {
 </script>
 
 <template>
-    <form class="cart-search" role="search" @submit.prevent="enter" @focusout="(event) => !event.currentTarget.contains(event.relatedTarget) && close()">
+    <form class="cart-search" role="search" @submit.prevent="enter" @keydown.esc="escape" @focusout="(event) => !event.currentTarget.contains(event.relatedTarget) && close()">
         <label class="cart-search__field">
             <span class="sr-only">{{ t('cart.search') }}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
-            <input v-model="query" type="search" autocomplete="off" spellcheck="false" maxlength="120" enterkeyhint="done"
+            <input ref="field" v-model="query" type="search" autocomplete="off" spellcheck="false" maxlength="120" enterkeyhint="done"
                 :placeholder="t('cart.search')" role="combobox" aria-autocomplete="list" aria-controls="cart-search-results"
                 :aria-expanded="showList" :aria-activedescendant="active >= 0 ? `cart-search-${active}` : undefined"
-                @focus="open = true" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.esc="close" />
+                @focus="open = true" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" />
         </label>
-        <div v-show="showList" id="cart-search-results" class="cart-search__results" role="listbox" :aria-label="t('cart.search')" :aria-busy="busy">
+        <div v-show="showList" id="cart-search-results" ref="list" class="cart-search__results" role="listbox" :aria-label="t('cart.search')" :aria-busy="busy">
             <p v-if="busy && !items.length" class="cart-search__note" role="status">{{ t('header.searching') }}</p>
             <p v-else-if="!items.length" class="cart-search__note" role="status">{{ t('header.searchNone') }}</p>
             <div v-for="(item, index) in items" :id="`cart-search-${index}`" :key="item.variant_id" role="option" :aria-selected="index === active"
                 :class="['cart-search__item', { active: index === active, 'cart-search__item--in': inCart[item.variant_id] }]"
-                @mouseenter="active = index" @mousedown.prevent @click="add(item)">
+                @mousemove="point($event, index)" @mousedown.prevent @click="add(item)">
                 <span class="cart-search__thumb">
                     <CartPhoto :item="item" />
                 </span>
