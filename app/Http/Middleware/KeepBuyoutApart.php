@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Buyout\BuyoutKindPages;
 use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutPage;
 use App\Services\Buyout\BuyoutSite;
@@ -57,8 +58,9 @@ class KeepBuyoutApart
     }
 
     /**
-     * The one spelling of an address asked for with a slash at its end or through /index.php, or null when it is asked for
-     * plainly, leads nowhere, or carries a key: such an address is answered as it is and never repeated in a header.
+     * The one spelling of an address asked for with a slash at its end, through /index.php or by the address a form is sent
+     * to, or null when it is asked for plainly, leads nowhere, or carries a key: such an address is answered as it is and never
+     * repeated in a header. A sent form is never led on: a redirect would lose it.
      */
     private function plainAddress(Request $request): ?string
     {
@@ -67,6 +69,10 @@ class KeepBuyoutApart
         }
         [$asked, $query] = [...explode('?', $request->getRequestUri(), 2), null];
         $plain = '/'.trim((string) preg_replace('~^/+index\.php(?=/|$)~', '', $asked), '/');
+        $page = $plain === '/' ? BuyoutKindPages::plainOf($request) : null;
+        if ($page !== null) {
+            return BuyoutSite::base($request).$page;
+        }
         if ($plain === $asked) {
             return null;
         }

@@ -47,7 +47,7 @@ return [
         'steps' => [
             'describe' => [
                 'title' => 'Popíšete, co máte',
-                'text' => 'Vyplníte formulář dole na stránce a přidáte pár fotek, pokud je máte po ruce.',
+                'text' => 'Vyplníte formulář na této stránce a přidáte pár fotek, pokud je máte po ruce.',
             ],
             'offer' => [
                 'title' => 'Nabídku posoudíme',
@@ -374,7 +374,7 @@ return [
     ],
     'pages' => [
         'notebooks' => [
-            'title' => 'Výkup notebooků z celého Česka, i s vadou',
+            'title' => 'Výkup notebooků z celého Česka, funkčních i s vadou',
             'h1' => 'Výkup notebooků',
             'description' => 'Nabídněte nám použitý notebook, funkční, poškozený nebo na díly. Napište model a stav, člověk navrhne cenu. Pošlete ho poštou odkudkoli z Česka.',
             'more' => 'Víc o výkupu notebooků',
@@ -435,7 +435,7 @@ return [
         'monitors' => [
             'title' => 'Výkup monitorů z celého Česka',
             'h1' => 'Výkup monitorů',
-            'description' => 'Nabídněte nám použitý monitor, jeden kus i vybavení kanceláře. Napište model, úhlopříčku a stav obrazu, člověk navrhne cenu. Pošlete ho poštou.',
+            'description' => 'Nabídněte nám použité monitory, jeden kus i všechny z kanceláře. Napište model, úhlopříčku a stav obrazu, člověk navrhne cenu. Pošlete je poštou.',
             'more' => 'Víc o výkupu monitorů',
             'lead' => 'Přešli jste na větší monitor, nebo měníte vybavení kanceláře? Nabídněte nám jeden kus i všechny najednou. Napište model a jaký je obraz, cenu navrhne člověk.',
             'offer' => [
@@ -467,7 +467,7 @@ return [
         'computers' => [
             'title' => 'Výkup počítačů a herních PC z celého Česka',
             'h1' => 'Výkup počítačů',
-            'description' => 'Nabídněte nám stolní počítač, herní sestavu nebo firemní PC, i nefunkční. Vypište komponenty, člověk navrhne cenu. Pošlete je poštou z celého Česka.',
+            'description' => 'Nabídněte nám stolní počítač, herní sestavu nebo firemní PC, i nefunkční. Vypište komponenty, člověk navrhne cenu. Počítač pošlete poštou odkudkoli z Česka.',
             'more' => 'Víc o výkupu počítačů',
             'lead' => 'Nabídněte nám kancelářský počítač, herní sestavu i počítače z celé firmy. Nejvíc nám pomůže seznam toho, co je uvnitř. Podle něj a podle fotek navrhne člověk cenu.',
             'offer' => [
@@ -499,7 +499,7 @@ return [
         'phones' => [
             'title' => 'Výkup mobilů a telefonů, funkčních i s vadou',
             'h1' => 'Výkup mobilních telefonů',
-            'description' => 'Nabídněte nám starší mobil, iPhone nebo Android, i s prasklým displejem. Napište model a stav, člověk navrhne cenu. Pošlete ho poštou z celého Česka.',
+            'description' => 'Nabídněte nám starší mobil, iPhone nebo Android, i s prasklým displejem. Napište model a stav, člověk navrhne cenu. Pošlete ho poštou odkudkoli z Česka.',
             'more' => 'Víc o výkupu telefonů',
             'lead' => 'Nabídněte nám telefon s Androidem nebo iPhone, i s prasklým displejem. Napište model, velikost úložiště a co na něm nefunguje. Cenu navrhne člověk.',
             'offer' => [
@@ -532,7 +532,7 @@ return [
         'tablets' => [
             'title' => 'Výkup tabletů a iPadů z celého Česka',
             'h1' => 'Výkup tabletů a iPadů',
-            'description' => 'Nabídněte nám iPad nebo tablet s Androidem či Windows, i s vadou. Napište model a úložiště, člověk navrhne cenu. Pošlete ho poštou z celého Česka.',
+            'description' => 'Nabídněte nám iPad nebo tablet s Androidem či Windows, i s vadou. Napište model a úložiště, člověk navrhne cenu. Pošlete ho poštou odkudkoli z Česka.',
             'more' => 'Víc o výkupu tabletů',
             'lead' => 'Nabídněte nám iPad nebo tablet s Androidem či Windows. Napište, která je to generace, jak velké má úložiště a jestli umí mobilní data. Cenu navrhne člověk.',
             'offer' => [
@@ -543,7 +543,7 @@ return [
                 'Školní a firemní tablety, víc kusů najednou.',
             ],
             'tell' => [
-                ['title' => 'Generace iPadu', 'text' => 'V Nastavení > Obecné > Informace klepněte na číslo modelu, až začíná písmenem A. Několik generací vypadá skoro stejně a tohle číslo je rozliší. Bývá i na zadní straně.'],
+                ['title' => 'Generace iPadu', 'text' => 'V Nastavení > Obecné > Informace klepněte na číslo modelu. Ukáže se jiné, které začíná písmenem A. Několik generací vypadá skoro stejně a tohle číslo je rozliší. Bývá i na zadní straně.'],
                 ['title' => 'Android a Windows', 'text' => 'Android ukáže model v Nastavení > Informace o tabletu. U tabletu s Windows opište štítek zezadu nebo spusťte msinfo32.'],
                 ['title' => 'Jen Wi-Fi, nebo i mobilní data', 'text' => 'Verze na SIM kartu má na hraně malý šuplík a v nastavení položku pro mobilní data. Napište, kterou verzi máte.'],
                 ['title' => 'Sklo, rohy a rám', 'text' => 'Položte tablet na rovný stůl. Když se kolébá, bude nejspíš ohnutý. Prohlédněte i rohy, tam sklo po pádu praská nejčastěji.'],

@@ -11,6 +11,8 @@ use DOMXPath;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
@@ -129,6 +131,78 @@ class BuyoutKindPagesTest extends TestCase
         $this->assertSame('1', $page->query('//input[@id="quantity"]/@value')->item(0)->nodeValue);
     }
 
+    /**
+     * After a refusal the browser stands at the address of the form, which is no page's own. A form sent from there that is
+     * too large has neither a field nor a Referer to tell where it began: only the address it was sent to does.
+     */
+    public function test_a_form_too_large_after_a_refusal_still_comes_back_on_its_page_in_its_language(): void
+    {
+        foreach (BuyoutSite::LANGUAGES as $lang) {
+            foreach ([null, ...BuyoutKindPages::keys()] as $key) {
+                $sentTo = fn (DOMXPath $page): string => self::HOST.strtok($page->query('//form[@data-state="form"]/@action')->item(0)->nodeValue, '#');
+                $first = $sentTo($this->page(self::HOST.BuyoutKindPages::path($lang, $key)));
+                // One visitor may send only a few forms a minute.
+                Cache::flush();
+                $refused = $this->read($this->post($first, ['lang' => $lang, 'page' => $key, 'started' => BuyoutStamp::make()])->assertStatus(422)->getContent());
+                $again = $sentTo($refused);
+                $this->assertSame($first, $again);
+
+                foreach ([$again, self::HOST.'/', null] as $from) {
+                    $much = array_filter(['CONTENT_LENGTH' => 1 << 40, 'HTTP_REFERER' => $from]);
+                    $page = $this->read($this->call('POST', $again, server: $much)->assertStatus(422)->assertSee(trans('buyout.errors.photos_heavy', [], $lang))->getContent());
+                    $this->assertSame($lang, $page->query('/html/@lang')->item(0)->nodeValue);
+                    $this->assertSame(trans($key === null ? 'buyout.hero.title' : "buyout.pages.{$key}.h1", [], $lang), $page->query('//h1')->item(0)->textContent);
+                    $this->assertSame($key === null ? [] : [BuyoutKindPages::kind($key)], $this->chosen($page));
+                    $this->assertSame($again, $sentTo($page));
+                }
+                $this->call('POST', $again, server: ['CONTENT_LENGTH' => 1 << 40, 'HTTP_ACCEPT' => 'application/json'])->assertStatus(422)
+                    ->assertExactJson(['errors' => ['photos' => [trans('buyout.errors.photos_heavy', [], $lang)]]]);
+            }
+        }
+    }
+
+    public function test_the_address_of_the_form_says_nothing_against_the_form_itself(): void
+    {
+        $address = self::HOST.'/?lang=uk&page=monitors';
+        $form = ['lang' => 'en', 'page' => 'phones', 'kind' => 'phone', 'model' => 'Nokia 3310', 'condition' => 'works', 'handover' => 'post', 'name' => 'Eva', 'email' => 'eva@example.com', 'started' => BuyoutStamp::make()];
+        $this->travel(10)->seconds();
+
+        $heading = fn (array $sent): string => $this->read($this->post($address, $sent)->assertStatus(422)->getContent())->query('//h1')->item(0)->textContent;
+        $this->assertSame(trans('buyout.pages.phones.h1', [], 'en'), $heading([...$form, 'model' => '']));
+        // A form of the start page names no page, and that is an answer too.
+        $this->assertSame(trans('buyout.hero.title', [], 'en'), $heading([...array_diff_key($form, ['page' => 0]), 'model' => '']));
+        $this->assertSame(trans('buyout.hero.title', [], 'cs'), $heading(['model' => 'Nokia 3310']));
+
+        $this->post($address, $form)->assertStatus(303);
+        $this->assertSame(['en', 'phone'], [BuyoutRequest::query()->sole()->lang, BuyoutRequest::query()->sole()->kind]);
+    }
+
+    /** Whoever opens the address a refused form left in the browser gets the page, at the page's own address. */
+    public function test_the_address_of_the_form_is_no_second_address_of_a_page(): void
+    {
+        foreach (['/?lang=uk&page=monitors' => '/uk/vykup-monitoriv', '/?lang=cs&page=phones' => '/vykup-mobilu', '/?lang=en' => '/en', '/?lang=cs' => '/', '/?page=tablets' => '/vykup-tabletu',
+            '/?lang=xx&page=nothing' => '/', '/?a=1&lang=uk&b=%20x' => '/uk?a=1&b=%20x', '/index.php?lang=uk&page=monitors' => '/uk/vykup-monitoriv'] as $asked => $plain) {
+            foreach (['GET', 'HEAD'] as $method) {
+                $answer = $this->visit(self::HOST.$asked, $method);
+                $this->assertSame([301, self::HOST.$plain], [$answer->getStatusCode(), $answer->headers->get('Location')], $method.' '.$asked);
+            }
+            $this->assertSame(200, $this->visit(self::HOST.$plain)->getStatusCode(), $plain);
+        }
+        // A form sent there is taken as it is: led on, it would arrive empty.
+        $this->assertSame(422, $this->visit(self::HOST.'/?lang=uk&page=monitors', 'POST')->getStatusCode());
+        foreach ([null, ...BuyoutKindPages::keys()] as $key) {
+            // Only the form names it, and no link does.
+            $this->assertSame(0, $this->page(self::HOST.BuyoutKindPages::path('uk', $key))->query('//@href[contains(., "lang=")]')->length);
+        }
+        $this->assertStringNotContainsString('?lang=', $this->get(self::HOST.'/sitemap.xml')->getContent());
+
+        // The form's address is made anew: nothing of the address asked for goes on into it.
+        Cache::flush();
+        $page = $this->read((string) $this->visit(self::HOST.'/?lang=uk&page=monitors&key=0123456789abcdef', 'POST')->getContent());
+        $this->assertSame('/?lang=uk&page=monitors#formular', $page->query('//form/@action')->item(0)->nodeValue);
+        $this->assertStringNotContainsString('0123456789abcdef', $page->document->saveHTML());
+    }
+
     public function test_the_page_a_form_came_from_is_not_kept_with_the_request(): void
     {
         $form = ['lang' => 'cs', 'page' => 'phones', 'kind' => 'phone', 'model' => 'Nokia 3310', 'condition' => 'works', 'handover' => 'post', 'name' => 'Eva', 'email' => 'eva@example.com', 'started' => BuyoutStamp::make()];
@@ -213,6 +287,14 @@ class BuyoutKindPagesTest extends TestCase
             }
             $this->assertSame(trans('buyout.how.steps.describe.text', [], $lang),
                 trim($page->query('//ol[contains(@class, "after-steps")]/li[1]/ul/li')->item(0)->textContent));
+        }
+    }
+
+    /** On the start page the form stands under the steps, on the page of a kind above them: a direction is true on one of them. */
+    public function test_no_step_says_where_on_the_page_the_form_stands(): void
+    {
+        foreach (['cs' => '/\b(dole|níže|nahoře|výše)\b/u', 'uk' => '/\b(внизу|нижче|вгорі|вище)\b/u', 'en' => '/\b(below|above|further (down|up))\b/u'] as $lang => $direction) {
+            $this->assertSame([], preg_grep($direction, Arr::flatten(trans('buyout.how.steps', [], $lang))), $lang);
         }
     }
 

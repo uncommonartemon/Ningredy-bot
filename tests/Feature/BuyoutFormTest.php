@@ -93,7 +93,7 @@ class BuyoutFormTest extends TestCase
             ->assertSee(trans('buyout.errors.model', [], 'cs'))->assertSee(trans('buyout.errors.price', [], 'cs'))->assertSee(trans('buyout.errors.contact', [], 'cs'))
             ->assertSee(trans('buyout.form.errors_title', [], 'cs'))
             ->assertSee('Prasklý &lt;b&gt;displej&lt;/b&gt;', false)->assertSee('value="dva tisíce"', false)
-            ->assertSee(trans('buyout.form.photos_again', [], 'cs'))->assertSee('action="/#formular"', false)->getContent();
+            ->assertSee(trans('buyout.form.photos_again', [], 'cs'))->assertSee('action="/?lang=cs#formular"', false)->getContent();
 
         $this->assertMatchesRegularExpression('/value="notebook" required\s+checked/', $page);
         // Without scripts the marks are the server's: on the fields that are wrong and on no other.

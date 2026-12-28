@@ -41,7 +41,7 @@ return [
         'steps' => [
             'describe' => [
                 'title' => 'You describe what you have',
-                'text' => 'Fill in the form further down this page and add a few photos if you have any.',
+                'text' => 'Fill in the form on this page and add a few photos if you have any.',
             ],
             'offer' => [
                 'title' => 'We look it over',
@@ -367,7 +367,7 @@ return [
     ],
     'pages' => [
         'notebooks' => [
-            'title' => 'Sell your laptop in Czechia, faulty ones too',
+            'title' => 'Sell your laptop in Czechia, working or faulty',
             'h1' => 'Sell your laptop',
             'description' => 'Sell us your used laptop: working, damaged or for parts. Tell us the model and condition, and a person names the price. Post it from anywhere in Czechia.',
             'more' => 'More on selling laptops',
@@ -428,7 +428,7 @@ return [
         'monitors' => [
             'title' => 'Sell your monitor in Czechia',
             'h1' => 'Sell your monitor',
-            'description' => 'Sell us your used monitor, one or a whole office of them. Tell us the model, size and state of the picture, and a person names the price.',
+            'description' => 'Sell us your used monitors, one or a whole office of them. Tell us the model, size and state of the picture, and a person names the price.',
             'more' => 'More on selling monitors',
             'lead' => 'Have you moved to a bigger monitor, or are you refitting an office? Offer us one monitor or all of them at once. Tell us the model and what the picture is like, and a person names the price.',
             'offer' => [
@@ -460,7 +460,7 @@ return [
         'computers' => [
             'title' => 'Sell your desktop or gaming PC in Czechia',
             'h1' => 'Sell your desktop PC',
-            'description' => 'Sell us a desktop, a gaming PC or office machines, even ones that do not work. List the parts, and a person names the price. Send them by post.',
+            'description' => 'Sell us your desktop, gaming PC or office computers, working or faulty. List the parts, and a person names the price. Post from anywhere in Czechia.',
             'more' => 'More on selling desktop PCs',
             'lead' => 'Offer us an office computer, a gaming PC or the computers of a whole company. A list of what is inside helps us most. A person names the price from that list and your photos.',
             'offer' => [

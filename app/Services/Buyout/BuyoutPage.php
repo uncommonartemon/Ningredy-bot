@@ -271,10 +271,13 @@ final class BuyoutPage
         return $lang === 'cs' ? '/' : '/'.$lang;
     }
 
-    /** The language a request asks in: the form's own, else the address, else the page it came from. */
+    /**
+     * The language a request asks in: the form's own, else the address, else the page it came from. The query is asked only
+     * when no field came: a form that was too large has nothing else left (BuyoutKindPages::sendTo).
+     */
     public static function languageOf(Request $request): string
     {
-        $said = [$request->input('lang'), $request->segment(1), explode('/', ltrim((string) parse_url((string) $request->headers->get('referer'), PHP_URL_PATH), '/'))[0]];
+        $said = [$request->request->count() > 0 ? $request->post('lang') : $request->query('lang'), $request->segment(1), explode('/', ltrim((string) parse_url((string) $request->headers->get('referer'), PHP_URL_PATH), '/'))[0]];
         foreach ($said as $lang) {
             if (in_array($lang, BuyoutSite::LANGUAGES, true)) {
                 return $lang;
