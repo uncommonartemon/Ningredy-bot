@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import CartPhoto from './CartPhoto.vue';
-import { addToCart, useCart } from '../../cart';
+import { addToCart, piecesIn, useCart } from '../../cart';
 import { useI18n } from '../../i18n';
 import '../../../css/cart.css';
 import { usePrice } from '../../price';
@@ -24,7 +24,7 @@ const { query, items, open, busy, active, showList, move, close } = useSearchLau
 const notes = ref({});
 const adding = ref(null);
 
-const inCart = computed(() => Object.fromEntries((sheetOf(props.code)?.lines ?? []).map((line) => [line.variant_id, line.quantity])));
+const inCart = computed(() => piecesIn(sheetOf(props.code)));
 const titleOf = (item) => translatedText(item.translations, 'title') || item.title;
 const wordsOf = (item) => [
     item.condition ? t(`condition.${item.condition}`, item.condition) : null,

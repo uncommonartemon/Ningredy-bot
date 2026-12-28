@@ -191,6 +191,23 @@ layout('the cart stands on the edges of the header and the footer, with goods in
     }
 });
 
+layout('a removed line with a long name keeps the cart inside the window, and «undo» and the other lines in reach', ['app', 'header', 'cart'], async (show, box, page) => {
+    const name = 'Модуль пам’яті Patriot Viper Elite 5 Ultra RGB 64 GB DDR5-6400 (комплект 2 × 32 GB) з радіатором, новий';
+    for (const width of [320, 360, 390, 600, 768, 1024, 1440, 1920]) {
+        await show(width, `<main class="catalog-page cart-page"><div class="cart-page__body"><div class="cart-page__layout"><section class="cart-page__main"><ol class="cart-lines">
+            <li class="cart-line cart-line--removed"><div class="cart-line__info"><p class="cart-line__removed"><b>Прибрано</b> · ${name}</p><p class="cart-line__note">Уже не продається</p></div><button class="cart-line__undo">Повернути</button></li>
+            <li class="cart-line"><a class="cart-line__photo"></a><div class="cart-line__info"><h3 class="cart-line__title"><a>${name}</a></h3></div><div class="cart-line__price"><span>152 999 CZK</span></div>
+                <div class="cart-line__quantity"><button></button><output>1</output><button></button></div><strong class="cart-line__sum">152 999 CZK</strong><button class="cart-line__remove"></button></li>
+            </ol></section><aside class="cart-page__side"><div class="cart-side"></div></aside></div></div></main>`);
+        const [list, undo, remove, sum, note] = [await box('.cart-lines'), await box('.cart-line__undo'), await box('.cart-line__remove'), await box('.cart-line__sum'), await box('.cart-line__note')];
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${width}: the page is wider than the window`);
+        assert.equal(undo.right, list.right, `${width}: «undo» ends at ${undo.right}, the list at ${list.right}`);
+        // On a phone the remove button's own edge reaches a little over the list, as its cross stands on the edge.
+        assert.ok(remove.right <= Math.min(width, list.right + 8) && sum.right <= list.right, `${width}: the next line's button ends at ${remove.right}, its sum at ${sum.right}`);
+        assert.ok(note.textRight <= undo.left, `${width}: the reason runs under «undo»`);
+    }
+});
+
 layout('the first block of the cart\'s side has no line and no gap above it', ['app', 'header', 'cart'], async (show, box) => {
     // A cart with nothing in it has no totals: the block with its link is then the first one, and a dividing line above
     // it would divide it from nothing.

@@ -94,6 +94,7 @@ const messages = {
             other: 'A cart opened by a link. The shop\'s buttons now fill your other cart ({n} pcs).', use: 'Use this one',
             takeAll: 'Add everything to mine', others: 'Your other carts', current: 'Current', fresh: 'New cart',
             full: 'A cart holds at most {n} different items.', failed: 'Could not save. Try again.',
+            loading: 'Loading the cart…', notLoaded: 'Could not load the cart.', again: 'Try again',
         },
         attributes: {
             cpu: 'Processor', gpu: 'Graphics card', ram: 'Memory', storage: 'Storage',
@@ -227,6 +228,7 @@ const messages = {
             other: 'Košík otevřený z odkazu. Zboží z obchodu teď přidáváte do jiného košíku ({n} ks).', use: 'Přidávat sem',
             takeAll: 'Přidat vše do mého košíku', others: 'Vaše další košíky', current: 'Aktuální', fresh: 'Nový košík',
             full: 'V košíku může být nejvýše {n} různých položek.', failed: 'Nepodařilo se uložit. Zkuste to znovu.',
+            loading: 'Načítám košík…', notLoaded: 'Košík se nepodařilo načíst.', again: 'Zkusit znovu',
         },
         attributes: {
             cpu: 'Procesor', gpu: 'Grafická karta', ram: 'Operační paměť', storage: 'Úložiště',
@@ -360,6 +362,7 @@ const messages = {
             other: 'Кошик відкрито за посиланням. Товари з магазину ви зараз додаєте до іншого кошика ({n} шт.).', use: 'Додавати сюди',
             takeAll: 'Додати все до мого кошика', others: 'Ваші інші кошики', current: 'Поточний', fresh: 'Новий кошик',
             full: 'У кошику може бути не більше {n} різних товарів.', failed: 'Не вдалося зберегти. Спробуйте ще раз.',
+            loading: 'Завантажую кошик…', notLoaded: 'Не вдалося завантажити кошик.', again: 'Спробувати ще раз',
         },
         attributes: {
             cpu: 'Процесор', gpu: 'Відеокарта', ram: 'Оперативна пам’ять', storage: 'Накопичувач',
