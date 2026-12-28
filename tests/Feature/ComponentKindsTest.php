@@ -85,7 +85,7 @@ class ComponentKindsTest extends TestCase
         // The map shows a kind indented under its parent; the type is written once, on the parent.
         $this->assertStringContainsString("- components: Components [component]\n  - ssd: SSD-накопители / SSD drives\n", $instructions);
         $this->assertStringContainsString("\n  - ram: Оперативная память / Memory modules\n", $instructions);
-        $this->assertStringContainsString('form: mpn (Manufacturer part number; required), ram (Memory; required), memory_type (Memory type; required), data_rate (Data rate; required), module_type (Module type; required)', $instructions);
+        $this->assertStringContainsString('form: mpn (Manufacturer part number; text; required), ram (Memory; number in GB; required), memory_type (Memory type; text; required), data_rate (Data rate; number in MT/s; required), module_type (Module type; text; required)', $instructions);
         preg_match('/^- laptops: (?:search hint|form)[^\n]*/mu', $instructions, $laptops);
         $this->assertStringNotContainsString('required', $laptops[0] ?? '');
         $this->assertStringContainsString('a field no page shows is left out, never guessed', $instructions);

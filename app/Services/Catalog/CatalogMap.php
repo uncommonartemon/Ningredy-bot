@@ -65,7 +65,7 @@ class CatalogMap
                 continue;
             }
             $form = $category->formDefinitions->map(fn (AttributeDefinition $definition): string => $definition->key
-                .' ('.($definition->translations['en'] ?? $definition->label)
+                .' ('.($definition->translations['en'] ?? $definition->label).'; '.$definition->kind()
                 .(filled($definition->pivot->example) ? '; write like: '.$definition->pivot->example : '')
                 .($definition->pivot->is_required ? '; required' : '').')')->implode(', ');
             $parts = array_filter([

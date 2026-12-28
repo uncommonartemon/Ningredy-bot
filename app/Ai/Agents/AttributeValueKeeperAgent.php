@@ -39,11 +39,14 @@ class AttributeValueKeeperAgent implements Agent, HasStructuredOutput
             For every candidate return write_as: the cell that states exactly the same fact, or the candidate
             itself, unchanged, when no other cell does.
             The same fact: another notation, an abbreviation and its expansion, words that only repeat or explain
-            the value (a second notation of the same speed, "pin" after a pin count, "SDRAM" after a DDR
-            generation), "yes" and "no" spelled as the property they answer.
-            Not the same fact: another number, capacity, generation or count; a set against a single piece
-            ("32 GB (2 x 16 GB)" is not "32 GB"); a value that tells more than the other - how many pieces, a
-            sub-type, a voltage, a profile; two values where one could be true of a product and the other not.
+            the value ("DDR4-3200", "PC4-25600" and "3200 MT/s" are one speed, "pin" after a pin count, "SDRAM"
+            after a DDR generation), "yes" and "no" spelled as the property they answer. A notation that repeats the
+            value, in brackets or not, tells nothing more.
+            Not the same fact: another number, capacity, generation or count; a value that states a further fact -
+            a sub-type, a second voltage, another size - as a part of itself; two values where one could be true of
+            a product and the other not.
+            A note in round brackets after a value ("UDIMM (unbuffered)", "1.35 V (XMP profile)") is no part of what
+            you compare: the catalog leaves it out of the cells, and the card keeps it whatever you answer.
             When unsure, return the candidate itself: two spellings can be joined later, a wrong join takes a
             fact off a card.
             A cell written as the bare "Yes" or "No" is the shop's answer to "does the product have this

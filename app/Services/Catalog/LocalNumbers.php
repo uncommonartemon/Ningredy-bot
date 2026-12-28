@@ -8,10 +8,13 @@ use App\Services\Products\CatalogLocales;
  * Numbers inside a text are shown the way its reader writes them (decision of 2026-12-17). The cards' texts
  * are translated with the English signs kept, so a Czech read «Až 14,700 MB/s» as fourteen point seven and
  * «3.4 GHz» in a notation nobody there uses. In Czech, Ukrainian and Russian a decimal is written with a comma
- * and thousands are grouped with a space.
+ * and thousands are grouped with a space. Four digits stand together in every language, English among them: «7200 rpm»
+ * (decision of 2026-12-27).
  *
  * The English source decides. A number written there with thousands commas gets spaces that do not break
- * wherever it stands as written; a real decimal comma is never touched. A decimal point becomes a comma where
+ * wherever it stands as written, and a number it writes with four digits stands together however the translation parts
+ * them, «5,100» or «5 100». A real decimal comma is never touched, «1187 g (1,187 kg)» of the source's «1.187 kg», nor are two
+ * numbers that stand side by side: where the source leaves it open which it is, the text stays as written. A decimal point becomes a comma where
  * the number is a quantity: a unit follows it, or follows the chain it stands in («613.7 × 214.0 × 529.2 mm»,
  * «16.9–17.9 mm», «2.4/5/6 GHz»), or the same number is a quantity in the English source and nowhere there a
  * name («6.3palcový», «15.6 дюймів»: the words of a language need no list of their own). Names and versions
@@ -20,25 +23,31 @@ use App\Services\Products\CatalogLocales;
  * thousands written with a point. The units come from `Measure`.
  *
  * Done once, on the server, where a page's payload is made: the page reads ready `translations` and holds no
- * copy of the rule. Stored texts stay as they are, and English is never changed.
+ * copy of the rule. Stored texts stay as they are; in English only the comma of a four-digit number goes.
  */
 final class LocalNumbers
 {
     private const string NBSP = "\u{00A0}";
 
-    /** @var array{any: string, at: string, thousands: string}|null */
+    /** @var array{any: string, at: string, thousands: string, four: string}|null */
     private static ?array $patterns = null;
 
-    /** A text as a reader of the language writes its numbers; English and any language the shop does not translate into stay. */
+    /** A text as a reader of the language writes its numbers; one the shop does not translate into reads the English. */
     public static function in(string $text, ?string $english, string $locale): string
     {
-        if (! array_key_exists($locale, CatalogLocales::TRANSLATION_OPTIONS) || preg_match('/\d/', $text) !== 1) {
+        if (preg_match('/\d/', $text) !== 1) {
             return $text;
         }
         $source = (string) $english;
         $patterns = self::patterns();
+        $text = self::together($text, $source, $patterns['four']);
+        if (! array_key_exists($locale, CatalogLocales::TRANSLATION_OPTIONS)) {
+            return $text;
+        }
         if (preg_match_all($patterns['thousands'], $source, $found) > 0) {
-            $tokens = array_values(array_unique($found[1]));
+            // Four digits are `together()`'s; a comma the translation writes for the source's decimal point is left alone.
+            $tokens = array_values(array_filter(array_unique($found[1]), fn (string $token): bool => strlen($token) > 5
+                && ! self::decimal($text, $source, ...explode(',', $token, 2))));
             usort($tokens, fn (string $left, string $right): int => strlen($right) <=> strlen($left));
             foreach ($tokens as $token) {
                 // A comma right after the number ends a clause, «1,000, not 2,000»; a comma and a digit continue it.
@@ -69,6 +78,42 @@ final class LocalNumbers
         }, $text, -1, $count, PREG_OFFSET_CAPTURE);
     }
 
+    /** The four-digit numbers of the source written together in a text that parts them with a comma or a space. */
+    private static function together(string $text, string $source, string $four): string
+    {
+        preg_match_all($four, $source, $found, PREG_SET_ORDER);
+        foreach (array_count_values(array_map(fn (array $number): string => $number[1].$number[2], $found)) as $number => $times) {
+            [$thousand, $rest] = [substr((string) $number, 0, 1), substr((string) $number, 1)];
+            // The translation has the number as often as the source: what else looks like it is something else.
+            if (preg_match_all("/(?<![\\w.,]){$number}(?![0-9]|,[0-9]|\\.[0-9]{3})/u", $text) >= $times) {
+                continue;
+            }
+            $signs = (self::decimal($text, $source, $thousand, $rest) ? '' : ',')
+                // Two numbers side by side in the source, «Gen 3 200 W» or «Wi-Fi 7, 250 W», are two in the translation.
+                .(preg_match("/(?<![\\w.,]){$thousand}(?![,.][0-9])[^\\p{L}\\p{N}]+{$rest}(?![0-9])/u", $source) === 1 ? '' : '\s\x{00A0}\x{202F}');
+            if ($signs !== '') {
+                $text = (string) preg_replace("/(?<![\\w.,])(?<![0-9][\\s\\x{00A0}\\x{202F}]){$thousand}[{$signs}]{$rest}(?![0-9]|[,\\s\\x{00A0}\\x{202F}][0-9]{3}(?![0-9])|,[0-9])/u", $number, $text);
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Whether the source has a decimal of these digits, «1.187» or «1.25» of «1,250», that the text does not have as one: a comma
+     * between them may be its decimal comma.
+     */
+    private static function decimal(string $text, string $source, string $whole, string $rest): bool
+    {
+        if (strlen($rest) !== 3) {
+            return false;
+        }
+        $fraction = rtrim($rest, '0');
+        $written = fn (string $sign): string => "/(?<![\\w.,]){$whole}{$sign}".($fraction === '' ? '0+' : $fraction.'0*').'(?![0-9])/u';
+
+        return preg_match_all($written('\.'), $source) > preg_match_all($written("(?!,{$rest}(?![0-9]))[.,]"), $text);
+    }
+
     /**
      * A card's field in a language as its reader sees it: the translation when there is one, else the English source,
      * with the reader's numbers (`CatalogLocales::cardText()`, for a card shown in one language, as in Telegram).
@@ -95,6 +140,7 @@ final class LocalNumbers
     public static function flat(?array $translations, string $english): array
     {
         $shown = (array) $translations;
+        $own = self::in($english, $english, CatalogLocales::CONTENT_SOURCE);
         $stored = array_filter(array_intersect_key($shown, CatalogLocales::TRANSLATION_OPTIONS), fn (mixed $text): bool => is_string($text) && trim($text) !== '');
         foreach (array_keys(CatalogLocales::TRANSLATION_OPTIONS) as $locale) {
             $text = isset($stored[$locale]) ? self::in($stored[$locale], $english, $locale)
@@ -102,7 +148,7 @@ final class LocalNumbers
             if ($text !== null && $text !== ($stored[$locale] ?? $english)) {
                 $shown[$locale] = $text;
                 if (($stored[$locale] ?? $english) === $english) {
-                    $shown[CatalogLocales::CONTENT_SOURCE] = $english;
+                    $shown[CatalogLocales::CONTENT_SOURCE] = $own;
                 }
             }
         }
@@ -125,6 +171,7 @@ final class LocalNumbers
         $shown = (array) $translations;
         foreach ([...$english, ...$before] as $field => $source) {
             $source = (string) $source;
+            $own = self::in($source, $source, CatalogLocales::CONTENT_SOURCE);
             $stored = [];
             foreach (array_keys(CatalogLocales::TRANSLATION_OPTIONS) as $locale) {
                 $text = is_array($shown[$locale] ?? null) ? ($shown[$locale][$field] ?? null) : null;
@@ -141,7 +188,7 @@ final class LocalNumbers
                 if ($text !== null && $text !== ($stored[$locale] ?? $source)) {
                     $shown[$locale] = [...($shown[$locale] ?? []), $field => $text];
                     if (($stored[$locale] ?? $source) === $source) {
-                        $shown[CatalogLocales::CONTENT_SOURCE] = [...(array) ($shown[CatalogLocales::CONTENT_SOURCE] ?? []), $field => $source];
+                        $shown[CatalogLocales::CONTENT_SOURCE] = [...(array) ($shown[CatalogLocales::CONTENT_SOURCE] ?? []), $field => $own];
                     }
                 }
             }
@@ -150,7 +197,7 @@ final class LocalNumbers
         return $shown;
     }
 
-    /** @return array{any: string, at: string, thousands: string} */
+    /** @return array{any: string, at: string, thousands: string, four: string} */
     private static function patterns(): array
     {
         if (self::$patterns !== null) {
@@ -171,6 +218,7 @@ final class LocalNumbers
         return self::$patterns = [
             'any' => '/(?<![\w.,])(\d+)\.(\d+)(?![\d.])/u',
             'at' => "/\\G(\\d+)\\.(\\d+)(?![\\d.])(?={$chain}{$unit})/u",
+            'four' => '/(?<![\w.,])([1-9]),?(\d{3})(?![0-9]|,[0-9]|\.[0-9]{3})/u',
             'thousands' => '/(?<![\w.,])(\d{1,3}(?:,\d{3})+)(?![0-9]|,[0-9]|\.[0-9]{3})/u',
         ];
     }

@@ -35,7 +35,7 @@ class AiAttributeGroupResearchTest extends TestCase
             $instructions = (string) $agent->instructions();
             $this->assertStringContainsString('Graphics', $instructions);
             $this->assertStringContainsString('gpu_memory', $instructions);
-            $this->assertStringContainsString('"key":"weight","label":"Weight","attribute_group_id":null', $instructions);
+            $this->assertStringContainsString('"key":"weight","label":"Weight","type":"text","attribute_group_id":null', $instructions);
             $schema = $agent->schema(new JsonSchemaTypeFactory);
             $properties = $schema['specifications']->toArray()['items']['properties'];
             $this->assertArrayHasKey('group', $properties);

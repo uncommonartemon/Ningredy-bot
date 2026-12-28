@@ -157,6 +157,22 @@ class TelegramDraftEditorTest extends TestCase
         $this->assertSame([['key' => 'storage', 'name' => 'Úložiště', 'value' => '512 GB']], $saved->translations['cs']['specifications']);
     }
 
+    public function test_a_new_unit_of_a_bare_number_removes_its_translation(): void
+    {
+        [$draft, $message] = $this->draft();
+        $power = ['key' => 'power', 'name' => 'Power', 'value' => '450', 'unit' => 'W'];
+        $case = ['key' => 'case', 'name' => 'Case', 'value' => 'Steel', 'unit' => null];
+        $translated = [['key' => 'power', 'name' => 'Потужність', 'value' => '450 Вт'], ['key' => 'case', 'name' => 'Корпус', 'value' => 'Сталь']];
+        $draft->update(['specifications' => [$power, $case], 'translations' => ['uk' => ['specifications' => $translated]]]);
+        $editor = app(TelegramDraftEditor::class);
+
+        // A word is the same text whatever unit stands beside it.
+        $saved = $editor->apply($draft, $message, $editor->proposalFor($draft, $message, ['fields' => ['description' => 'New text',
+            'specifications' => [[...$power, 'unit' => 'kW'], [...$case, 'unit' => 'mm']]]], 'Мощность 450 kW'));
+
+        $this->assertSame([$translated[1]], $saved->translations['uk']['specifications']);
+    }
+
     public function test_the_draft_cannot_be_changed_while_a_parser_prepares_the_preview(): void
     {
         [$draft, $message] = $this->draft();
@@ -238,6 +254,19 @@ class TelegramDraftEditorTest extends TestCase
         $memory = collect($saved->specifications)->firstWhere('key', 'memory');
         $this->assertSame('32 GB', $memory['value']);
         $this->assertSame('Memory', $memory['name']);
+    }
+
+    public function test_a_quantity_the_operator_said_in_another_notation_is_theirs_in_the_characteristics_unit(): void
+    {
+        [$draft, $message] = $this->draft();
+        TelegramDraftEditAgent::fake(fn (): array => ['summary' => 'Скорость.', 'changes' => [
+            ['field' => 'specification', 'key' => 'data_rate', 'name' => 'Data rate', 'value' => '3200 MT/s', 'group' => null, 'evidence_quote' => 'скорость PC4-25600'],
+        ]])->preventStrayPrompts();
+        $editor = app(TelegramDraftEditor::class);
+
+        $saved = $editor->apply($draft, $message, $editor->propose($draft, $message, 'скорость PC4-25600'));
+
+        $this->assertSame('3200 MT/s', collect($saved->specifications)->firstWhere('key', 'data_rate')['value']);
     }
 
     public function test_a_number_the_operator_did_not_say_is_refused_though_the_agent_quotes_their_words(): void

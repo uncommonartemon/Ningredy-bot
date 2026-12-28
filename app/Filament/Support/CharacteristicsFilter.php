@@ -111,7 +111,8 @@ final class CharacteristicsFilter
     {
         $chosen = [];
         foreach (is_array($data) ? $data : [] as $key => $values) {
-            if (! is_string($key) || preg_match('/^[a-z0-9_]{1,100}$/', $key) !== 1 || ! is_array($values)) {
+            // A key may have hyphens (`ProductDraftWorkflow`): one left out here would be a row that filters nothing.
+            if (! is_string($key) || preg_match('/^[a-z0-9_-]{1,255}$/D', $key) !== 1 || ! is_array($values)) {
                 continue;
             }
             $values = array_values(array_unique(array_map(fn (string $value): string => app(ProductAttributeFilters::class)->cell($key, $value),

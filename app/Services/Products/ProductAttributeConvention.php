@@ -5,6 +5,26 @@ namespace App\Services\Products;
 /** Shared advisory convention for AI-authored product attributes. */
 final class ProductAttributeConvention
 {
+    /**
+     * How a value is written, for every agent that writes one (decision of 2026-12-27): the one place of these words. An
+     * instruction that said it in its own way («keep units as published») made a filter row of every notation of one fact.
+     */
+    public const string VALUES = <<<'PROMPT'
+        How the value of a characteristic is written (one fact is one row of the shop's filter):
+        - The forms and the dictionary name each characteristic's type and unit: "data_rate (Data rate; number in MT/s)".
+          The value of a characteristic with a unit is one number in that unit, and it stands first: "3200 MT/s", "450 W".
+        - Another notation of the same quantity is converted into that unit and not repeated in brackets: DDR4-3200,
+          PC4-25600 and 3200 MHz are all "3200 MT/s", and 3.4 GHz is "3400 MHz" under a characteristic in MHz. Convert only
+          what names exactly the same quantity and comes out exact, never guess or round: anything else stays as published.
+        - A capacity stays in the unit it is published in: "1 TB" and "1.92 TB" are right under a characteristic in GB, the shop
+          counts them itself.
+        - A note in round brackets follows only when it adds a fact: "32 GB (2 × 16 GB)". A synonym, an expansion of an
+          abbreviation or a second notation is no note: "RDIMM", not "RDIMM (registered DIMM)".
+        - The source's own wording belongs in the source excerpt, copied exactly as published, never in the value.
+        - One fact stands under one key: the key the form or the dictionary already has for it, never a second one.
+        - Model codes and part numbers stay exactly as published.
+        PROMPT;
+
     public static function instructions(): string
     {
         return <<<'PROMPT'
@@ -29,6 +49,6 @@ final class ProductAttributeConvention
             Unknown details may stay absent; never invent facts or delay a usable result for this convention.
             Stay within the requested edit/research scope and output schema. Do not regroup existing data,
             add facts during translation, or weaken evidence and operator-approval rules.
-            PROMPT;
+            PROMPT."\n\n".self::VALUES;
     }
 }

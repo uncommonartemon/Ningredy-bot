@@ -6,6 +6,8 @@ use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Services\Catalog\CategoryStandard;
+use App\Services\Catalog\FilterCell;
+use App\Services\Catalog\TextValue;
 use App\Services\Catalog\YesNo;
 use Illuminate\Support\Str;
 
@@ -93,11 +95,19 @@ class ManualProductAttributes
             ->select('value')->distinct()->orderBy('value')->limit(100)->pluck('value')->all();
     }
 
-    public function normalize(array $data): ?array
+    /**
+     * @param  ?AttributeValue  $record  the row the form holds: the form carries its translations along unseen, and the ones
+     *                                   that come back as they are stored are not given for a new text
+     */
+    public function normalize(array $data, ?AttributeValue $record = null): ?array
     {
-        $value = trim((string) ($data['value'] ?? ''));
+        $value = TextValue::trimmed((string) ($data['value'] ?? ''));
         if ($value === '' || empty($data['attribute_definition_id'])) {
             return null;
+        }
+
+        if ($record !== null && ($data['translations'] ?? []) == ($record->translations ?? [])) {
+            unset($data['translations']);
         }
 
         $definition = AttributeDefinition::findOrFail($data['attribute_definition_id']);
@@ -106,7 +116,7 @@ class ManualProductAttributes
         $normalized = [
             'attribute_definition_id' => $definition->id,
             'value' => $value,
-            'normalized_value' => Str::limit(Str::lower($value), 255, ''),
+            'normalized_value' => FilterCell::of($value, $definition->data_type, $definition->default_unit, $unit),
             'unit' => $unit !== '' ? $unit : null,
             // The value's own rule reads its number and answer again on saving (AttributeValue::saving, `Measure`);
             // «1» and «0» are answers only for a yes/no type.

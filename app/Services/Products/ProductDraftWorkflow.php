@@ -12,6 +12,7 @@ use App\Jobs\ProposeFormAdditions;
 use App\Jobs\StoreProductImages;
 use App\Jobs\TranslateProductText;
 use App\Models\AttributeDefinition;
+use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
@@ -25,8 +26,10 @@ use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Catalog\Measure;
 use App\Services\Catalog\RepeatedColumns;
+use App\Services\Catalog\TextValue;
 use App\Services\Telegram\TelegramCatalogDraftMedia;
 use App\Services\Telegram\TelegramCatalogEditor;
+use Database\Seeders\StarterCatalogSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -612,8 +615,8 @@ class ProductDraftWorkflow
                 ? ($specification['name'] ?? $specification['label'] ?? (is_string($key) ? $key : 'Характеристика'))
                 : (is_string($key) ? $key : 'Характеристика');
             $rawValue = is_array($specification) ? ($specification['value'] ?? null) : $specification;
-
-            if (! is_scalar($rawValue) || blank((string) $rawValue)) {
+            $rawValue = is_scalar($rawValue) ? TextValue::trimmed((string) $rawValue) : null;
+            if (blank($rawValue)) {
                 continue;
             }
 
@@ -693,7 +696,10 @@ class ProductDraftWorkflow
             }
             $current = ($belongsToVariant ? $variant->attributes() : $product->attributes())
                 ->where('attribute_definition_id', $definition->id)->first();
-            if ($current !== null && trim((string) $current->value) === trim((string) $rawValue)) {
+            $suppliedUnit = is_array($specification) && array_key_exists('unit', $specification)
+                ? $specification['unit'] : ($current?->unit ?? $definition->default_unit ?? $unit);
+            if ($current !== null && AttributeValue::sameText(trim((string) $rawValue), trim((string) ($variantScoped ? $suppliedUnit : $unit)),
+                trim((string) $current->value), trim((string) $current->unit))) {
                 // The same value again, as when the same product comes in again: its translations
                 // stay where the card brings none, the card's own win.
                 $valueTranslations = [...array_filter((array) ($current->translations ?? []),
@@ -702,12 +708,9 @@ class ProductDraftWorkflow
             $owner = $belongsToVariant ? $variant->attributes() : $product->attributes();
             $typedFields = ['unit' => $unit];
             if ($variantScoped) {
-                $existing = $owner->where('attribute_definition_id', $definition->id)->first();
-                $suppliedUnit = is_array($specification) && array_key_exists('unit', $specification)
-                    ? $specification['unit'] : ($existing?->unit ?? $definition->default_unit ?? $unit);
-                if ($existing && trim((string) $existing->value) === trim((string) $rawValue)
-                    && trim((string) $existing->unit) === trim((string) $suppliedUnit)
-                    && ($existing->translations ?? []) == $valueTranslations) {
+                if ($current !== null && trim((string) $current->value) === trim((string) $rawValue)
+                    && trim((string) $current->unit) === trim((string) $suppliedUnit)
+                    && ($current->translations ?? []) == $valueTranslations) {
                     continue;
                 }
                 $normalized = app(ManualProductAttributes::class)->normalize([
@@ -817,20 +820,21 @@ class ProductDraftWorkflow
     }
 
     /**
-     * The type and unit a new characteristic is created with: a number in its unit when its first value
-     * reads as one (`Measure`, decision of 2026-12-17), text otherwise. An existing characteristic keeps its own.
+     * The type and unit a new characteristic is created with. One of the starter list has the list's, whatever its first
+     * value is written like (decision of 2026-12-27): «3200 MHz» makes `data_rate` a number in MT/s, as every shop has it.
+     * Any other is a number when its first value is a bare number with a unit the shop knows, in that unit: «450 W» makes
+     * a number in W. A note, a range, a list or a
+     * number without a unit says too little of what the next card will bring: text.
      *
      * @return array{0: string, 1: ?string}
      */
     private function typeOf(string $key, string $value): array
     {
-        $unit = match ($key) {
-            'ram', 'storage' => 'GB',
-            'screen_size' => 'inch',
-            'refresh_rate' => 'Hz',
-            default => null,
-        };
+        if (($starter = StarterCatalogSeeder::attributeType($key)) !== null) {
+            return $starter;
+        }
+        $unit = Measure::unitOf($value);
 
-        return $unit !== null && Measure::read($value, null, $unit) !== null ? ['number', $unit] : ['text', null];
+        return $unit !== null ? ['number', $unit] : ['text', null];
     }
 }

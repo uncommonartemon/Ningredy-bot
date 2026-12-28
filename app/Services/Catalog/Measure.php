@@ -44,7 +44,7 @@ final class Measure
         'mbit/s' => ['bit_rate', 1000000, '=Mb/s', ['=Mbps', 'mbps', 'mbit/s', 'мбит/с', 'мбіт/с']],
         'gbit/s' => ['bit_rate', 1000000000, '=Gb/s', ['=Gbps', 'gbps', 'gbit/s', 'гбит/с', 'гбіт/с']],
         'tbit/s' => ['bit_rate', 1000000000000, '=Tb/s', ['=Tbps', 'tbps', 'tbit/s']],
-        // Transfers are no hertz: «6000 MT/s» is not a frequency.
+        // Transfers are no hertz: «6000 MT/s» is not a frequency. What is said of them in megahertz is SAID_FOR.
         'mt/s' => ['transfers', 1000000, 'MT/s', ['мт/с']],
         'gt/s' => ['transfers', 1000000000, 'GT/s', []],
         'hz' => ['frequency', 1, 'Hz', ['hertz', 'гц']],
@@ -153,8 +153,18 @@ final class Measure
         'a' => ['/^[\s-]*amp/iu', []],
     ];
 
-    /** Units said for one another: the transfers of a memory module are called megahertz everywhere. */
-    private const array SAID_FOR = ['mhz' => 'mt/s', 'mt/s' => 'mhz'];
+    /**
+     * A unit said for another: the transfers of a memory module are called megahertz everywhere. A characteristic measured in
+     * the unit on the right reads a number in the one on the left as its own (decision of 2026-12-27), never the other
+     * way: a clock in megahertz has no transfers. A search finds both by either (`twin()`).
+     */
+    private const array SAID_FOR = ['mhz' => 'mt/s'];
+
+    /** The unit whose number stands in the name of a type: «DDR4-3200», «PC4-25600» (`typeNames()`). */
+    private const string NAMED_BY_TYPE = 'mt/s';
+
+    /** Up to four digits a number is written without a sign between the thousands, in every language: «3200 MT/s», «7200 rpm». */
+    public const int UNGROUPED = 4;
 
     /** Words and signs that only say «at most», «at least» or «about» before the number, in the catalog's languages. */
     private const string QUALIFIER = '/^(?:(?:up\s+to|max(?:imum|imal|\.)?|min(?:imum|imal|\.)?|at\s+least|at\s+most|approx(?:imately|\.)?|about|around|ca\.|cca\.?'
@@ -175,11 +185,12 @@ final class Measure
 
     /**
      * What a value says as a number, or null when it is no number: the number written with a dot and without
-     * thousands signs, its cell and its size in the characteristic's own unit.
+     * thousands signs, its cell and its size in the characteristic's own unit; `said` - the text names the unit said
+     * for the characteristic's own (SAID_FOR).
      *
      * @param  ?string  $unit  the value's own unit (the row's), read when the text names none
      * @param  ?string  $own  the characteristic's unit (`default_unit`)
-     * @return array{number: string, cell: string, numeric: float, bare: bool, unit_in_text: bool, raised: bool}|null
+     * @return array{number: string, cell: string, numeric: float, bare: bool, unit_in_text: bool, raised: bool, said: bool}|null
      */
     public static function read(string $value, ?string $unit = null, ?string $own = null): ?array
     {
@@ -205,6 +216,11 @@ final class Measure
             return null;
         }
         $inText = $written !== null;
+        $said = $written['said'] ?? false;
+        // «1600 MHz (3200 MT/s)», «1600 MHz (DDR4-3200)» name a clock and the transfers: what the first number is, nobody knows.
+        if ($said && self::saysOtherwise($digits, $written['rest'], $written['unit']['key'])) {
+            return null;
+        }
         if ($inText) {
             $rest = $written['rest'];
         } elseif (preg_match('/^\p{L}/u', $rest) === 1) {
@@ -235,12 +251,12 @@ final class Measure
             // («10 cores», «4 DIMM slots»), and another number there makes the value no number («8 P-cores + 16 E-cores»).
             // With a unit, another number of the same quantity is a sum or a choice: «8 GB onboard + 8 GB SO-DIMM».
             $segment = (string) preg_split('/[,;:(\[—–]|\s-\s/u', $tail, 2)[0];
-            if ($read === null ? preg_match('/[0-9]/', $segment) === 1 : self::another($segment, $read, $own)) {
+            if ($read === null ? preg_match('/[0-9]/', $segment) === 1 : self::another($segment, $digits, $read, $own)) {
                 return null;
             }
         }
 
-        return self::reading($digits, $read, $own, $bare, $inText);
+        return [...self::reading($digits, $read, $own, $bare, $inText), 'said' => $said];
     }
 
     /** The cell of a value, or null when it is no number. */
@@ -274,7 +290,7 @@ final class Measure
         $sizes = array_unique([$size($digits, $key), $size($raised['number'], explode(' ', $raised['cell'], 2)[1])]);
         $expression = '(?<![0-9])(?<![0-9][.,])(?:'.implode('|', $sizes).')(?!\/[sс]|[\p{L}0-9])';
         // The transfers of a module stand in the name of its type too: «DDR4-3200».
-        $expression = isset(self::SAID_FOR[$key]) ? '(?:'.$expression.'|ddr[0-9]x?[\s-]?'.self::anySpelling($digits).'(?![0-9]))' : $expression;
+        $expression = self::twin($key) !== null ? '(?:'.$expression.'|ddr[0-9]x?[\s-]?'.self::anySpelling($digits).'(?![0-9]))' : $expression;
 
         return ['expression' => '(?i)'.$expression, 'rest' => $unit['rest']];
     }
@@ -290,13 +306,15 @@ final class Measure
             return null;
         }
 
+        // A unit said for the own one is written as the own: «3200 MHz» of a characteristic in MT/s is «3200 MT/s».
         return $reading['unit_in_text'] || $reading['raised'] ? self::label($reading['cell'], CatalogLocales::CONTENT_SOURCE, $own)
             : self::digits($reading['number'], CatalogLocales::CONTENT_SOURCE);
     }
 
     /**
-     * A row of a filter named by its cell, as a language writes a number and a unit: English «1,200 TB», «3.4 GHz»,
-     * «15.6 in»; Czech, Ukrainian and Russian «1 200 TB» with a space that does not break, «3,4 GHz», «15,6″».
+     * A row of a filter named by its cell, as a language writes a number and a unit: English «14,700 MB/s», «3.4 GHz»,
+     * «15.6 in»; Czech, Ukrainian and Russian «14 700 MB/s» with a space that does not break, «3,4 GHz», «15,6″». Four digits
+     * stand together in all of them, «1200 TB».
      */
     public static function label(string $cell, string $locale, ?string $own = null): string
     {
@@ -311,7 +329,7 @@ final class Measure
 
     /**
      * A cell's row in every language the shop can be read in. English is one of them: without it an English
-     * visitor, whose cards fall back to the shop's main language, read «1 200 TB» and «15,6″».
+     * visitor, whose cards fall back to the shop's main language, read «14 700 MB/s» and «15,6″».
      *
      * @return array<string, string>
      */
@@ -332,6 +350,88 @@ final class Measure
         $right = self::key(self::trimmed($unit));
 
         return $left !== null ? $left === $right : mb_strtolower(self::trimmed($written)) === mb_strtolower(self::trimmed($unit));
+    }
+
+    /** Whether a unit is said for the characteristic's own: «MHz» of one measured in MT/s, never «MT/s» of one in MHz. */
+    public static function saidFor(?string $unit, ?string $own): bool
+    {
+        $target = self::SAID_FOR[self::key(self::trimmed((string) $unit)) ?? ''] ?? null;
+
+        return $target !== null && $target === self::key(self::trimmed((string) $own));
+    }
+
+    /**
+     * A bare number in a unit said for another, in that other unit: «2400 MHz» is «2400 mt/s». Null for anything else. For
+     * two characteristics put side by side (`AttributeDictionary::compare()`), where either may hold what the other says.
+     */
+    public static function saidAs(string $value): ?string
+    {
+        foreach (self::SAID_FOR as $own) {
+            $reading = self::read($value, null, $own);
+            if ($reading !== null && $reading['said'] && $reading['bare']) {
+                return $reading['cell'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a text states this quantity in any notation: «3400 MHz» stands in «3.4 GHz», «1000 GB» in «1 TB», «3200 MT/s» in
+     * «3200 MHz», «DDR4-3200» and «PC4-25600». Only for a number with a unit and nothing more; for a quotation, which keeps
+     * its page's words. A unit said for another goes one way here too: «DDR4-2400» is no evidence of a clock of 2400 MHz.
+     */
+    public static function saidIn(string $value, string $text): bool
+    {
+        $quantity = self::quantity($value);
+        if ($quantity === null) {
+            return false;
+        }
+        [$digits, $key] = $quantity;
+        $stated = self::quantities($text);
+        $named = $key === self::NAMED_BY_TYPE ? self::typeNames($text, $digits) : [];
+        if (in_array(true, $named, true) || collect($stated)->contains(fn (array $other): bool => self::UNITS[$other[1]][0] === self::UNITS[$key][0] && self::sameSize($quantity, $other))) {
+            return true;
+        }
+        // Memory moves twice in a clock: megahertz that are half of the transfers the text names are its clock.
+        $twice = [(string) (2 * (float) $digits), $key];
+        if (($key === self::NAMED_BY_TYPE && in_array(true, self::typeNames($text, $twice[0]), true))
+            || collect($stated)->contains(fn (array $other): bool => self::UNITS[$other[1]][0] === self::UNITS[$key][0] && self::sameSize($twice, $other))) {
+            return false;
+        }
+
+        return collect($stated)->contains(fn (array $other): bool => self::sameSize($quantity, $other));
+    }
+
+    /**
+     * Whether a value is the quantity another one published in another unit, notes aside: «3200 MT/s (CL16)» of «3200 MHz», «3400 MHz» of «3.4 GHz».
+     * Never the other way with a unit said for another, nor when the published one names two different numbers, nor when
+     * one of them only says «up to».
+     */
+    public static function saidAlike(string $value, string $published): bool
+    {
+        $quantity = self::quantity(TextValue::bare($value));
+        $other = self::quantity(TextValue::bare($published));
+
+        return $quantity !== null && $other !== null && $quantity !== $other && self::sameSize($quantity, $other)
+            && preg_match(self::QUALIFIER, self::trimmed($value)) === preg_match(self::QUALIFIER, self::trimmed($published))
+            && self::read($published, null, ltrim(self::UNITS[$quantity[1]][2], '=')) !== null;
+    }
+
+    /**
+     * The unit a bare number is written with, as the catalog writes units: «W» of «450 W», «in» of «27-inch». Null for a
+     * number without a unit the table knows, one with a note or a word before it, a count of pieces, and any other text.
+     */
+    public static function unitOf(string $value): ?string
+    {
+        $reading = self::read($value);
+        if ($reading === null || ! $reading['bare'] || ! $reading['unit_in_text']) {
+            return null;
+        }
+        [, $rest] = self::number(self::trimmed($value));
+        $key = self::unitAt($rest, '')['unit']['key'] ?? null;
+
+        return $key === null || $key === self::PIECES ? null : ltrim(self::UNITS[$key][2], '=');
     }
 
     /**
@@ -399,7 +499,7 @@ final class Measure
         [$quantity, $size] = self::UNITS[$key];
         $any = $exact = [];
         foreach (self::UNITS as $same => [$of, $as, $written, $others]) {
-            if ($same !== (self::SAID_FOR[$key] ?? null) && ($of !== $quantity || $as != $size)) {
+            if ($same !== self::twin($key) && ($of !== $quantity || $as != $size)) {
                 continue;
             }
             // A cell names a unit by its key, in small letters.
@@ -443,9 +543,10 @@ final class Measure
     /**
      * The unit right after the number, with or without a space or a hyphen: a unit of the table, or the
      * characteristic's own unit the table does not know. Null when none follows; false when one of another quantity
-     * than the characteristic's does («3200 MT/s» of a characteristic in MHz is no number of it).
+     * than the characteristic's does («3200 MT/s» of a characteristic in MHz is no number of it). A unit said for the own one
+     * is the own one.
      *
-     * @return array{unit: array{key: ?string, own: bool}, rest: string}|false|null
+     * @return array{unit: array{key: ?string, own: bool}, rest: string, said?: bool}|false|null
      */
     private static function unitAt(string $rest, string $own): array|false|null
     {
@@ -473,6 +574,9 @@ final class Measure
             return false;
         }
         if ($notation !== null && ! ($own !== '' && $ownKey === null && mb_strtolower($notation) !== mb_strtolower($own))) {
+            if ($ownKey !== null && (self::SAID_FOR[$key] ?? null) === $ownKey) {
+                return ['unit' => ['key' => $ownKey, 'own' => false], 'rest' => substr($tail, strlen($notation)), 'said' => true];
+            }
             if ($ownKey !== null && self::UNITS[$key][0] !== self::UNITS[$ownKey][0]) {
                 return false;
             }
@@ -514,8 +618,103 @@ final class Measure
         return $unit !== '' && $rowKey !== null ? false : null;
     }
 
+    /** The other unit of a pair said for one another, either way. */
+    private static function twin(string $key): ?string
+    {
+        return self::SAID_FOR[$key] ?? (array_search($key, self::SAID_FOR, true) ?: null);
+    }
+
+    /**
+     * Whether the text after a number in a unit said for another names a different number of either, in any notation:
+     * «1600 MHz (3200 MT/s)», «1600 MHz (DDR4-3200)», «1600 MHz (effective 3200 MHz)».
+     */
+    private static function saysOtherwise(string $digits, string $rest, string $unit): bool
+    {
+        $own = [$digits, $unit];
+        $said = [self::UNITS[$unit][0], ...array_map(fn (string $key): string => self::UNITS[$key][0], array_keys(self::SAID_FOR, $unit, true))];
+
+        return ($unit === self::NAMED_BY_TYPE && in_array(false, self::typeNames($rest, $digits), true))
+            || collect(self::quantities($rest))->contains(fn (array $other): bool => in_array(self::UNITS[$other[1]][0], $said, true) && ! self::sameSize($own, $other));
+    }
+
+    /**
+     * Every type of memory a text names, and whether its name says this number of transfers: «DDR4-3200» by the number itself,
+     * «PC4-25600» by eight bytes a transfer, rounded down as the makers do («PC4-21300» is 2666). «PC4-3200AA» says the number too: a
+     * module of the fourth generation on has a bandwidth of five digits.
+     *
+     * @return list<bool>
+     */
+    private static function typeNames(string $text, string $digits): array
+    {
+        preg_match_all('/(?<![\p{L}\p{N}])(?:lp)?(ddr|pc)([0-9])[a-z]?(?:-([0-9]{3,5})|\s?([0-9]{4,5}))(?![0-9])(?!\s?[kmgtкмгт]i?[bб](?!\/))/iu', $text, $names, PREG_SET_ORDER);
+
+        return array_map(function (array $name) use ($digits): bool {
+            $number = $name[3] !== '' ? $name[3] : $name[4];
+            $bandwidth = strtolower($name[1]) === 'pc' && ((int) $name[2] < 4 || strlen($number) === 5);
+
+            return $bandwidth ? abs(8 * (float) $digits - (float) $number) < 100 : (float) $number === (float) $digits;
+        }, $names);
+    }
+
+    /**
+     * A number with a unit and nothing more, whatever stands before it as «up to».
+     *
+     * @return array{0: string, 1: string}|null its digits and the unit's key
+     */
+    private static function quantity(string $value): ?array
+    {
+        [$digits, $rest] = self::number((string) preg_replace(self::QUALIFIER, '', self::trimmed($value))) ?? [null, ''];
+        $unit = $digits === null ? null : self::unitAt($rest, '');
+
+        return is_array($unit) && $unit['unit']['key'] !== null && self::trimmed($unit['rest']) === '' ? [$digits, $unit['unit']['key']] : null;
+    }
+
+    /**
+     * Every number of a text a unit follows.
+     *
+     * @return list<array{0: string, 1: string}> digits and the unit's key
+     */
+    private static function quantities(string $text): array
+    {
+        $found = [];
+        for ($at = 0; preg_match('/(?<![\p{L}\p{N}.,])[0-9]/u', $text, $match, PREG_OFFSET_CAPTURE, $at) === 1; $at = strlen($text) - strlen($after)) {
+            [$digits, $after] = self::number(substr($text, $match[0][1]));
+            $unit = self::unitAt($after, '');
+            if (is_array($unit) && $unit['unit']['key'] !== null) {
+                $found[] = [$digits, $unit['unit']['key']];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Whether a quantity is the one stated in another unit, exactly: capacities by 1024 or by 1000 as makers count them, and
+     * the stated one also in the unit it is said for.
+     *
+     * @param  array{0: string, 1: string}  $quantity
+     * @param  array{0: string, 1: string}  $stated
+     */
+    private static function sameSize(array $quantity, array $stated): bool
+    {
+        $sizes = function (array $one): array {
+            [$kind, $size] = self::UNITS[$one[1]];
+
+            return [$kind => (float) $one[0] * $size] + ($kind === 'data' ? ['by 1000' => (float) $one[0] * 1000 ** round(log($size, 1024))] : []);
+        };
+        $of = $sizes($quantity);
+        $as = $sizes($stated) + (isset(self::SAID_FOR[$stated[1]]) ? $sizes([$stated[0], self::SAID_FOR[$stated[1]]]) : []);
+        foreach (array_intersect_key($of, $as) as $kind => $size) {
+            if (abs($size - $as[$kind]) <= 1e-9 * abs($size)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Another number with a unit of the same quantity before the first separator: a sum or a choice. */
-    private static function another(string $segment, array $read, string $own): bool
+    private static function another(string $segment, string $first, array $read, string $own): bool
     {
         $quantity = $read['key'] !== null ? self::UNITS[$read['key']][0] : null;
         preg_match_all('/(?<![\p{L}\p{N}.,])[0-9]+(?:[.,][0-9]+)?/u', $segment, $numbers, PREG_OFFSET_CAPTURE);
@@ -523,6 +722,11 @@ final class Measure
             $after = substr($segment, $at + strlen($digits));
             $unit = self::unitAt($after, '');
             if (is_array($unit) && $quantity !== null && $unit['unit']['key'] !== null && self::UNITS[$unit['unit']['key']][0] === $quantity) {
+                return true;
+            }
+            // The same quantity in the unit said for it: «3200 MT/s / 2933 MHz» is a choice, «3200 MT/s 3200 MHz» one number twice.
+            if (is_array($unit) && $read['key'] !== null && (self::SAID_FOR[$unit['unit']['key'] ?? ''] ?? null) === $read['key']
+                && (self::number($digits)[0] ?? $digits) !== $first) {
                 return true;
             }
             if ($quantity === null && $own !== '' && mb_strtolower(mb_substr(ltrim($after), 0, mb_strlen($own))) === mb_strtolower($own)) {
@@ -582,12 +786,15 @@ final class Measure
         return $own !== '' && mb_strtolower($own) === $unit ? $own : $unit;
     }
 
-    /** A number as a language writes it: English «1,200.5», the others «1 200,5» with a space that does not break. */
+    /**
+     * A number as a language writes it: English «14,700.5», the others «14 700,5» with a space that does not break. Four
+     * digits are not parted (decision of 2026-12-27), as the SI brochure has it: «1200.5».
+     */
     private static function digits(string $number, string $locale): string
     {
         [$whole, $fraction] = array_pad(explode('.', $number, 2), 2, null);
         $english = ! array_key_exists($locale, CatalogLocales::TRANSLATION_OPTIONS);
-        $whole = strlen($whole) > 3 ? (string) preg_replace('/\B(?=(\d{3})+$)/', $english ? ',' : "\u{00A0}", $whole) : $whole;
+        $whole = strlen($whole) > self::UNGROUPED ? (string) preg_replace('/\B(?=(\d{3})+$)/', $english ? ',' : "\u{00A0}", $whole) : $whole;
 
         return $fraction === null ? $whole : $whole.($english ? '.' : ',').$fraction;
     }

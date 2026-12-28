@@ -117,6 +117,18 @@ class StarterCatalogSeeder extends Seeder
     }
 
     /**
+     * The type and unit of a characteristic of the starter list, wherever it is created; null for one that is not of it.
+     *
+     * @return array{0: string, 1: ?string}|null
+     */
+    public static function attributeType(string $key): ?array
+    {
+        $row = self::ATTRIBUTES[$key] ?? self::COMPONENT_ATTRIBUTES[$key] ?? null;
+
+        return $row === null ? null : [$row['data_type'], $row['default_unit']];
+    }
+
+    /**
      * The characteristics of components, created only when a catalog has none
      * with that key (a definition research created earlier keeps its label and
      * type). Health rows are per unit: a used part's wear belongs to its item.
@@ -132,7 +144,7 @@ class StarterCatalogSeeder extends Seeder
             'translations' => ['en' => 'Memory type', 'cs' => 'Typ paměti', 'uk' => 'Тип пам’яті']],
         'module_type' => ['label' => 'Тип модуля', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 110,
             'translations' => ['en' => 'Module type', 'cs' => 'Typ modulu', 'uk' => 'Тип модуля']],
-        'data_rate' => ['label' => 'Скорость памяти', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 120,
+        'data_rate' => ['label' => 'Скорость памяти', 'data_type' => 'number', 'default_unit' => 'MT/s', 'sort_order' => 120,
             'translations' => ['en' => 'Data rate', 'cs' => 'Datová rychlost', 'uk' => 'Швидкість передавання даних']],
         'rpm' => ['label' => 'Скорость вращения', 'data_type' => 'number', 'default_unit' => 'rpm', 'sort_order' => 130,
             'translations' => ['en' => 'Spindle speed', 'cs' => 'Otáčky', 'uk' => 'Швидкість обертання']],

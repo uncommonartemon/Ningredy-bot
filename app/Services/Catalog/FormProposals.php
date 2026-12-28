@@ -221,7 +221,7 @@ class FormProposals
         $answer = $this->ask([
             'category' => $target->name,
             'form' => $form->map(fn (AttributeDefinition $definition): array => array_filter([
-                'key' => $definition->key, 'name' => self::name($definition), 'example' => $definition->pivot->example,
+                'key' => $definition->key, 'name' => self::name($definition), 'type' => $definition->kind(), 'example' => $definition->pivot->example,
                 'importance' => $definition->pivot->is_required ? 'required' : 'desired',
             ], fn (mixed $value): bool => $value !== null && $value !== ''))->values()->all(),
             'operator_note' => $note === '' ? null : $note,

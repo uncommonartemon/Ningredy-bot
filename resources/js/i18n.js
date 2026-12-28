@@ -465,7 +465,7 @@ const shownOf = (shown, total) => {
 // admin chose (operator, 2026-11-01: Czech and Ukrainian). The shown language is the
 // interface's own when the bot translates into it; a field without that translation
 // falls back to the shop's main language, and only then to the English source. A number the
-// server set for every reader («1,200 TB», «1 200 TB») holds English too, and an English
+// server set for every reader («14,700 MB/s», «14 700 MB/s») holds English too, and an English
 // visitor reads that one: English stands in the chain for such maps only.
 const mainContentLocale = computed(() => shop.value.storefront.find((code) => shop.value.content.includes(code)) || 'en');
 const contentLocale = computed(() => (shop.value.content.includes(locale.value) ? locale.value : mainContentLocale.value));

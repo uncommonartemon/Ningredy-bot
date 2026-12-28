@@ -49,9 +49,9 @@ class CategoryStandardBotTest extends TestCase
         $instructions = (string) (new ProductResearchAgent)->instructions();
 
         // The form and the note stand in the forms block under the category's slug (decision of 2026-11-25).
-        $this->assertStringContainsString('form: ram (Memory; write like: 16 GB; required), '
-            .'memory_type (Memory type; write like: DDR4 / DDR5; required)', $instructions);
-        $this->assertStringContainsString('cas_latency (Cas latency; write like: CL22)', $instructions);
+        $this->assertStringContainsString('form: ram (Memory; number in GB; write like: 16 GB; required), '
+            .'memory_type (Memory type; text; write like: DDR4 / DDR5; required)', $instructions);
+        $this->assertStringContainsString('cas_latency (Cas latency; text; write like: CL22)', $instructions);
         $this->assertStringContainsString('| note: No «Brand new», «Tray» or «Used» in the title.', $instructions);
         $this->assertMatchesRegularExpression('/^- ram: search hint: [^\n]*\| form: ram \(Memory/mu', $instructions);
         $standard = app(CategoryStandard::class)->forAgents($this->ram);
