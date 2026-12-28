@@ -14,7 +14,7 @@ import { LEAD_SIZES, photoSet, rowPhoto } from '../../smallPhotos';
 import '../../../css/first-screen.css';
 
 // The first screen of the start page (decisions of 2026-12-23 and 2026-12-27): it is made of things to press. What the shop
-// sells, a board with every kind of goods the shop has, and a light stage with three real products of the kind that is on.
+// sells, a board with every kind of goods the shop has, and a stage with three real products of the kind that is on.
 // One kind is always on: a mint frame walks over the board by itself, the drawing in it acts itself out and the stage
 // follows - until the visitor's first sign, from which on the light belongs to their pointer, finger or focus
 // (resources/js/boardGuide.js). Everything is on the one screen: nothing here waits for a scroll.

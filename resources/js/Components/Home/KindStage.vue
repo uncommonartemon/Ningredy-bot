@@ -6,9 +6,11 @@ import { usePrice } from '../../price';
 import { LEAD_SIZES } from '../../smallPhotos';
 import RowPhoto from '../RowPhoto.vue';
 
-// The stage beside the board (decision of 2026-12-27): a light plate with the name of the kind that is on, the way to all of
-// it and three real products, the first of them large. Another kind brings a sheet of its own over the old one: a link
-// never changes where it leads, and the sheet that leaves cannot be pressed any more. The plate keeps its size for any kind.
+// The stage beside the board (decisions of 2026-12-27 and 2026-12-28): a dark sheet with the name of the kind that is on, the
+// way to all of it and three real products, the first of them large. Only the plate under each photo is light, and toned
+// down: product photos have a white ground and are multiplied onto it. Another kind brings a sheet of its own over the old
+// one: a link never changes where it leads, and the sheet that leaves cannot be pressed any more. The stage keeps its size
+// for any kind.
 defineProps({
     kind: { type: Object, required: true },
     // Whether photos are asked for yet: on a phone the stage stands below the screen's edge. Until then the kind's drawing

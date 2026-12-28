@@ -227,3 +227,30 @@ test('the ring of a card reached by the keyboard is drawn inside the card, where
     const offset = cart.match(/\.product-card__link:focus-visible::after \{[^}]*outline-offset: (-?\d+)px/);
     assert.ok(offset && Number(offset[1]) < 0, 'the ring of a card stands outside it');
 });
+
+layout('what scrolls in the filters passes under their heading and their foot, the thumbs of the price too', ['app', 'header'], async (show, box, page) => {
+    const rows = '<label class="check-row"><input type="checkbox"><span>Samsung</span><small>(5)</small></label>'.repeat(30);
+    const section = (body) => `<section class="filter-section filter-section--open"><div class="filter-section__motion"><div class="filter-section__content">${body}</div></div></section>`;
+    const thumb = (which, active = '') => `<input type="range" class="price-range__input price-range__input--${which} ${active}" min="0" max="100" value="${which === 'min' ? 0 : 100}">`;
+    // Which of the two thumbs was taken last changes their order, and either may be the one that comes out on top.
+    for (const [width, active] of [[1440, 'min'], [1440, 'max'], [390, 'min'], [390, 'max']]) {
+        await show(width, `<main class="catalog-page"><div class="catalog-layout"><div class="catalog-filters-root"><aside class="filters-panel filters-panel--open" style="transition: none"><header><strong>Фільтри</strong></header>
+            ${section(rows)}${section(`<div class="price-range"><div class="price-range__control">${['min', 'max'].map((which) => thumb(which, which === active ? 'price-range__input--active' : '')).join('')}</div></div>`)}${section(rows)}
+            <footer class="filters-mobile-footer"><button>Показати</button></footer></aside></div></div></main>`);
+        for (const bar of width > 900 ? ['header'] : ['header', 'footer']) {
+            for (const which of ['min', 'max']) {
+                const { apart, met } = await page.evaluate(([bar, which]) => {
+                    const panel = document.querySelector('.filters-panel');
+                    const [stays, moves] = [panel.querySelector(`:scope > ${bar}`), panel.querySelector(`.price-range__input--${which}`)];
+                    const middle = (node) => { const { top, height } = node.getBoundingClientRect(); return top + height / 2; };
+                    panel.scrollTop += middle(moves) - middle(stays);
+                    const { left, right } = moves.getBoundingClientRect();
+                    const met = document.elementFromPoint(which === 'min' ? left + 20 : right - 20, middle(moves));
+                    return { apart: Math.abs(middle(moves) - middle(stays)), met: stays.contains(met) ? bar : met?.className };
+                }, [bar, which]);
+                assert.ok(apart < 2, `${width}: the ${which} thumb is ${apart}px away from the ${bar} and the test says nothing`);
+                assert.equal(met, bar, `${width}, ${active} taken last: the ${which} thumb lies over the ${bar}`);
+            }
+        }
+    }
+});
