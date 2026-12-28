@@ -34,7 +34,11 @@ use Throwable;
  *
  * A number is one cell however it is written (Measure, decision of 2026-12-17), named by the number
  * and its unit: it is never put to the model and never joined. A value of the characteristic that is
- * no number is filed as any other.
+ * no number is filed as any other; joined to a number it keeps its words as the note.
+ *
+ * The note of a text, its final brackets, makes no cell either (TextValue, decision of 2026-12-27): «RDIMM (registered
+ * DIMM)» is the cell «RDIMM». Cells are compared and shown to the model without notes, and a row that takes another
+ * spelling keeps the note of its own card.
  */
 class AttributeValueKeeper
 {
@@ -112,9 +116,9 @@ class AttributeValueKeeper
     /**
      * A join somebody decided (decision of 2026-12-19, `catalog:corrections`): the rows of one category whose value is
      * written exactly `$from` take the spelling of the rows written exactly `$to`, as a join by the model does - the
-     * target's spelling, typed fields and translations - and by the keeper's rules: into «Yes» or «No» a row keeps its
-     * own words as the note (without `$note` the words go: they only repeated the answer); out of an answer goes only
-     * a row that repeats the value it goes to; «Yes» and «No» are never one. Any characteristic, filterable or not. With
+     * target's spelling, typed fields and translations - and by the keeper's rules: into «Yes» or «No», or into a number
+     * from a value that is none, a row keeps its own words as the note (without `$note` the words go: they only repeated
+     * the target); out of an answer goes only a row that repeats the value it goes to; «Yes» and «No» are never one. Any characteristic, filterable or not. With
      * `$rename` the spelling `$to` need not exist yet: the rows are rewritten to it, with the translations given by hand;
      * when it exists the join is an ordinary one, and the translations given fill only languages the joined rows lack.
      *
@@ -179,7 +183,16 @@ class AttributeValueKeeper
 
             return ['rows' => $source->count(), 'to' => $to, 'products' => $products, 'refused' => null];
         }
-        $this->move($source->modelKeys(), ['value' => $to, 'rows' => $target->modelKeys()]);
+        // Out of a text into a number the words stay as the note; a number that is another spelling of a number has none to keep.
+        $isNumber = fn (Collection $rows): bool => $definition->data_type === 'number' && $rows->first()->numeric_value !== null;
+        if ($note && $isNumber($target) && ! $isNumber($source)) {
+            $number = Measure::label((string) $target->first()->normalized_value, CatalogLocales::CONTENT_SOURCE, $definition->default_unit);
+            $this->asNumber($source->modelKeys(), $number, $target->first()->unit);
+
+            return ['rows' => $source->count(), 'to' => (string) AttributeValue::query()->find($source->first()->id)?->value,
+                'products' => $products, 'refused' => null];
+        }
+        $this->move($source->modelKeys(), ['value' => $to, 'rows' => $target->modelKeys()], false);
         if ($translations !== []) {
             AttributeValue::query()->whereIn('id', $source->modelKeys())->get()->each(function (AttributeValue $value) use ($translations): void {
                 $lacking = array_diff_key($translations, array_filter((array) ($value->translations ?? []), fn (mixed $text): bool => is_string($text) && trim($text) !== ''));
@@ -267,7 +280,8 @@ class AttributeValueKeeper
      * the products that carry it, the rows that hold it and how each row is written. A yes/no
      * cell is the answer itself, «Yes» or «No» (decision of 2026-12-14), and a number's cell the
      * number with its unit, «16 GB» (decision of 2026-12-17): the spelling most of its cards carry
-     * would name it after one card's note («Yes, XMP 3.0», «16 GB DDR5 (2 × 8 GB)»).
+     * would name it after one card's note («Yes, XMP 3.0», «16 GB DDR5 (2 × 8 GB)»). A text's cell is named without
+     * the notes of its cards.
      *
      * @return Collection<int, Collection<int, array{normalized: string, value: string, number: bool, products: list<int>, rows: list<int>, owners: array<int, int>, written: array<int, string>, definition: object}>>
      */
@@ -287,7 +301,7 @@ class AttributeValueKeeper
             ->get(['attribute_values.id', 'attribute_values.value', 'attribute_values.normalized_value', 'attribute_values.numeric_value',
                 'products.id as product_id', 'attribute_definitions.id as definition_id', 'attribute_definitions.key', 'attribute_definitions.label',
                 'attribute_definitions.data_type', 'attribute_definitions.default_unit'])
-            ->filter(fn (object $row): bool => mb_strlen((string) $row->value) <= self::LONGEST)
+            ->filter(fn (object $row): bool => mb_strlen(FilterCell::bare((string) $row->value, $row->data_type)) <= self::LONGEST)
             ->groupBy('definition_id')
             ->map(fn (Collection $rows): Collection => $rows->groupBy(fn (object $row): string => (string) $row->normalized_value)
                 ->map(fn (Collection $same, string $normalized): array => [
@@ -295,7 +309,7 @@ class AttributeValueKeeper
                     'value' => match (true) {
                         ($answer = YesNo::ofKey($normalized)) !== null => YesNo::word($answer, CatalogLocales::CONTENT_SOURCE),
                         self::number($same->first()) => Measure::label($normalized, CatalogLocales::CONTENT_SOURCE, $same->first()->default_unit),
-                        default => (string) $same->countBy(fn (object $row): string => trim((string) $row->value))->sortDesc()->keys()->first(),
+                        default => (string) $same->countBy(fn (object $row): string => FilterCell::bare((string) $row->value, $row->data_type))->sortDesc()->keys()->first(),
                     },
                     'number' => self::number($same->first()),
                     'products' => $same->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->unique()->values()->all(),
@@ -459,10 +473,14 @@ class AttributeValueKeeper
 
                     return $apply;
                 };
-                if (($answer = YesNo::ofKey($to)) !== null) {
-                    // Into an answer nothing is lost: the row's own words stay as its note.
-                    if ($goes($cells[$from]['value'], YesNo::noted($answer, $cells[$from]['value']), $cells[$from]['rows'])) {
-                        $this->answer($cells[$from]['rows'], $answer);
+                $answer = YesNo::ofKey($to);
+                if ($answer !== null || ($cells[$to]['number'] && YesNo::ofKey($from) === null)) {
+                    // Into an answer or a number nothing is lost: the row's own words stay as its note.
+                    foreach (self::spellings($cells[$from]['written']) as $written => $rows) {
+                        if (! $goes($written, $answer !== null ? YesNo::noted($answer, $written) : self::notedNumber($cells[$to]['value'], $written), $rows)) {
+                            continue;
+                        }
+                        $answer !== null ? $this->answer($rows, $answer) : $this->asNumber($rows, $cells[$to]['value'], $cells[$to]['definition']->default_unit);
                     }
 
                     continue;
@@ -472,22 +490,80 @@ class AttributeValueKeeper
                     // «Unbuffered», «Yes, requires motherboard support» stays where it is. A fact never leaves a card.
                     $leaving = array_filter($cells[$from]['written'], fn (string $written): bool => YesNo::bare($written)
                         || (($note = YesNo::note($written)) !== null && self::tight($note) === self::tight($cells[$to]['value'])));
-                    foreach (array_unique($leaving) as $written) {
-                        $rows = array_keys($leaving, $written, true);
+                    foreach (self::spellings($leaving) as $written => $rows) {
                         if ($goes($written, $cells[$to]['value'], $rows)) {
-                            $this->move($rows, $cells[$to]);
+                            $this->move($rows, $cells[$to], false);
                         }
                     }
 
                     continue;
                 }
-                if ($goes($cells[$from]['value'], $cells[$to]['value'], $cells[$from]['rows'])) {
-                    $this->move($cells[$from]['rows'], $cells[$to]);
+                // A spelling is replaced, the note of the card stays after it: «U-DIMM (unbuffered)» is «UDIMM (unbuffered)».
+                // Where a note is a part of the cell - a number characteristic's value that is no number - the row could not be
+                // joined with it, and a card loses no words: such a row stays where it is.
+                $type = $cells[$to]['definition']->data_type;
+                foreach (self::spellings($cells[$from]['written']) as $written => $rows) {
+                    if (self::keptNote($written, $cells[$to]['value']) !== null && FilterCell::note($written, $type) === null) {
+                        continue;
+                    }
+                    if ($goes($written, TextValue::noted($cells[$to]['value'], self::keptNote($written, $cells[$to]['value'])), $rows)) {
+                        $this->move($rows, $cells[$to], true);
+                    }
                 }
             }
         }
 
         return $changes;
+    }
+
+    /**
+     * The rows of a cell by how they are written: each spelling is a change of its own, shown and written as it reads.
+     *
+     * @param  array<int, string>  $written  row => its value
+     * @return iterable<string, list<int>>
+     */
+    private static function spellings(array $written): iterable
+    {
+        foreach (array_unique($written) as $value) {
+            yield $value => array_keys($written, $value, true);
+        }
+    }
+
+    /** The note a row keeps under another spelling: its own, unless it is that very spelling, «Registered DIMM (RDIMM)» as «RDIMM». */
+    private static function keptNote(string $written, string $becomes): ?string
+    {
+        $note = TextValue::note($written);
+
+        return $note === null || self::tight(trim($note, '()')) === self::tight($becomes) ? null : $note;
+    }
+
+    /** A number with the words of a value joined to it as the note, as `YesNo::noted()` writes an answer. */
+    private static function notedNumber(string $number, string $words): string
+    {
+        return $number.' ('.trim($words).')';
+    }
+
+    /**
+     * Rows that are no number joined to a number's cell, each written as the number with its own words as the note
+     * (decision of 2026-12-27): «DDR5-5600 / PC5-44800» is «5600 MT/s (DDR5-5600 / PC5-44800)». Its translations are
+     * made the same way; a row without one waits for the translator.
+     *
+     * @param  list<int>  $rows
+     */
+    private function asNumber(array $rows, string $number, ?string $unit): void
+    {
+        AttributeValue::query()->whereIn('id', $rows)->get()->each(function (AttributeValue $value) use ($number, $unit): void {
+            $translations = array_map(fn (string $text): string => self::notedNumber($number, $text), self::translated($value));
+            $value->update(['value' => self::notedNumber($number, CategoryStandard::written((string) $value->value, $value->unit)), 'unit' => $unit,
+                'translations' => $translations === [] ? null : $translations]);
+        });
+    }
+
+    /** @return array<string, string> the translations a row has, without empty ones */
+    private static function translated(AttributeValue $value): array
+    {
+        return array_filter((array) ($value->translations ?? []), fn (mixed $text, string $locale): bool => isset(CatalogLocales::TRANSLATION_OPTIONS[$locale])
+            && is_string($text) && trim($text) !== '', ARRAY_FILTER_USE_BOTH);
     }
 
     /**
@@ -512,10 +588,8 @@ class AttributeValueKeeper
         }
         AttributeValue::query()->whereIn('id', $rows)->get()->each(function (AttributeValue $value) use ($answer): void {
             $translations = [];
-            foreach ((array) ($value->translations ?? []) as $locale => $text) {
-                if (isset(CatalogLocales::TRANSLATION_OPTIONS[$locale]) && is_string($text) && trim($text) !== '') {
-                    $translations[$locale] = YesNo::noted($answer, $text, (string) $locale);
-                }
+            foreach (self::translated($value) as $locale => $text) {
+                $translations[$locale] = YesNo::noted($answer, $text, $locale);
             }
             // A number keeps its unit inside the note: «16 GB», not «16» beside a unit nothing reads.
             $value->update(['value' => YesNo::noted($answer, CategoryStandard::written((string) $value->value, $value->unit)),
@@ -526,13 +600,16 @@ class AttributeValueKeeper
     /**
      * Rows of one spelling rewritten as the cell is written. The cell's own translations come
      * along; where it has none the value waits for the translator, as any changed value does. A
-     * number's cell holds spellings with other cards' notes: only a row written as the cell is
-     * gives its translations.
+     * cell holds spellings with other cards' notes: only a row written as the cell is gives its
+     * translations.
+     *
+     * With `$keepNotes` a row keeps the note of its card after the new spelling, and in the languages in which
+     * both the cell and the note have a translation (decision of 2026-12-27).
      *
      * @param  list<int>  $rows
      * @param  array<string, mixed>  $cell
      */
-    private function move(array $rows, array $cell): void
+    private function move(array $rows, array $cell, bool $keepNotes): void
     {
         $written = AttributeValue::query()->whereIn('id', $cell['rows'])->get()
             ->sortByDesc(fn (AttributeValue $value): int => (trim((string) $value->value) === $cell['value'] ? 2 : 0) + (filled($value->translations) ? 1 : 0))
@@ -540,12 +617,24 @@ class AttributeValueKeeper
         if ($written === null) {
             return;
         }
-        AttributeValue::query()->whereIn('id', $rows)->get()->each(fn (AttributeValue $value) => $value->update([
-            'value' => $cell['value'], 'normalized_value' => $written->normalized_value,
-            'numeric_value' => $written->numeric_value, 'boolean_value' => $written->boolean_value, 'unit' => $written->unit,
-            'translations' => filled($written->translations) && mb_strtolower(trim((string) $written->value)) === mb_strtolower($cell['value'])
-                ? $written->translations : null,
-        ]));
+        $given = filled($written->translations) && mb_strtolower(trim((string) $written->value)) === mb_strtolower($cell['value']) ? $written->translations : null;
+        AttributeValue::query()->whereIn('id', $rows)->get()->each(function (AttributeValue $value) use ($cell, $written, $given, $keepNotes): void {
+            $note = $keepNotes ? self::keptNote((string) $value->value, $cell['value']) : null;
+            $translations = $given;
+            if ($note !== null) {
+                $translations = [];
+                foreach (array_filter(array_map(TextValue::note(...), self::translated($value))) as $locale => $itsNote) {
+                    if (is_string($given[$locale] ?? null)) {
+                        $translations[$locale] = TextValue::noted($given[$locale], $itsNote);
+                    }
+                }
+            }
+            $value->update([
+                'value' => TextValue::noted($cell['value'], $note), 'normalized_value' => $written->normalized_value,
+                'numeric_value' => $written->numeric_value, 'boolean_value' => $written->boolean_value, 'unit' => $written->unit,
+                'translations' => blank($translations) ? null : $translations,
+            ]);
+        });
     }
 
     /** @return array<string, mixed> the model's answer; empty when it could not be had */

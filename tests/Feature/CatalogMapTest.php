@@ -109,7 +109,7 @@ class CatalogMapTest extends TestCase
         $forms = app(CatalogMap::class)->formsForAgents();
 
         $this->assertStringContainsString('- ram: search hint: На наклейке модуля — P/N', $forms);
-        $this->assertStringContainsString('form: mpn (Manufacturer part number; required), ram (Memory; required), memory_type (Memory type; required), data_rate (Data rate; required), module_type (Module type; required) | note: No «Tray» in the title.', $forms);
+        $this->assertStringContainsString('form: mpn (Manufacturer part number; text; required), ram (Memory; number in GB; required), memory_type (Memory type; text; required), data_rate (Data rate; number in MT/s; required), module_type (Module type; text; required) | note: No «Tray» in the title.', $forms);
         $this->assertStringContainsString('A kind without a form of its own fills its parent\'s.', $forms);
         $this->assertStringNotContainsString('- computers:', $forms);
     }

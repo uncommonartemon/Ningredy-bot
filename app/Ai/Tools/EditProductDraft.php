@@ -115,7 +115,7 @@ class EditProductDraft implements Tool
     private function findOnTheWeb(ProductDraft $draft, string $wanted): array
     {
         $found = json_decode((string) ProductDraft::withReconciliationWrite(fn () => (new SearchProductTextEvidence($draft->id, $this->update->id, enforceSearchBudget: true))->handle(new Request([
-            'question' => 'The operator asked for these characteristics of this exact configuration: '.$wanted.'. Quote each from the page you read. Write name and value in English; keep numbers and units as the page publishes them.',
+            'question' => 'The operator asked for these characteristics of this exact configuration: '.$wanted.'. Quote each from the page you read. Write name and value in English, the value as «How the value of a characteristic is written» says; the excerpt keeps the page\'s own words, numbers and units, and is the passage that states the value.',
             'target_offer' => 'current_offer',
         ]))), true) ?: [];
         $draft->refresh();
@@ -138,7 +138,7 @@ class EditProductDraft implements Tool
 
                 continue;
             }
-            if (! AddProductSpecifications::quotes((string) ($fact['value'] ?? ''), (string) ($fact['source_excerpt'] ?? ''))) {
+            if (! AddProductSpecifications::holds((string) ($fact['value'] ?? ''), (string) ($fact['source_excerpt'] ?? ''))) {
                 $rejected[] = ['name' => $fact['name'] ?? $key, 'reason' => 'значения нет в цитате со страницы'];
 
                 continue;

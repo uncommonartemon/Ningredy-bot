@@ -5,6 +5,7 @@ namespace App\Services\Catalog;
 use App\Models\AttributeDefinition;
 use App\Models\AttributeValue;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Products\ManualProductAttributes;
 use Database\Seeders\StarterCatalogSeeder;
 use Illuminate\Database\Query\Builder;
@@ -188,18 +189,19 @@ class AttributeDictionary
 
     /**
      * The whole dictionary for a prompt: one entry per characteristic with its English name and
-     * the other names it answers to. The most used first, at most 400.
+     * the other names it answers to. The most used first, at most 400. Each says what its value is and in which unit
+     * (decision of 2026-12-27): «data_rate (Data rate; number in MT/s)».
      */
     public function vocabulary(): string
     {
         return AttributeDefinition::query()->withCount('values')->orderByDesc('values_count')->orderBy('key')->limit(400)->get()
-            ->map(fn (AttributeDefinition $definition): string => $definition->key.' ('.($definition->translations['en'] ?? $definition->label)
+            ->map(fn (AttributeDefinition $definition): string => $definition->key.' ('.($definition->translations['en'] ?? $definition->label).'; '.$definition->kind()
                 .($definition->aliases ? '; also: '.implode(', ', array_slice($definition->aliases, 0, 4)) : '').')')
             ->implode(', ');
     }
 
     /**
-     * The dictionary as the keeper reads it: each entry with its group, unit, two example values,
+     * The dictionary as the keeper reads it: each entry with its group, type, unit, two example values,
      * how often it is used, in which categories, and its other names.
      *
      * @return list<array<string, mixed>>
@@ -222,6 +224,7 @@ class AttributeDictionary
                 'key' => $definition->key,
                 'name' => (string) ($definition->translations['en'] ?? $definition->label),
                 'group' => $definition->group?->name,
+                'type' => $definition->data_type,
                 'unit' => $definition->default_unit,
                 'values' => $written->sortByDesc('n')->take(8)
                     ->map(fn (object $row): string => mb_substr(CategoryStandard::written((string) $row->value, $row->unit), 0, 60).' ×'.$row->n)->values()->all(),
@@ -301,11 +304,16 @@ class AttributeDictionary
                 .' attribute_values.normalized_value as c, attribute_values.numeric_value as n')->get();
         $several = $rows->groupBy('product')->filter(fn ($group): bool => $group->pluck('k')->unique()->count() > 1);
         // Two values with one cell are the same (decision of 2026-12-17): «16 GB (2 × 8 GB)» and «16 GB», «1 TB» and
-        // «1024 GB», «Yes, XMP 3.0» and «Yes». A value is also its words, its unit after a bare number: a text «16 GB» of
-        // the other characteristic says what that cell says.
+        // «1024 GB», «Yes, XMP 3.0» and «Yes», «RDIMM (registered)» and «RDIMM». A value is also its words, its unit after a
+        // bare number: a text «16 GB» of the other characteristic says what that cell says. A number in a unit said for
+        // another is the same in both (decision of 2026-12-27): «2400 MHz» here, «2400 MT/s» there.
         $plain = fn (string $text): string => (string) preg_replace('/\s+/u', '', mb_strtolower($text));
-        $says = fn (object $row): array => array_unique(array_filter([$plain(CategoryStandard::written((string) $row->v, $row->u)),
-            $row->n !== null || YesNo::ofKey($row->c) !== null ? $plain((string) $row->c) : null]));
+        $says = function (object $row) use ($plain): array {
+            $cell = $row->n !== null || YesNo::ofKey($row->c) !== null ? (string) $row->c : CategoryStandard::written((string) $row->c, $row->u);
+            $said = [CategoryStandard::written((string) $row->v, $row->u), $cell];
+
+            return array_unique(array_map($plain, array_filter([...$said, ...array_map(Measure::saidAs(...), $said)], filled(...))));
+        };
         $differ = fn (Collection $group): bool => $group->contains(fn (object $row): bool => $group->contains(
             fn (object $other): bool => array_intersect($says($row), $says($other)) === []));
         $titles = Product::query()->whereIn('id', $several->keys()->take(25))->pluck('title', 'id');
@@ -330,6 +338,10 @@ class AttributeDictionary
      * the first. A value the product already has under the other one stays as it is. A key the
      * code or the starter catalog relies on is never the one removed: the merge goes the other way.
      *
+     * The two may be kept in different places, one on the product and one on its configurations (decision of 2026-12-27).
+     * What the product says it says for all its configurations, and a value moved takes the place of the
+     * characteristic that remains (`moveValues()`).
+     *
      * @return array{from: string, into: string, moved: int, dropped: int, swapped: bool}
      */
     public function merge(AttributeDefinition $from, AttributeDefinition $into): array
@@ -343,25 +355,7 @@ class AttributeDictionary
         }
 
         $result = DB::transaction(function () use ($from, $into): array {
-            $moved = $dropped = 0;
-            $normalizer = app(ManualProductAttributes::class);
-            foreach (AttributeValue::query()->where('attribute_definition_id', $from->id)->get() as $value) {
-                $taken = AttributeValue::query()->where('attribute_definition_id', $into->id)
-                    ->where(fn ($query) => $query
-                        ->when($value->product_id !== null, fn ($query) => $query->orWhere('product_id', $value->product_id))
-                        ->when($value->product_variant_id !== null, fn ($query) => $query->orWhere('product_variant_id', $value->product_variant_id)))
-                    ->exists();
-                if ($taken) {
-                    $value->delete();
-                    $dropped++;
-
-                    continue;
-                }
-                $typed = $normalizer->normalize(['attribute_definition_id' => $into->id, 'value' => $value->value, 'unit' => $value->unit]) ?? [];
-                $value->forceFill([...array_intersect_key($typed, array_flip(['normalized_value', 'numeric_value', 'boolean_value', 'unit'])),
-                    'attribute_definition_id' => $into->id])->save();
-                $moved++;
-            }
+            [$moved, $dropped] = $this->moveValues($from, $into);
 
             $links = DB::table('attribute_definition_category');
             foreach ((clone $links)->where('attribute_definition_id', $from->id)->get() as $link) {
@@ -397,5 +391,66 @@ class AttributeDictionary
         });
 
         return ['from' => $from->key, 'into' => $into->key, ...$result, 'swapped' => $swapped];
+    }
+
+    /**
+     * The values of one characteristic written under another, product by product. A value is dropped where the other one
+     * already says something: on the same product or configuration, on the product for its configurations, on every
+     * configuration for their product. The others go where the characteristic that remains keeps its values: from the
+     * configurations to their product when every one of them has it, written alike, from the product to each configuration without a
+     * value of its own. Otherwise each configuration keeps its own: no fact goes with a merge, and none is said of a
+     * configuration that never had it. The words are compared, not the cells: a cell leaves the notes out.
+     *
+     * @return array{0: int, 1: int} how many values stand under the other characteristic now, how many were dropped
+     */
+    private function moveValues(AttributeDefinition $from, AttributeDefinition $into): array
+    {
+        $moved = $dropped = 0;
+        $values = AttributeValue::query()->with('variant:id,product_id')->where('attribute_definition_id', $from->id)->orderBy('id')->get()
+            ->groupBy(fn (AttributeValue $value): int => (int) ($value->product_id ?? $value->variant?->product_id));
+        foreach ($values as $productId => $own) {
+            $variants = ProductVariant::query()->where('product_id', $productId)->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id);
+            $present = AttributeValue::query()->where('attribute_definition_id', $into->id)
+                ->where(fn ($query) => $query->where('product_id', $productId)->orWhereIn('product_variant_id', $variants))->get();
+            $onProduct = $present->contains(fn (AttributeValue $value): bool => $value->product_id !== null);
+            $free = $variants->diff($present->pluck('product_variant_id')->filter());
+            [$shared, $theirs] = $own->partition(fn (AttributeValue $value): bool => $value->product_id !== null);
+            $left = $onProduct ? collect() : $theirs->filter(fn (AttributeValue $value): bool => $free->contains((int) $value->product_variant_id));
+            $sharedLeft = $onProduct || ($present->isNotEmpty() && $free->isEmpty()) ? null : $shared->first();
+            $write = function (AttributeValue $value, ?int $variantId) use ($into, $productId): void {
+                $typed = app(ManualProductAttributes::class)->normalize(['attribute_definition_id' => $into->id, 'value' => $value->value, 'unit' => $value->unit]) ?? [];
+                $value->forceFill([...array_intersect_key($typed, array_flip(['normalized_value', 'numeric_value', 'boolean_value', 'unit'])),
+                    'attribute_definition_id' => $into->id, 'product_id' => $variantId === null ? $productId : null, 'product_variant_id' => $variantId])->save();
+            };
+            $written = [];
+            if ($into->is_variant && $sharedLeft !== null && $free->isNotEmpty()) {
+                // The product's value for each configuration that has none, its own first.
+                foreach ($free->diff($left->pluck('product_variant_id')) as $variantId) {
+                    $write($written === [] ? $sharedLeft : ($copy = $sharedLeft->replicate()), $variantId);
+                    $written[] = $written === [] ? $sharedLeft->id : $copy->id;
+                }
+                $sharedLeft = null;
+            } elseif (! $into->is_variant && $sharedLeft === null && $left->isNotEmpty() && $present->isEmpty()
+                && $left->pluck('product_variant_id')->unique()->count() === $variants->count()
+                && $left->map(fn (AttributeValue $value): string => mb_strtolower(trim(CategoryStandard::written((string) $value->value, $value->unit))))->unique()->count() === 1) {
+                $sharedLeft = $left->first();
+                $left = collect();
+            }
+            if ($sharedLeft !== null) {
+                $write($sharedLeft, null);
+                $written[] = $sharedLeft->id;
+            }
+            foreach ($left as $value) {
+                $write($value, (int) $value->product_variant_id);
+                $written[] = $value->id;
+            }
+            foreach ($own->whereNotIn('id', $written) as $value) {
+                $value->delete();
+                $dropped++;
+            }
+            $moved += count($written);
+        }
+
+        return [$moved, $dropped];
     }
 }

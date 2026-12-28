@@ -70,9 +70,9 @@ class NumbersReadAsNumbersTest extends TestCase
 
         // One row per number, named by the number and not by the first card's spelling, counting every card that says it;
         // the order is the numbers' - a thousands comma no longer reads as 1.2 - and the words come after them.
-        $this->assertSame([['500 tb', '500 TB', 1], ['600 tb', '600 TB', 2], ['1200 tb', '1,200 TB', 4], ['not specified', 'Not specified', 1]],
+        $this->assertSame([['500 tb', '500 TB', 1], ['600 tb', '600 TB', 2], ['1200 tb', '1200 TB', 4], ['not specified', 'Not specified', 1]],
             $options->map(fn (array $option): array => [$option['value'], $option['label'], $option['count']])->all());
-        $this->assertEquals(['en' => '1,200 TB', 'cs' => '1'.self::NBSP.'200 TB', 'uk' => '1'.self::NBSP.'200 TB', 'ru' => '1'.self::NBSP.'200 TB'], $options[2]['translations']);
+        $this->assertEquals(['en' => '1200 TB', 'cs' => '1200 TB', 'uk' => '1200 TB', 'ru' => '1200 TB'], $options[2]['translations']);
         $ticked = $this->catalog(['category' => 'ssd', 'attributes' => ['endurance_tbw' => ['1200 tb']]]);
         $this->assertEqualsCanonicalizing($twelve->pluck('id')->all(), array_column($ticked['products']['data'], 'id'));
         $this->assertNotContains($six[0]->id, array_column($ticked['products']['data'], 'id'));
@@ -100,7 +100,7 @@ class NumbersReadAsNumbersTest extends TestCase
         $five = $this->product('ssd', ['endurance_tbw' => '500 TBW']);
         $ssd = (int) Category::query()->where('slug', 'ssd')->value('id');
 
-        foreach (['ru' => '1'.self::NBSP.'200 TB', 'cs' => '1'.self::NBSP.'200 TB', 'uk' => '1'.self::NBSP.'200 TB', 'en' => '1,200 TB'] as $locale => $label) {
+        foreach (['ru' => '1200 TB', 'cs' => '1200 TB', 'uk' => '1200 TB', 'en' => '1200 TB'] as $locale => $label) {
             app()->setLocale($locale);
             // 500, 600, 1,200: the numbers' order, where the alphabet put «1,200» first.
             $this->assertSame(['500 tb' => '500 TB', '600 tb' => '600 TB', '1200 tb' => $label],
@@ -114,7 +114,7 @@ class NumbersReadAsNumbersTest extends TestCase
             ->set('tableDeferredFilters.characteristics.endurance_tbw', ['1200 tb'])
             ->call('applyTableFilters')
             ->assertCanSeeTableRecords($twelve->all())->assertCanNotSeeTableRecords([$six, $five])
-            ->assertSee('Ресурс записи (TBW): 1'.self::NBSP.'200 TB');
+            ->assertSee('Ресурс записи (TBW): 1200 TB');
     }
 
     /** The search inside a filter's field compares letter by letter: a space that does not break is not the one a keyboard types. */
@@ -128,8 +128,8 @@ class NumbersReadAsNumbersTest extends TestCase
         $page = Livewire::test(ListProducts::class)->set('tableDeferredFilters.category_id.value', $ssd);
         $field = collect($page->instance()->getTableFiltersForm()->getFlatFields())->sole(fn (Field $field): bool => $field->getName() === 'endurance_tbw');
 
-        // «1 200» by its name, «1200» by its cell.
-        $this->assertSame(['600 tb' => '600 TB', '1200 tb' => '1 200 TB'], $field->getOptions());
+        // Four digits stand together in the name as in the cell (decision of 2026-12-27).
+        $this->assertSame(['600 tb' => '600 TB', '1200 tb' => '1200 TB'], $field->getOptions());
         $this->assertSame(['label', 'value'], $field->getSearchableOptionFields());
     }
 

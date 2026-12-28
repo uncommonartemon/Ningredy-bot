@@ -53,7 +53,8 @@ class CatalogController extends Controller
             'condition.*' => ['string', Rule::in(ProductCondition::VALUES)],
             'attributes' => ['nullable', 'array', 'max:30'],
             'attributes.*' => ['array', 'max:50'],
-            'attributes.*.*' => ['string', 'max:160'],
+            // As long as a filter's cell (`FilterCell`): every row that is offered can be ticked.
+            'attributes.*.*' => ['string', 'max:255'],
             'min_price' => ['nullable', 'numeric', 'min:0'],
             'max_price' => ['nullable', 'numeric', 'min:0'],
             'sort' => ['nullable', 'string', 'in:newest,price_asc,price_desc,title'],

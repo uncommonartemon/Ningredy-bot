@@ -144,7 +144,7 @@ class AddProductSpecificationsTest extends TestCase
         $this->assertSame([['name' => 'Sequential read speed', 'value' => '2,138 MB/s', 'source' => self::BENCHMARK]], $result['added']);
         $this->assertSame(['значения нет в цитате со страницы', 'страница говорит о другой конфигурации или о всём семействе'],
             array_column($result['rejected'], 'reason'));
-        $this->assertSame('2,138 MB/s', $this->value($product, 'sequential_read_speed'));
+        $this->assertSame('2138 MB/s', $this->value($product, 'sequential_read_speed'));
         $this->assertTrue($product->sources()->where('url', self::BENCHMARK)->exists());
         $this->assertSame(1, ReferenceSite::query()->where('domain', 'harddrivebenchmark.net')->firstOrFail()->hits);
         $this->assertContains('https://www.techpowerup.com/ssd-specs/?q=PM991%20MZALQ512HALU-000L1', array_column($result['person_links'], 'link'));
@@ -210,6 +210,16 @@ class AddProductSpecificationsTest extends TestCase
         $this->assertFalse($quotes('No', 'Nominal capacity 512 GB'));
         $this->assertFalse($quotes('15 W', 'Добавь в #15 TDP'));
         $this->assertFalse($quotes('16', 'part 160 of 1600'));
+        // The value stands in the catalog's unit, the quotation in the page's (decision of 2026-12-27).
+        $this->assertTrue(AddProductSpecifications::holds('3200 MT/s', 'Memory speed: 3200 MHz'));
+        $this->assertTrue(AddProductSpecifications::holds('3200 MT/s', '16GB DDR4-3200 SO-DIMM'));
+        $this->assertFalse(AddProductSpecifications::holds('3200 MT/s', 'Memory speed: 2933 MHz'));
+        $this->assertTrue(AddProductSpecifications::holds('3200 MT/s', 'добавь скорость PC4-25600'));
+        $this->assertTrue(AddProductSpecifications::holds('1000 GB', 'Capacity: 1 TB'));
+        // A note is a fact of its own: the quotation says it too.
+        $this->assertTrue(AddProductSpecifications::holds('3200 MT/s (2 modules)', 'DDR4-3200, kit of 2 modules'));
+        $this->assertFalse(AddProductSpecifications::holds('3200 MT/s (2 modules)', 'DDR4-3200'));
+        $this->assertFalse(AddProductSpecifications::holds('3200 MHz', 'Data transfer rate 3200 MT/s'));
     }
 
     private function ssd(): Product

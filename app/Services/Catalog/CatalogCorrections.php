@@ -264,9 +264,9 @@ final class CatalogCorrections
         if (($refusal = $this->repeats($row->definition, $to, $row)) !== null) {
             return self::skip($refusal);
         }
-        // The same text with another unit keeps its translations (a bare number is read with its unit: the value's own
-        // rule drops them there); another text waits for the translator unless the line brings its translations.
-        $this->retype($row, $row->definition, $to, $unit, $to === (string) $row->value ? [...self::own($row), ...$translations] : $translations);
+        // The same text keeps its translations, a bare number only with its unit; another text waits for the translator
+        // unless the line brings its translations.
+        $this->retype($row, $row->definition, $to, $unit, AttributeValue::sameText($to, $unit, (string) $row->value, $row->unit) ? [...self::own($row), ...$translations] : $translations);
         $this->touched[$productId] = true;
 
         return self::done($label.': «'.$line['value'].'» → «'.$to.'»'.self::unitNote($unit, $row));
@@ -293,7 +293,7 @@ final class CatalogCorrections
             return self::skip($refusal);
         }
         // The same text under another characteristic keeps its translations; another text waits for the translator.
-        $kept = $to === (string) $row->value && $unit === $row->unit ? [...self::own($row), ...$translations] : $translations;
+        $kept = AttributeValue::sameText($to, $unit, (string) $row->value, $row->unit) ? [...self::own($row), ...$translations] : $translations;
         $from = $row->definition->key;
         $row->attribute_definition_id = $into->id;
         $this->retype($row, $into, $to, $unit, $kept);

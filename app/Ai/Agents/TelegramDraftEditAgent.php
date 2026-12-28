@@ -42,9 +42,9 @@ class TelegramDraftEditAgent implements Agent, HasStructuredOutput
             when changing or removing it; for a new one the fitting key from missing_required_specifications
             or catalog_keys, else null. A new specification's name is in English, the catalog's source
             language, whatever language the operator wrote in ("скорость записи" is "Write speed"). Its
-            value keeps the operator's numbers exactly, with units and generic words in English
-            ("115 Вт" is "115 W", "5000 МБ/с" is "5000 MB/s"). If they name a characteristic without a
-            value, return no changes and say the value is needed: never supply one from your knowledge.
+            value states exactly what the operator stated, with units and generic words in English ("115 Вт" is
+            "115 W", "5000 МБ/с" is "5000 MB/s"), written by "How the value of a characteristic is written" below.
+            If they name a characteristic without a value, return no changes and say the value is needed: never supply one from your knowledge.
 
             Normalize prices to decimal strings without thousands separators, currency to three-letter
             ISO code, quantity and warranty_months to nonnegative integer strings. {{CURRENCY_RULE}} With no

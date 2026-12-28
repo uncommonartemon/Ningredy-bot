@@ -99,6 +99,13 @@ class MeasureTest extends TestCase
             'the row unit' => ['3.00', 'GHz', 'GHz', '3 ghz', 3, true],
             'the own unit' => ['2400', 'MHz', null, '2400 mhz', 2400, true],
             'the row unit before the own one' => ['512', 'GB', 'MB', '512 mb', 0.5, true],
+            // A unit said for the own one (decision of 2026-12-27), with one number however many times it is said.
+            'megahertz said for transfers' => ['3200 MHz', 'MT/s', null, '3200 mt/s', 3200, true],
+            'megahertz said for transfers with a note' => ['3200 MHz (PC4-25600)', 'MT/s', null, '3200 mt/s', 3200, false],
+            'a type that names the same number' => ['2666 MHz (DDR4-2666V; PC4-21300)', 'MT/s', null, '2666 mt/s', 2666, false],
+            'a type and a capacity' => ['5600 MHz (DDR5 1024 GB, 1.1 V)', 'MT/s', null, '5600 mt/s', 5600, false],
+            'the same number in both units' => ['3200 MHz (3200 MT/s)', 'MT/s', null, '3200 mt/s', 3200, false],
+            'the row says megahertz' => ['3200', 'MT/s', 'MHz', '3200 mt/s', 3200, true],
             // Sizes: one unit of the same size is the own one, a capacity is raised up to TB.
             'one terabyte of a characteristic in gigabytes' => ['1 TB', 'GB', null, '1 tb', 1024, true],
             'a thousand gigabytes' => ['1000 GB', 'GB', null, '1 tb', 1024, true],
@@ -159,6 +166,12 @@ class MeasureTest extends TestCase
             'a version' => ['1.2.3', ''],
             'two decimal commas' => ['1,200,5', ''],
             'transfers are no hertz' => ['3200 MT/s', 'MHz'],
+            'a clock and the transfers' => ['1600 MHz (3200 MT/s)', 'MT/s'],
+            'a clock and the type that names the transfers' => ['1600 MHz (DDR4-3200)', 'MT/s'],
+            'a clock and the bandwidth of the transfers' => ['1600 MHz (PC4-25600)', 'MT/s'],
+            'two numbers in the unit said for the own one' => ['1600 MHz (effective 3200 MHz)', 'MT/s'],
+            'a clock in another size of the unit' => ['3200 MHz (1.6 GHz clock)', 'MT/s'],
+            'a choice in two units' => ['3200 MT/s / 2933 MHz', 'MT/s'],
             'bits are no bytes' => ['8 Gb/s', 'GB/s'],
             'another quantity' => ['65 W', 'GHz'],
             'a unit of the table beside an own unit it does not know' => ['65 W', 'zones'],
@@ -187,11 +200,13 @@ class MeasureTest extends TestCase
     public static function labels(): array
     {
         return [
-            'thousands' => ['1200 tb', 'TB', '1,200 TB', "1\u{00A0}200 TB"],
+            'thousands' => ['1200 tb', 'TB', '1200 TB', '1200 TB'],
+            'four digits stand together' => ['3200 mt/s', 'MT/s', '3200 MT/s', '3200 MT/s'],
+            'five digits are parted' => ['25600 mb/s', 'MB/s', '25,600 MB/s', "25\u{00A0}600 MB/s"],
             'a decimal' => ['3.4 ghz', 'GHz', '3.4 GHz', '3,4 GHz'],
             'an inch' => ['15.6 in', 'inch', '15.6 in', '15,6″'],
             'a count' => ['14', '', '14', '14'],
-            'a large count' => ['6144', '', '6,144', "6\u{00A0}144"],
+            'a large count' => ['6144', '', '6144', '6144'],
             'a raised capacity' => ['1 tb', 'GB', '1 TB', '1 TB'],
             'bits per second' => ['8 gbit/s', 'Gb/s', '8 Gb/s', '8 Gb/s'],
             'a per cent' => ['95 %', '%', '95%', '95%'],
@@ -227,7 +242,8 @@ class MeasureTest extends TestCase
             'a trailing zero' => ['3.40 GHz', 'GHz', '3.4 GHz'],
             'a cyrillic unit' => ['16гб', 'GB', '16 GB'],
             'a word of the unit' => ['15.6 inches', 'inch', '15.6 in'],
-            'a unit of the own size' => ['1,200 TBW', 'TB', '1,200 TB'],
+            'a unit said for the own one' => ['3200 MHz', 'MT/s', '3200 MT/s'],
+            'a unit of the own size' => ['1,200 TBW', 'TB', '1200 TB'],
             'a raised capacity' => ['1024 GB', 'GB', '1 TB'],
             'a bare number keeps no unit' => ['16', 'GB', '16'],
             'a bare number with a decimal comma' => ['15,6', 'inch', '15.6'],
@@ -291,5 +307,46 @@ class MeasureTest extends TestCase
         $this->assertTrue(Measure::sameUnit('″', 'in'));
         $this->assertFalse(Measure::sameUnit('Gb/s', 'GB/s'));
         $this->assertTrue(Measure::sameUnit('Zones', 'zones'));
+    }
+
+    public function test_a_unit_said_for_another_goes_one_way_and_is_the_same_number_in_a_comparison(): void
+    {
+        $this->assertSame([true, false], [Measure::saidFor('MHz', 'MT/s'), Measure::saidFor('MT/s', 'MHz')]);
+        $this->assertSame(['3200 mt/s', null, null], [Measure::saidAs('3200 MHz'), Measure::saidAs('3200 MT/s'), Measure::saidAs('3200')]);
+        $this->assertTrue(Measure::saidAlike('3200 MT/s (CL22)', '3200 MHz'));
+        foreach ([['2933 MT/s', '3200 MHz'], ['3200 MHz', '3200 MT/s'], ['1600 MT/s', '1600 MHz (DDR4-3200)'], ['up to 3400 MHz', '3.4 GHz'], ['3.4 GHZ', '3.4 GHz']] as [$value, $published]) {
+            $this->assertFalse(Measure::saidAlike($value, $published), $value);
+        }
+        // A quotation keeps its page's words: either unit, or the speed in the name of the type; never a part of a number.
+        foreach (['3200 MHz', 'DDR4-3200 SO-DIMM', '16GB DDR4 3200MT/s', 'PC4-25600', 'DDR4-3200AA', 'PC4-3200AA', 'LPDDR4X-3200', '1600 MHz clock, 3200 MT/s'] as $text) {
+            $this->assertTrue(Measure::saidIn('3200 MT/s', $text), $text);
+        }
+        $this->assertTrue(Measure::saidIn('6000 MT/s', 'DDR5-4800, XMP profile 6000 MHz'));
+        foreach (['PC4-21300, 13200 MHz', 'PC2-3200', '1600 MHz', 'DDR4 3200 GB'] as $text) {
+            $this->assertFalse(Measure::saidIn('3200 MT/s', $text), $text);
+        }
+        // Never the other way, and a clock beside its transfers is a clock.
+        $this->assertFalse(Measure::saidIn('3200 MHz', 'Data transfer rate 3200 MT/s'));
+        $this->assertFalse(Measure::saidIn('2400 MHz', 'DDR4-2400'));
+        $this->assertFalse(Measure::saidIn('1600 MT/s', '1600 MHz (DDR4-3200)'));
+        $this->assertFalse(Measure::saidIn('1600 MT/s', '1600 MHz clock, 3200 MT/s'));
+    }
+
+    public function test_a_quantity_stands_in_a_text_in_any_unit_of_its_kind_when_it_is_exactly_the_same(): void
+    {
+        foreach ([['1000 GB', 'Capacity: 1 TB'], ['1024 GB', 'Capacity: 1 TB'], ['1920 GB', '1.92 TB'], ['3.4 GHz', '3400 MHz'], ['3400 MHz', 'до 3,4 ГГц'], ['Up to 1.5 kg', '1,500 g']] as [$value, $text]) {
+            $this->assertTrue(Measure::saidIn($value, $text), $value);
+        }
+        foreach ([['3 GHz', '3400 MHz'], ['1000 GB', '10 TB'], ['0.24 kg', '0.53 lb'], ['16 GB', '16 Gb/s'], ['16', '16 GB'], ['16 GB DDR5', '16 GB']] as [$value, $text]) {
+            $this->assertFalse(Measure::saidIn($value, $text), $value);
+        }
+    }
+
+    public function test_the_unit_of_a_bare_number(): void
+    {
+        $this->assertSame(['W', 'in', 'MT/s'], [Measure::unitOf('450 W'), Measure::unitOf('27-inch'), Measure::unitOf('3200 MT/s')]);
+        foreach (['450 W (80 Plus)', '27-inch WOLED', '3', '2 pcs', '60–120 Hz', 'up to 5 W', 'RDIMM'] as $value) {
+            $this->assertNull(Measure::unitOf($value), $value);
+        }
     }
 }

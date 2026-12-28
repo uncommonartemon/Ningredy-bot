@@ -17,7 +17,9 @@ final class AiAttributeGroups
     {
         $catalog = [
             'groups' => AttributeGroup::query()->orderBy('id')->get(['id', 'name', 'translations'])->toArray(),
-            'attributes' => AttributeDefinition::query()->orderBy('key')->get(['key', 'label', 'attribute_group_id'])->toArray(),
+            'attributes' => AttributeDefinition::query()->orderBy('key')->get(['key', 'label', 'data_type', 'default_unit', 'attribute_group_id'])
+                ->map(fn (AttributeDefinition $definition): array => ['key' => $definition->key, 'label' => $definition->label,
+                    'type' => $definition->kind(), 'attribute_group_id' => $definition->attribute_group_id])->all(),
         ];
 
         return ProductAttributeConvention::instructions()."\n\n".<<<'PROMPT'
