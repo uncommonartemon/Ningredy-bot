@@ -51,20 +51,26 @@ const messages = {
             toCatalog: 'To the catalog', signOut: 'Sign out', yourPrice: 'Your price',
         },
         home: {
-            link: 'Home', title: 'Restored and new laptops and parts',
-            question: ['What do', 'you need?'], factInStock: 'in stock', factPrices: 'prices from', showAll: 'Show all', options: 'Products of the chosen kind',
-            words: ['Found it', 'cheaper?', 'Compare'], headline: 'Found it cheaper? Compare.',
-            lead: 'Restored and new laptops and parts at prices worth seeing. Just take a look at the catalog.',
-            manifesto: 'Ningready restores laptops and sells new ones at prices that are hard to find elsewhere. Each one is checked down to the last part number. Do not take our word for it: open the catalog and compare.',
+            link: 'Home', title: 'Laptops and components',
+            // The heading of a catalog that does not hold both: by the goods it holds (homeWords.js).
+            titles: { laptop: 'Laptops', component: 'Components', other: 'Electronics', laptop_other: 'Laptops and other electronics', component_other: 'Components and other electronics' },
+            // As words in a sentence; the server builds the page's title and description of the same ones (StorefrontHead).
+            conditions: { new: 'new', open_box: 'open-box', used: 'used', refurbished: 'refurbished' }, and: 'and',
+            everyOffer: 'Every offer shows its condition, price and availability.',
+            factInStock: 'in stock', factPrices: 'prices from', showAll: 'Show all', options: 'Products of the chosen kind',
+            choice: { first: 'New', or: { used: 'or used?', open_box: 'or open-box?', refurbished: 'or refurbished?' }, last: 'You choose.' }, facts: ['Condition,', 'price,', 'stock.'],
+            lead: 'Every offer shows its condition, its price and whether it is in stock. The decision is yours.',
+            manifesto: 'Search by model or code. Compare the specifications.',
+            manifestoSend: 'Put what you like in the cart and send us a link to it – we will arrange the rest directly.',
             ways: {
-                restored: { word: 'Restored', text: 'Laptops and devices after restoration: checked, working and clearly cheaper than new.', link: 'See the restored' },
-                new: { word: 'New', text: 'New models at prices worth comparing with any shop.', link: 'See the new' },
-                parts: { word: 'Parts', text: 'SSDs, memory, processors and more: every item with its exact code and specifications.', link: 'See the parts' },
+                not_new: { and: 'and', text: '{goods} goods. Every offer states its condition.', link: { used: 'See used goods', open_box: 'See open-box goods', refurbished: 'See refurbished goods' } },
+                new: { word: 'New', and: 'and', text: 'New {goods}.', goods: { laptop: 'laptops', component: 'components', other: 'other electronics' }, alone: 'New electronics.', link: 'See the new' },
+                parts: { word: 'Components', and: 'and', goods: { ssd: 'SSDs', ram: 'memory', cpu: 'processors', gpu: 'graphics cards' }, text: 'Search by model or exact code.', link: 'See the components' },
             },
             statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
             openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
-            catalogWord: 'Catalog', justLook: 'Just take a look.',
+            catalogWord: 'Catalog', startWithBudget: 'Know your budget? Start there.',
         },
         product: {
             back: 'Back to catalog', details: 'Product details', specifications: 'Specifications', description: 'About this product',
@@ -185,20 +191,24 @@ const messages = {
             toCatalog: 'Do katalogu', signOut: 'Odhlásit se', yourPrice: 'Vaše cena',
         },
         home: {
-            link: 'Úvod', title: 'Repasované i nové notebooky a komponenty',
-            question: ['Co', 'potřebujete?'], factInStock: 'skladem', factPrices: 'ceny od', showAll: 'Zobrazit vše', options: 'Produkty z vybrané kategorie',
-            words: ['Našli jste', 'levněji?', 'Porovnejte'], headline: 'Našli jste levněji? Porovnejte.',
-            lead: 'Repasované i nové notebooky a komponenty za ceny, které se vyplatí porovnat. Stačí nahlédnout do katalogu.',
-            manifesto: 'Ningready repasuje notebooky a prodává nové za ceny, jaké jinde najdete jen těžko. Každý kus prověřujeme do posledního detailu, až po part number. Nemusíte nám věřit na slovo – otevřete katalog a porovnejte sami.',
+            link: 'Úvod', title: 'Notebooky a komponenty',
+            titles: { laptop: 'Notebooky', component: 'Komponenty', other: 'Elektronické přístroje', laptop_other: 'Notebooky a další elektronika', component_other: 'Komponenty a další elektronika' },
+            conditions: { new: 'nové', open_box: 'rozbalené', used: 'použité', refurbished: 'repasované' }, and: 'i',
+            everyOffer: 'U každé nabídky vidíte stav, cenu a dostupnost.',
+            factInStock: 'skladem', factPrices: 'ceny od', showAll: 'Zobrazit vše', options: 'Produkty z vybrané kategorie',
+            choice: { first: 'Nové,', or: { used: 'nebo použité?', open_box: 'nebo rozbalené?', refurbished: 'nebo repasované?' }, last: 'Vyberte si.' }, facts: ['Stav,', 'cena,', 'dostupnost.'],
+            lead: 'U každé nabídky vidíte stav, cenu i to, jestli je skladem. Rozhodnutí je na vás.',
+            manifesto: 'Hledejte podle modelu nebo kódu. Porovnejte parametry.',
+            manifestoSend: 'Vybrané zboží dejte do košíku a pošlete nám odkaz na něj – domluvíme se napřímo.',
             ways: {
-                restored: { word: 'Repasované', text: 'Notebooky a další elektronika po repasi: zkontrolované, funkční a znatelně levnější než nové.', link: 'Zobrazit repasované' },
-                new: { word: 'Nové', text: 'Nové modely za ceny, které snesou srovnání s kterýmkoli obchodem.', link: 'Zobrazit nové' },
-                parts: { word: 'Komponenty', text: 'SSD, paměti, procesory a další – každá položka s přesným kódem a parametry.', link: 'Zobrazit komponenty' },
+                not_new: { and: 'a', text: '{goods} zboží. Stav je uvedený u každé nabídky.', link: { used: 'Zobrazit použité', open_box: 'Zobrazit rozbalené', refurbished: 'Zobrazit repasované' } },
+                new: { word: 'Nové', and: 'a', text: 'Nové {goods}.', goods: { laptop: 'notebooky', component: 'komponenty', other: 'další elektronika' }, alone: 'Nová elektronika.', link: 'Zobrazit nové' },
+                parts: { word: 'Komponenty', and: 'a', goods: { ssd: 'SSD', ram: 'paměti', cpu: 'procesory', gpu: 'grafické karty' }, text: 'Hledejte podle modelu nebo přesného kódu.', link: 'Zobrazit komponenty' },
             },
             statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
             emptyBench: 'Katalog právě plníme. Nové produkty se tu objeví hned po přidání.',
             openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
-            catalogWord: 'Katalog', justLook: 'Jen se podívejte.',
+            catalogWord: 'Katalog', startWithBudget: 'Víte, kolik chcete utratit? Začněte rozpočtem.',
         },
         product: {
             back: 'Zpět do katalogu', details: 'Údaje o produktu', specifications: 'Specifikace', description: 'O produktu',
@@ -319,20 +329,24 @@ const messages = {
             toCatalog: 'До каталогу', signOut: 'Вийти', yourPrice: 'Ваша ціна',
         },
         home: {
-            link: 'Головна', title: 'Відновлені та нові ноутбуки й комплектуючі',
-            question: ['Що вам', 'потрібно?'], factInStock: 'у наявності', factPrices: 'ціни від', showAll: 'Показати всі', options: 'Товари з вибраної категорії',
-            words: ['Знайшли', 'дешевше?', 'Порівняйте'], headline: 'Знайшли дешевше? Порівняйте.',
-            lead: 'Відновлені та нові ноутбуки й комплектуючі за цінами, які варто побачити. Просто загляньте в каталог.',
-            manifesto: 'Ningready відновлює ноутбуки й продає нові за цінами, які важко знайти деінде. Кожен перевіряємо до останнього парт-номера. Не вірте на слово — відкрийте каталог і порівняйте.',
+            link: 'Головна', title: 'Ноутбуки й комплектуючі',
+            titles: { laptop: 'Ноутбуки', component: 'Комплектуючі', other: 'Електронні пристрої', laptop_other: 'Ноутбуки та інша техніка', component_other: 'Комплектуючі та інша техніка' },
+            conditions: { new: 'нові', open_box: 'з відкритої упаковки', used: 'вживані', refurbished: 'відновлені' }, and: 'та',
+            everyOffer: 'Біля кожної пропозиції – стан, ціна й наявність.',
+            factInStock: 'у наявності', factPrices: 'ціни від', showAll: 'Показати всі', options: 'Товари з вибраної категорії',
+            choice: { first: 'Нове', or: { used: 'чи вживане?', open_box: 'чи з відкритої упаковки?', refurbished: 'чи відновлене?' }, last: 'Обирайте.' }, facts: ['Стан,', 'ціна,', 'наявність.'],
+            lead: 'Біля кожної пропозиції – стан, ціна й наявність. Рішення за вами.',
+            manifesto: 'Шукайте за моделлю або кодом. Порівнюйте характеристики.',
+            manifestoSend: 'Додайте вибране до кошика й надішліть нам посилання на нього – домовимося напряму.',
             ways: {
-                restored: { word: 'Відновлені', text: 'Ноутбуки й техніка після відновлення: перевірені, робочі й помітно дешевші за нові.', link: 'Дивитися відновлені' },
-                new: { word: 'Нові', text: 'Нові моделі за цінами, які варто порівняти з будь-яким магазином.', link: 'Дивитися нові' },
-                parts: { word: 'Деталі', text: 'SSD, пам’ять, процесори й інше — кожна позиція з точним кодом і характеристиками.', link: 'Дивитися деталі' },
+                not_new: { and: 'та', text: '{goods}. Стан указано біля кожної пропозиції.', link: { used: 'Дивитися вживані', open_box: 'Дивитися товари з відкритої упаковки', refurbished: 'Дивитися відновлені' } },
+                new: { word: 'Нові', and: 'та', text: 'Нові {goods}.', goods: { laptop: 'ноутбуки', component: 'комплектуючі', other: 'інша техніка' }, alone: 'Нова техніка.', link: 'Дивитися нові' },
+                parts: { word: 'Комплектуючі', and: 'й', goods: { ssd: 'SSD', ram: 'пам’ять', cpu: 'процесори', gpu: 'відеокарти' }, text: 'Шукайте за моделлю або точним кодом.', link: 'Дивитися комплектуючі' },
             },
             statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
-            catalogWord: 'Каталог', justLook: 'Тільки подивіться.',
+            catalogWord: 'Каталог', startWithBudget: 'Знаєте свій бюджет? Почніть із нього.',
         },
         product: {
             back: 'До каталогу', details: 'Дані товару', specifications: 'Характеристики', description: 'Про товар',
@@ -448,6 +462,10 @@ const productCount = (count) => {
 
     return `${count} ${noun}`;
 };
+
+// Words in a row, the last joined by the language's own «and»: «A», «A i B», «A, B i C».
+export const listed = (words, and) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] ?? '');
+export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const localeTag = computed(() => ({ cs: 'cs-CZ', uk: 'uk-UA', en: 'en-US' })[locale.value] || 'en-US');
 

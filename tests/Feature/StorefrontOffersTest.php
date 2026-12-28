@@ -305,7 +305,7 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame($card, $this->card('/catalog', $product));
         $this->assertSame($card, $this->card('/catalog?sort=price_asc&condition[]=new', $product));
         $row = collect($this->props('/')['arrivals'])->firstWhere('id', $product->id);
-        $this->assertSame(['id', 'url', 'title', 'translations', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'], array_keys($row));
+        $this->assertSame(['id', 'url', 'title', 'translations', 'condition', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'], array_keys($row));
         $this->assertSame(array_intersect_key($card, $row), $row);
         $this->assertSame([
             'id' => $product->id, 'url' => $card['url'], 'title' => $card['title'], 'translations' => $card['translations'], 'brand' => 'Lenovo',

@@ -1,6 +1,6 @@
-# The figures the start page's lines turn into beside the laptop (decision of 2026-12-24): a screwdriver, a carton and a
+# The figures the start page's lines turn into beside the laptop (decision of 2026-12-24): a tag, a carton and a
 # graphics card. Millimetres, Z up, the front toward -Y; every part keeps its place in its figure, and the page moves the
-# parts (resources/js/lineFigures.js): it turns the driver and the fans and opens the carton's flaps.
+# parts (resources/js/lineFigures.js): it swings the tag, turns the fans and opens the carton's flaps.
 #
 # A relief thinner than the converter's weld (0.25 mm) is drawn as one outline, and a strip 0.15 mm square as one line.
 units("mm")
@@ -8,14 +8,11 @@ units("mm")
 t = 0.2
 s = 0.15
 
-# --- A screwdriver standing on its tip at the origin: the cross of the tip, the shaft, the collar and a six-sided grip.
-driver__blade = union([
-  cyl(4, 104, segs=8, at=(0, 0, 66)),
-  cone(1, 4, 14) | align_z0(0),
-  cyl(8, 10, segs=8, at=(0, 0, 117))])
-driver__grip = union([
-  revolve([(0, 122), (10, 122), (17, 132), (19, 160), (15, 176), (19, 192), (20, 226), (15, 240), (0, 240)], segs=6),
-  cyl(11, 8, segs=12, at=(0, 0, 243))])
+# --- A tag that hangs from its hole at the origin: a plate with cut upper corners and an eyelet, and what is written on it,
+# as lines, a hair before the plate.
+tag__plate = extrude2d([(-13, 9), (13, 9), (33, -13), (33, -106), (-33, -106), (-33, -13)], -t, 0) | cut(cyl(5, 4, segs=10)) | rot(90, 0, 0)
+def word(x, w, z) = box(w, s, s, at=(x + w / 2, -t - 0.1, z))
+tag__words = union([word(-23, 46, -34), word(-23, 34, -46), word(-23, 46, -58), box(46, s, 24, at=(0, -t - 0.1, -84))])
 
 # --- A carton: four walls and a floor, each one outline, and four flaps lying shut over the opening. The page turns a flap
 # on the edge it hangs on.

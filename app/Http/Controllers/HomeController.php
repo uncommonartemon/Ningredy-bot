@@ -12,6 +12,9 @@ class HomeController extends Controller
 {
     public function __invoke(StorefrontHome $home, StorefrontHead $head, Request $request): Response
     {
-        return Inertia::render('Home', $home->payload())->withViewData('head', $head->home($request));
+        $page = $home->payload();
+
+        return Inertia::render('Home', $page)
+            ->withViewData('head', $head->home($request, $page['goods'], $home->largestKinds(StorefrontHead::KINDS), $page['conditions'], array_column($page['brands'], 'name')));
     }
 }

@@ -6,8 +6,8 @@ import { categoryIcon } from './categoryIcons.js';
 //
 // One hand for all of them: corners are cut, never rounded (a body by 10, a part by 4); four papers and no lines -
 // a the body, b the second sheet, c the quiet sheet behind, h a hole through to the ground. The colours of the papers
-// belong to the layer a drawing lies in (first-screen.css), so one drawing is light on dark on the board and ink on
-// mint in the light.
+// belong to the ground a drawing lies on (first-screen.css), so one drawing is light on dark on the board and ink on
+// the light plate of the stage.
 //
 // An actor is { box, draw, act }. Everything that moves is a part: data-p names it, data-at is the point it turns or
 // scales around, data-hide marks what is not seen at rest. The rest pose is always "no transform", so an act can be
