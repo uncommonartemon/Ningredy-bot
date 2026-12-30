@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Ai\Tools\Concerns\ReadsCalendarDays;
 use App\Ai\Tools\Concerns\RecordsOperations;
 use App\Exceptions\RefusedInTheChat;
 use App\Jobs\SendBooksFile;
@@ -10,7 +11,6 @@ use App\Models\TelegramUpdate;
 use App\Services\Catalog\BooksFile;
 use App\Services\Telegram\TelegramDatabaseOperator;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Carbon;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
@@ -23,6 +23,7 @@ use Throwable;
  */
 class SendBooks implements Tool
 {
+    use ReadsCalendarDays;
     use RecordsOperations;
 
     public function __construct(private readonly TelegramUpdate $update) {}
@@ -36,7 +37,7 @@ class SendBooks implements Tool
             .'from and until, both days whole, only when a period was named: sales and sold items by the day of the sale, written off ones by that day, the '
             .'rest by the day they came. Today is '.now()->toDateString().'; a month named without a year is the last one that has begun. The file comes as a '
             .'message of its own: say that it is on its way, for which days and how many rows, and put none of its rows into the answer. A question about the '
-            .'numbers («сколько заработали») is answered from the tables, without a file. With `problems` nothing is sent.';
+            .'numbers («сколько заработали») is ManageBooks, without a file. With `problems` nothing is sent.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -78,26 +79,8 @@ class SendBooks implements Tool
             throw RefusedInTheChat::because('unknown_status', 'status narrows stock_units and is one of: '.implode(', ', StockUnit::STATUSES).'; sales are given without it.',
                 ['status' => $status]);
         }
-        $days = [self::day($request->string('from')->toString()), self::day($request->string('until')->toString())];
-        // A period named backwards is the same period, as on the page of the books.
-        if ($days[0] !== null && $days[1] !== null && $days[0]->gt($days[1])) {
-            $days = array_reverse($days);
-        }
 
-        return new BooksFile($book, $days[0], $days[1], $status);
-    }
-
-    /** A day as YYYY-MM-DD, or none; anything else would be read as some other day without a word. */
-    private static function day(string $said): ?Carbon
-    {
-        $said = trim($said);
-        if ($said === '') {
-            return null;
-        }
-        $day = Carbon::canBeCreatedFromFormat($said, '!Y-m-d') ? Carbon::createFromFormat('!Y-m-d', $said) : null;
-
-        return $day?->toDateString() === $said ? $day
-            : throw RefusedInTheChat::because('wrong_day', 'This is no day of the calendar. Give it as YYYY-MM-DD; when the person\'s words do not tell which, ask.', ['day' => $said]);
+        return new BooksFile($book, ...[...self::days($request), $status]);
     }
 
     public function schema(JsonSchema $schema): array

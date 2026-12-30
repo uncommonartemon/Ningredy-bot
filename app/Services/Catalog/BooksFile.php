@@ -108,8 +108,8 @@ final class BooksFile
     {
         foreach ($this->items()->with('variant')->lazyById(500) as $unit) {
             yield [$unit->code, $unit->product_title, $unit->variant?->sku, $unit->serial_number,
-                $unit->status, $unit->purchase_price, $unit->purchased_at?->toDateString(), $unit->supplier,
-                $unit->purchase_document, $unit->sold_price, $unit->sold_at?->format('Y-m-d H:i'),
+                $unit->status, self::money($unit->purchase_price), $unit->purchased_at?->toDateString(), $unit->supplier,
+                $unit->purchase_document, self::money($unit->sold_price), $unit->sold_at?->format('Y-m-d H:i'),
                 $unit->variant?->currency ?? $unit->currency, $unit->note, $unit->created_at?->toDateString(),
                 $unit->written_off_at?->format('Y-m-d H:i'), $unit->write_off_reason];
         }
@@ -122,9 +122,9 @@ final class BooksFile
             foreach ($sale->units as $unit) {
                 yield [$sale->code, $sale->sold_at?->format('Y-m-d H:i'), $sale->buyer_name, $sale->buyer_contact,
                     $sale->payment_method, $sale->document, $unit->code, $unit->product_title, $unit->serial_number,
-                    $unit->purchase_price, $unit->sold_price,
+                    self::money($unit->purchase_price), self::money($unit->sold_price),
                     $unit->purchase_price === null || $unit->sold_price === null ? null
-                        : number_format((float) $unit->sold_price - (float) $unit->purchase_price, 2, '.', ''),
+                        : self::money((float) $unit->sold_price - (float) $unit->purchase_price),
                     $sale->currency ?? $unit->currency, $sale->note];
             }
         }
@@ -152,6 +152,12 @@ final class BooksFile
         return $query
             ->when($this->from !== null, fn (Builder $query): Builder => $query->whereRaw($day.' >= ?', [$this->from->copy()->startOfDay()->toDateTimeString()]))
             ->when($this->until !== null, fn (Builder $query): Builder => $query->whereRaw($day.' < ?', [$this->until->copy()->addDay()->startOfDay()->toDateTimeString()]));
+    }
+
+    /** A sum as a table that splits by semicolons reads one: with a decimal comma (decision of 2026-12-30). */
+    private static function money(string|float|null $sum): ?string
+    {
+        return $sum === null ? null : number_format((float) $sum, 2, ',', '');
     }
 
     /**
