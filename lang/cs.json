@@ -1694,5 +1694,18 @@
     "Не записано: заявка изменилась": "Nezapsáno: žádost se změnila",
     "Посмотрите ответ продавца и решите заново.": "Podívejte se na odpověď prodávajícího a rozhodněte znovu.",
     "Куда слать посылки": "Kam posílat balíky",
-    "Продавец видит этот адрес на своей странице, только когда согласился с ценой. Пусто — страница говорит, что адрес будет в нашем ответе.": "Prodávající vidí tuto adresu na své stránce, až když souhlasí s cenou. Prázdné: stránka říká, že adresa bude v naší odpovědi."
+    "Продавец видит этот адрес на своей странице, только когда согласился с ценой. Пусто — страница говорит, что адрес будет в нашем ответе.": "Prodávající vidí tuto adresu na své stránce, až když souhlasí s cenou. Prázdné: stránka říká, že adresa bude v naší odpovědi.",
+    "Укажите причину списания: без неё штука остаётся в наличии.": "Uveďte důvod odpisu: bez něj kus zůstává skladem.",
+    "Куплено — по дате закупки, а без неё по дню записи: таких единиц :count": "Nakoupeno: podle data nákupu, a kde chybí, podle dne zápisu; takových kusů: :count",
+    "по дню записи, без даты закупки: :count": "podle dne zápisu, bez data nákupu: :count",
+    "Оборот за :year год": "Obrat za rok :year",
+    "Все продажи с 1 января": "Všechny prodeje od 1. ledna",
+    "Порог :threshold пройден, сверх него :over": "Hranice :threshold překročena o :over",
+    "До порога :threshold осталось :left": "Do hranice :threshold zbývá :left",
+    "Порог оборота": "Hranice obratu",
+    "Порог оборота за календарный год": "Hranice obratu za kalendářní rok",
+    "Ваше число: «Учёт» покажет, сколько до него осталось, и отметит оборот, когда будет набрано девять десятых. Пустое поле — без порога.": "Vaše číslo: „Evidence“ ukáže, kolik do něj zbývá, a označí obrat, jakmile dosáhne devíti desetin. Prázdné pole znamená bez hranice.",
+    "Сумма за год": "Částka za rok",
+    "Порог сохранён": "Hranice uložena",
+    "Порог убран": "Hranice odstraněna"
 }

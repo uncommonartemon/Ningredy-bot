@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Catalog\Sales;
 use App\Services\Catalog\StockUnits;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +29,7 @@ class StockUnit extends Model
     public const array STATUSES = [self::IN_STOCK, self::SOLD, self::WRITTEN_OFF];
 
     /** The day a unit came in, for a query: the day of its purchase, or, when nobody wrote one, the day it was entered. */
-    public const string CAME_ON = 'COALESCE(purchased_at, created_at)';
+    public const string CAME_ON = 'COALESCE(stock_units.purchased_at, stock_units.created_at)';
 
     protected $fillable = [
         'product_variant_id', 'serial_number', 'purchase_price', 'purchased_at', 'supplier', 'purchase_document', 'note', 'status', 'sold_at', 'sold_price',
@@ -85,9 +86,14 @@ class StockUnit extends Model
                     $unit->sold_price = null;
                 }
             }
-            // A write-off has a day and may have a reason (decision of 2026-12-12): written off without a day is
-            // written off now, a day ahead of today is today; in any other state there is no write-off to describe.
+            // A write-off has a day (decision of 2026-12-12) and a reason (decision of 2026-12-30): written off without a
+            // day is written off now, a day ahead of today is today, and without a reason it is refused, as is taking the
+            // reason away. One already in the books without a reason stays as it is. In any other state there is no
+            // write-off to describe.
             if ($unit->status === self::WRITTEN_OFF) {
+                if ($unit->isDirty('status') || filled($unit->getOriginal('write_off_reason'))) {
+                    StockUnits::whyWrittenOff($unit->write_off_reason, 'write_off_reason');
+                }
                 $unit->written_off_at = $unit->written_off_at === null || $unit->written_off_at->isFuture() ? now() : $unit->written_off_at;
                 $unit->write_off_reason = filled($unit->write_off_reason) ? mb_substr(trim((string) $unit->write_off_reason), 0, 255) : null;
             } elseif ($unit->written_off_at !== null || $unit->write_off_reason !== null) {
@@ -116,6 +122,12 @@ class StockUnit extends Model
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    /** The same day as `CAME_ON`, for a unit in hand. */
+    public function cameOn(): ?CarbonInterface
+    {
+        return $this->purchased_at ?? $this->created_at;
     }
 
     public function scopeInStock(Builder $query): Builder

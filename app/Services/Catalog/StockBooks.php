@@ -11,15 +11,18 @@ use Illuminate\Support\Collection;
  * The shop's books in numbers (operator's decision, 2026-11-11): what is on the shelf and what it cost, what was bought and sold lately, and what
  * was earned. Everything is counted from the units; a unit without a purchase price is
  * counted apart instead of as a free one. What was bought, sold and earned is counted for a
- * period, the last thirty days unless one is given (decision of 2026-12-06).
+ * period, the last thirty days unless one is given (decision of 2026-12-06). A unit is bought on
+ * the day it came, `StockUnit::CAME_ON`, and the turnover of the current calendar year stands
+ * beside the period, whatever it is (decisions of 2026-12-30).
  */
 class StockBooks
 {
     /**
      * @return array{currency: string, other_currencies: int, in_stock: int, unpriced: int, invested: float, shelf_value: float,
-     *     expected_profit: float, bought: float, bought_count: int, sold: float, sold_count: int, profit: float, sold_cost: float,
-     *     sold_unpriced: int, sales_count: int, average_sale: float, written_off: float, written_off_count: int,
-     *     written_off_unpriced: int, from: Carbon, until: Carbon}
+     *     expected_profit: float, bought: float, bought_count: int, bought_by_entry: int, sold: float, sold_count: int, profit: float,
+     *     sold_cost: float, sold_unpriced: int, sales_count: int, average_sale: float, written_off: float, written_off_count: int,
+     *     written_off_unpriced: int, from: Carbon, until: Carbon,
+     *     year: array{year: int, turnover: float, threshold: ?float, left: ?float, state: 'below'|'near'|'passed'|null}}
      */
     public function summary(?CarbonInterface $from = null, ?CarbonInterface $until = null): array
     {
@@ -27,8 +30,8 @@ class StockBooks
         [$from, $until] = self::period($from, $until);
         $inStock = $units->where('status', StockUnit::IN_STOCK);
         $priced = $inStock->whereNotNull('purchase_price');
-        $bought = $units->filter(fn ($unit): bool => $unit->purchase_price !== null && $unit->purchased_at !== null
-            && Carbon::parse($unit->purchased_at)->between($from, $until));
+        $bought = $units->filter(fn ($unit): bool => $unit->purchase_price !== null && $unit->came_on !== null
+            && Carbon::parse($unit->came_on)->between($from, $until));
         $sold = self::soldIn($units, $from, $until);
         $soldPriced = $sold->filter(fn ($unit): bool => $unit->purchase_price !== null && $unit->sold_price !== null);
         $sales = $sold->pluck('sale_id')->filter()->unique()->count();
@@ -44,19 +47,44 @@ class StockBooks
             'shelf_value' => (float) $inStock->sum('shelf_price'),
             'expected_profit' => (float) $priced->whereNotNull('shelf_price')->sum(fn ($unit): float => $unit->shelf_price - $unit->purchase_price),
             'bought' => (float) $bought->sum('purchase_price'), 'bought_count' => $bought->count(),
+            'bought_by_entry' => $bought->whereNull('purchased_at')->count(),
             'sold' => (float) $sold->sum('sold_price'), 'sold_count' => $sold->count(),
             'profit' => (float) $soldPriced->sum(fn ($unit): float => $unit->sold_price - $unit->purchase_price),
             'sold_cost' => (float) $soldPriced->sum('purchase_price'),
             'sold_unpriced' => $sold->count() - $soldPriced->count(),
             'written_off' => (float) $writtenOff->sum('purchase_price'), 'written_off_count' => $writtenOff->count(),
             'written_off_unpriced' => $writtenOff->whereNull('purchase_price')->count(),
+            'year' => self::year($units),
         ];
+    }
+
+    /**
+     * The turnover of the current calendar year and how it stands to the owner's threshold, when there is one: near it
+     * from nine tenths on.
+     *
+     * @param  Collection<int, object>  $units
+     * @return array{year: int, turnover: float, threshold: ?float, left: ?float, state: 'below'|'near'|'passed'|null}
+     */
+    private static function year(Collection $units): array
+    {
+        $turnover = round((float) self::soldIn($units, now()->startOfYear(), now()->endOfYear())->sum('sold_price'), 2);
+        $threshold = YearThreshold::value();
+
+        return ['year' => now()->year, 'turnover' => $turnover, 'threshold' => $threshold,
+            // Below zero it is how much the threshold is passed by.
+            'left' => $threshold === null ? null : round($threshold - $turnover, 2),
+            'state' => match (true) {
+                $threshold === null => null,
+                $turnover > $threshold => 'passed',
+                $turnover * 10 >= $threshold * 9 => 'near',
+                default => 'below',
+            }];
     }
 
     /**
      * Money by month, the oldest month first.
      *
-     * @return array{labels: list<string>, bought: list<float>, sold: list<float>, profit: list<float>, currency: string}
+     * @return array{labels: list<string>, bought: list<float>, sold: list<float>, profit: list<float>, bought_by_entry: int, currency: string}
      */
     public function monthly(int $months = 12): array
     {
@@ -66,10 +94,12 @@ class StockBooks
         $bought = $empty->all();
         $sold = $empty->all();
         $profit = $empty->all();
+        $byEntry = 0;
         foreach ($units as $unit) {
-            $boughtIn = $unit->purchased_at === null ? null : Carbon::parse($unit->purchased_at)->format('Y-m');
+            $boughtIn = $unit->came_on === null ? null : Carbon::parse($unit->came_on)->format('Y-m');
             if ($unit->purchase_price !== null && isset($bought[$boughtIn])) {
                 $bought[$boughtIn] += $unit->purchase_price;
+                $byEntry += $unit->purchased_at === null ? 1 : 0;
             }
             $soldIn = $unit->status !== StockUnit::SOLD || $unit->sold_at === null ? null : Carbon::parse($unit->sold_at)->format('Y-m');
             if ($unit->sold_price !== null && isset($sold[$soldIn])) {
@@ -78,8 +108,9 @@ class StockBooks
             }
         }
 
-        return ['labels' => $keys->map(fn (string $key): string => Carbon::createFromFormat('Y-m', $key)->format('m.Y'))->all(),
-            'bought' => array_values($bought), 'sold' => array_values($sold), 'profit' => array_values($profit), 'currency' => $currency];
+        return ['labels' => $keys->map(fn (string $key): string => Carbon::createFromFormat('!Y-m', $key)->format('m.Y'))->all(),
+            'bought' => array_values($bought), 'sold' => array_values($sold), 'profit' => array_values($profit),
+            'bought_by_entry' => $byEntry, 'currency' => $currency];
     }
 
     /**
@@ -174,9 +205,10 @@ class StockBooks
         // A sold unit outlives its product, so the configuration is joined only where it still exists.
         $rows = StockUnit::query()->leftJoin('product_variants', 'product_variants.id', '=', 'stock_units.product_variant_id')
             ->leftJoin('sales', 'sales.id', '=', 'stock_units.sale_id')
-            ->get(['stock_units.status', 'stock_units.purchase_price', 'stock_units.purchased_at', 'stock_units.sold_at',
+            ->select(['stock_units.status', 'stock_units.purchase_price', 'stock_units.purchased_at', 'stock_units.sold_at',
                 'stock_units.sold_price', 'stock_units.currency', 'stock_units.sale_id', 'stock_units.product_title', 'stock_units.written_off_at',
                 'sales.payment_method', 'product_variants.price as shelf_price', 'product_variants.currency as shelf_currency'])
+            ->selectRaw(StockUnit::CAME_ON.' as came_on')->get()
             ->map(fn (StockUnit $unit): object => (object) [
                 'sale_id' => $unit->getAttribute('sale_id'), 'product_title' => $unit->getAttribute('product_title') ?? '—',
                 'payment_method' => $unit->getAttribute('payment_method'),
@@ -184,7 +216,8 @@ class StockBooks
                 'purchase_price' => $unit->getRawOriginal('purchase_price') === null ? null : (float) $unit->getRawOriginal('purchase_price'),
                 'sold_price' => $unit->getRawOriginal('sold_price') === null ? null : (float) $unit->getRawOriginal('sold_price'),
                 'shelf_price' => $unit->getAttribute('shelf_price') === null ? null : (float) $unit->getAttribute('shelf_price'),
-                'purchased_at' => $unit->getRawOriginal('purchased_at'), 'sold_at' => $unit->getRawOriginal('sold_at'),
+                'purchased_at' => $unit->getRawOriginal('purchased_at'), 'came_on' => $unit->getRawOriginal('came_on'),
+                'sold_at' => $unit->getRawOriginal('sold_at'),
                 'written_off_at' => $unit->getRawOriginal('written_off_at'),
             ]);
         // One set of books is one currency: the one most units are priced in.

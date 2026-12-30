@@ -51,8 +51,8 @@ class WriteOffTest extends TestCase
 
         // Many at once; one that already left is passed by. No day given is now, and a day ahead is now too.
         $sold = $stock->sell($sixth, '950');
-        $this->assertSame(1, $stock->writeOff([$second->fresh(), $sixth->fresh(), $first->fresh()], ['at' => '2027-01-01']));
-        $this->assertSame([StockUnit::WRITTEN_OFF, null, '2026-12-12 12:00'], [$second->fresh()->status, $second->fresh()->write_off_reason,
+        $this->assertSame(1, $stock->writeOff([$second->fresh(), $sixth->fresh(), $first->fresh()], ['reason' => 'Потеряна', 'at' => '2027-01-01']));
+        $this->assertSame([StockUnit::WRITTEN_OFF, 'Потеряна', '2026-12-12 12:00'], [$second->fresh()->status, $second->fresh()->write_off_reason,
             $second->fresh()->written_off_at->format('Y-m-d H:i')]);
         $this->assertSame([StockUnit::SOLD, $sold->id, 'Разбит экран'], [$sixth->fresh()->status, $sixth->fresh()->sale_id, $first->fresh()->write_off_reason]);
 
@@ -123,7 +123,7 @@ class WriteOffTest extends TestCase
         $this->assertSame([2, 3, 0], [$variant->fresh()->quantity, StockUnit::query()->where('status', StockUnit::WRITTEN_OFF)->count(), Sale::query()->count()]);
 
         // More than there is in stock is refused under the quantity, and nothing leaves.
-        $page->callAction($block, data: ['quantity' => 3])->assertHasActionErrors(['quantity']);
+        $page->callAction($block, data: ['quantity' => 3, 'reason' => 'Потеряна'])->assertHasActionErrors(['quantity']);
         $page->unmountAction();
         $this->assertSame(2, $variant->fresh()->quantity);
 
@@ -206,7 +206,7 @@ class WriteOffTest extends TestCase
 
         // More than there is, a unit that already left, a name that names nothing: nothing is written, and the tool says what it found.
         foreach ([[['ref' => 'product:'.$variant->product_id, 'quantity' => 2]], [['ref' => $first->code]], [['ref' => 'нет такого']]] as $items) {
-            $answer = $tool(['items' => $items]);
+            $answer = $tool(['items' => $items, 'reason' => 'потеряны']);
             $this->assertSame([false, false], [$answer['ok'], $answer['written_off']]);
             $this->assertContains($answer['problems'][0]['reason'], ['not_in_stock', 'not_found']);
         }
@@ -223,6 +223,64 @@ class WriteOffTest extends TestCase
         $operator->execute($operator->prepare([['action' => 'update', 'table' => 'stock_units', 'selection' => ['ids' => [$second->id]],
             'values' => ['status' => 'written_off', 'write_off_reason' => 'сгорел']]]));
         $this->assertSame(['сгорел', '2026-12-12'], [$second->fresh()->write_off_reason, $second->fresh()->written_off_at->toDateString()]);
+    }
+
+    /** Decision of 2026-12-30: the rule stands where a write-off is written, so no window, tool or plain change goes round it. */
+    public function test_nothing_is_written_off_without_a_reason_whichever_way_it_is_asked(): void
+    {
+        $this->admin();
+        $this->travelTo('2026-12-30 12:00:00');
+        $variant = $this->variant(quantity: 3);
+        [$first, $second, $third] = $variant->stockUnits()->orderBy('id')->get()->all();
+        $stock = app(StockUnits::class);
+        foreach ([
+            'reason' => fn () => $stock->writeOff([$first, $second], ['reason' => '  ']),
+            'reason ' => fn () => $stock->writeOffSome(['variant_id' => $variant->id, 'quantity' => 2]),
+            'write_off_reason' => fn () => $first->fresh()->update(['status' => StockUnit::WRITTEN_OFF]),
+        ] as $field => $written) {
+            try {
+                $written();
+                $this->fail('An item was written off without a reason.');
+            } catch (ValidationException $exception) {
+                $this->assertSame([trim($field) => ['Укажите причину списания: без неё штука остаётся в наличии.']], $exception->errors());
+            }
+        }
+
+        // The windows: of a row, of the ones ticked, of the product's page.
+        $list = Livewire::test(ListStockUnits::class);
+        $list->callAction(TestAction::make('writeOff')->table($first), data: ['reason' => ' '])->assertHasActionErrors(['reason']);
+        $list->unmountAction();
+        Livewire::test(ListPurchases::class)->callTableBulkAction('writeOffUnits', [$first, $second])->assertHasTableBulkActionErrors(['reason']);
+        $page = Livewire::test(EditProduct::class, ['record' => $variant->product_id]);
+        $key = array_key_first($page->get('data.variants'));
+        $page->callAction(TestAction::make('writeOffVariant')->schemaComponent('variants')->arguments(['item' => $key]), data: ['quantity' => 1])
+            ->assertHasActionErrors(['reason']);
+        $page->unmountAction();
+        $page->callAction(TestAction::make('writeOffUnit')->schemaComponent("variants.$key.stock_units")
+            ->arguments(['item' => array_key_first($page->get("data.variants.$key.stock_units"))]))->assertHasActionErrors(['reason']);
+
+        // The chat: its own tool says what is missing, so the person is asked; the plain change of a row is refused too.
+        $answer = json_decode((string) (new WriteOffStock($this->update()))->handle(new Request(['items' => [['ref' => $first->code]]])), true);
+        $this->assertSame([false, false, 'no_reason'], [$answer['ok'], $answer['written_off'], $answer['problems'][0]['reason']]);
+        $this->assertStringContainsString('Укажите причину списания', $answer['problems'][0]['hint']);
+        $operator = app(DatabaseOperatorService::class);
+        $change = fn (StockUnit $unit, array $values) => $operator->execute($operator->prepare([['action' => 'update', 'table' => 'stock_units',
+            'selection' => ['ids' => [$unit->id]], 'values' => $values]]));
+        $this->assertThrows(fn () => $change($first, ['status' => 'written_off']), ValidationException::class);
+        $this->assertSame([3, 3], [$variant->fresh()->quantity, $variant->stockUnits()->inStock()->count()]);
+
+        // A reason once given is not taken away again.
+        $stock->writeOff($first, ['reason' => 'Сломана']);
+        $this->assertThrows(fn () => $change($first, ['write_off_reason' => null]), ValidationException::class);
+        $written = Livewire::test(ListStockUnits::class)->set('activeTab', 'written_off');
+        $written->callAction(TestAction::make('edit')->table($first), ['write_off_reason' => ''])->assertHasActionErrors(['write_off_reason']);
+        $this->assertSame('Сломана', $first->fresh()->write_off_reason);
+
+        // A write-off older than the rule stays without one, and the rest of it is still corrected.
+        StockUnit::query()->whereKey($third->id)->toBase()->update(['status' => StockUnit::WRITTEN_OFF, 'written_off_at' => '2026-12-01 10:00:00']);
+        $written = Livewire::test(ListStockUnits::class)->set('activeTab', 'written_off');
+        $written->callAction(TestAction::make('edit')->table($third), ['note' => 'коробка 3'])->assertHasNoActionErrors();
+        $this->assertSame(['коробка 3', null, StockUnit::WRITTEN_OFF], [$third->fresh()->note, $third->fresh()->write_off_reason, $third->fresh()->status]);
     }
 
     private function variant(int $quantity, int $price = 1000): ProductVariant
