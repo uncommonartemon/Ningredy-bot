@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
             <footer v-if="shown && sheet && lines" class="cart-panel__foot">
                 <CartTotals :sheet="sheet" />
                 <div class="cart-panel__actions">
-                    <a class="cart-panel__open" :href="sheet.url" target="_blank" rel="noopener" :title="t('cart.newTab')">
+                    <a class="cart-panel__open" :href="`/cart/${sheet.code}`" target="_blank" rel="noopener" :title="t('cart.newTab')">
                         {{ t('cart.open') }}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h8v8M15 5 5 15" /></svg>
                     </a>
                     <button type="button" class="cart-panel__copy" @click="copy">

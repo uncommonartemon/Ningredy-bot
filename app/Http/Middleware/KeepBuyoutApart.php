@@ -25,12 +25,7 @@ class KeepBuyoutApart
 
     public function handle(Request $request, Closure $next): Response
     {
-        // A request that names a domain in Host came for that domain, whatever else a visitor writes: the tunnel passes
-        // X-Forwarded-Host on as it came, and with it the shop and its admin would answer on this page's domain, and this
-        // page on the shop's. Only a proxy that put this machine itself into Host is believed about the name it was asked for.
-        if (BuyoutSite::host() !== null && ! self::isThisMachine((string) $request->headers->get('Host'))) {
-            $request->headers->remove('X-Forwarded-Host');
-        }
+        self::settleHost($request);
         if (! BuyoutSite::serves($request)) {
             return $next($request);
         }
@@ -47,6 +42,18 @@ class KeepBuyoutApart
 
         // Whatever came of it - the page, a refusal, an error - an address with a key in it is said to nobody.
         return BuyoutLink::isIn($request) ? BuyoutPage::secret($response) : $response;
+    }
+
+    /**
+     * A request that names a domain in Host came for that domain, whatever else a visitor writes: the tunnel passes
+     * X-Forwarded-Host on as it came, and with it the shop and its admin would answer on this page's domain, and this
+     * page on the shop's. Only a proxy that put this machine itself into Host is believed about the name it was asked for.
+     */
+    public static function settleHost(Request $request): void
+    {
+        if (BuyoutSite::host() !== null && ! self::isThisMachine((string) $request->headers->get('Host'))) {
+            $request->headers->remove('X-Forwarded-Host');
+        }
     }
 
     /** Whether Host is no name at all: `localhost` or a bare address, with or without a port. */

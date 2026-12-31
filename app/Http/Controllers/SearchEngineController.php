@@ -3,11 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Services\Catalog\StorefrontSitemap;
+use App\Services\Support\SiteHttps;
 use Illuminate\Http\Response;
 
 /**
  * The two files a search engine asks a site for before it reads a page (decision of 2026-12-11):
- * the list of the shop's pages and where not to go. Both name the address the request came to, so
+ * the list of the shop's pages and where not to go. Both name the host the request came to, so
  * a second installation names its own; neither starts a session or sets a cookie.
  */
 class SearchEngineController extends Controller
@@ -30,7 +31,7 @@ class SearchEngineController extends Controller
             'Disallow: /account',
             'Disallow: /search/',
             '',
-            'Sitemap: '.url('/sitemap.xml'),
+            'Sitemap: '.SiteHttps::address('/sitemap.xml'),
             '',
         ]), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
