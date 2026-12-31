@@ -10,6 +10,7 @@ use App\Filament\Support\ProductFilter;
 use App\Filament\Support\SearchHint;
 use App\Models\StockUnit;
 use App\Models\Supplier;
+use Carbon\CarbonInterface;
 use Filament\Forms\Components\DatePicker;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
@@ -64,7 +65,7 @@ class PurchaseResource extends Resource
             ->defaultSort(fn (Builder $query): Builder => $query->orderByRaw(StockUnit::CAME_ON.' desc')->orderByDesc('id'))
             ->columns([
                 TextColumn::make('came_on')->label(__('Дата'))
-                    ->state(fn (StockUnit $record): mixed => $record->purchased_at ?? $record->created_at)->date('d.m.Y')
+                    ->state(fn (StockUnit $record): mixed => $record->cameOn())->date('d.m.Y')
                     // Said plainly when the date is the day of entering, not of buying.
                     ->description(fn (StockUnit $record): ?string => $record->purchased_at === null ? __('день записи') : null)
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query
@@ -88,7 +89,14 @@ class PurchaseResource extends Resource
                 TextColumn::make('note')->label(__('Заметка'))->limit(40)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->groups([
-                Group::make('purchased_at')->label(__('Дата закупки'))->date()->collapsible(),
+                // By the day the item came, as the column beside it says: a unit without a purchase date has its day too.
+                Group::make('purchased_at')->label(__('Дата закупки'))->date()->collapsible()
+                    ->getKeyFromRecordUsing(fn (StockUnit $record): ?string => $record->cameOn()?->toDateString())
+                    ->getTitleFromRecordUsing(fn (StockUnit $record): ?CarbonInterface => $record->cameOn())
+                    ->groupQueryUsing(fn (BaseBuilder $query): BaseBuilder => $query->groupByRaw('date('.StockUnit::CAME_ON.')'))
+                    ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query
+                        ->orderByRaw('date('.StockUnit::CAME_ON.')'.($direction === 'desc' ? ' desc' : ' asc')))
+                    ->scopeQueryByKeyUsing(fn (Builder $query, ?string $key): Builder => $query->whereRaw('date('.StockUnit::CAME_ON.') = ?', [$key])),
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
                 Group::make('product_title')->label(__('Товар'))->collapsible(),
             ])

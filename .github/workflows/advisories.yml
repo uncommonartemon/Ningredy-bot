@@ -1,0 +1,46 @@
+# Known holes in the packages the lock files name (decision of 2026-12-30). A job of its own, because it is also
+# asked once a week on main: an advisory is published later than the package, and no push would bring it to light.
+# It installs nothing - both commands read the lock files alone.
+name: advisories
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Monday morning; a scheduled run always takes the default branch.
+    - cron: '20 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisories-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # High and critical fail the run. So does an advisory nobody has rated yet (Filament publishes its own that way):
+      # only what is known to be low or medium is let through.
+      - name: PHP packages
+        run: composer audit --locked --abandoned=report --ignore-severity=low --ignore-severity=medium
+
+      # The second answer is worth having whatever the first one was.
+      - name: Node packages
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --audit-level=high

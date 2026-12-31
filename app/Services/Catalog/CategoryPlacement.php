@@ -74,7 +74,8 @@ final readonly class CategoryPlacement
         return $this->candidates === []
             ? 'No active category of the catalog map is for product_type '.($this->productType ?? 'unknown').'.'
             : 'Category "'.($this->requested ?? 'none').'" does not settle where a '.($this->productType ?? 'product')
-                .' goes, and several nodes of the catalog map are for that type: '.implode(', ', $this->candidates)
-                .'. Return the slug of the deepest one that fits.';
+                .' goes, and '.(count($this->candidates) === 1
+                    ? 'the catalog map has no general category for that type, only this kind: '.$this->candidates[0].'. Return its slug only when the product is of that kind.'
+                    : 'several nodes of the catalog map are for that type: '.implode(', ', $this->candidates).'. Return the slug of the deepest one that fits.');
     }
 }

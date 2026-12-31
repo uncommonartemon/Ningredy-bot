@@ -119,10 +119,12 @@ class FilamentProductWorkflowTest extends TestCase
         $page->set("data.variants.$secondKey.is_default", true)->call('save')->assertHasNoFormErrors();
         $this->assertFalse($first->fresh()->is_default);
         $this->assertTrue($second->fresh()->is_default);
-        $page->callAction(TestAction::make('delete')->schemaComponent('variants')->arguments(['item' => $secondKey]))
+        $bin = fn (int $id): TestAction => TestAction::make('delete')->schemaComponent('variants')->arguments(['item' => 'record-'.$id]);
+        $page->assertActionVisible($bin($first->id))->callAction($bin($second->id))
             ->call('save')->assertHasNoFormErrors();
         $this->assertSame($first->id, $product->variants()->sole()->id);
         $this->assertTrue($first->fresh()->is_default);
+        $page->assertActionHidden($bin($first->id));
     }
 
     public function test_legacy_product_without_offers_can_still_be_edited(): void

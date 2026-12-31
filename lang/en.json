@@ -1116,6 +1116,7 @@
     "Черновик содержит фото шириной меньше :widthpx и не может быть опубликован. Высота не ограничена. Сначала замените фотографии.": "The draft has photos narrower than :widthpx and cannot be published. Height is not limited. Replace the photos first.",
     "Характеристики черновика не сверены с источником выбранных фотографий — публикация невозможна, пока сверка не завершится.": "The draft’s specifications are not checked against the source of the chosen photos; it cannot be published until the check finishes.",
     "Категория не определена: в каталоге нет активной категории для типа товара «:type».": "The category is not set: the catalog has no active category for the product type «:type».",
+    "Категория не определена: общей категории для типа товара «:type» нет, есть только вид «:kind». Выберите категорию в черновике.": "The category is not set: there is no general category for the product type «:type», only the kind «:kind». Choose the category in the draft.",
     "Категория не определена: для типа товара «:type» подходят несколько разделов (:candidates). Выберите категорию в черновике.": "The category is not set: several sections fit the product type «:type» (:candidates). Choose the category in the draft.",
     "Товар изменён после открытия редактора. Откройте актуальную карточку заново.": "The product changed after the editor was opened. Open the current card again.",
     "Изменённая идентичность совпадает с другим товаром каталога. Объединение требует отдельного решения.": "The changed identity matches another product in the catalog. Merging needs a separate decision.",
@@ -1724,5 +1725,18 @@
     "Штука снова будет в наличии.": "The item will be in stock again.",
     "Единица :code снова в наличии": "Unit :code is back in stock",
     "Штук вернётся в наличие: :count. Запись о продаже исчезнет.": "Items going back in stock: :count. The record of the sale will disappear.",
-    "Сняты с продажи, на сайте их штуки не появятся: :products.": "Off sale, the site will not show their items: :products."
+    "Сняты с продажи, на сайте их штуки не появятся: :products.": "Off sale, the site will not show their items: :products.",
+    "Укажите причину списания: без неё штука остаётся в наличии.": "Say why it is written off: without a reason the item stays in stock.",
+    "Куплено — по дате закупки, а без неё по дню записи: таких единиц :count": "Bought: by the purchase date, or by the day of entry where there is none; units dated so: :count",
+    "по дню записи, без даты закупки: :count": "by the day of entry, no purchase date: :count",
+    "Оборот за :year год": "Turnover of :year",
+    "Все продажи с 1 января": "All sales since 1 January",
+    "Порог :threshold пройден, сверх него :over": "Threshold of :threshold passed by :over",
+    "До порога :threshold осталось :left": ":left left to the threshold of :threshold",
+    "Порог оборота": "Turnover threshold",
+    "Порог оборота за календарный год": "Turnover threshold for a calendar year",
+    "Ваше число: «Учёт» покажет, сколько до него осталось, и отметит оборот, когда будет набрано девять десятых. Пустое поле — без порога.": "Your own number: the books show how much is left to it and mark the turnover once nine tenths are reached. Empty means no threshold.",
+    "Сумма за год": "Sum for the year",
+    "Порог сохранён": "Threshold saved",
+    "Порог убран": "Threshold removed"
 }

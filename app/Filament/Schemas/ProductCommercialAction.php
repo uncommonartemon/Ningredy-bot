@@ -58,7 +58,8 @@ final class ProductCommercialAction
             ->disabled(fn (Product $record): bool => ! $record->variants()->exists())
             ->modalDescription(fn (Product $record): string => $record->title)
             ->fillForm(function (Product $record) use ($putsBack): array {
-                $values = app(ProductCommercialEditor::class)->values($record);
+                // A purchase is of today unless the person says another day or clears it (decision of 2026-12-30).
+                $values = [...app(ProductCommercialEditor::class)->values($record), 'purchased_at' => now()->toDateString()];
 
                 // What came in again is at least one item, and it is in stock.
                 return $putsBack && $values['variant_id'] !== null

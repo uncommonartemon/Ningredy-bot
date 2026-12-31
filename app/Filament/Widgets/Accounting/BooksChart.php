@@ -20,6 +20,13 @@ class BooksChart extends ChartWidget
         return __('Закупки, продажи и прибыль по месяцам');
     }
 
+    public function getDescription(): ?string
+    {
+        $byEntry = app(StockBooks::class)->monthly()['bought_by_entry'];
+
+        return $byEntry === 0 ? null : __('Куплено — по дате закупки, а без неё по дню записи: таких единиц :count', ['count' => $byEntry]);
+    }
+
     protected function getData(): array
     {
         $books = app(StockBooks::class)->monthly();

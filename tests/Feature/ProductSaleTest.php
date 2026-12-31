@@ -82,7 +82,8 @@ class ProductSaleTest extends TestCase
         // The same product came in again: one window puts it back with how many there are and the price.
         Supplier::named('Petr');
         $list->mountTableAction('putBackOnSale', $asleep)
-            ->assertTableActionDataSet(['quantity' => 1, 'stock_status' => 'in_stock'])
+            // The day of the purchase is offered as today (decision of 2026-12-30), here and in the window below.
+            ->assertTableActionDataSet(['quantity' => 1, 'stock_status' => 'in_stock', 'purchased_at' => now()->toDateString()])
             ->setTableActionData(['quantity' => 2, 'price' => 4500, 'purchase_price' => 3000, 'purchased_at' => '2026-11-10', 'supplier' => 'Petr'])
             ->callMountedTableAction()->assertHasNoTableActionErrors();
         $variant = $asleep->variants()->sole();
@@ -98,6 +99,12 @@ class ProductSaleTest extends TestCase
         $list->mountTableAction('editCommercial', $asleep)->setTableActionData(['quantity' => 3, 'purchase_price' => 3100])
             ->callMountedTableAction()->assertHasNoTableActionErrors();
         $this->assertSame(['3000.00', '3000.00', '3100.00'], $variant->stockUnits()->inStock()->orderBy('id')->pluck('purchase_price')->all());
+        $this->assertSame(['2026-11-10', '2026-11-10', now()->toDateString()], $variant->stockUnits()->inStock()->orderBy('id')->get()
+            ->map(fn (StockUnit $unit): string => $unit->purchased_at->toDateString())->all());
+        // Cleared by the person, the day stays unsaid.
+        $list->mountTableAction('editCommercial', $asleep)->setTableActionData(['quantity' => 4, 'purchase_price' => 3200, 'purchased_at' => null])
+            ->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertNull($variant->stockUnits()->where('purchase_price', 3200)->sole()->purchased_at);
 
         // A selection goes to sleep and comes back at once.
         $list->callTableBulkAction('takeOffSale', [$onSale, $asleep]);

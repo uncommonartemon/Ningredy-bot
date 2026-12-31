@@ -163,6 +163,8 @@ class StockUnitResource extends Resource
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::SOLD),
             // A write-off is corrected where it is read: the day and the reason of an item that left without a sale.
             TextInput::make('write_off_reason')->label(__('Причина списания'))->maxLength(255)->datalist(WriteOffAction::reasons())
+                // A reason once given is not taken away; a write-off older than the rule may stay without one.
+                ->required(fn (?StockUnit $record): bool => filled($record?->write_off_reason))
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::WRITTEN_OFF),
             DateTimePicker::make('written_off_at')->label(__('Дата списания'))->seconds(false)->maxDate(now())
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::WRITTEN_OFF),

@@ -14,3 +14,4 @@ paths:
 - A `Select` only accepts a value from its options: put the value in the list first.
 - The real-curl tests in `SafeProductHttpTest` can time out on a machine that is busy with a running bot. Rerun them alone before treating that as a regression.
 - `RepositoryHygieneTest` guards the public repository: no quoted correspondence, no machine paths, keys or chat ids, and well-formed skills.
+- `advisories.yml` asks both lock files for known holes on every pull request and once a week on main (decision of 2026-12-30). When it goes red, update the named package inside its major version; `KnownAdvisoriesTest` keeps the question asked. An advisory that must wait goes into `config.audit.ignore` of `composer.json` with `apply: block` and its reason, and stays in the report.

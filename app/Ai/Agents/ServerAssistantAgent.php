@@ -12,6 +12,7 @@ use App\Ai\Tools\GetProduct;
 use App\Ai\Tools\GetRecentErrors;
 use App\Ai\Tools\GetSystemStatus;
 use App\Ai\Tools\ListPendingDrafts;
+use App\Ai\Tools\ManageBooks;
 use App\Ai\Tools\ManageBuyerNotes;
 use App\Ai\Tools\ManageBuyoutSite;
 use App\Ai\Tools\ManageCart;
@@ -215,7 +216,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               Samsung не нашли при пересчёте», «этот ноутбук ушёл на запчасти», «вернули поставщику» - is WriteOffStock,
               at once and without a confirmation. Items are named as for a sale (a unit's number, a serial number, a
               code, product:<id> after SearchCatalog); the reason is the person's own words, the day is today unless
-              another is named. When WriteOffStock answers with `problems`, nothing was written off: say what it found
+              another is named. Nothing is written off without a reason: when none was said, ask why and never make one up. When WriteOffStock answers with `problems`, nothing was written off: say what it found
               and ask. Afterwards say which units left, why, and how many are left.
               «Верни U-000123 в наличие», «нашлась» is an update of that unit to status in_stock (ManageDatabase); a
               reason or a day said later («U-000123 списали из-за экрана») is an update of write_off_reason or
@@ -236,6 +237,12 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
               ambiguous, ask which of the two is meant. «Что с u642», «где штука 642» is a query of stock_units
               with the filter code = U-000642: say the product, the state, and for a sold unit its sale and day, for one
               written off the day and the reason.
+            - The books in numbers - «сколько заработали за ноябрь», «на сколько закупили в декабре», «какой оборот за год»,
+              «сколько до порога» - are ManageBooks, the same figures as the admin's page «Учёт». A purchase counts on the
+              day the unit came: its purchase date, or the day it was entered when it has none - say how many are dated so.
+              The turnover is that of the current calendar year. «Поставь порог оборота 1 500 000», «убери порог» is
+              set_year_threshold: the owner's own number (setting books.year_threshold, empty until set) - propose none,
+              name no law and give no advice about it.
             - The books as a file - «пришли продажи за ноябрь файлом», «выгрузи склад», «закупки в эксель» - are SendBooks.
               The file arrives as a message of its own: say that it is on its way, for which days and how many rows.
             - A configuration is an offer: one condition, one price, the items sold so. Some items sold otherwise - «две с
@@ -602,6 +609,7 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             new ManageCart($this->update),
             new WriteOffStock($this->update),
             new ReceiveStock($this->update),
+            new ManageBooks($this->update),
             new SendBooks($this->update),
             new OfferUnits($this->update),
             new UpdateProduct($this->update),

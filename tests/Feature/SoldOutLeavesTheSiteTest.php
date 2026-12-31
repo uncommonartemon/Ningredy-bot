@@ -37,6 +37,7 @@ use App\Services\Telegram\ProductCardPresenter;
 use App\Services\Telegram\TelegramDatabaseOperator;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -763,8 +764,10 @@ class SoldOutLeavesTheSiteTest extends TestCase
     /** What the last notification of the admin said under its title; empty when it said nothing there. */
     private function told(): string
     {
-        // A request of the page hands them over under the second name, as Filament's own reader takes them.
-        $sent = session()->pull('filament.claimed_notifications') ?? session()->pull('filament.notifications', []);
+        // Filament 5.12 keeps them in its mailbox in the cache, no longer in the session.
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+        $sent = $mailbox->pull();
         $this->assertNotEmpty($sent);
 
         return (string) (end($sent)['body'] ?? '');

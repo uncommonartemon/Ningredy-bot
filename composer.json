@@ -7,11 +7,16 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "filament/filament": "~5.0",
+        "brick/math": "^0.18",
+        "filament/filament": "^5.12.1",
+        "guzzlehttp/guzzle": "^7.19.1",
+        "guzzlehttp/promises": "^2.5",
+        "guzzlehttp/psr7": "^2.13.4",
         "inertiajs/inertia-laravel": "^3.1",
         "laravel/ai": "^0.9.1",
-        "laravel/framework": "^13.0",
-        "laravel/tinker": "^3.0"
+        "laravel/framework": "^13.46",
+        "laravel/tinker": "^3.0",
+        "livewire/livewire": "^4.4.14"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -82,6 +87,14 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-q4kk-fdbg-szk2": {
+                    "apply": "block",
+                    "reason": "Low: no size limit on an attachment that laravel/ai fetches by its address. The project hands it bytes only, never an address. The fix is in 0.11.3, two breaking versions ahead; until that move the update may keep 0.9.1, and the audit goes on naming it."
+                }
+            }
         }
     },
     "minimum-stability": "dev",

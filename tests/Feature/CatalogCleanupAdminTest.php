@@ -23,7 +23,6 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -142,7 +141,7 @@ class CatalogCleanupAdminTest extends TestCase
         $this->assertDatabaseMissing('product_gallery_recipes', ['id' => $recipe->id]);
         // The deleted dictionaries are gone; the starter set is back at once (live 2026-11-01),
         // the kinds of components and their characteristics with it (module 69).
-        $this->assertSame(count(StarterCatalogSeeder::CATEGORIES) + count(StarterCatalogSeeder::COMPONENT_KINDS), Category::count());
+        $this->assertSame(count(StarterCatalogSeeder::CATEGORIES) + count(StarterCatalogSeeder::KINDS), Category::count());
         $this->assertSame(7 + count(StarterCatalogSeeder::COMPONENT_ATTRIBUTES), AttributeDefinition::count());
         $this->assertDatabaseHas('users', ['id' => $this->admin->id]);
     }
@@ -189,11 +188,8 @@ class CatalogCleanupAdminTest extends TestCase
     public function test_cleanup_cannot_be_invoked_as_an_unmounted_livewire_method(): void
     {
         $product = $this->product();
-        try {
-            Livewire::test(ListProducts::class)->call('catalogCleanupAction', 'catalog');
-            $this->fail('Protected cleanup methods must not be exposed as Livewire endpoints.');
-        } catch (MethodNotFoundException) {
-        }
+        // Filament 5.11 refuses the browser a method that makes an action, before Livewire finds it is not public.
+        Livewire::test(ListProducts::class)->call('catalogCleanupAction', 'catalog')->assertForbidden();
 
         $this->assertDatabaseHas('products', ['id' => $product->id]);
         $this->assertDatabaseMissing('ai_operations', ['action' => 'admin_cleanup']);

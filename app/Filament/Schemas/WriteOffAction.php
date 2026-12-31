@@ -130,14 +130,14 @@ final class WriteOffAction
     }
 
     /**
-     * Why and when.
+     * Why and when. The rule that there is a why is `StockUnits::whyWrittenOff()`; the field says it before the press.
      *
      * @return list<Component>
      */
     public static function fields(): array
     {
         return [
-            TextInput::make('reason')->label(__('Причина'))->maxLength(255)->datalist(self::reasons())
+            TextInput::make('reason')->label(__('Причина'))->required()->maxLength(255)->datalist(self::reasons())
                 ->placeholder(__('сломана, потеряна, не найдена при пересчёте…')),
             DatePicker::make('at')->label(__('Дата списания'))->maxDate(now())->default(now()->toDateString())->required(),
         ];
