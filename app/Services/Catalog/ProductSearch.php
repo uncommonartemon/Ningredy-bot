@@ -23,9 +23,9 @@ use Illuminate\Database\Eloquent\Collection;
  * looked at (decision of 2026-11-30). What is the same word however it is typed is `SearchWord`'s
  * answer (decision of 2026-12-22), here, on the storefront and in the admin's dictionaries.
  *
- * A unit's number typed alone and with its mark, in any of its forms, finds the product the unit belongs to (decision of
- * 2026-12-23, `UnitNumber`). Bare digits are not read so: a price, a capacity and a model are digits too. «#12» finds the
- * product with the id 12 beside it: that is how the list and the bot write a product.
+ * «#12» and «№12» are the product with that number and nothing else, and bare digits put it before what the words find
+ * (decision of 2026-12-30, `RowNumber`). A unit's number typed alone and with its letter finds the product the unit
+ * belongs to (decision of 2026-12-23, `UnitNumber`).
  *
  * A product found by something the list does not show beside its name says by what: see reasons().
  */
@@ -35,12 +35,22 @@ final class ProductSearch
     public const array CODES = ['sku', 'mpn', 'gtin'];
 
     /**
-     * Narrows a query of products to those every word names.
+     * Narrows a query of products to those every word names. The product whose number is typed comes first: a place that
+     * orders the rest does it after this.
      *
      * @param  Builder<Product>  $products
      * @return Builder<Product>
      */
     public function apply(Builder $products, string $text): Builder
+    {
+        return RowNumber::search($products, $text, fn (Builder $usual): Builder => self::byWords($usual, $text));
+    }
+
+    /**
+     * @param  Builder<Product>  $products
+     * @return Builder<Product>
+     */
+    private static function byWords(Builder $products, string $text): Builder
     {
         $words = function (Builder $query) use ($text): Builder {
             foreach (SearchWord::of($text) as $word) {
@@ -50,19 +60,14 @@ final class ProductSearch
             return $query;
         };
         $number = UnitNumber::marked($text);
-        // «#12» is a product's id as well - the first column of the list, and how the bot names a product: the product
-        // with that id stands beside the unit's, and neither is shown for the other.
-        $meant = array_values(array_unique(array_filter([
-            self::ownerOf($number?->unit()),
-            $number?->productId === null ? null : Product::query()->whereKey($number->productId)->value('id'),
-        ])));
-        if ($meant === []) {
+        $owner = self::ownerOf($number?->unit());
+        if ($owner === null) {
             return $words($products);
         }
 
         // «U2» is a connector and «U2723» a monitor as well: what a letter begins keeps the words' own answer.
-        return $number->signed ? $products->whereKey($meant)
-            : $products->where(fn (Builder $any): Builder => $any->whereKey($meant)->orWhere(function (Builder $named) use ($words): void {
+        return $number->signed ? $products->whereKey($owner)
+            : $products->where(fn (Builder $any): Builder => $any->whereKey($owner)->orWhere(function (Builder $named) use ($words): void {
                 $words($named);
             }));
     }
@@ -124,7 +129,8 @@ final class ProductSearch
     public function reasons(Collection $products, string $text): array
     {
         $words = SearchWord::of($text);
-        if ($words === [] || $products->isEmpty()) {
+        // «#12» is the product's own number, which needs no reason.
+        if ($words === [] || $products->isEmpty() || RowNumber::read($text)?->marked === true) {
             return [];
         }
         $products->loadMissing(['brand:id,name', 'category.translations', 'variants:id,product_id,sku,mpn,gtin,is_default']);

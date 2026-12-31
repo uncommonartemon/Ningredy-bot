@@ -27,10 +27,12 @@ final class ConfigurationOptions
         $wanted = fn (Builder $variants): Builder => $inStock ? $variants->where('quantity', '>', 0) : $variants;
         $products = app(ProductSearch::class)->apply(Product::query(), $search)
             ->when($inStock, fn (Builder $query): Builder => $query->whereHas('variants', $wanted))
-            ->orderByDesc('products.id')->limit(25)->pluck('products.id');
+            ->orderByDesc('products.id')->limit(25)->pluck('products.id')->all();
 
         return $wanted(ProductVariant::query())->with('product')->whereIn('product_id', $products)
-            ->orderByDesc('product_id')->orderByDesc('is_default')->orderBy('id')->get()
+            ->orderByDesc('is_default')->orderBy('id')->get()
+            // In the order the search gave the products: the one whose number was typed is the first.
+            ->sortBy(fn (ProductVariant $variant): int => (int) array_search($variant->product_id, $products, true))
             ->mapWithKeys(fn (ProductVariant $variant): array => [$variant->id => (string) self::label($variant)])->all();
     }
 

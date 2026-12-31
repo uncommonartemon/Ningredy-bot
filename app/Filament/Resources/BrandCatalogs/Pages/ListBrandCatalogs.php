@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\BrandCatalogs\Pages;
 
 use App\Filament\Resources\BrandCatalogs\BrandCatalogResource;
+use App\Filament\Resources\NumberedList as ListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListBrandCatalogs extends ListRecords
 {

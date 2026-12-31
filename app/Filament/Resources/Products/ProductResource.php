@@ -59,9 +59,13 @@ class ProductResource extends Resource
 
     public static function getGlobalSearchEloquentQuery(): Builder
     {
-        // What is on sale first, then the newest.
-        return parent::getGlobalSearchEloquentQuery()->with(['brand', 'category.translations', 'variants'])
-            ->orderByDesc('is_active')->orderByDesc('id');
+        return parent::getGlobalSearchEloquentQuery()->with(['brand', 'category.translations', 'variants']);
+    }
+
+    /** What is on sale first, then the newest; ordered after the search, so the product whose number was typed stands before all. */
+    public static function modifyGlobalSearchQuery(Builder $query, string $search): void
+    {
+        $query->orderByDesc('is_active')->orderByDesc('id');
     }
 
     /**
@@ -76,6 +80,7 @@ class ProductResource extends Resource
         $found = app(ProductSearch::class)->reasons(new Collection([$record]), self::$searched)[$record->getKey()] ?? null;
 
         return array_filter([
+            __('Номер') => '№'.$record->getKey(),
             __('Категория') => LocalizedName::of($record->category),
             'SKU' => $variant?->sku,
             __('Цена') => $variant?->price === null ? null

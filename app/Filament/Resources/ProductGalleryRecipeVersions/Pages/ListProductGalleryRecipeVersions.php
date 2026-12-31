@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\ProductGalleryRecipeVersions\Pages;
 
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Resources\ProductGalleryRecipeVersions\ProductGalleryRecipeVersionResource;
-use Filament\Resources\Pages\ListRecords;
 
 class ListProductGalleryRecipeVersions extends ListRecords
 {

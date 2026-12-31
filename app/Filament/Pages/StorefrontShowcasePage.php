@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Clusters\Settings;
 use App\Filament\Pages\LocalizedPage as Page;
+use App\Filament\Support\SearchHint;
 use App\Models\Product;
 use App\Services\Catalog\BuyerNotes;
 use App\Services\Catalog\CatalogPortion;
@@ -84,7 +85,7 @@ class StorefrontShowcasePage extends Page implements HasForms
                     ->getSearchResultsUsing(fn (string $search): array => $this->options($this->found($search)))
                     ->getOptionLabelsUsing(fn (array $values): array => $this->options(
                         Product::query()->whereIn('id', $values)->withPricedOffer()->get()))
-                    ->searchPrompt(__('Название, бренд, модель или код'))
+                    ->searchPrompt(SearchHint::typed(Product::class))
                     ->noSearchResultsMessage(__('Таких товаров нет'))
                     ->helperText(__('Первые три показывает окно первого экрана главной, когда выбрана плитка «Весь каталог», в этом порядке; остальные встают на место тех, что сайт пропускает. Товар, снятый с продажи, без цены, без штук в наличии, с выключенной конфигурацией с ценой или без фото, на сайте пропускается. Если ничего не выбрано, главная сама берёт новые товары с фото.')),
             ]),

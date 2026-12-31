@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ProductDrafts\Tables;
 
 use App\Filament\Support\DraftSearchResult;
+use App\Filament\Support\SearchHint;
 use App\Models\ProductDraft;
 use App\Services\Products\ProductDraftWorkflow;
 use Filament\Actions\Action;
@@ -26,6 +27,7 @@ class ProductDraftsTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => DraftSearchResult::withSummary($query)->with(['media', 'product.primaryMedia']))
             ->defaultSort('id', 'desc')
+            ->searchPlaceholder(SearchHint::typed(ProductDraft::class))
             ->columns([
                 ImageColumn::make('preview')
                     ->label(__('Фото'))

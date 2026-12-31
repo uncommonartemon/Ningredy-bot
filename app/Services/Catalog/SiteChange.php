@@ -13,17 +13,20 @@ use Illuminate\Support\Collection;
  * when that happened. The state is read before the change and once more when asked, both times from the database: an
  * object loaded earlier keeps the facts it was read with. Only a real change counts - a product on preorder, one shown
  * without units on purpose or one that was not on the site for another reason neither leaves nor comes back.
+ *
+ * Units that came to a product taken off sale change nothing on the site, and whoever brought them expects otherwise: such
+ * a product is named as well (decision of 2026-12-30). It stays off sale - waking it is the person's word.
  */
 final class SiteChange
 {
-    /** @param  array<int, ?string>  $before  why the site did not show each product, by its id; null: it did */
+    /** @param  array<int, array{reason: ?string, units: int}>  $before  why the site did not show each product, by its id - null: it did - and its units in stock */
     private function __construct(private readonly array $before) {}
 
     /** @param  iterable<int|string|null>  $ids */
     public static function ofProducts(iterable $ids): self
     {
         return new self(self::read(collect($ids)->filter()->unique()->values()->all())
-            ->map(fn (Product $product): ?string => $product->notShownReason())->all());
+            ->map(fn (Product $product): array => ['reason' => $product->notShownReason(), 'units' => (int) $product->units_in_stock])->all());
     }
 
     /** @param  iterable<int|string|null>  $ids  units, whatever became of them */
@@ -54,23 +57,26 @@ final class SiteChange
     }
 
     /**
-     * The products that left the site for want of units, and those that came back to it, by id with their titles.
+     * The products that left the site for want of units, those that came back to it, and those that got units while off
+     * sale and so are still not on it, by id with their titles.
      *
-     * @return array{left: array<int, string>, back: array<int, string>}
+     * @return array{left: array<int, string>, back: array<int, string>, asleep: array<int, string>}
      */
     public function now(): array
     {
         $now = self::read(array_keys($this->before));
-        $moved = fn (?string $from, ?string $to): array => $now->filter(fn (Product $product, int $id): bool => $this->before[$id] === $from
+        $moved = fn (?string $from, ?string $to): array => $now->filter(fn (Product $product, int $id): bool => $this->before[$id]['reason'] === $from
             && $product->notShownReason() === $to)->map(fn (Product $product): string => (string) $product->title)->all();
 
-        return ['left' => $moved(null, Product::SOLD_OUT), 'back' => $moved(Product::SOLD_OUT, null)];
+        return ['left' => $moved(null, Product::SOLD_OUT), 'back' => $moved(Product::SOLD_OUT, null),
+            'asleep' => $now->filter(fn (Product $product, int $id): bool => ! $product->isOnSale() && (int) $product->units_in_stock > $this->before[$id]['units'])
+                ->map(fn (Product $product): string => (string) $product->title)->all()];
     }
 
     /**
      * The same for one product, as the chat's tools say it beside its state: nothing when nothing changed.
      *
-     * @return array{left_site?: true, back_on_site?: true}
+     * @return array{left_site?: true, back_on_site?: true, still_off_sale?: true}
      */
     public function facts(int $productId): array
     {
@@ -79,6 +85,7 @@ final class SiteChange
         return match (true) {
             isset($now['left'][$productId]) => ['left_site' => true],
             isset($now['back'][$productId]) => ['back_on_site' => true],
+            isset($now['asleep'][$productId]) => ['still_off_sale' => true],
             default => [],
         };
     }
@@ -89,7 +96,8 @@ final class SiteChange
      */
     private static function read(array $ids): Collection
     {
-        return $ids === [] ? collect() : Product::query()->whereIntegerInRaw('id', $ids)->withPricedOffer()->orderBy('id')
+        return $ids === [] ? collect() : Product::query()->whereIntegerInRaw('id', $ids)->withPricedOffer()
+            ->withSum('variants as units_in_stock', 'quantity')->orderBy('id')
             ->get(['id', 'title', 'status', 'is_active', 'show_sold_out'])->keyBy('id')->toBase();
     }
 }

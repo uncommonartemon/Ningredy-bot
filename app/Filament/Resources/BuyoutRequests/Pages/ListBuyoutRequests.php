@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\BuyoutRequests\Pages;
 
 use App\Filament\Resources\BuyoutRequests\BuyoutRequestResource;
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Models\BuyoutRequest;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 

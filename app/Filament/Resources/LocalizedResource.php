@@ -3,8 +3,10 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Support\LocalizedName;
+use App\Services\Catalog\RowNumber;
 use Filament\Resources\Resource;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use UnitEnum;
@@ -48,6 +50,21 @@ abstract class LocalizedResource extends Resource
     public static function getGlobalSearchResultsLimit(): int
     {
         return 8;
+    }
+
+    /**
+     * In the search above every page a number means what it means in the kind's own list (decision of 2026-12-30): «#12» and
+     * «№12» are the one row with that number, a kind without numbers has none, and bare digits put the row first.
+     */
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    {
+        RowNumber::search($query, $search, fn (Builder $usual) => static::applyGlobalSearchWords($usual, $search));
+    }
+
+    /** The kind's own search by words. */
+    protected static function applyGlobalSearchWords(Builder $query, string $search): void
+    {
+        parent::applyGlobalSearchAttributeConstraints($query, $search);
     }
 
     /** A category, a group or a characteristic is titled by its name in the interface language. */

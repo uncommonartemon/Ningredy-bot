@@ -119,18 +119,21 @@ class ProductCardPresenter
 
     /**
      * What the chat hears when a change of the stock took products off the site or brought them back (decision of
-     * 2026-12-23); null when it did neither. One product is not named: the message is about it.
+     * 2026-12-23), or brought units to a product off sale, with the words that put it back (decision of 2026-12-30); null
+     * when it did none of it. One product is not named: the message is about it.
      *
-     * @param  array<int, string>  $left  titles
-     * @param  array<int, string>  $back  titles
+     * @param  array{left: array<int, string>, back: array<int, string>, asleep: array<int, string>}  $now  titles by product, as `SiteChange::now()` gives them
      */
-    public static function siteLine(array $left, array $back, bool $aboutOne): ?string
+    public static function siteLine(array $now, bool $aboutOne): ?string
     {
+        ['left' => $left, 'back' => $back, 'asleep' => $asleep] = $now;
         $named = fn (array $titles): string => implode(', ', array_slice($titles, 0, 3)).(count($titles) > 3 ? ' и ещё '.(count($titles) - 3) : '');
 
         return implode(' ', array_filter([
             $left === [] ? null : ($aboutOne ? 'Товар ушёл с сайта: нет в наличии.' : 'Ушли с сайта, нет в наличии: '.$named($left).'.'),
             $back === [] ? null : ($aboutOne ? 'Товар снова на сайте.' : 'Снова на сайте: '.$named($back).'.'),
+            $asleep === [] ? null : ($aboutOne ? 'Товар снят с продажи: на сайте его нет.' : 'Сняты с продажи, на сайте их нет: '.$named($asleep).'.')
+                .(count($asleep) === 1 ? ' Вернуть: «верни в продажу '.array_key_first($asleep).'».' : ''),
         ])) ?: null;
     }
 

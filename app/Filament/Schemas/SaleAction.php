@@ -7,6 +7,7 @@ use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Support\ConfigurationOptions;
 use App\Filament\Support\CustomerSelect;
 use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SearchHint;
 use App\Filament\Support\SiteNotice;
 use App\Models\Cart;
 use App\Models\Customer;
@@ -249,7 +250,7 @@ final class SaleAction
                     ->schema([
                         Select::make('variant_id')->label(__('Товар'))->extraInputAttributes(['aria-label' => __('Товар')])
                             ->required()->searchable()
-                            ->searchPrompt(__('Название, код, номер (U-642) или серийный номер штуки'))
+                            ->searchPrompt(SearchHint::typed(Product::class))
                             ->getSearchResultsUsing(fn (string $search): array => ConfigurationOptions::search($search, inStock: true))
                             ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))
                             ->live()

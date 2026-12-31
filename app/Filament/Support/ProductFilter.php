@@ -29,7 +29,7 @@ final class ProductFilter
         $title = fn (mixed $id): ?string => Product::query()->whereKey($id)->value('title');
 
         return Filter::make(self::NAME)->label(__('Товар'))
-            ->schema([Select::make('value')->label(__('Товар'))->searchable()
+            ->schema([Select::make('value')->label(__('Товар'))->searchable()->searchPrompt(SearchHint::typed(Product::class))
                 ->getSearchResultsUsing(fn (string $search): array => app(ProductSearch::class)->apply(Product::query(), $search)
                     ->orderByDesc('products.id')->limit(25)->pluck('products.title', 'products.id')->all())
                 ->getOptionLabelUsing($title)])

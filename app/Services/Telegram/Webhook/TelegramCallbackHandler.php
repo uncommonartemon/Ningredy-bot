@@ -731,7 +731,7 @@ class TelegramCallbackHandler
         $translation = $approved ? app(CardTranslationState::class)->pendingNote($product->fresh()) : null;
         $result = $approved
             ? ($target
-                ? "✅ Изменения товара #{$product->id} сохранены.".(($line = ProductCardPresenter::siteLine(...[...$site->now(), 'aboutOne' => true])) === null ? '' : ' '.$line)
+                ? "✅ Изменения товара #{$product->id} сохранены.".(($line = ProductCardPresenter::siteLine($site->now(), aboutOne: true)) === null ? '' : ' '.$line)
                 // The configuration the card was published as: one without a price in a product the site shows is said
                 // to wait for its price.
                 : ProductCardPresenter::published($product, $draft->fresh()?->variant)).($translation === null ? '' : ' '.$translation)." Операция #{$operation->id}."

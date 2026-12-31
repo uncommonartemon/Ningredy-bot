@@ -10,7 +10,9 @@ use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\NoticeLines;
 use App\Filament\Support\ProductFilter;
+use App\Filament\Support\SearchHint;
 use App\Filament\Support\SiteNotice;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockUnit;
 use App\Services\Catalog\BooksFile;
@@ -212,7 +214,7 @@ class SaleResource extends Resource
                 ActionGroup::make([self::completePurchaseAction(), self::cancelAction()]),
             ])
             ->recordAction('view')
-            ->searchPlaceholder(__('Номер продажи или единицы (U-642), товар, покупатель, документ'));
+            ->searchPlaceholder(SearchHint::typed(Sale::class));
     }
 
     /**
@@ -242,11 +244,14 @@ class SaleResource extends Resource
             ->requiresConfirmation()
             ->modalHeading(fn (Sale $record): string => __('Отменить продажу :code?', ['code' => $record->code]))
             ->modalDescription(function (Sale $record): string {
-                $returning = $record->units()->whereNotNull('product_variant_id')->count();
+                $returning = $record->units()->whereNotNull('product_variant_id')->with('variant.product')->get();
                 $staying = $record->units()->whereNull('product_variant_id')->count();
 
-                return __('Штук вернётся в наличие: :count, количество на сайте вырастет. Запись о продаже исчезнет.', ['count' => $returning])
-                    .($staying > 0 ? ' '.__('Штук, чей товар удалён из каталога: :count — им некуда вернуться, они останутся проданными в этой продаже.', ['count' => $staying]) : '');
+                return implode(' ', array_filter([
+                    __('Штук вернётся в наличие: :count. Запись о продаже исчезнет.', ['count' => $returning->count()]),
+                    SiteNotice::offSale($returning->map(fn (StockUnit $unit): ?Product => $unit->variant?->product)),
+                    $staying > 0 ? __('Штук, чей товар удалён из каталога: :count — им некуда вернуться, они останутся проданными в этой продаже.', ['count' => $staying]) : null,
+                ]));
             })
             ->modalSubmitActionLabel(__('Отменить продажу'))
             ->action(function (Sale $record): void {
@@ -256,7 +261,8 @@ class SaleResource extends Resource
                 Notification::make()->success()
                     ->title($result['kept'] > 0 ? __('Продажа :code: штуки возвращены, кроме тех, чей товар удалён', ['code' => $code])
                         : __('Продажа :code отменена', ['code' => $code]))
-                    ->body(NoticeLines::body([__('Вернулось в наличие: :count', ['count' => $result['returned']]), ...SiteNotice::lines($site)]))->send();
+                    ->body(NoticeLines::body([__('Вернулось в наличие: :count', ['count' => $result['returned']]), ...SiteNotice::lines($site)]))
+                    ->actions(SiteNotice::actions($site))->send();
             });
     }
 
