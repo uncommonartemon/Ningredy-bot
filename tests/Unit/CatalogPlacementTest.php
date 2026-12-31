@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryPlacement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -60,6 +61,63 @@ class CatalogPlacementTest extends TestCase
         $placement = app(CatalogPlacement::class)->place('laptop', 'tablets');
 
         $this->assertSame(['laptops', CategoryPlacement::UNKNOWN], [$placement->slug(), $placement->reason]);
+    }
+
+    /** @return array<string, array{string, string, string}> the shelf, its type, the one kind left under it */
+    public static function kindsOfAShelf(): array
+    {
+        return ['watches' => ['other-tech', 'other', 'smart-watches'], 'drives' => ['components', 'component', 'ssd'], 'boards' => ['components', 'component', 'motherboards']];
+    }
+
+    /** Headphones landed among the watches: the kind was the only category of the type once its shelf was out of use. */
+    #[DataProvider('kindsOfAShelf')]
+    public function test_a_kind_is_entered_only_by_its_name_and_is_no_home_for_the_rest_of_its_type(string $shelf, string $type, string $kind): void
+    {
+        $parent = Category::query()->where('slug', $shelf)->sole();
+        Category::query()->where('parent_id', $parent->id)->where('slug', '!=', $kind)->update(['is_active' => false]);
+
+        // Under a shelf in use the rest goes to the shelf, and the kind waits for its name.
+        $this->assertSame([$shelf, $kind], [app(CatalogPlacement::class)->place($type, null)->slug(), app(CatalogPlacement::class)->place($type, $kind)->slug()]);
+
+        $parent->update(['is_active' => false]);
+        foreach ([[null, CategoryPlacement::NONE_CHOSEN], ['headphones', CategoryPlacement::UNKNOWN], ['laptops', CategoryPlacement::TYPE_CONFLICT]] as [$named, $reason]) {
+            $placement = app(CatalogPlacement::class)->place($type, $named);
+            $this->assertSame([null, $reason, [$kind]], [$placement->slug(), $placement->reason, $placement->candidates]);
+            $this->assertStringContainsString("only this kind: {$kind}. Return its slug only when the product is of that kind.", (string) $placement->problem());
+        }
+        $this->assertSame([$kind, CategoryPlacement::CHOSEN], [app(CatalogPlacement::class)->place($type, $kind)->slug(), app(CatalogPlacement::class)->place($type, $kind)->reason]);
+    }
+
+    /** @return array<string, array{?string}> */
+    public static function groupsOverAShelf(): array
+    {
+        return ['a group without a type' => [null], 'a group of another type' => ['other']];
+    }
+
+    /** The top node of its type is a shelf however deep it stands: only a division of a shelf of the same type is a kind. */
+    #[DataProvider('groupsOverAShelf')]
+    public function test_a_shelf_under_a_group_is_still_the_home_of_its_type(?string $type): void
+    {
+        $group = Category::query()->create(['name' => 'Devices', 'slug' => 'devices', 'product_type_affinity' => $type, 'is_active' => true, 'sort_order' => 1]);
+        Category::query()->where('slug', 'laptops')->update(['parent_id' => $group->id]);
+
+        foreach ([true, false] as $active) {
+            $group->update(['is_active' => $active]);
+            $this->assertSame('laptops', app(CatalogPlacement::class)->place('laptop', null)->slug());
+            $this->assertSame('laptops', app(CatalogPlacement::class)->place('laptop', 'tablets')->slug());
+        }
+    }
+
+    public function test_a_shelf_of_other_goods_does_not_take_what_a_switched_off_shelf_took(): void
+    {
+        Category::query()->create(['name' => 'Monitors', 'slug' => 'monitors', 'product_type_affinity' => 'component', 'is_active' => true, 'sort_order' => 6]);
+        Category::query()->where('slug', 'components')->update(['is_active' => false]);
+
+        $placement = app(CatalogPlacement::class)->place('component', null);
+
+        $this->assertNull($placement->category);
+        $this->assertSame(['monitors', 'ssd', 'hdd', 'ram', 'cpu', 'gpu', 'motherboards', 'psu'], $placement->candidates);
+        $this->assertStringContainsString('several nodes of the catalog map', (string) $placement->problem());
     }
 
     public function test_it_does_not_guess_when_two_homes_accept_the_same_type(): void

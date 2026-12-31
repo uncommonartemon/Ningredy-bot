@@ -717,7 +717,7 @@ final class CatalogCorrections
             return self::skip('нет категории «'.$slug.'»');
         }
         // The starter catalog adds a category of its own again at the next update when its address is gone.
-        $starter = array_key_exists($slug, StarterCatalogSeeder::CATEGORIES) || array_key_exists($slug, StarterCatalogSeeder::COMPONENT_KINDS);
+        $starter = array_key_exists($slug, StarterCatalogSeeder::CATEGORIES) || array_key_exists($slug, StarterCatalogSeeder::KINDS);
         if (($line['do'] ?? null) === 'delete') {
             if ($starter) {
                 return self::skip('«'.$slug.'» — стартовая категория: обновление создало бы её снова');

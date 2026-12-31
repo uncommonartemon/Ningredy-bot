@@ -122,9 +122,11 @@ class DraftFormActions
         $map = app(CatalogMap::class);
         $placement = app(CatalogPlacement::class)->place($draft->product_type, $draft->category);
         if ($placement->category === null) {
-            return '📂 Категория не определена: '.($placement->candidates === []
-                ? 'в каталоге нет категории для этого типа товара.'
-                : 'этому типу товара подходят несколько разделов. Напишите, в какой поставить.');
+            return '📂 Категория не определена: '.match (count($placement->candidates)) {
+                0 => 'в каталоге нет категории для этого типа товара.',
+                1 => 'общей категории для этого типа товара нет, есть только вид '.$map->path($placement->candidates[0]).'. Напишите, куда поставить.',
+                default => 'этому типу товара подходят несколько разделов. Напишите, в какой поставить.',
+            };
         }
         $named = fn (?string $slug): string => '«'.($slug !== null && $map->node($slug) !== null ? $map->path($slug) : (string) $slug).'»';
         $type = fn (?string $value): string => self::TYPE_NAMES[$value] ?? (string) $value;

@@ -11,6 +11,9 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductDraft;
 use App\Models\TelegramUpdate;
+use App\Models\User;
+use App\Services\Catalog\AttributeDictionary;
+use App\Services\Catalog\CatalogMap;
 use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryStandard;
 use App\Services\Products\ProductDraftWorkflow;
@@ -25,11 +28,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Module 69: the kinds of components under «Комплектующие» (operator's decision, 2026-11-04), each naming the characteristics its card must carry;
- * what research did not find, the card says instead of staying silent.
+ * The starter kinds of goods under their shelves (decisions of 2026-11-04 and 2026-12-30), each naming the characteristics
+ * its card must carry; what research did not find, the card says instead of staying silent.
  */
 class ComponentKindsTest extends TestCase
 {
@@ -64,6 +68,226 @@ class ComponentKindsTest extends TestCase
         $this->assertSame($before, $counts());
         $this->assertSame('моя подсказка', $ssd->fresh()->product_search_hint);
         $this->assertSame(['mpn', 'storage', 'interface'], $ssd->requiredAttributeDefinitions()->pluck('key')->all());
+    }
+
+    public function test_boards_power_supplies_and_watches_stand_under_their_shelves_with_its_type_and_photo_rules(): void
+    {
+        $rules = ['icon', 'product_type_affinity', 'gallery_search_strategy', 'photo_identity', 'minimum_verified_images', 'minimum_image_width', 'minimum_image_height'];
+        foreach (['motherboards' => ['components', 'Материнские платы', 'Základní desky', 'Материнські плати', 'Motherboards'],
+            'psu' => ['components', 'Блоки питания', 'Napájecí zdroje', 'Блоки живлення', 'Power supplies'],
+            'smart-watches' => ['other-tech', 'Умные часы и браслеты', 'Chytré hodinky a náramky', 'Розумні годинники та браслети', 'Smart watches and bands'],
+        ] as $slug => [$parent, $name, $cs, $uk, $en]) {
+            $kind = Category::query()->where('slug', $slug)->sole();
+            $shelf = Category::query()->where('slug', $parent)->sole();
+            $this->assertSame([$shelf->id, $name], [$kind->parent_id, $kind->name]);
+            $this->assertSame($shelf->only($rules), $kind->only($rules), $slug);
+            $this->assertSame(['cs' => $cs, 'en' => $en, 'uk' => $uk], $kind->translations()->orderBy('locale')->pluck('name', 'locale')->all());
+            $this->assertNotSame('', trim((string) $kind->product_search_hint));
+            $this->assertNotSame('', trim((string) $kind->photo_identity_hint));
+        }
+        $this->assertSame(['ssd', 'hdd', 'ram', 'cpu', 'gpu', 'motherboards', 'psu'],
+            Category::query()->where('slug', 'components')->sole()->children()->pluck('slug')->all());
+        foreach (['motherboard_chipset', 'memory_slots', 'storage_slots', 'power_supply_output_power', 'power_supply_efficiency_certification',
+            'power_supply_cabling_configuration', 'case_size', 'wireless', 'compatible_devices'] as $key) {
+            $definition = AttributeDefinition::query()->where('key', $key)->sole();
+            $this->assertNotSame('', trim((string) $definition->label));
+            $this->assertEqualsCanonicalizing(['cs', 'en', 'uk'], array_keys($definition->translations), $key);
+        }
+    }
+
+    /** «Desired» fields stand in the form too: a kind that requires nothing has a form of its own, not its shelf's. */
+    public function test_the_forms_of_the_new_kinds_reach_research_with_what_is_required_and_what_is_desired(): void
+    {
+        $instructions = (string) (new ProductResearchAgent)->instructions();
+        foreach (['motherboards' => ['mpn' => 'desired', 'socket' => 'required', 'motherboard_chipset' => 'required', 'form_factor' => 'required',
+            'memory_type' => 'required', 'memory_slots' => 'desired', 'storage_slots' => 'desired'],
+            'psu' => ['mpn' => 'desired', 'power_supply_output_power' => 'required', 'form_factor' => 'required',
+                'power_supply_efficiency_certification' => 'desired', 'power_supply_cabling_configuration' => 'desired'],
+            'smart-watches' => ['mpn' => 'desired', 'case_size' => 'desired', 'wireless' => 'desired', 'compatible_devices' => 'desired'],
+        ] as $slug => $form) {
+            $kind = Category::query()->where('slug', $slug)->sole();
+            $standard = app(CategoryStandard::class)->forAgents($kind);
+            $this->assertSame($kind->name, $standard['category']);
+            $this->assertSame($form, array_column($standard['form'], 'importance', 'key'));
+            $this->assertStringContainsString("- {$slug}: search hint: {$kind->product_search_hint} | form: mpn (", $instructions);
+        }
+        $this->assertStringContainsString('power_supply_output_power (Power supply output power; number in W; required)', $instructions);
+    }
+
+    /** The type and the unit decide whether a field is a filter of numbers or of phrases, so a new installation gets exactly these. */
+    public function test_every_field_of_every_form_exists_with_its_type_and_unit(): void
+    {
+        $expected = [
+            'mpn' => ['text', null], 'storage' => ['number', 'GB'], 'form_factor' => ['text', null], 'interface' => ['text', null],
+            'endurance_tbw' => ['number', 'TB'], 'health_percent' => ['number', '%'], 'power_on_hours' => ['number', 'h'],
+            'data_written_tb' => ['number', 'TB'], 'rpm' => ['number', 'rpm'], 'ram' => ['number', 'GB'], 'memory_type' => ['text', null],
+            'data_rate' => ['number', 'MT/s'], 'module_type' => ['text', null], 'core_count' => ['number', null], 'thread_count' => ['number', null],
+            'base_frequency' => ['number', 'GHz'], 'socket' => ['text', null], 'tdp' => ['number', 'W'], 'gpu' => ['text', null], 'vram' => ['number', 'GB'],
+            'motherboard_chipset' => ['text', null], 'memory_slots' => ['number', null], 'storage_slots' => ['text', null],
+            'power_supply_output_power' => ['number', 'W'], 'power_supply_efficiency_certification' => ['text', null],
+            'power_supply_cabling_configuration' => ['text', null], 'case_size' => ['number', 'mm'], 'wireless' => ['text', null], 'compatible_devices' => ['text', null],
+        ];
+        foreach (StarterCatalogSeeder::KINDS as $slug => $kind) {
+            $fields = Category::query()->where('slug', $slug)->sole()->attributeDefinitions()->get()
+                ->mapWithKeys(fn (AttributeDefinition $field): array => [$field->key => [$field->data_type, $field->default_unit]])->all();
+            $this->assertSame(array_map(fn (string $key): array => $expected[$key], array_combine($kind['attributes'], $kind['attributes'])), $fields, $slug);
+        }
+    }
+
+    /** A kind is seeded as its shelf stands: beside a shelf without a type it would be the only category of the starter one. */
+    public function test_a_new_kind_takes_the_type_of_its_shelf_an_empty_one_included_and_no_product_falls_into_it(): void
+    {
+        $seeded = function (?string $type): ?string {
+            Category::query()->where('slug', 'smart-watches')->delete();
+            Category::query()->where('slug', 'other-tech')->update(['product_type_affinity' => $type]);
+            app(StarterCatalogSeeder::class)->run();
+
+            return Category::query()->where('slug', 'smart-watches')->sole()->product_type_affinity;
+        };
+
+        $this->assertSame('component', $seeded('component'));
+        $this->assertNull($seeded(null));
+        foreach ([null, 'headphones'] as $named) {
+            $this->assertNull(app(CatalogPlacement::class)->place('other', $named)->category);
+        }
+
+        // Without a type a category takes a product of any type, by its name or by a move, and changes nothing in it.
+        $watches = Category::query()->where('slug', 'smart-watches')->sole();
+        $this->assertSame(['smart-watches', 'smart-watches'], [app(CatalogPlacement::class)->place('other', 'smart-watches')->slug(), app(CatalogPlacement::class)->place('component', 'smart-watches')->slug()]);
+        $this->assertStringContainsString("- other-tech: Other electronics [any type]\n  - smart-watches: Умные часы и браслеты / Smart watches and bands", app(CatalogMap::class)->forAgents());
+        $band = Product::query()->create(['title' => 'Example band', 'category_id' => Category::query()->where('slug', 'components')->value('id'), 'product_type' => 'component']);
+        $band->moveToCategory($watches);
+        $this->assertSame([$watches->id, 'component'], [$band->fresh()->category_id, $band->fresh()->product_type]);
+        config(['services.admin.name' => 'ningredy']);
+        $this->actingAs(User::factory()->create(['name' => 'ningredy', 'is_admin' => true]));
+        $this->get('/admin/categories')->assertOk();
+        $this->get("/admin/categories/{$watches->id}/edit")->assertOk();
+        $this->get("/admin/products/{$band->id}/edit")->assertOk();
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function sameProperty(): array
+    {
+        return [
+            'merged into it earlier' => [['label' => 'Радио', 'aliases' => ['wireless']]],
+            'named the same' => [['label' => 'Радио', 'translations' => ['en' => 'Wireless']]],
+        ];
+    }
+
+    /** One property never gets a second characteristic from an update: the form takes the one the shop has. */
+    #[DataProvider('sameProperty')]
+    public function test_a_characteristic_the_shop_has_under_another_key_stands_in_the_form_and_is_not_created_again(array $own): void
+    {
+        Category::query()->where('slug', 'smart-watches')->delete();
+        AttributeDefinition::query()->where('key', 'wireless')->delete();
+        $radio = AttributeDefinition::query()->create(['key' => 'radio', 'data_type' => 'text', ...$own]);
+
+        app(StarterCatalogSeeder::class)->run();
+
+        $this->assertFalse(AttributeDefinition::query()->where('key', 'wireless')->exists());
+        $this->assertSame($radio->id, (new AttributeDictionary)->find('wireless')?->id);
+        $this->assertSame(['mpn', 'case_size', 'radio', 'compatible_devices'],
+            Category::query()->where('slug', 'smart-watches')->sole()->formDefinitions()->pluck('key')->all());
+        $counts = fn (): array => [AttributeDefinition::query()->count(), DB::table('attribute_definition_category')->count(), Category::query()->count()];
+        $before = $counts();
+        app(StarterCatalogSeeder::class)->run();
+        $this->assertSame($before, $counts());
+    }
+
+    /** A computer case is no watch: a characteristic that only sounds like the key of another is left alone. */
+    public function test_a_characteristic_named_like_the_key_of_another_property_is_not_taken_for_it(): void
+    {
+        Category::query()->where('slug', 'smart-watches')->delete();
+        AttributeDefinition::query()->where('key', 'case_size')->delete();
+        AttributeDefinition::query()->create(['key' => 'pc_case_format', 'label' => 'Case size', 'data_type' => 'text']);
+
+        app(StarterCatalogSeeder::class)->run();
+
+        $this->assertSame(['mpn', 'case_size', 'wireless', 'compatible_devices'],
+            Category::query()->where('slug', 'smart-watches')->sole()->formDefinitions()->pluck('key')->all());
+    }
+
+    /** Two configurations of one laptop differ in these seven: a value of theirs belongs to the configuration, not to the product. */
+    public function test_the_first_starter_characteristics_are_created_per_configuration(): void
+    {
+        $keys = ['cpu', 'gpu', 'ram', 'storage', 'display', 'screen_size', 'refresh_rate'];
+        AttributeDefinition::query()->whereIn('key', $keys)->delete();
+
+        app(StarterCatalogSeeder::class)->run();
+
+        $this->assertSame(array_fill_keys($keys, true),
+            AttributeDefinition::query()->whereIn('key', $keys)->orderBy('sort_order')->get()->pluck('is_variant', 'key')->all());
+    }
+
+    /** Required stays required when the shop holds two fields of a form as one, whichever of them came first. */
+    public function test_two_fields_the_shop_joined_are_one_field_of_the_form_and_the_stricter_of_them(): void
+    {
+        Category::query()->whereIn('slug', ['motherboards', 'laptops'])->delete();
+        AttributeDefinition::query()->whereIn('key', ['mpn', 'socket', 'cpu', 'gpu'])->delete();
+        AttributeDefinition::query()->create(['key' => 'board_code', 'label' => 'Board code', 'data_type' => 'text', 'aliases' => ['mpn', 'socket']]);
+        AttributeDefinition::query()->create(['key' => 'chips', 'label' => 'Chips', 'data_type' => 'text', 'aliases' => ['cpu', 'gpu']]);
+
+        app(StarterCatalogSeeder::class)->run();
+
+        $form = Category::query()->where('slug', 'motherboards')->sole()->formDefinitions()->get();
+        $this->assertSame(['board_code', 'motherboard_chipset', 'form_factor', 'memory_type', 'memory_slots', 'storage_slots'], $form->pluck('key')->all());
+        $this->assertTrue((bool) $form->first()->pivot->is_required);
+        // The first starter characteristics follow the same rule, and a new shelf opens with them.
+        $this->assertFalse(AttributeDefinition::query()->whereIn('key', ['cpu', 'gpu'])->exists());
+        $this->assertEqualsCanonicalizing(['chips', 'display'], Category::query()->where('slug', 'laptops')->sole()->formDefinitions()->pluck('key')->all());
+    }
+
+    public function test_a_category_that_already_has_the_address_of_a_kind_is_left_exactly_as_it_is(): void
+    {
+        Category::query()->whereIn('slug', ['motherboards', 'psu', 'smart-watches'])->get()->each->delete();
+        Category::query()->where('slug', 'other-tech')->update(['slug' => 'gadgets']);
+        AttributeDefinition::query()->where('key', 'motherboard_chipset')->update(['label' => 'Chipset', 'translations' => null]);
+        $own = Category::query()->create(['name' => 'Платы', 'slug' => 'motherboards', 'is_active' => false, 'sort_order' => 90]);
+        $shelf = Category::query()->where('slug', 'components')->value('id');
+        $board = Product::query()->create(['title' => 'Example board', 'category_id' => $shelf, 'product_type' => 'component']);
+        $before = $own->fresh()->getAttributes();
+
+        app(StarterCatalogSeeder::class)->seedComponentKinds();
+
+        $this->assertSame($before, $own->fresh()->getAttributes());
+        $this->assertSame([0, 0], [$own->translations()->count(), $own->attributeDefinitions()->count()]);
+        $this->assertSame('Chipset', AttributeDefinition::query()->where('key', 'motherboard_chipset')->sole()->label);
+        // A missing kind comes back, one whose shelf is not there does not, and no product changes its place.
+        $this->assertSame($shelf, Category::query()->where('slug', 'psu')->sole()->parent_id);
+        $this->assertFalse(Category::query()->where('slug', 'smart-watches')->exists());
+        $this->assertSame($shelf, $board->fresh()->category_id);
+    }
+
+    /** An installation without such goods sees nothing new; the first of them on sale brings its kind everywhere at once. */
+    public function test_a_kind_without_goods_is_not_shown_to_a_buyer_in_the_menu_on_the_home_page_in_the_catalog_or_in_the_sitemap(): void
+    {
+        $kinds = ['motherboards', 'psu', 'smart-watches'];
+        $onSale = function (string $category, string $type, string $title): void {
+            $product = Product::query()->create(['title' => $title, 'category_id' => Category::query()->where('slug', $category)->value('id'),
+                'product_type' => $type, 'status' => 'published', 'is_active' => true]);
+            $product->variants()->create(['quantity' => 1, 'price' => 900, 'is_default' => true, 'is_active' => true, 'stock_status' => 'in_stock']);
+        };
+        $shown = function () use ($kinds): array {
+            $props = fn (string $address): array => $this->get($address)->assertOk()->viewData('page')['props'];
+            $catalog = $props('/catalog');
+            preg_match_all('/category=([a-z0-9-]+)/', (string) $this->get('/sitemap.xml')->assertOk()->getContent(), $listed);
+            $named = [
+                'menu' => array_column($catalog['board']['kinds'], 'slug'),
+                'home' => array_column($props('/')['board']['kinds'], 'slug'),
+                'catalog' => array_column([...$catalog['facets']['tiles'], ...$props('/catalog?category=components')['facets']['tiles']], 'slug'),
+                'sitemap' => $listed[1],
+            ];
+
+            return array_map(fn (array $slugs): array => array_values(array_intersect($kinds, $slugs)), $named);
+        };
+        $onSale('ssd', 'component', 'Example SSD');
+        $onSale('gpu', 'component', 'Example card');
+        $onSale('other-tech', 'other', 'Example speaker');
+
+        $this->assertSame(['menu' => [], 'home' => [], 'catalog' => [], 'sitemap' => []], $shown());
+
+        $onSale('motherboards', 'component', 'Example board');
+        $this->assertSame(array_fill_keys(['menu', 'home', 'catalog', 'sitemap'], ['motherboards']), $shown());
     }
 
     public function test_the_placement_keeps_the_kind_research_chose_and_puts_the_rest_in_the_parent_saying_the_kind_is_open(): void
