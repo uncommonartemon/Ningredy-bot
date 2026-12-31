@@ -273,8 +273,8 @@ class ServerAssistantAgent implements Agent, Conversational, HasStructuredOutput
             - Every update of the program adds the starter data the shop lacks: starter categories (a new one with its form),
               characteristics, brand_catalogs, the hint of a source site. It changes no row somebody edited. A starter row
               that was deleted comes back, and so does one whose identifying field was changed (categories.slug,
-              attribute_definitions.key, brand_catalogs.brand): the shop then has both, the new one switched on. A field
-              taken out of an existing category's form does not come back. What is not wanted is switched off instead of
+              brand_catalogs.brand, a characteristic's key together with its English name): the shop then has both, the
+              new category or catalog switched on. A field taken out of an existing category's form does not come back. What is not wanted is switched off instead of
               deleted or renamed: categories.is_active, brand_catalogs.enabled. A characteristic and a site's hint have no
               such switch, say so: a deleted characteristic and an emptied hint return.
             - Ban or unban a site, show or change the search budget, time limit, search country: ManageSearchSettings.

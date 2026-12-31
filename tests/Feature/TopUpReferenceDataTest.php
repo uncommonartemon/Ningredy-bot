@@ -262,6 +262,9 @@ class TopUpReferenceDataTest extends TestCase
         $psu->update(['slug' => 'power', 'is_active' => false]);
         BrandCatalog::query()->where('brand', 'HP')->update(['brand' => 'HP Inc.', 'enabled' => false]);
         AttributeDefinition::query()->where('key', 'rpm')->delete();
+        // A characteristic is known by its English name as well as by its key.
+        DB::table('attribute_definitions')->where('key', 'tdp')->update(['key' => 'heat']);
+        DB::table('attribute_definitions')->where('key', 'socket')->update(['key' => 'seat', 'translations' => json_encode(['en' => 'Seat'])]);
         ProductSourceDomain::query()->where('domain', 'bhphotovideo.com')->update(['agent_hint' => null]);
         $ssd = Category::query()->where('slug', 'ssd')->sole()->id;
         $form = fn () => DB::table('attribute_definition_category')->where('category_id', $ssd);
@@ -274,6 +277,8 @@ class TopUpReferenceDataTest extends TestCase
         $this->assertFalse(BrandCatalog::query()->where('brand', 'HP Inc.')->sole()->enabled);
         $this->assertTrue(BrandCatalog::query()->where('brand', 'HP')->sole()->enabled);
         $this->assertTrue(AttributeDefinition::query()->where('key', 'rpm')->exists());
+        $this->assertFalse(AttributeDefinition::query()->where('key', 'tdp')->exists());
+        $this->assertTrue(AttributeDefinition::query()->where('key', 'socket')->exists());
         $this->assertNotNull(ProductSourceDomain::query()->where('domain', 'bhphotovideo.com')->value('agent_hint'));
         $this->assertSame(0, $form()->count());
     }
@@ -281,7 +286,7 @@ class TopUpReferenceDataTest extends TestCase
     public function test_the_assistant_knows_what_an_update_brings(): void
     {
         $instructions = preg_replace('/\s+/', ' ', (string) (new ServerAssistantAgent(new TelegramUpdate))->instructions());
-        foreach (['Every update of the program adds the starter data the shop lacks', 'one whose identifying field was changed (categories.slug, attribute_definitions.key, brand_catalogs.brand)',
+        foreach (['Every update of the program adds the starter data the shop lacks', 'one whose identifying field was changed (categories.slug, brand_catalogs.brand, a characteristic\'s key together with its English name)',
             "A field taken out of an existing category's form does not come back", "A characteristic and a site's hint have no such switch"] as $said) {
             $this->assertStringContainsString($said, $instructions);
         }
