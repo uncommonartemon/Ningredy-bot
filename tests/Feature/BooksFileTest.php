@@ -41,21 +41,24 @@ class BooksFileTest extends TestCase
 
     private const string BOM = "\xEF\xBB\xBF";
 
-    /** The files of `books()`, written out by hand: the headings, then a line per unit. */
+    /**
+     * The files of `books()`, written out by hand: the headings, then a line per unit. Money has a decimal comma, as a table
+     * that splits by semicolons reads it (decision of 2026-12-30); days, codes and quantities stay as they are.
+     */
     private const array UNITS = [
         'code;product;sku;serial_number;status;purchase_price;purchased_at;supplier;purchase_document;sold_price;sold_at;currency;note;entered_at;written_off_at;write_off_reason',
-        'U-000001;"Kingston Fury 16 GB";KF-16;S1;sold;700.00;2026-10-05;Distributor;"FV 2026/1";950.00;"2026-11-30 23:30";CZK;;2026-10-05;;',
-        'U-000002;"Kingston Fury 16 GB";KF-16;S2;in_stock;700.00;2026-10-05;Distributor;"FV 2026/1";;;CZK;"box opened; label ""B""";2026-10-05;;',
-        'U-000003;"Kingston Fury 16 GB";KF-16;;sold;;;;;900.00;"2026-11-30 23:30";CZK;;2026-11-10;;',
-        'U-000004;"Samsung PM9A1";;;sold;60.00;2026-11-09;;;55.00;"2026-12-01 00:10";EUR;;2026-11-10;;',
-        'U-000005;"Samsung PM9A1";;;written_off;60.00;2026-11-09;;;;;EUR;;2026-11-10;"2026-12-02 00:00";разбит',
+        'U-000001;"Kingston Fury 16 GB";KF-16;S1;sold;700,00;2026-10-05;Distributor;"FV 2026/1";950,00;"2026-11-30 23:30";CZK;;2026-10-05;;',
+        'U-000002;"Kingston Fury 16 GB";KF-16;S2;in_stock;700,00;2026-10-05;Distributor;"FV 2026/1";;;CZK;"box opened; label ""B""";2026-10-05;;',
+        'U-000003;"Kingston Fury 16 GB";KF-16;;sold;;;;;900,00;"2026-11-30 23:30";CZK;;2026-11-10;;',
+        'U-000004;"Samsung PM9A1";;;sold;60,00;2026-11-09;;;55,00;"2026-12-01 00:10";EUR;;2026-11-10;;',
+        'U-000005;"Samsung PM9A1";;;written_off;60,00;2026-11-09;;;;;EUR;;2026-11-10;"2026-12-02 00:00";разбит',
     ];
 
     private const array SALES = [
         'sale;sold_at;buyer;buyer_contact;payment;document;unit;product;serial_number;purchase_price;sold_price;profit;currency;note',
-        'S-000001;"2026-11-30 23:30";"Ivan Novák";"+420 777 000 111";cash;2026-114;U-000001;"Kingston Fury 16 GB";S1;700.00;950.00;250.00;CZK;"picked up'."\n".'in person"',
-        'S-000001;"2026-11-30 23:30";"Ivan Novák";"+420 777 000 111";cash;2026-114;U-000003;"Kingston Fury 16 GB";;;900.00;;CZK;"picked up'."\n".'in person"',
-        'S-000002;"2026-12-01 00:10";;;;;U-000004;"Samsung PM9A1";;60.00;55.00;-5.00;EUR;',
+        'S-000001;"2026-11-30 23:30";"Ivan Novák";"+420 777 000 111";cash;2026-114;U-000001;"Kingston Fury 16 GB";S1;700,00;950,00;250,00;CZK;"picked up'."\n".'in person"',
+        'S-000001;"2026-11-30 23:30";"Ivan Novák";"+420 777 000 111";cash;2026-114;U-000003;"Kingston Fury 16 GB";;;900,00;;CZK;"picked up'."\n".'in person"',
+        'S-000002;"2026-12-01 00:10";;;;;U-000004;"Samsung PM9A1";;60,00;55,00;-5,00;EUR;',
     ];
 
     /** Whether Telegram takes the documents it is sent. */
@@ -120,9 +123,9 @@ class BooksFileTest extends TestCase
         // A phone and a loss begin with the same signs and stay what they are: a number is counted, a phone is read. A quote in a
         // note does not end its cell, whatever stands before it.
         $this->assertSame([self::SALES[0], 'S-000001;"2026-12-22 09:15";\'+1+SUM(A1);"+420 777 000 111";cash;;U-000001;"\'=HYPERLINK(""https://example.com"")";'
-            .'\'+S1;120.00;100.00;-20.00;CZK;"label 24\\"";=1+1"'], $this->lines(new BooksFile(BooksFile::SALES)));
-        $this->assertSame([self::UNITS[0], 'U-000001;"\'=HYPERLINK(""https://example.com"")";\'@SUM(A1);\'+S1;sold;120.00;2026-12-21;"\'-1+cmd|\' /C calc\'!A0";;'
-            .'100.00;"2026-12-22 09:15";CZK;;2026-12-22;;'], $this->lines(new BooksFile(BooksFile::STOCK_UNITS)));
+            .'\'+S1;120,00;100,00;-20,00;CZK;"label 24\\"";=1+1"'], $this->lines(new BooksFile(BooksFile::SALES)));
+        $this->assertSame([self::UNITS[0], 'U-000001;"\'=HYPERLINK(""https://example.com"")";\'@SUM(A1);\'+S1;sold;120,00;2026-12-21;"\'-1+cmd|\' /C calc\'!A0";;'
+            .'100,00;"2026-12-22 09:15";CZK;;2026-12-22;;'], $this->lines(new BooksFile(BooksFile::STOCK_UNITS)));
     }
 
     public function test_the_chat_that_asked_gets_the_file_the_admin_downloads_and_nothing_stays_on_the_disk(): void

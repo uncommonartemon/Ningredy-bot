@@ -92,7 +92,7 @@ class StockUnitsTest extends TestCase
         $this->assertSame(['1800.00', '2026-11-10'], [$first->fresh()->sold_price, $first->fresh()->sold_at->toDateString()]);
         $books->sell($second);
         $this->assertSame('2000.00', $second->fresh()->sold_price);
-        $books->writeOff($third);
+        $books->writeOff($third, ['reason' => 'Потеряна']);
         $this->assertSame(0, $variant->fresh()->quantity);
         $this->assertNull($third->fresh()->sold_price);
 
@@ -441,7 +441,7 @@ class StockUnitsTest extends TestCase
         $books = app(StockUnits::class);
         $books->sell($sold, '1900', '2026-11-05 10:00:00');
         $described->update(['purchase_price' => 1100, 'supplier' => 'Petr']);
-        $books->writeOff($writtenOff);
+        $books->writeOff($writtenOff, ['reason' => 'Потеряна']);
 
         $variant->product->update(['title' => 'Samsung PM9A1 512 GB NVMe']);
         $variant->update(['currency' => 'EUR']);
@@ -682,7 +682,7 @@ class StockUnitsTest extends TestCase
         $writtenOff = StockUnitResource::getUrl('index', ['tab' => 'written_off', ...$product]);
         $this->assertSame(['Ушли из наличия:', ['продано 1 шт.', $sales, true]], $line());
         $secondSale = app(StockUnits::class)->sell($second, '900');
-        app(StockUnits::class)->writeOff($third);
+        app(StockUnits::class)->writeOff($third, ['reason' => 'Потеряна']);
         $otherSale = app(StockUnits::class)->sell($other->stockUnits()->first(), '800');
         $this->assertSame(['Ушли из наличия:', ['продано 2 шт.', $sales, true], ['списано 1 шт.', $writtenOff, true]], $line());
 

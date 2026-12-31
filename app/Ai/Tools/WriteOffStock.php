@@ -36,7 +36,8 @@ class WriteOffStock implements Tool
             .'unit:U-000123, variant:45 and product:12 name exactly that. Returns the units written off and what is left in stock, with '
             .'whether the site shows the product (left_site=true: it left the site with this write-off - say so). When a ref is '
             .'not found, is ambiguous or has fewer items in stock than named, nothing is written and `problems` lists what was found: ask the '
-            .'person. A write-off is undone by putting its units back in stock; it needs no confirmation.';
+            .'person. Every write-off has a reason: with none said nothing is written and the problem is no_reason - ask why, never make one up. '
+            .'A write-off is undone by putting its units back in stock; it needs no confirmation.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -76,8 +77,11 @@ class WriteOffStock implements Tool
                     ];
                 }), StockUnit::class);
         } catch (ValidationException $exception) {
-            return $this->json(['ok' => false, 'written_off' => false,
-                'problems' => [['reason' => 'refused', 'hint' => implode(' ', $exception->validator->errors()->all())]]]);
+            $said = implode(' ', $exception->validator->errors()->all());
+
+            return $this->json(['ok' => false, 'written_off' => false, 'problems' => [array_key_exists('reason', $exception->errors())
+                ? ['reason' => 'no_reason', 'hint' => $said.' Ask the person why the items left, and write them off with the answer.']
+                : ['reason' => 'refused', 'hint' => $said]]]);
         }
 
         return $this->json($result);
@@ -127,7 +131,7 @@ class WriteOffStock implements Tool
                 'ref' => $schema->string()->max(255)->required()->description('What the person named, as written: U-000123, a serial number, an SKU, MPN or GTIN, or a product id. Exact forms: unit:U-000123, variant:45, product:12.'),
                 'quantity' => $schema->integer()->min(1)->max(1000)->description('How many items of it are written off; 1 when not said. A unit is always one. When it is not said which, the items nobody described go first.'),
             ]))->required(),
-            'reason' => $schema->string()->max(255)->description('Why, in the person\'s own words and language: «разбит экран», «не найдена при пересчёте», «ушла на запчасти». Omit when not said; do not invent one.'),
+            'reason' => $schema->string()->max(255)->description('Why, in the person\'s own words and language: «разбит экран», «не найдена при пересчёте», «ушла на запчасти». Nothing is written off without it: when it was not said, ask; do not invent one.'),
             'written_off_at' => $schema->string()->max(40)->description('When it happened, as a date, when it was not today.'),
         ];
     }

@@ -66,6 +66,9 @@ class CustomerResource extends Resource
                         Toggle::make('is_active')->label(__('Может входить'))->default(true),
                         // There is no mail server, so a forgotten password is replaced here.
                         TextInput::make('password')->label(__('Новый пароль'))->password()->revealable()
+                            // The browser writes the empty field back as an empty string (Filament 5.11). It starts as one, or
+                            // the page takes the untouched form for a changed one and asks before it is left.
+                            ->formatStateUsing(fn (?string $state): string => $state ?? '')
                             ->minLength(8)->maxLength(255)
                             ->required(fn (string $operation): bool => $operation === 'create')
                             ->dehydrated(fn (?string $state): bool => filled($state))

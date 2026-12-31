@@ -24,4 +24,23 @@ return [
 
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | DevTools
+    |--------------------------------------------------------------------------
+    |
+    | Left to itself the package records every web request to disk whenever
+    | APP_ENV is local, the admin's sign-in included, and serves the records
+    | to anyone who asks. An installation made from .env.example is local,
+    | so the recorder is off here and no setting of .env turns it on
+    | (decision of 2026-12-30).
+    |
+    */
+
+    'devtools' => [
+
+        'enabled' => false,
+
+    ],
+
 ];

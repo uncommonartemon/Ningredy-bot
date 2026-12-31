@@ -131,7 +131,7 @@ class StockUnits
      * Takes items out of the stock without a sale (decision of 2026-12-12): lost, broken, used for parts, not found
      * when the shelf was counted. One step for as many items as it is about, with why and when. It is not a sale: it
      * brings no money and no buyer, and the books count what was paid for the items as written off. Only an item in
-     * stock is written off; one that left already is not touched.
+     * stock is written off; one that left already is not touched. Without a reason nothing is (`whyWrittenOff()`).
      *
      * @param  StockUnit|iterable<StockUnit>  $units
      * @param  array{reason?: mixed, at?: mixed}  $details  why, and the day when it is not today
@@ -140,7 +140,7 @@ class StockUnits
     public function writeOff(StockUnit|iterable $units, array $details = []): int
     {
         $state = ['status' => StockUnit::WRITTEN_OFF, 'sold_at' => null, 'sold_price' => null,
-            'write_off_reason' => self::text($details['reason'] ?? null),
+            'write_off_reason' => self::whyWrittenOff($details['reason'] ?? null),
             'written_off_at' => self::dayOf($details['at'] ?? null)];
 
         return DB::transaction(function () use ($units, $state): int {
@@ -156,6 +156,18 @@ class StockUnits
 
             return $written;
         });
+    }
+
+    /**
+     * Why an item left without a sale, asked of every write-off whoever writes it (decision of 2026-12-30): the windows
+     * and the chat's tool come here through `writeOff()`, any other change of a unit's state through the unit itself.
+     *
+     * @param  string  $field  the name the caller knows the reason by: the refusal stands under it
+     */
+    public static function whyWrittenOff(mixed $reason, string $field = 'reason'): string
+    {
+        return self::text($reason) ?? throw ValidationException::withMessages([
+            $field => __('Укажите причину списания: без неё штука остаётся в наличии.')]);
     }
 
     /**
