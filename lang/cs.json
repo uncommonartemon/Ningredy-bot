@@ -1117,6 +1117,7 @@
     "Черновик содержит фото шириной меньше :widthpx и не может быть опубликован. Высота не ограничена. Сначала замените фотографии.": "Návrh obsahuje fotografie užší než :widthpx a nelze ho zveřejnit. Výška není omezena. Nejprve fotografie vyměňte.",
     "Характеристики черновика не сверены с источником выбранных фотографий — публикация невозможна, пока сверка не завершится.": "Parametry návrhu nejsou ověřeny se zdrojem vybraných fotografií – zveřejnit ho nelze, dokud ověření neskončí.",
     "Категория не определена: в каталоге нет активной категории для типа товара «:type».": "Kategorie není určena: katalog nemá aktivní kategorii pro typ produktu „:type“.",
+    "Категория не определена: общей категории для типа товара «:type» нет, есть только вид «:kind». Выберите категорию в черновике.": "Kategorie není určena: pro typ produktu „:type“ neexistuje obecná kategorie, jen druh „:kind“. Vyberte kategorii v návrhu.",
     "Категория не определена: для типа товара «:type» подходят несколько разделов (:candidates). Выберите категорию в черновике.": "Kategorie není určena: pro typ produktu „:type“ se hodí více sekcí (:candidates). Vyberte kategorii v návrhu.",
     "Товар изменён после открытия редактора. Откройте актуальную карточку заново.": "Produkt se po otevření editoru změnil. Otevřete aktuální kartu znovu.",
     "Изменённая идентичность совпадает с другим товаром каталога. Объединение требует отдельного решения.": "Změněná identita se shoduje s jiným produktem katalogu. Sloučení vyžaduje samostatné rozhodnutí.",

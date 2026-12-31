@@ -36,8 +36,7 @@ class AttributeDictionary
     }
 
     /**
-     * Keys the code and the starter catalog rely on. A merge keeps them: the starter catalog
-     * would create a removed one again, and the code reads them by name.
+     * Keys the code and the starter catalog rely on. A merge keeps them: the code reads them by name.
      *
      * @return list<string>
      */

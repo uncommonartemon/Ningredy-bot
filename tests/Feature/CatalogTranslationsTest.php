@@ -54,7 +54,8 @@ class CatalogTranslationsTest extends TestCase
         // No translation for this one: the storefront shows the English value.
         $this->assertNull($this->valueOf('usb_a')->translations);
 
-        $this->assertSame(['en' => 'Wireless', 'cs' => 'Bezdrátové připojení'], $this->definition('wireless')->translations);
+        // One of the starter list has the list's names already; a card names only what no list does.
+        $this->assertSame(['en' => 'Wireless', 'cs' => 'Bezdrátové připojení', 'uk' => 'Бездротове підключення'], $this->definition('wireless')->translations);
         $this->assertSame(['en' => 'USB-A ports'], $this->definition('usb_a')->translations);
         $this->assertSame(['en' => 'Weight (net)', 'cs' => 'Hmotnost'], $this->definition('weight')->translations);
     }

@@ -141,7 +141,7 @@ class CatalogCleanupAdminTest extends TestCase
         $this->assertDatabaseMissing('product_gallery_recipes', ['id' => $recipe->id]);
         // The deleted dictionaries are gone; the starter set is back at once (live 2026-11-01),
         // the kinds of components and their characteristics with it (module 69).
-        $this->assertSame(count(StarterCatalogSeeder::CATEGORIES) + count(StarterCatalogSeeder::COMPONENT_KINDS), Category::count());
+        $this->assertSame(count(StarterCatalogSeeder::CATEGORIES) + count(StarterCatalogSeeder::KINDS), Category::count());
         $this->assertSame(7 + count(StarterCatalogSeeder::COMPONENT_ATTRIBUTES), AttributeDefinition::count());
         $this->assertDatabaseHas('users', ['id' => $this->admin->id]);
     }
