@@ -106,7 +106,8 @@ final class ProductCommercialAction
                 }
                 // A quantity typed here takes the product off the site or brings it back (decision of 2026-12-23).
                 $action->successNotification(fn (Notification $notification): Notification => $notification->body(NoticeLines::body([
-                    ...SiteNotice::lines($site), $putsBack ? ProductSaleActions::waitsForUnits([$record->getKey()]) : null])));
+                    ...SiteNotice::lines($site), $putsBack ? ProductSaleActions::waitsForUnits([$record->getKey()]) : null]))
+                    ->actions(SiteNotice::actions($site)));
                 $action->success();
             });
     }

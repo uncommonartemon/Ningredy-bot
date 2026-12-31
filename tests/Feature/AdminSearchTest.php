@@ -122,7 +122,7 @@ class AdminSearchTest extends TestCase
             ->assertSee('Оперативная память: 16 GB');
         // A search that the row answers by itself adds no line.
         Livewire::test(ListProducts::class)->searchTable('thinkpad')->assertCanSeeTableRecords([$thinkpad])->assertDontSee('Серийный номер');
-        $this->assertSame('Название, код, U-642…', Livewire::test(ListProducts::class)->instance()->getTable()->getSearchPlaceholder());
+        $this->assertSame('№ товара, название, код, U-642', Livewire::test(ListProducts::class)->instance()->getTable()->getSearchPlaceholder());
 
         // The search above every page: the same words, the same product, with what it is beside its name.
         $results = ProductResource::getGlobalSearchResults('pf4xk21a');
@@ -212,8 +212,8 @@ class AdminSearchTest extends TestCase
         $this->assertSame('Номер, товар, серийный номер…', $hint);
         $suppliers = Livewire::test(ManageSuppliers::class)->instance()->getTable();
         $this->assertSame(SearchHint::of($suppliers), $suppliers->getSearchPlaceholder());
-        // The list of units shows how a unit's number may be typed (decision of 2026-12-23).
-        $this->assertSame('Номер (U-642), товар, серийный номер…', Livewire::test(ListStockUnits::class)->instance()->getTable()->getSearchPlaceholder());
+        // The list of units says it takes the number (decision of 2026-12-30, before it of 2026-12-23).
+        $this->assertSame('№ штуки, товар, серийный номер', Livewire::test(ListStockUnits::class)->instance()->getTable()->getSearchPlaceholder());
 
         // Kinds of records in the search above the page: what is looked for daily first, the bot's own lists last.
         $order = collect(Filament::getResources())->filter(fn (string $resource): bool => $resource::canGloballySearch())

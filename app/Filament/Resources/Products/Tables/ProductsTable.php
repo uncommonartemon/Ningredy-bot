@@ -14,6 +14,7 @@ use App\Filament\Support\LocalizedName;
 use App\Filament\Support\ProductOptions;
 use App\Filament\Support\ProductSearchHint;
 use App\Filament\Support\ProductVisibility;
+use App\Filament\Support\SearchHint;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -51,8 +52,8 @@ class ProductsTable
             // or a characteristic. Not in the description (decision of 2026-11-30).
             ->searchable()
             ->searchUsing(fn (Builder $query, string $search): Builder => app(ProductSearch::class)->apply($query, $search))
-            // The first words of all that, as many as a phone's field shows whole.
-            ->searchPlaceholder(__('Название, код, U-642…'))
+            // The first words of all that. A phone's field cuts the end of a long hint; the number, which stands first, is always seen.
+            ->searchPlaceholder(SearchHint::typed(Product::class))
             ->defaultSort('id', 'desc')->columns([
                 TextColumn::make('id')->label('#')->sortable()->toggleable(),
                 TextColumn::make('title')->label(__('Название'))->sortable()

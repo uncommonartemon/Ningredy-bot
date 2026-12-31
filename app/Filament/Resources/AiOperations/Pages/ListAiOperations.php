@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\AiOperations\Pages;
 
 use App\Filament\Resources\AiOperations\AiOperationResource;
-use Filament\Resources\Pages\ListRecords;
+use App\Filament\Resources\NumberedList as ListRecords;
 
 class ListAiOperations extends ListRecords
 {

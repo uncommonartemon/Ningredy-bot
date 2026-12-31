@@ -2,18 +2,18 @@
 
 namespace App\Filament\Resources\Sales\Pages;
 
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Schemas\SaleAction;
-use App\Filament\Support\FindsUnitByNumber;
+use App\Filament\Support\PutsBackOnSale;
 use App\Models\Sale;
 use App\Models\StockUnit;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListSales extends ListRecords
 {
-    use FindsUnitByNumber;
+    use PutsBackOnSale;
 
     protected static string $resource = SaleResource::class;
 
@@ -48,6 +48,13 @@ class ListSales extends ListRecords
     protected function tabOfUnit(StockUnit $unit): string
     {
         return 'all';
+    }
+
+    /** «#12» is a sale here; a unit with that number is named with the sale it went in (decision of 2026-12-30). */
+    protected function unitInstead(StockUnit $unit): ?string
+    {
+        return $unit->sale === null ? __('Единица :code не продана', ['code' => $unit->code])
+            : __('Штука :code — в продаже :sale', ['code' => $unit->code, 'sale' => $unit->sale->code]);
     }
 
     protected function getHeaderActions(): array

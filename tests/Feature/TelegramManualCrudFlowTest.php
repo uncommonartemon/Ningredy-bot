@@ -393,6 +393,19 @@ class TelegramManualCrudFlowTest extends TestCase
             $this->assertSame([$quantity, $shown], [(int) $product->defaultVariant->fresh()->quantity, $product->fresh()->isShownOnSite()]);
             Http::assertSent(fn (Request $request): bool => str_contains((string) data_get($request->data(), 'text'), "Изменения товара #{$product->id} сохранены. {$line}"));
         }
+
+        // Units typed onto a product off sale do not bring it back: the chat says so, with the words that do (decision of
+        // 2026-12-30). An edit that adds none is answered without it.
+        $product->fresh()->takeOffSale();
+        foreach (['количество: 3' => 'Товар снят с продажи: на сайте его нет. Вернуть: «верни в продажу '.$product->id.'».', 'цена: 9000' => '🌐'] as $typed => $line) {
+            $this->message('/edit '.$product->id);
+            $edit = ProductDraft::latest('id')->first();
+            app(TelegramDraftEditor::class)->apply($edit, $edit->telegramUpdate, app(TelegramDraftEditor::class)->propose($edit, $edit->telegramUpdate, $typed));
+            $this->pressButton($edit, "draft:add:{$edit->id}");
+            Http::assertSent(fn (Request $request): bool => str_contains((string) data_get($request->data(), 'text'), "Изменения товара #{$product->id} сохранены. {$line}"));
+            $this->assertFalse($product->fresh()->isOnSale());
+        }
+        $this->assertSame([3, 9000.0], [(int) $product->defaultVariant->fresh()->quantity, (float) $product->defaultVariant->fresh()->price]);
     }
 
     public function test_catalog_edit_removes_a_spec_and_photo_without_touching_another_variant(): void

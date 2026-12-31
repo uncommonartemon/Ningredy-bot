@@ -3,19 +3,21 @@
 namespace App\Filament\Resources\Products\Pages;
 
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Schemas\CartAction;
 use App\Filament\Schemas\ProductCategoryActions;
 use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Support\ProductTablePreferences;
+use App\Filament\Support\PutsBackOnSale;
 use App\Models\Product;
+use App\Models\StockUnit;
 use App\Models\User;
 use App\Services\Products\CardTranslationState;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 class ListProducts extends ListRecords
 {
     use InteractsWithCatalogCleanup;
+    use PutsBackOnSale;
 
     protected static string $resource = ProductResource::class;
 
@@ -101,6 +104,15 @@ class ListProducts extends ListRecords
     private function untranslatedIds(): array
     {
         return $this->untranslated ??= app(CardTranslationState::class)->pendingProductIds();
+    }
+
+    /** «#12» is a product here; a unit with that number is named with the product it belongs to (decision of 2026-12-30). */
+    protected function unitInstead(StockUnit $unit): ?string
+    {
+        $product = $unit->variant?->product_id;
+
+        return $product === null ? __('Штука :code есть в учёте, её товар удалён из каталога', ['code' => $unit->code])
+            : __('Штука :code — у товара №:number', ['code' => $unit->code, 'number' => $product]);
     }
 
     public function table(Table $table): Table

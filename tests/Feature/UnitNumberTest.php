@@ -43,6 +43,12 @@ class UnitNumberTest extends TestCase
 
     private const array MARKED = ['U-000642', 'u-642', 'u642', 'U 642', '№642', '#642', '№ 642', 'г-000642', 'Г642'];
 
+    /**
+     * Those with the letter. A mark without it is the number of a row of the list it is typed into (decision of 2026-12-30):
+     * the unit in the lists of units and in the chat, the product among the products, the sale among the sales.
+     */
+    private const array LETTERED = ['U-000642', 'u-642', 'u642', 'U 642', 'г-000642', 'Г642'];
+
     /** @return iterable<string, array{string, ?string, bool}> */
     public static function typed(): iterable
     {
@@ -146,9 +152,11 @@ class UnitNumberTest extends TestCase
         app(StockUnits::class)->sell($other, '642', null, ['document' => '642']);
         $sale = $unit->fresh()->sale_id;
 
-        foreach (self::MARKED as $text) {
+        foreach (self::LETTERED as $text) {
             $this->assertSame([$sale], $this->rows(ListSales::class, $text), $text);
         }
+        // «#642» is the sale with that number, and there is none (decision of 2026-12-30): the unit is said in words.
+        $this->assertSame([], $this->rows(ListSales::class, '#642'));
         $this->assertSame([$sale, $other->fresh()->sale_id], $this->rows(ListSales::class, '642'));
         // Still in stock: the list has no sale to show and leads to the unit.
         Livewire::test(ListSales::class)->searchTable($third->code)->assertCountTableRecords(0)
@@ -199,29 +207,30 @@ class UnitNumberTest extends TestCase
         $namesake = $this->variant('Monitor 642', 1)->product;
         $find = fn (string $text): array => app(ProductSearch::class)->apply(Product::query(), $text)->orderBy('id')->pluck('id')->all();
 
-        foreach (self::MARKED as $text) {
+        foreach (self::LETTERED as $text) {
             $this->assertSame([$owner->id], $find($text), $text);
             $this->assertSame('Единица U-000642', app(ProductSearch::class)->reasons(Product::query()->whereKey($owner->id)->get(), $text)[$owner->id], $text);
         }
         $this->assertSame([$namesake->id], $find('642'));
-        // A number no unit has stays the words it was.
+        // A letter with a number no unit has stays the words it was; a mark names a product and nothing else (decision of 2026-12-30).
         $unit->forceFill(['code' => 'U-000700'])->save();
-        $this->assertSame([$namesake->id], $find('#642'));
+        $this->assertSame([], $find('u642'));
+        $this->assertSame([], $find('#642'));
         $unit->forceFill(['code' => 'U-000642'])->save();
+        $this->assertSame([], $find('#642'));
 
         // «U2723» is a monitor's name as well: neither answer hides the other.
         $monitor = $this->variant('Dell U2723', 1)->product;
         $unit->forceFill(['code' => 'U-002723'])->save();
         $this->assertSame([$owner->id, $monitor->id], $find('u2723'));
 
-        // «#N» is the product's id in the list's first column and in the bot's words: both are shown, each for what it is.
+        // «#N» and «№N» are the product with that number alone, also when a unit has the same one (decision of 2026-12-30;
+        // the decision of 2026-12-23 showed both products).
         StockUnit::query()->where('code', UnitNumber::written($monitor->id))->update(['code' => 'U-900001']);
         $unit->forceFill(['code' => UnitNumber::written($monitor->id)])->save();
-        $this->assertSame([$owner->id, $monitor->id], $find('#'.$monitor->id));
-        $this->assertSame([$owner->id], $find('№'.$monitor->id));
-        $reasons = app(ProductSearch::class)->reasons(Product::query()->whereKey([$owner->id, $monitor->id])->get(), '#'.$monitor->id);
-        $this->assertSame('Единица '.UnitNumber::written($monitor->id), $reasons[$owner->id]);
-        $this->assertArrayNotHasKey($monitor->id, $reasons);
+        $this->assertSame([$monitor->id], $find('#'.$monitor->id));
+        $this->assertSame([$monitor->id], $find('№'.$monitor->id));
+        $this->assertSame([], app(ProductSearch::class)->reasons(Product::query()->whereKey($monitor->id)->get(), '#'.$monitor->id));
         // An id no unit shares is found too, where before the sign found nothing.
         StockUnit::query()->where('code', UnitNumber::written($namesake->id))->update(['code' => 'U-900002']);
         $this->assertSame([$namesake->id], $find('#'.$namesake->id));
@@ -229,7 +238,7 @@ class UnitNumberTest extends TestCase
 
         // The list and the product field of the sale and purchase forms search the same way.
         Livewire::test(ListProducts::class)->searchTable('u-2723')->assertCanSeeTableRecords([$owner])->assertSee('Единица U-002723');
-        $this->assertSame([$unit->product_variant_id], array_keys(ConfigurationOptions::search('№2723', inStock: true)));
+        $this->assertSame([$unit->product_variant_id], array_keys(ConfigurationOptions::search('№U-2723', inStock: true)));
     }
 
     public function test_the_chat_understands_a_shortened_number_in_every_tool_about_items(): void
