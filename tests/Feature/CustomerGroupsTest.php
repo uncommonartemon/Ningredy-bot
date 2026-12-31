@@ -7,6 +7,7 @@ use App\Ai\Tools\RenewGroupInvitation;
 use App\Filament\Resources\CustomerGroups\Pages\CreateCustomerGroup;
 use App\Filament\Resources\CustomerGroups\Pages\EditCustomerGroup;
 use App\Filament\Resources\CustomerGroups\Pages\ListCustomerGroups;
+use App\Filament\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Resources\Products\Pages\EditProduct;
@@ -247,6 +248,19 @@ class CustomerGroupsTest extends TestCase
         $this->assertTrue(Hash::check('first-password', $customer->fresh()->password));
         Livewire::test(EditCustomer::class, ['record' => $customer->id])->fillForm(['password' => 'second-password'])->call('save')->assertHasNoFormErrors();
         $this->assertTrue(Hash::check('second-password', $customer->fresh()->password));
+    }
+
+    /** The browser writes an empty revealable field back as '' (Filament 5.11), and the page asks before a changed form is left. */
+    public function test_a_customers_form_nobody_touched_is_not_a_changed_one(): void
+    {
+        $this->admin();
+        $customer = Customer::query()->create(['name' => 'Partner', 'email' => 'partner@example.test', 'password' => 'first-password']);
+        foreach ([Livewire::test(CreateCustomer::class), Livewire::test(EditCustomer::class, ['record' => $customer->id])] as $page) {
+            $opened = $page->get('savedDataHash');
+            $page->set('data.password', '');
+            $this->assertNotEmpty($opened);
+            $this->assertSame($opened, md5((string) str(json_encode($page->get('data'), JSON_UNESCAPED_UNICODE))->replace('\\', '')));
+        }
     }
 
     public function test_the_chat_reads_customers_without_their_passwords_and_sets_a_groups_price(): void
