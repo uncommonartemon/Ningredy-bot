@@ -4,6 +4,7 @@ namespace App\Services\Buyout;
 
 use App\Models\AppSetting;
 use App\Models\BuyoutRequest;
+use App\Services\Support\SiteHttps;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 
@@ -53,11 +54,11 @@ final class BuyoutSite
     /**
      * The scheme and host every address the site says of itself begins with - in the head, the sitemap, robots.txt and the
      * seller's link. Never those of the visit: a visit over http would name http, and hand out a secret link without TLS.
-     * On a developer's machine and in the tests there is no https, so there the visit does say it.
+     * On a developer's machine and in the tests, whose own address is not https, the visit does say it.
      */
     public static function base(Request $request): string
     {
-        return app()->environment('local', 'testing') ? $request->getSchemeAndHttpHost() : 'https://'.self::host();
+        return app()->environment('local', 'testing') && ! SiteHttps::isOwn() ? $request->getSchemeAndHttpHost() : 'https://'.self::host();
     }
 
     /** Whether the request came to the page's domain; `www.` and a final dot are the same domain, and never the shop. */

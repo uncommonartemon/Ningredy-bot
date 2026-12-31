@@ -19,6 +19,10 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
+        <!-- The tests' own address is plain http whatever this checkout's .env names: with an https one the site is https only.
+             HttpsOnlyTest sets an https address itself. Said twice: a value of the process's own environment is read from the second. -->
+        <env name="APP_URL" value="http://localhost" force="true"/>
+        <server name="APP_URL" value="http://localhost"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
