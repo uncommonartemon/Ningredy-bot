@@ -173,7 +173,7 @@ class TopUpReferenceDataTest extends TestCase
         [$exit, $told] = $this->topUp(['--dry-run' => true]);
 
         $this->assertSame(1, $exit);
-        $this->assertSame("Показать не удалось, ничего не записано. Причина: database is locked\n", str_replace("\r\n", "\n", $told));
+        $this->assertSame("Показать не удалось, ничего не записано. Причина: database is locked\n", $told);
     }
 
     public function test_the_dry_run_names_what_would_come_and_what_would_change_and_writes_nothing(): void
@@ -301,7 +301,10 @@ class TopUpReferenceDataTest extends TestCase
     /** @return array{int, string} */
     private function topUp(array $options = []): array
     {
-        return [Artisan::call('catalog:top-up', $options), Artisan::output()];
+        $exit = Artisan::call('catalog:top-up', $options);
+
+        // Windows ends the lines of a console with \r\n.
+        return [$exit, str_replace("\r\n", "\n", Artisan::output())];
     }
 
     /** @return array<string, string> every table => its rows */
