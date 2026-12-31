@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Support\SiteHttps;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
@@ -54,7 +55,7 @@ class CustomerGroup extends Model
     {
         $path = '/account/join/'.$this->invite_code;
 
-        return ($base = AppSetting::publicAddress()) === null ? url($path) : $base.$path;
+        return ($base = AppSetting::publicAddress()) === null ? SiteHttps::address($path) : $base.$path;
     }
 
     /** Replaces the link: the one sent before leads nowhere from now on, and whoever signed up by it stays in the group. */

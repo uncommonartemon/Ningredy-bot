@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Support\SiteHttps;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -123,7 +124,7 @@ class Cart extends Model
     /** The cart's address, as it is sent. */
     public function url(): string
     {
-        return url('/cart/'.$this->code);
+        return SiteHttps::address('/cart/'.$this->code);
     }
 
     /**
