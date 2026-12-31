@@ -592,7 +592,8 @@ class SoldOutLeavesTheSiteTest extends TestCase
         $this->assertTrue($product->fresh()->isOnSale());
 
         // Nothing is said where nothing is unexpected: units came to a product on sale, or left one off sale.
-        session()->forget(['filament.claimed_notifications', 'filament.notifications']);
+        app(NotificationMailbox::class)->flush();
+        app(NotificationMailbox::class)->pull();
         Livewire::test(ListStockUnits::class)->callAction('recordPurchase', data: ['variant_id' => $variant->id, ...$came])->assertHasNoActionErrors();
         $this->assertStringNotContainsString('снят с продажи', $this->told());
         $product->fresh()->takeOffSale();
@@ -755,7 +756,10 @@ class SoldOutLeavesTheSiteTest extends TestCase
     /** @return array{0: string, 1: list<array<string, mixed>>} what the last notification said, and its buttons */
     private function toldWithButtons(): array
     {
-        $sent = session()->pull('filament.claimed_notifications') ?? session()->pull('filament.notifications', []);
+        // Filament 5.12 keeps them in its mailbox in the cache, no longer in the session.
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+        $sent = $mailbox->pull();
         $this->assertNotEmpty($sent);
 
         return [(string) (end($sent)['body'] ?? ''), array_values(end($sent)['actions'] ?? [])];
@@ -764,13 +768,7 @@ class SoldOutLeavesTheSiteTest extends TestCase
     /** What the last notification of the admin said under its title; empty when it said nothing there. */
     private function told(): string
     {
-        // Filament 5.12 keeps them in its mailbox in the cache, no longer in the session.
-        $mailbox = app(NotificationMailbox::class);
-        $mailbox->flush();
-        $sent = $mailbox->pull();
-        $this->assertNotEmpty($sent);
-
-        return (string) (end($sent)['body'] ?? '');
+        return $this->toldWithButtons()[0];
     }
 
     /** @return array<string, mixed> */
