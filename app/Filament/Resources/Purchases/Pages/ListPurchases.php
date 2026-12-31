@@ -2,18 +2,18 @@
 
 namespace App\Filament\Resources\Purchases\Pages;
 
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Schemas\PurchaseAction;
-use App\Filament\Support\FindsUnitByNumber;
+use App\Filament\Support\PutsBackOnSale;
 use App\Models\StockUnit;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListPurchases extends ListRecords
 {
-    use FindsUnitByNumber;
+    use PutsBackOnSale;
 
     protected static string $resource = PurchaseResource::class;
 

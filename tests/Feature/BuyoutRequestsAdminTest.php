@@ -77,11 +77,13 @@ class BuyoutRequestsAdminTest extends TestCase
         ];
 
         $this->assertSame([[], ['V-000642']], $found('V-000642'));
-        foreach (['U-000642', 'u642', '№642'] as $typed) {
+        foreach (['U-000642', 'u642'] as $typed) {
             $this->assertSame([['U-000642'], []], $found($typed), $typed);
         }
-        // Bare digits are both, each in its own group.
-        $this->assertSame([['U-000642'], ['V-000642']], $found('642'));
+        // Bare digits are both, each in its own group; so is the mark, which names one row of each kind (decision of 2026-12-30).
+        foreach (['642', '#642', '№642'] as $typed) {
+            $this->assertSame([['U-000642'], ['V-000642']], $found($typed), $typed);
+        }
     }
 
     public function test_a_price_is_named_and_the_request_becomes_an_offer(): void

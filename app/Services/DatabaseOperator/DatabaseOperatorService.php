@@ -416,13 +416,13 @@ class DatabaseOperatorService
             ...collect($commands)->where('table', 'product_variants')->pluck('values.product_id')->filter(fn (mixed $id): bool => is_numeric($id))]);
     }
 
-    /** @return array{left_site?: list<array{product_id: int, title: string}>, back_on_site?: list<array{product_id: int, title: string}>} */
+    /** @return array{left_site?: list<array{product_id: int, title: string}>, back_on_site?: list<array{product_id: int, title: string}>, still_off_sale?: list<array{product_id: int, title: string}>} */
     private function siteAfter(SiteChange $site): array
     {
         $now = $site->now();
         $rows = fn (array $titles): array => array_map(fn (int $id, string $title): array => ['product_id' => $id, 'title' => $title], array_keys($titles), $titles);
 
-        return array_filter(['left_site' => $rows($now['left']), 'back_on_site' => $rows($now['back'])]);
+        return array_filter(['left_site' => $rows($now['left']), 'back_on_site' => $rows($now['back']), 'still_off_sale' => $rows($now['asleep'])]);
     }
 
     public function execute(array $plan, ?TelegramUpdate $context = null): array

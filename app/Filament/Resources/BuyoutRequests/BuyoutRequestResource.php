@@ -7,6 +7,7 @@ use App\Filament\Resources\BuyoutRequests\Pages\ListBuyoutRequests;
 use App\Filament\Resources\BuyoutRequests\Pages\ViewBuyoutRequest;
 use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SearchHint;
 use App\Models\BuyoutRequest;
 use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutProgress;
@@ -220,7 +221,7 @@ class BuyoutRequestResource extends Resource
                     }
                 });
             })
-            ->searchPlaceholder(__('Номер, модель, имя, телефон, почта, город'))
+            ->searchPlaceholder(SearchHint::typed(BuyoutRequest::class))
             ->recordActions([ViewAction::make()->iconButton(), ActionGroup::make(self::answers())])
             ->emptyStateIcon(Heroicon::OutlinedInboxArrowDown)
             ->emptyStateHeading(__('Заявок нет'))

@@ -8,6 +8,7 @@ use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Schemas\CartAction;
 use App\Filament\Schemas\SaleAction;
+use App\Filament\Support\SearchHint;
 use App\Models\Cart;
 use App\Services\Catalog\Carts;
 use App\Services\Catalog\CustomerPricing;
@@ -123,7 +124,7 @@ class CartResource extends Resource
             ])
             ->searchable()
             ->searchUsing(fn (Builder $query, string $search): Builder => self::search($query, $search))
-            ->searchPlaceholder(__('Для кого или адрес корзины'))
+            ->searchPlaceholder(SearchHint::typed(Cart::class))
             ->filters([
                 // A visitor's cart without a name is not mixed into the shop's own: it is shown when asked for, or when
                 // its address is searched for - a customer who sent their cart's address is found by it.

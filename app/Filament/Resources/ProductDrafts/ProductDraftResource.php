@@ -15,6 +15,7 @@ use BackedEnum;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class ProductDraftResource extends Resource
 {
@@ -33,6 +34,12 @@ class ProductDraftResource extends Resource
     protected static ?string $recordTitleAttribute = 'title';
 
     protected static ?int $globalSearchSort = 2;
+
+    /** Several drafts may have one title: the number tells them apart. */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        return [__('Номер') => '№'.$record->getKey()];
+    }
 
     public static function getNavigationBadge(): ?string
     {

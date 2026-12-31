@@ -56,6 +56,7 @@ class ReceiveStock implements Tool
             .'answer names the units made, what is in stock now, the offers buyers see (`offers`: only configurations with a price; `offer` is the '
             .'one the items went to, price null when it has none) and the product\'s on_sale, shown_on_site and not_shown_reason: a product taken '
             .'off sale stays off sale - say so and offer to put it back on sale; one without a price is not on the site until it has one - say so; '
+            .'still_off_sale=true: these items came to a product off sale, so the site still does not show it - say so and offer to put it back on sale; '
             .'back_on_site=true: it was sold out and these items brought it back to the site - say so. '
             .'`without_purchase_price` counts items nobody said the price of: ask what they were bought for. '
             .'When the ref is not found or names several configurations, nothing is written and `problems` lists the candidates with their '

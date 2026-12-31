@@ -4,13 +4,13 @@ namespace App\Filament\Resources\AttributeDefinitions\Pages;
 
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Filament\Resources\AttributeDefinitions\AttributeDefinitionResource;
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Support\CharacteristicDictionaryActions;
 use App\Filament\Support\ValuesPassActions;
 use App\Models\AttributeDefinition;
 use App\Services\Catalog\ValuesPass;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 

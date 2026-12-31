@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\CustomerGroups\Pages;
 
 use App\Filament\Resources\CustomerGroups\CustomerGroupResource;
+use App\Filament\Resources\NumberedList as ListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListCustomerGroups extends ListRecords
 {

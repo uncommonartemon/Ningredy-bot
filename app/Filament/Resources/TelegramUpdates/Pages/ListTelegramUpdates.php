@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\TelegramUpdates\Pages;
 
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Resources\TelegramUpdates\TelegramUpdateResource;
-use Filament\Resources\Pages\ListRecords;
 
 class ListTelegramUpdates extends ListRecords
 {

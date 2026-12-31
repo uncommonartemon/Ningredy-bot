@@ -3,9 +3,9 @@
 namespace App\Filament\Resources\Carts\Pages;
 
 use App\Filament\Resources\Carts\CartResource;
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Models\Cart;
 use App\Services\Catalog\Carts;
-use Filament\Resources\Pages\ListRecords;
 use Illuminate\Contracts\Pagination\Paginator;
 
 class ListCarts extends ListRecords

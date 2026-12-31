@@ -3,17 +3,17 @@
 namespace App\Services\Catalog;
 
 use App\Models\StockUnit;
-use Closure;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The number of a unit as a person types it or a scanner sends it (decision of 2026-12-23): «U-000642», «u642», «U 642»,
  * «№642», «#642», «000642», «642», and the same key on a Cyrillic layout, «г-000642». The one reader of it for the lists
  * of the admin, its search above every page, the search of products and the chat.
  *
- * A number written with its mark - the letter, «№» or «#» - means a unit wherever it is typed. Bare digits are a price, a
- * capacity and a model just as well: they mean a unit only where the place says so, and `marked` tells the two apart. «#642» is how the bot writes a product's
- * id as well: the chat, where a word is acted on at once, reads `productId` beside the unit and asks which was meant.
+ * The letter names a unit wherever it is typed. «№642» and «#642» name one in the chat and in the lists of units; in every
+ * other list of the admin they are the number of a row of that list (decision of 2026-12-30, `RowNumber`). Bare digits are a
+ * price, a capacity and a model just as well: they mean a unit only where the place says so, and `marked` tells the two
+ * apart. «#642» is how the bot writes a product's id as well: the chat, where a word is acted on at once, reads `productId`
+ * beside the unit and asks which was meant.
  */
 final readonly class UnitNumber
 {
@@ -27,9 +27,12 @@ final readonly class UnitNumber
      * @param  string  $code  as the books write it: U-000642
      * @param  bool  $marked  written with its letter or a sign of a number, not as bare digits
      * @param  bool  $signed  among the marked: with «№» or «#», which begin no name of a model, as a letter does
+     * @param  bool  $lettered  among the marked: with the letter of a unit, which means a unit and nothing else
+     * @param  int  $digits  the number itself
      * @param  ?int  $productId  the product's id the same text is in the chat: «#642», without the letter of a unit
      */
-    private function __construct(public string $code, public bool $marked, public bool $signed, public ?int $productId) {}
+    private function __construct(public string $code, public bool $marked, public bool $signed,
+        public bool $lettered, public int $digits, public ?int $productId) {}
 
     /** What was typed as a unit's number, or null when it is something else. Nothing is said of whether the unit exists. */
     public static function read(?string $typed): ?self
@@ -42,6 +45,7 @@ final readonly class UnitNumber
         }
 
         return new self(self::written((int) $read['digits']), $read['sign'].$read['letter'] !== '', $read['sign'] !== '',
+            $read['letter'] !== '', (int) $read['digits'],
             str_starts_with($read['sign'], '#') && $read['letter'] === '' ? (int) $read['digits'] : null);
     }
 
@@ -62,26 +66,5 @@ final readonly class UnitNumber
     public function unit(): ?StockUnit
     {
         return StockUnit::query()->firstWhere('code', $this->code);
-    }
-
-    /**
-     * Narrows a list to what the number names: a number with its mark is that row alone, bare digits keep the usual search
-     * and add the row to it.
-     *
-     * @param  int  $key  the row of the list the unit is, or is in
-     * @param  Closure(Builder): mixed  $usual  the list's own search
-     */
-    public function narrow(Builder $query, int $key, Closure $usual): Builder
-    {
-        return $this->marked ? $query->whereKey($key)
-            : $query->where(fn (Builder $any): Builder => $any->where(function (Builder $found) use ($usual): void {
-                $usual($found);
-            })->orWhere($any->getModel()->getQualifiedKeyName(), $key));
-    }
-
-    /** The row the number names stands before the others. */
-    public static function first(Builder $query, int $key): Builder
-    {
-        return $query->orderByRaw('case when '.$query->getQuery()->getGrammar()->wrap($query->getModel()->getQualifiedKeyName()).' = ? then 0 else 1 end', [$key]);
     }
 }

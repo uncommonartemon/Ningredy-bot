@@ -7,6 +7,7 @@ use App\Filament\Resources\LocalizedResource as Resource;
 use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\StockUnits\StockUnitResource;
 use App\Filament\Support\ProductFilter;
+use App\Filament\Support\SearchHint;
 use App\Models\StockUnit;
 use App\Models\Supplier;
 use Carbon\CarbonInterface;
@@ -99,7 +100,7 @@ class PurchaseResource extends Resource
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
                 Group::make('product_title')->label(__('Товар'))->collapsible(),
             ])
-            ->searchPlaceholder(__('Номер (U-642), товар, серийный номер…'))
+            ->searchPlaceholder(SearchHint::typed(StockUnit::class))
             ->filters([
                 Filter::make('period')->label(__('Период'))
                     ->schema([DatePicker::make('from')->label(__('С')), DatePicker::make('until')->label(__('По'))])->columns(2)
