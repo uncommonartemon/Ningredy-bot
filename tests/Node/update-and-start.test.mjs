@@ -38,7 +38,6 @@ function fixture(mode) {
     }
     symlinkSync(join(project, 'vendor'), join(root, 'vendor'), 'junction');
     writeFileSync(join(root, 'artisan'), '<?php // fixture only');
-    for (const seeder of ['ProductSourceDomainHintSeeder', 'BrandCatalogSeeder']) writeFileSync(join(root, `database/seeders/${seeder}.php`), '<?php // fixture only');
     writeFileSync(join(root, 'composer.lock'), '{}');
     writeFileSync(join(root, 'package.json'), '{"private":true}\n');
     writeFileSync(join(root, 'package-lock.json'), '{}');
@@ -89,6 +88,7 @@ if (tool === 'php' && args[1] === 'migrate') {
     if (existsSync('bootstrap/cache/config.php') || existsSync('bootstrap/cache/services.php')) process.exit(17);
     if (process.env.UPDATE_TEST_MODE === 'migration-fails') process.exit(8);
 }
+if (tool === 'php' && args[1] === 'catalog:top-up' && process.env.UPDATE_TEST_MODE === 'top-up-fails') process.exit(5);
 if (tool === 'php' && args[1] === 'storage:link') mkdirSync('public/storage', {recursive:true});
 if (tool === 'composer' && process.env.UPDATE_TEST_MODE.endsWith('composer-fails')) process.exit(7);
 if (tool === 'npm' && args[0] === 'run' && process.env.UPDATE_TEST_MODE === 'build-fails') process.exit(6);
@@ -186,7 +186,7 @@ exit $LASTEXITCODE
         env: { ...environment, UPDATE_TEST_TRACE: trace, UPDATE_TEST_MODE: mode, UPDATE_TEST_PHP: php } };
 }
 
-for (const mode of ['success', 'running', 'dirty', 'untracked', 'diverged', 'offline', 'backup-fails', 'composer-fails', 'migration-fails', 'build-fails']) {
+for (const mode of ['success', 'running', 'dirty', 'untracked', 'diverged', 'offline', 'backup-fails', 'composer-fails', 'migration-fails', 'top-up-fails', 'build-fails']) {
     test(`Windows updater: ${mode}`, { skip: !windows, timeout: 60000 }, () => {
         const f = fixture(mode);
         const outcome = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f.harness], {
@@ -203,9 +203,9 @@ for (const mode of ['success', 'running', 'dirty', 'untracked', 'diverged', 'off
         assert.equal(readFileSync(join(f.root, 'version.txt'), 'utf8'), mode === 'dirty' ? 'local important edit' : preMergeFailure ? 'old' : 'new');
         if (preMergeFailure) assert.ok(!trace.includes('composer '), trace);
         if (mode === 'composer-fails') assert.ok(!trace.includes('artisan migrate'), trace);
-        if (mode === 'migration-fails') assert.ok(!trace.includes('npm run build'), trace);
+        if (['migration-fails', 'top-up-fails'].includes(mode)) assert.ok(!trace.includes('npm run build'), trace);
         const backups = readdirSync(f.work).filter((name) => name.includes('-backup-'));
-        if (['success', 'composer-fails', 'migration-fails', 'build-fails'].includes(mode)) {
+        if (['success', 'composer-fails', 'migration-fails', 'top-up-fails', 'build-fails'].includes(mode)) {
             assert.equal(backups.length, 1);
             const backup = join(f.work, backups[0]);
             assert.ok(existsSync(join(backup, 'COMPLETE.txt')));
@@ -222,8 +222,8 @@ for (const mode of ['success', 'running', 'dirty', 'untracked', 'diverged', 'off
             assert.ok(trace.indexOf('backup-before-update.php') < trace.indexOf('composer install'));
             assert.ok(trace.indexOf('artisan migrate --force') < trace.indexOf('npm run build'));
             // Reference data reaches every machine, after the tables exist, without touching edits.
-            assert.ok(trace.indexOf('artisan migrate --force') < trace.indexOf('artisan db:seed --class=Database\\Seeders\\BrandCatalogSeeder --force'), trace);
-            assert.ok(trace.includes('artisan db:seed --class=Database\\Seeders\\ProductSourceDomainHintSeeder --force'), trace);
+            assert.ok(trace.indexOf('artisan migrate --force') < trace.indexOf('artisan catalog:top-up'), trace);
+            assert.ok(trace.indexOf('artisan catalog:top-up') < trace.indexOf('artisan optimize:clear'), trace);
             const repeated = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f.harness], {
                 cwd: f.root, env: f.env, encoding: 'utf8', timeout: 45000,
             });

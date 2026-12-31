@@ -10,6 +10,7 @@
 composer install
 npm install
 php artisan migrate --force
+php artisan catalog:top-up
 php artisan storage:link
 npm run build
 ```
@@ -175,6 +176,10 @@ composer dev
 Сервер на Linux: nginx и php-fpm отдают сайт и админку, systemd ведёт бота. Файлы лежат в `deploy/` и рассчитаны на проект в `/srv/ningredy`, код принадлежит пользователю, который обновляет, а сайт и очереди работают под `www-data` (ему нужна запись в `storage`, `bootstrap/cache` и `database`).
 
 ```bash
+# база при первой установке: таблицы и справочные данные
+sudo -u www-data php artisan migrate --force
+sudo -u www-data php artisan catalog:top-up
+
 # сайт
 sudo cp deploy/php-fpm/ningredy.conf /etc/php/8.5/fpm/pool.d/ningredy.conf
 sudo cp deploy/nginx/ningredy.conf /etc/nginx/sites-available/ningredy
@@ -193,7 +198,7 @@ journalctl -u 'ningredy-*' -f                 # что пишут очереди
 
 При каждом запуске `ningredy.target` один раз выполняется `bot:clear-stale`, как в окне запуска на Windows. PHP из дистрибутива может быть собран без AVIF в GD (так в Ubuntu); тогда нужен `php-imagick` — фото AVIF читаются через ImageMagick, а `php artisan bot:smoke --machine` говорит, читаются ли они. Скрытый браузер или с окном, решает переключатель «Скрытый браузер (без окна)» в настройках AI: он передаётся каждому запуску, а `PRODUCT_IMAGE_BROWSER_HEADLESS` из `.env` бот не читает. Окно сервер рисует на виртуальном экране: служба `ningredy-display` (Xvfb, `DISPLAY=:99`) входит в `ningredy.target`, а `php artisan bot:smoke --machine` говорит, есть ли у браузера экран (вручную: `DISPLAY=:99 php artisan bot:smoke --machine`). Браузер и Xvfb ставятся командой `npx playwright-core install --with-deps chromium`, а если браузер лежит не в домашней папке пользователя очередей — путь задаёт `PLAYWRIGHT_BROWSERS_PATH` в `.env`.
 
-Обновление — `scripts/update-server.sh`: сохраняет `.env`, проверенный снимок SQLite и `storage/app` (без рабочих профилей браузера, `scripts/backup-storage.sh`) в папку рядом с проектом, ставит версию из `origin/main`, зависимости, миграции и сборку. При работающем боте останавливается; с `--restart` сам останавливает и запускает бота, `--check` только показывает, что придёт. `npm ci` на Linux выполняется с `--ignore-scripts`: `postinstall` ставит ярлык панели Windows.
+Обновление — `scripts/update-server.sh`: сохраняет `.env`, проверенный снимок SQLite и `storage/app` (без рабочих профилей браузера, `scripts/backup-storage.sh`) в папку рядом с проектом, ставит версию из `origin/main`, зависимости, миграции, недостающие справочные данные (`php artisan catalog:top-up`; с `--dry-run` — только показать) и сборку. Недостающей считается и стартовая строка, которую удалили или у которой сменили опознавательное поле (slug категории, ключ характеристики, бренд каталога): она придёт новой и включённой; характеристика, убранная из формы существующей категории, не вернётся. Выключить можно категорию и каталог бренда, у характеристики и подсказки сайта выключателя нет. Остановившееся или прерванное обновление запускается снова той же командой и проходит все шаги заново. При работающем боте останавливается; с `--restart` сам останавливает и запускает бота, `--check` только показывает, что придёт. `npm ci` на Linux выполняется с `--ignore-scripts`: `postinstall` ставит ярлык панели Windows.
 
 Текущий SQLite настроен на WAL и подходит для одного сервера; на MySQL и PostgreSQL код не проверялся.
 
