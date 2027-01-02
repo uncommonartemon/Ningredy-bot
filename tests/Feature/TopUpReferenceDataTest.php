@@ -164,6 +164,42 @@ class TopUpReferenceDataTest extends TestCase
         }
     }
 
+    public function test_a_table_that_cannot_be_read_after_the_write_does_not_undo_the_seeders_work_either(): void
+    {
+        $this->missSeveralUpdates();
+        $reads = 0;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$reads): void {
+            throw_if($sql === 'select * from "product_source_domains"' && ++$reads === 2, new RuntimeException('no second look'));
+        });
+
+        [$exit, $told] = $this->topUp();
+
+        $this->assertSame(0, $exit, $told);
+        $this->assertStringContainsString('ProductSourceDomainHintSeeder): записано, но что именно, показать нельзя: product_source_domains: no second look', $told);
+        $this->assertTrue(ProductSourceDomain::query()->where('domain', 'bhphotovideo.com')->exists());
+        // The seeder after it was looked at, and is not spoken of in the words of the one before.
+        $this->assertMatchesRegularExpression('/BrandCatalogSeeder\): записано: brand_catalogs \+\d+\n$/u', $told);
+    }
+
+    public function test_what_the_listener_could_not_look_at_is_not_said_of_the_next_seeder(): void
+    {
+        $this->topUp();
+        $this->app->bind(StarterCatalogSeeder::class, fn (): Seeder => new class extends Seeder
+        {
+            public function run(): void
+            {
+                DB::table('brands')->insert(['name' => 'Acme', 'slug' => 'acme']);
+                DB::statement("/* note */ update brand_catalogs set instructions = 'written' where brand = 'HP'");
+            }
+        });
+
+        [$exit, $told] = $this->topUp();
+
+        $this->assertSame(0, $exit, $told);
+        $this->assertStringContainsString('StarterCatalogSeeder): записано: brands +1; остальное показать нельзя: запрос не разобран.', $told);
+        $this->assertSame(2, substr_count($told, 'всё уже есть'), $told);
+    }
+
     public function test_a_dry_run_that_does_not_get_the_database_says_so_in_one_line(): void
     {
         $connection = Mockery::mock(Connection::class);
