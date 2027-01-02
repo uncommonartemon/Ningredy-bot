@@ -45,7 +45,8 @@
 
 /* A card is one link - its name, stretched over the card - with the cart's button above it. */
 .product-card { position: relative; }
-.product-card__link { color: inherit; }
+/* A box of its own: of a link that runs over several lines the browser brings only the first one into the window. */
+.product-card__link { display: block; color: inherit; }
 .product-card__link::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 14px; }
 .catalog-page .product-card__link:focus-visible { outline: none; }
 /* The ring stands inside the card: the card cuts off what is drawn beyond its edge, and a ring outside it was never seen. */

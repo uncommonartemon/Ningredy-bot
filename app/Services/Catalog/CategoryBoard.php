@@ -4,7 +4,6 @@ namespace App\Services\Catalog;
 
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use Illuminate\Support\Collection;
 
 /**
@@ -17,8 +16,8 @@ use Illuminate\Support\Collection;
 final class CategoryBoard
 {
     /**
-     * @param  Collection<int, array{product_id: int, price: float, currency: string}>|null  $offers  what the storefront
-     *                                                                                                offers of the visible products, when the page has read it already
+     * @param  Collection<int, array{product_id: int, price: float, currency: string, sellable: bool}>|null  $offers  what the storefront
+     *                                                                                                                offers of the visible products, when the page has read it already
      */
     public function __construct(private readonly CategoryWays $ways, private readonly Collection $visible, private readonly ?Collection $offers = null) {}
 
@@ -69,16 +68,16 @@ final class CategoryBoard
     }
 
     /**
-     * The kinds with the most products, the largest first. A shelf with kinds on it is not one of them: beside them it
+     * The kinds with their products, the largest first. A shelf with kinds on it is not one of them: beside them it
      * would name the same goods twice.
      *
-     * @return Collection<int, Category>
+     * @return Collection<int, array{category: Category, count: int}>
      */
-    public function largest(int $limit): Collection
+    public function bySize(): Collection
     {
         return $this->kinds($this->ways->withProducts(null))
             ->filter(fn (array $entry): bool => $this->ways->withProducts($entry['category'])->isEmpty())
-            ->sortByDesc('count')->take($limit)->pluck('category')->values();
+            ->sortByDesc('count')->values();
     }
 
     /**
@@ -114,11 +113,8 @@ final class CategoryBoard
     /** @return Collection<int, array{price: float, currency: string, mixed: bool}> product id => its cheapest offer */
     private function cheapest(): Collection
     {
-        $offers = $this->offers ?? ProductVariant::query()->offered()->whereIn('product_id', $this->visible->pluck('id'))
-            ->get(['product_id', 'price', 'currency'])->toBase()->map(fn (ProductVariant $variant): array => [
-                'product_id' => (int) $variant->product_id, 'price' => (float) $variant->price, 'currency' => $variant->currency ?: 'CZK']);
-
-        return $offers->groupBy('product_id')->map(fn (Collection $rows): array => [
+        // What is sold out and shown on purpose has no part in «from»: as OfferFacts::lowest() has it.
+        return ($this->offers ?? OfferFacts::offers($this->visible->pluck('id')))->where('sellable', true)->groupBy('product_id')->map(fn (Collection $rows): array => [
             'price' => (float) $rows->min('price'), 'currency' => (string) $rows->first()['currency'], 'mixed' => $rows->pluck('currency')->unique()->count() > 1]);
     }
 

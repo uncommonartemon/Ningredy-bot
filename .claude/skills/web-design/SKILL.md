@@ -144,6 +144,8 @@ up to 900 px they hang from the bar as wide as the page, above that they keep 42
 `sessionStorage`), then follows the scroll by the rule in `resources/js/headerScroll.js`:
 compact once the page has moved, gone on a real move down, back on any real move up. Its
 place in the page keeps one height - the bar inside it changes, the page below never jumps.
+Its height (`--header`, on `:root` in `header.css`) is the window's scroll padding at the top while the keyboard is on the page
+(decision of 2026-12-30): what it reaches on the way up stops under the header, and no link needs a margin of its own for that.
 The shop's name comes from `resources/js/brand.js`. Its mark for a browser tab and a phone's home
 screen is the letter N in the accent on the ground colour (decision of 2026-12-02): one drawing,
 `public/favicon.svg`; after changing it run `node scripts/make-site-icons.mjs`, which makes the
@@ -239,19 +241,44 @@ already filtered to exactly what it counted, and it promises nothing the shop di
 - The rest of the page (`Components/Home/HomeStory.vue`, `home.css`) is fetched after the first screen has been drawn.
   What only it needs - ScrollTrigger, Lenis, the line models - is imported there and nowhere above it. Its scroll is
   counted from `lead`, the scroll at which its first scene stands under the header; the drawing comes up with the scene.
+- Below the first screen the page answers a buyer's questions in this order (decision of 2026-12-28): which part fits my
+  computer (`HomeDoors`), what a used one costs beside a new one (`HomePairs`), what conditions there are, who sells, what my
+  money buys. Each has a large line, one sentence and something to press. All of it is composed from the catalog and the
+  settings at request; what has no fact behind it is absent and nothing takes its place. The characteristics that make a door
+  are named in `HomeDoors::CHOSEN_BY` only, the words of memory formats in `ModuleFormat` only, those of memory types, sockets
+  and drive sizes in `PlainPart` only: one thing spelled in several ways is one door that ticks all its cells. A count is that
+  of the list its link opens; a «from» price is that of what can be bought. A pair is two offers of the same goods, in as many
+  pieces (`PieceCount`): both state, alike, what the form of the kind marks as required, and no other main characteristic both
+  state differs; one that a single card states neither parts them nor is named (decision of 2026-12-30). A form that requires
+  nothing asks for all that either states. Two offers of one maker whose part numbers are both stated and differ are never a
+  pair, and a pair is on the page only when its older offer costs less than the newer one, both prices taken as they are shown
+  (`ShownPrice`, the one place that writes a price on the server, as `price.js` does in the browser). A pair with an opened box
+  stands in where no new and used one make a pair. No pair is shown beside an offer of the same goods in a newer condition that costs
+  no more than its older side, and its newer side is the cheapest of those goods in its condition (`HomePairs::outdone()`). The comparison section is on the page only while it holds a pair (decision of 2026-12-31), and its heading names
+  the two conditions of the first one. Memory for servers is no door and stands in no pair. Nothing is said of two prices beside the prices themselves.
 - Below the first screen the scroll is the clock. Scenes are GSAP ScrollTrigger timelines with `scrub`; the only
   things that move by themselves are the entrance and the row of brands (which takes its speed
   and direction from the scroll).
 - One scene of lines runs behind everything below the first screen (decision of 2026-12-24;
   `Components/Home/LineScene.vue`). It is only a background: nothing of the page is fitted onto it, it has no labels and
-  takes no pointer. The scroll draws a laptop beside the first words, takes it apart beside the manifesto, turns its lines
-  into a figure for each way into the catalog (a machine with a tag, a carton with a new one, a graphics card) and into a
-  field of parts behind the brands, and puts the laptop together again, which shuts under the last words. The acts and their
+  takes no pointer. The scroll draws a laptop beside the first words, takes it apart below the doors, turns its lines
+  into the goods of the first pair beside the comparison (`KIND_FIGURES`; no figure where that kind is not drawn), a carton with a new one, a machine with a tag for the conditions (neighbours of
+  one figure share it, `figureParts`) and into a field of parts behind the brands, and puts the laptop together again, which shuts under the last words. The acts and their
   places are one pure list (`resources/js/lineShow.js`), the figures are data and poses (`lineFigures.js`), and how the lines
   of one become the lines of the next is worked out once (`lineMorph.js`); all three are tested. Between two figures the same
   lines travel: no cross-fade, nothing pops in, and a part both have flies as a whole. The laptop's parts leave in an order
   in which none passes through its neighbour; a new part joins that order and its test. A figure and a way between two are
   at most 2500 lines, 1600 on a phone. It is plain canvas; do not add a 3D library for it.
+- No line of the scene crosses the heading over the conditions or its sentence (decision of 2026-12-30): the first condition's
+  figure has a room of the page under that sentence (`after` in `lineShow.js`), comes up from below the window with it, and the
+  lines are there before the heading comes in. Without a comparison before it the laptop's pieces go up with the page over that
+  heading and go out just before the figure comes (decision of 2026-12-31). The carton is shut while new goods are read of and opens when «Rozbalené» is.
+- No line of the comparison's heading nor its sentence lies over the goods drawn beside it (decision of 2026-12-30): in a wide
+  window they have a column of their own (`.ask--compare .ask__head`), the lines are fitted to that column, and the goods have
+  the page past the longest of them. A condition of several words takes two lines and not one small one.
+- What the keyboard focuses is never under the fixed catalog button (decision of 2026-12-31): while the focus is in the part
+  below the first screen the page keeps the button's place clear (`scroll-padding-bottom` in `home.css`), shown or not, since
+  the scroll of that very focus may bring the button in.
 - No scene holds the page in place (decision of 2026-11-27): every section is scrolled past
   like any other, so each scene below is measured where it stands. The page has no row of products
   (decision of 2026-12-24): what is new is shown in one place, the first screen's stage for the whole catalog. Should a pinned
@@ -278,13 +305,15 @@ already filtered to exactly what it counted, and it promises nothing the shop di
   way; it does not sit on the text.
 - The three lines of the scene with the laptop keep the whole height of their letters (`line-height`
   above 1): a tail of one line must not meet a caron of the next. Check Czech and Ukrainian.
-- The catalog is one press away: a fixed «Catalog» button appears once the scene with the laptop, which has a button of its own, is
+- The catalog is one press away: a fixed «Catalog» button appears once the first question's words are
   gone and leaves when the last link is on screen (a bar across the bottom on a phone).
 - In menus and lists categories are shown by icons, not photos: one set of line icons on a 24-unit grid
   (`resources/js/categoryIcons.js`, `Components/CategoryIcon.vue`). A new icon joins that
   set in the same hand: one stroke, round joins, no fill. Do not mix in another icon style.
 - `prefers-reduced-motion` gets a still page: no scrub, no running row; each figure stands at its own part of the page
-  and leaves with it.
+  and leaves with it, and every condition has its own: new goods in a shut carton, an opened box open.
+- An entrance moves and fades, it never hides (`opacity`, not `autoAlpha`): what is not visible the keyboard passes by. A block
+  the focus enters is shown at once. `tests/Node/keyboard-way.test.mjs` walks the page with motion on.
 - All motion is set up inside `gsap.matchMedia` and reverted when the page is left.
 
 ## References

@@ -326,7 +326,7 @@ show('on a phone the board stands first, the stage under it, and its photos are 
 for (const [held, line] of [[['new', 'used'], ['New and used.', 'Nové i použité.']], [['open_box'], ['Open-box.', 'Rozbalené.']], [[], []]]) {
     show(`the page names the conditions the catalog holds and no others: ${held.join(', ') || 'none'}`, [1440, 900], async (page) => {
         const said = await page.locator('.first__conditions').allInnerTexts();
-        if (held.length) assert.ok(line.includes(said.join()), said.join());
+        if (held.length) assert.ok(line.includes(said.join().replaceAll('\u00a0', ' ')), said.join());
         else assert.deepEqual(said, []);
     }, { given: { ...props, conditions: held.map((key) => ({ key, count: 1 })) } });
 }

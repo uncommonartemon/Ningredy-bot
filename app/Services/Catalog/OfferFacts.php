@@ -19,15 +19,15 @@ final class OfferFacts
      * The offers of these products as the storefront sells them: a sold-out one beside others on sale is not among them.
      *
      * @param  mixed  $products  ids, or a query that gives them
-     * @return Collection<int, array{product_id: int, condition: string, price: float, currency: string}>
+     * @return Collection<int, array{id: int, product_id: int, condition: string, price: float, currency: string, sellable: bool, mpn: ?string}>
      */
     public static function offers(mixed $products): Collection
     {
         return ProductVariant::query()->offered()->whereIn('product_id', $products)
-            ->get(['product_id', 'condition', 'price', 'currency'])->toBase()
-            ->map(fn (ProductVariant $variant): array => ['product_id' => (int) $variant->product_id,
+            ->get(['id', 'product_id', 'condition', 'price', 'currency', 'is_active', 'stock_status', 'quantity', 'mpn'])->toBase()
+            ->map(fn (ProductVariant $variant): array => ['id' => (int) $variant->id, 'product_id' => (int) $variant->product_id,
                 'condition' => (string) $variant->condition, 'price' => (float) $variant->price,
-                'currency' => $variant->currency ?: 'CZK']);
+                'currency' => $variant->currency ?: 'CZK', 'sellable' => $variant->isSellable(), 'mpn' => $variant->mpn]);
     }
 
     /**
@@ -45,14 +45,16 @@ final class OfferFacts
     }
 
     /**
-     * The lowest ordinary price among the offers: the price the catalog filters and sorts by. Prices in more than one
-     * currency cannot be compared, so they give none.
+     * The lowest ordinary price among the offers: the price the catalog filters and sorts by. What is sold out and shown on
+     * purpose is counted where a link lists it, but «from» is said only of what can be bought (decision of 2026-12-28).
+     * Prices in more than one currency cannot be compared, so they give none.
      *
-     * @param  Collection<int, array{price: float, currency: string}>  $offers
+     * @param  Collection<int, array{price: float, currency: string, sellable: bool}>  $offers
      * @return array{price: float, currency: string}|null
      */
     public static function lowest(Collection $offers): ?array
     {
+        $offers = $offers->where('sellable', true);
         if ($offers->isEmpty() || $offers->pluck('currency')->unique()->count() !== 1) {
             return null;
         }

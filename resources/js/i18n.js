@@ -56,22 +56,32 @@ const messages = {
             // The heading of a catalog that does not hold both: by the goods it holds (homeWords.js).
             titles: { laptop: 'Laptops', component: 'Components', other: 'Electronics', laptop_other: 'Laptops and other electronics', component_other: 'Components and other electronics' },
             // As words in a sentence; the server builds the page's title and description of the same ones (StorefrontHead).
+            sorts: { ram: 'memory', ssd: 'SSDs', cpu: 'processors', gpu: 'graphics cards', laptop: 'laptops' }, sortsAnd: 'and',
             conditions: { new: 'new', open_box: 'open-box', used: 'used', refurbished: 'refurbished' }, and: 'and',
-            everyOffer: 'Every offer shows its condition, price and availability.',
+            everyOffer: 'Condition, price and stock on every offer.',
             factInStock: 'in stock', factPrices: 'prices from', showAll: 'Show all', options: 'Products of the chosen kind',
-            choice: { first: 'New', or: { used: 'or used?', open_box: 'or open-box?', refurbished: 'or refurbished?' }, last: 'You choose.' }, facts: ['Condition,', 'price,', 'stock.'],
+            choice: { first: 'New', or: { used: 'or used?', open_box: 'or open-box?', refurbished: 'or refurbished?' }, last: 'You choose.', compare: 'Compare.', opened: 'Open-box' }, facts: ['Condition,', 'price,', 'stock.'],
             lead: 'Every offer shows its condition, its price and whether it is in stock. The decision is yours.',
-            manifesto: 'Search by model or code. Compare the specifications.',
-            manifestoSend: 'Put what you like in the cart and send us a link to it – we will arrange the rest directly.',
-            ways: {
-                not_new: { and: 'and', text: '{goods} goods. Every offer states its condition.', link: { used: 'See used goods', open_box: 'See open-box goods', refurbished: 'See refurbished goods' } },
-                new: { word: 'New', and: 'and', text: 'New {goods}.', goods: { laptop: 'laptops', component: 'components', other: 'other electronics' }, alone: 'New electronics.', link: 'See the new' },
-                parts: { word: 'Components', and: 'and', goods: { ssd: 'SSDs', ram: 'memory', cpu: 'processors', gpu: 'graphics cards' }, text: 'Search by model or exact code.', link: 'See the components' },
-            },
-            statLowest: 'Prices from', statProducts: 'In the catalog', statInStock: 'In stock', statUpdated: 'Updated',
             emptyBench: 'The catalog is being filled. New products appear here as soon as they are confirmed.',
             openCatalog: 'Open the catalog', categories: 'Categories', brands: 'Brands', budgets: 'By budget',
-            catalogWord: 'Catalog', startWithBudget: 'Know your budget? Start there.',
+            catalogWord: 'Catalog',
+            // What the page answers below its first screen: which part, new or used, what a condition is, who sells, for how much.
+            doors: {
+                words: ['What’s inside', 'your computer?'],
+                lead: 'Memory for a laptop or a desktop? DDR4 or DDR5? For an SSD, size matters; for a processor, the socket.',
+                server: 'Server RDIMM memory is listed separately. It doesn’t work in an ordinary PC.', serverLink: 'Server memory',
+                laptop: 'Laptop memory, {value}', desktop: 'Desktop memory, {value}', other: 'Memory {format}, {value}',
+                size: '{kind} {value}', socket: '{kind}, socket {value}',
+            },
+            pairs: { lead: 'We show items with the same key specs side by side, so you can see the price difference at a glance.' },
+            states: {
+                words: ['If it’s used,', 'we say so.'],
+                lead: 'The condition is right there with the product. No need to hunt for it in the description.',
+                big: { new: ['New'], open_box: ['Open-box'], used: ['Used'], refurbished: ['Refurbished'] },
+                link: { new: 'See the new', open_box: 'See open-box goods', used: 'See used goods', refurbished: 'See refurbished goods' },
+            },
+            seller: { words: ['Who you’re', 'buying from'], company: 'company ID (IČO) {id}', send: 'Put what you like in the cart and send us a link to it – we will arrange the rest directly.' },
+            money: { words: ['What’s', 'your budget?'], lead: 'Pick a price range and see what we have in it right now.' },
         },
         product: {
             back: 'Back to catalog', details: 'Product details', specifications: 'Specifications', description: 'About this product',
@@ -197,22 +207,32 @@ const messages = {
         home: {
             link: 'Úvod', title: 'Notebooky a komponenty',
             titles: { laptop: 'Notebooky', component: 'Komponenty', other: 'Elektronické přístroje', laptop_other: 'Notebooky a další elektronika', component_other: 'Komponenty a další elektronika' },
+            sorts: { ram: 'paměti', ssd: 'SSD', cpu: 'procesory', gpu: 'grafické karty', laptop: 'notebooky' }, sortsAnd: 'a',
             conditions: { new: 'nové', open_box: 'rozbalené', used: 'použité', refurbished: 'repasované' }, and: 'i',
-            everyOffer: 'U každé nabídky vidíte stav, cenu a dostupnost.',
+            everyOffer: 'U každé nabídky vidíte stav, cenu a dostupnost.',
             factInStock: 'skladem', factPrices: 'ceny od', showAll: 'Zobrazit vše', options: 'Produkty z vybrané kategorie',
-            choice: { first: 'Nové,', or: { used: 'nebo použité?', open_box: 'nebo rozbalené?', refurbished: 'nebo repasované?' }, last: 'Vyberte si.' }, facts: ['Stav,', 'cena,', 'dostupnost.'],
+            choice: { first: 'Nové,', or: { used: 'nebo použité?', open_box: 'nebo rozbalené?', refurbished: 'nebo repasované?' }, last: 'Vyberte si.', compare: 'Porovnejte.', opened: 'Rozbalené,' }, facts: ['Stav,', 'cena,', 'dostupnost.'],
             lead: 'U každé nabídky vidíte stav, cenu i to, jestli je skladem. Rozhodnutí je na vás.',
-            manifesto: 'Hledejte podle modelu nebo kódu. Porovnejte parametry.',
-            manifestoSend: 'Vybrané zboží dejte do košíku a pošlete nám odkaz na něj – domluvíme se napřímo.',
-            ways: {
-                not_new: { and: 'a', text: '{goods} zboží. Stav je uvedený u každé nabídky.', link: { used: 'Zobrazit použité', open_box: 'Zobrazit rozbalené', refurbished: 'Zobrazit repasované' } },
-                new: { word: 'Nové', and: 'a', text: 'Nové {goods}.', goods: { laptop: 'notebooky', component: 'komponenty', other: 'další elektronika' }, alone: 'Nová elektronika.', link: 'Zobrazit nové' },
-                parts: { word: 'Komponenty', and: 'a', goods: { ssd: 'SSD', ram: 'paměti', cpu: 'procesory', gpu: 'grafické karty' }, text: 'Hledejte podle modelu nebo přesného kódu.', link: 'Zobrazit komponenty' },
-            },
-            statLowest: 'Ceny od', statProducts: 'V katalogu', statInStock: 'Skladem', statUpdated: 'Aktualizováno',
             emptyBench: 'Katalog právě plníme. Nové produkty se tu objeví hned po přidání.',
             openCatalog: 'Otevřít katalog', categories: 'Kategorie', brands: 'Značky', budgets: 'Podle rozpočtu',
-            catalogWord: 'Katalog', startWithBudget: 'Víte, kolik chcete utratit? Začněte rozpočtem.',
+            catalogWord: 'Katalog',
+            // What the page answers below its first screen: which part, new or used, what a condition is, who sells, for how much.
+            doors: {
+                words: ['Co máte', 'v počítači?'],
+                lead: 'Paměť do notebooku, nebo do stolního počítače? DDR4, nebo DDR5? U SSD je důležitý rozměr, u procesoru patice.',
+                server: 'Serverové paměti RDIMM máme zvlášť. V běžném počítači nefungují.', serverLink: 'Serverové paměti',
+                laptop: 'Paměti do notebooku, {value}', desktop: 'Paměti do stolního počítače, {value}', other: 'Paměti {format}, {value}',
+                size: '{kind} {value}', socket: '{kind}, patice {value}',
+            },
+            pairs: { lead: 'Zboží se stejnými hlavními parametry ukazujeme vedle sebe, ať hned vidíte rozdíl v ceně.' },
+            states: {
+                words: ['Použitému', 'říkáme použité.'],
+                lead: 'Stav vidíte hned u zboží. Nemusíte ho hledat v popisu.',
+                big: { new: ['Nové'], open_box: ['Rozbalené'], used: ['Použité'], refurbished: ['Repasované'] },
+                link: { new: 'Zobrazit nové', open_box: 'Zobrazit rozbalené', used: 'Zobrazit použité', refurbished: 'Zobrazit repasované' },
+            },
+            seller: { words: ['Od koho', 'kupujete'], company: 'IČO {id}', send: 'Vybrané zboží dejte do košíku a pošlete nám odkaz na něj – domluvíme se napřímo.' },
+            money: { words: ['Kolik chcete', 'utratit?'], lead: 'Vyberte cenové rozpětí a podívejte se, co v něm právě máme.' },
         },
         product: {
             back: 'Zpět do katalogu', details: 'Údaje o produktu', specifications: 'Specifikace', description: 'O produktu',
@@ -338,22 +358,32 @@ const messages = {
         home: {
             link: 'Головна', title: 'Ноутбуки й комплектуючі',
             titles: { laptop: 'Ноутбуки', component: 'Комплектуючі', other: 'Електронні пристрої', laptop_other: 'Ноутбуки та інша техніка', component_other: 'Комплектуючі та інша техніка' },
+            sorts: { ram: 'пам’ять', ssd: 'SSD', cpu: 'процесори', gpu: 'відеокарти', laptop: 'ноутбуки' }, sortsAnd: 'й',
             conditions: { new: 'нові', open_box: 'з відкритої упаковки', used: 'вживані', refurbished: 'відновлені' }, and: 'та',
-            everyOffer: 'Біля кожної пропозиції – стан, ціна й наявність.',
+            everyOffer: 'Біля кожного товару – стан, ціна й наявність.',
             factInStock: 'у наявності', factPrices: 'ціни від', showAll: 'Показати всі', options: 'Товари з вибраної категорії',
-            choice: { first: 'Нове', or: { used: 'чи вживане?', open_box: 'чи з відкритої упаковки?', refurbished: 'чи відновлене?' }, last: 'Обирайте.' }, facts: ['Стан,', 'ціна,', 'наявність.'],
+            choice: { first: 'Нове', or: { used: 'чи вживане?', open_box: ['чи з відкритої', 'упаковки?'], refurbished: 'чи відновлене?' }, last: 'Обирайте.', compare: 'Порівняйте.', opened: ['З відкритої', 'упаковки'] }, facts: ['Стан,', 'ціна,', 'наявність.'],
             lead: 'Біля кожної пропозиції – стан, ціна й наявність. Рішення за вами.',
-            manifesto: 'Шукайте за моделлю або кодом. Порівнюйте характеристики.',
-            manifestoSend: 'Додайте вибране до кошика й надішліть нам посилання на нього – домовимося напряму.',
-            ways: {
-                not_new: { and: 'та', text: '{goods}. Стан указано біля кожної пропозиції.', link: { used: 'Дивитися вживані', open_box: 'Дивитися товари з відкритої упаковки', refurbished: 'Дивитися відновлені' } },
-                new: { word: 'Нові', and: 'та', text: 'Нові {goods}.', goods: { laptop: 'ноутбуки', component: 'комплектуючі', other: 'інша техніка' }, alone: 'Нова техніка.', link: 'Дивитися нові' },
-                parts: { word: 'Комплектуючі', and: 'й', goods: { ssd: 'SSD', ram: 'пам’ять', cpu: 'процесори', gpu: 'відеокарти' }, text: 'Шукайте за моделлю або точним кодом.', link: 'Дивитися комплектуючі' },
-            },
-            statLowest: 'Ціни від', statProducts: 'У каталозі', statInStock: 'У наявності', statUpdated: 'Оновлено',
             emptyBench: 'Каталог наповнюється. Нові товари з’являться тут одразу після підтвердження.',
             openCatalog: 'Відкрити каталог', categories: 'Категорії', brands: 'Бренди', budgets: 'За бюджетом',
-            catalogWord: 'Каталог', startWithBudget: 'Знаєте свій бюджет? Почніть із нього.',
+            catalogWord: 'Каталог',
+            // What the page answers below its first screen: which part, new or used, what a condition is, who sells, for how much.
+            doors: {
+                words: ['Що у вашому', 'комп’ютері?'],
+                lead: 'Пам’ять для ноутбука чи для настільного комп’ютера? DDR4 чи DDR5? Для SSD важливий розмір, для процесора – сокет.',
+                server: 'Серверна пам’ять RDIMM – окремо. У звичайному комп’ютері вона не працює.', serverLink: 'Серверна пам’ять',
+                laptop: 'Пам’ять для ноутбука, {value}', desktop: 'Пам’ять для настільного комп’ютера, {value}', other: 'Пам’ять {format}, {value}',
+                size: '{kind} {value}', socket: '{kind}, сокет {value}',
+            },
+            pairs: { lead: 'Показуємо поруч товари з однаковими основними характеристиками, щоб різницю в ціні було видно одразу.' },
+            states: {
+                words: ['Вживане', 'називаємо вживаним.'],
+                lead: 'Стан видно одразу біля товару. Не треба шукати його в описі.',
+                big: { new: ['Нові'], open_box: ['З відкритої', 'упаковки'], used: ['Вживані'], refurbished: ['Відновлені'] },
+                link: { new: 'Дивитися нові', open_box: 'Дивитися товари з відкритої упаковки', used: 'Дивитися вживані', refurbished: 'Дивитися відновлені' },
+            },
+            seller: { words: ['У кого', 'ви купуєте'], company: 'IČO {id}', send: 'Додайте вибране до кошика й надішліть нам посилання на нього – домовимося напряму.' },
+            money: { words: ['Який у вас', 'бюджет?'], lead: 'Оберіть діапазон цін і подивіться, що в ньому зараз є.' },
         },
         product: {
             back: 'До каталогу', details: 'Дані товару', specifications: 'Характеристики', description: 'Про товар',
@@ -470,8 +500,14 @@ const productCount = (count) => {
     return `${count} ${noun}`;
 };
 
-// Words in a row, the last joined by the language's own «and»: «A», «A i B», «A, B i C».
-export const listed = (words, and) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] ?? '');
+// Words in a row, the last joined by the language's own «and»: «A», «A i B», «A, B i C». The Ukrainian «й» stands after a
+// vowel only: «процесори й ноутбуки», but «SSD і ноутбуки». A word of one letter is not left at the end of a line.
+export const listed = (words, and) => {
+    if (words.length < 2) return words[0] ?? '';
+    const word = and === 'й' && !/[аеєиіїоуюя]$/u.test(words.at(-2)) ? 'і' : and;
+
+    return `${words.slice(0, -1).join(', ')} ${word}${word.length === 1 ? '\u00a0' : ' '}${words.at(-1)}`;
+};
 export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const localeTag = computed(() => ({ cs: 'cs-CZ', uk: 'uk-UA', en: 'en-US' })[locale.value] || 'en-US');

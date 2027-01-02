@@ -12,6 +12,7 @@ use App\Services\Products\CatalogLocales;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Tests\TestCase;
 
 class StorefrontHeadTest extends TestCase
@@ -36,9 +37,10 @@ class StorefrontHeadTest extends TestCase
         CatalogLocales::save(['cs', 'uk'], ['cs', 'uk', 'en'], 'cs');
         foreach ($examples['sentences'] as $example) {
             $request = Request::create('/', cookies: ['catalog_locale' => $example['locale']]);
-            $head = app(StorefrontHead::class)->home($request, $example['goods'], collect(), array_map(fn (string $key): array => ['key' => $key, 'count' => 1], $example['conditions']));
+            $head = app(StorefrontHead::class)->home($request, $example['goods'], $this->named($example['words']), array_map(fn (string $key): array => ['key' => $key, 'count' => 1], $example['conditions']));
             $this->assertSame($example['title'], $head['heading']);
-            $this->assertSame(trim($example['line'].' '.StorefrontHead::TEXTS[$example['locale']]['everyOffer']), $head['description']);
+            // A description is one line of plain spaces.
+            $this->assertStringEndsWith($this->plain(trim($example['line'].' '.StorefrontHead::TEXTS[$example['locale']]['everyOffer'])), $head['description']);
         }
         foreach ($examples['counts'] as $locale => $counts) {
             foreach ($counts as $count => $words) {
@@ -57,33 +59,33 @@ class StorefrontHeadTest extends TestCase
         $this->product(['is_active' => false])->variants()->update(['condition' => 'refurbished']);
 
         $this->get('/')->assertOk()
-            ->assertSee('<title inertia>Notebooky a komponenty: nové, rozbalené i použité — Ningready</title>', false)
-            // The largest kind first; the shelf over the kinds does not name their goods again.
-            ->assertSee('<meta name="description" content="Operační paměť, SSD disky, notebooky. Nové, rozbalené i použité. U každé nabídky vidíte stav, cenu a dostupnost.">', false);
+            ->assertSee('<title inertia>Paměti, SSD a notebooky: nové i použité — Ningready</title>', false)
+            // The largest part first, the laptops last; the shelf over the kinds does not name their goods again.
+            ->assertSee('<meta name="description" content="Paměti RAM, SSD a notebooky. Nové, rozbalené i použité. U každé nabídky vidíte stav, cenu a dostupnost.">', false);
         $this->withUnencryptedCookie('catalog_locale', 'uk')->get('/')->assertOk()
-            ->assertSee('<title inertia>Ноутбуки й комплектуючі: нові, з відкритої упаковки та вживані — Ningready</title>', false)
-            ->assertSee('<meta name="description" content="Оперативна пам’ять, SSD-накопичувачі, ноутбуки. Нові, з відкритої упаковки та вживані. Біля кожної пропозиції – стан, ціна й наявність.">', false);
+            ->assertSee('<title inertia>Пам’ять, SSD і ноутбуки: нові та вживані — Ningready</title>', false)
+            ->assertSee('<meta name="description" content="Оперативна пам’ять, SSD і ноутбуки. Нові, з відкритої упаковки та вживані. Біля кожного товару – стан, ціна й наявність.">', false);
     }
 
     public function test_a_description_names_a_kind_fewer_rather_than_end_in_the_middle_of_a_sentence(): void
     {
-        $kinds = collect(range(1, 5))->map(fn (int $number): Category => (new Category(['name' => str_repeat('K', 30).$number, 'slug' => "k{$number}"]))->setRelation('translations', collect()));
+        $kinds = collect(range(1, 5))->map(fn (int $number): array => ['category' => (new Category(['name' => str_repeat('K', 30).$number, 'slug' => "k{$number}"]))->setRelation('translations', collect()), 'word' => null]);
 
         $description = app(StorefrontHead::class)->home(Request::create('/'), ['laptop'], $kinds, [['key' => 'new', 'count' => 1]])['description'];
 
         $this->assertLessThanOrEqual(StorefrontHead::DESCRIPTION_LENGTH, mb_strlen($description));
         $this->assertStringContainsString('K3. Nové. ', $description);
-        $this->assertStringEndsWith(StorefrontHead::TEXTS['cs']['everyOffer'], $description);
+        $this->assertStringEndsWith($this->plain(StorefrontHead::TEXTS['cs']['everyOffer']), $description);
     }
 
     public function test_a_kind_named_within_the_sentence_keeps_the_capitals_that_are_its_own(): void
     {
         $kinds = collect(['Notebooky', 'Mobilní telefony', 'iPhone', 'SSD disky', 'Samsung hodinky', 'Žárovky'])
-            ->map(fn (string $name): Category => (new Category(['name' => $name, 'slug' => $name]))->setRelation('translations', collect()));
+            ->map(fn (string $name): array => ['category' => (new Category(['name' => $name, 'slug' => $name]))->setRelation('translations', collect()), 'word' => null]);
 
         $description = app(StorefrontHead::class)->home(Request::create('/'), ['other'], $kinds, [], ['Samsung'])['description'];
 
-        $this->assertStringStartsWith('Notebooky, mobilní telefony, iPhone, SSD disky, Samsung hodinky, žárovky. ', $description);
+        $this->assertStringStartsWith('Notebooky, mobilní telefony, iPhone, SSD disky, Samsung hodinky a žárovky. ', $description);
     }
 
     public function test_a_category_page_describes_what_it_holds_itself(): void
@@ -96,7 +98,7 @@ class StorefrontHeadTest extends TestCase
         $description = function (string $address): string {
             preg_match('/<meta name="description" content="([^"]*)">/', $this->get($address)->assertOk()->getContent(), $found);
 
-            return preg_replace('/\h/u', ' ', html_entity_decode($found[1] ?? ''));
+            return $this->plain(html_entity_decode($found[1] ?? ''));
         };
 
         $this->assertSame('Operační paměť: 2 produkty, ceny od 390 Kč. Nové i použité. U každé nabídky vidíte stav, cenu a dostupnost.', $description('/catalog?category=ram'));
@@ -105,6 +107,22 @@ class StorefrontHeadTest extends TestCase
         $this->assertStringStartsWith('Katalog elektroniky: 3 produkty, ceny od 100 Kč. Nové, rozbalené i použité.', $description('/catalog'));
         // A category with nothing on the site has nothing to say of itself.
         $this->assertSame('', $description('/catalog?category=computers'));
+    }
+
+    private function plain(string $text): string
+    {
+        return preg_replace('/\h/u', ' ', $text);
+    }
+
+    /**
+     * Kinds the page has words of its own for.
+     *
+     * @param  list<string>  $words
+     * @return Collection<int, array{category: Category, word: string}>
+     */
+    private function named(array $words): Collection
+    {
+        return collect($words)->map(fn (string $word): array => ['category' => new Category(['name' => $word, 'slug' => $word]), 'word' => $word]);
     }
 
     /** Two kinds on the shelf of components, named as the shop names them. */
@@ -143,6 +161,32 @@ class StorefrontHeadTest extends TestCase
         $this->assertStringContainsString('<html lang="uk">', $html);
         $this->assertStringContainsString('<meta property="og:title" content="Ноутбук Альфа">', $html);
         $this->assertMatchesRegularExpression('/<meta property="og:description" content="1\s000\sCZK · Intel Core i5 · 16 GB\. Lehký notebook do práce\.">/u', $html);
+    }
+
+    /** One price in everything a page says of an offer: what it shows, its description, the link's preview and the structured data. */
+    public function test_a_stored_fraction_is_the_shown_price_everywhere_in_the_head(): void
+    {
+        $product = $this->product();
+        $main = $product->variants()->firstOrFail();
+        $schema = function () use ($product): array {
+            $html = $this->get("/products/{$product->slug}")->assertOk()->getContent();
+            preg_match('/<meta property="product:price:amount" content="([^"]*)">/', $html, $preview);
+            preg_match('/<meta name="description" content="([\d\s]+) Kč/u', $html, $said);
+            preg_match_all('/<script type="application\/ld\+json">(.*?)<\/script>/s', $html, $blocks);
+            $offers = collect($blocks[1])->map(fn (string $block): array => json_decode($block, true))->firstWhere('@type', 'Product')['offers'];
+
+            return [$preview[1], preg_replace('/\D/u', '', $said[1]), $offers];
+        };
+        foreach ([[999.4, 999], [999.5, 1000], [1000.5, 1001]] as [$stored, $read]) {
+            $main->update(['price' => $stored]);
+            [$preview, $said, $offers] = $schema();
+            $this->assertSame([(string) $read, (string) $read, $read], [$preview, $said, $offers['price']], (string) $stored);
+        }
+        $product->variants()->create(['quantity' => 1, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'used', 'price' => 999.4, 'currency' => 'CZK',
+            'stock_status' => 'in_stock', 'is_default' => false, 'is_active' => true]);
+        $offers = $schema()[2];
+        $this->assertSame([999, 1001], [$offers['lowPrice'], $offers['highPrice']]);
+        $this->assertEqualsCanonicalizing([999, 1001], array_column($offers['offers'], 'price'));
     }
 
     public function test_a_catalog_view_names_its_category_page_and_stays_out_of_the_index(): void

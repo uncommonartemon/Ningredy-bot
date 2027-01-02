@@ -12,8 +12,27 @@ export const conditionNames = (t, conditions) => listed(conditions.map(({ key })
  */
 export const goodsTitle = (t, goods) => (goods.includes('laptop') && goods.includes('component') ? t('home.title') : t(`home.titles.${goods.join('_') || 'other'}`));
 
-/** «Notebooky a komponenty: nové, rozbalené i použité»: the page's title. */
-export const homeTitle = (t, goods, conditions) => [goodsTitle(t, goods), conditionNames(t, conditions)].filter(Boolean).join(': ');
+/** As many parts as the page's title names, the laptops beside them: `TITLED` in StorefrontHead. */
+const TITLED = 3;
+
+/**
+ * «Paměti, SSD, procesory a notebooky»: the parts the shop has most of, then the laptops while it has any. A catalog with none
+ * of the parts the page has words for is named by its sorts of goods.
+ * @param {string[]} words the kinds with the most products, by the keys of `home.sorts`, the largest first
+ */
+export const sellsTitle = (t, goods, words) => {
+    const parts = words.filter((word) => word !== 'laptop').slice(0, TITLED);
+    if (!parts.length) return goodsTitle(t, goods);
+
+    return capital(listed([...parts, ...(words.includes('laptop') ? ['laptop'] : [])].map((word) => t(`home.sorts.${word}`)), t('home.sortsAnd')));
+};
+
+/** The conditions a title names: an opened box is left to the description where there are new and used goods. */
+export const titled = (conditions) => (['new', 'used'].every((key) => conditions.some((condition) => condition.key === key))
+    ? conditions.filter(({ key }) => key !== 'open_box') : conditions);
+
+/** «Paměti, SSD, procesory a notebooky: nové i použité»: the page's title. */
+export const homeTitle = (t, goods, words, conditions) => [sellsTitle(t, goods, words), conditionNames(t, titled(conditions))].filter(Boolean).join(': ');
 
 /** «Nové, rozbalené i použité.»: the line under the heading; nothing while the catalog is empty. */
 export const conditionsLine = (t, conditions) => (conditions.length ? `${capital(conditionNames(t, conditions))}.` : '');

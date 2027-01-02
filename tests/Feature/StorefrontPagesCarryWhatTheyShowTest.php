@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\AttributeDefinition;
+use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Catalog\Carts;
+use App\Services\Catalog\CategoryStandard;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -123,6 +126,27 @@ class StorefrontPagesCarryWhatTheyShowTest extends TestCase
         $this->assertSame(['id', 'url', 'title', 'translations', 'condition', 'brand', 'price', 'own_price', 'price_from', 'currency', 'stock_status', 'image', 'image_set'],
             array_keys($props['arrivals'][0]));
         $this->assertSame(array_keys($props['picks']['ssd'][0]), array_keys($props['arrivals'][0]));
+    }
+
+    public function test_the_start_page_compares_and_opens_offers_without_the_shops_books(): void
+    {
+        $size = AttributeDefinition::query()->firstOrCreate(['key' => 'form_factor'], ['label' => 'Size', 'data_type' => 'text', 'is_filterable' => true, 'is_variant' => false]);
+        app(CategoryStandard::class)->syncForm(Category::query()->where('slug', 'ssd')->firstOrFail(), [['attribute_definition_id' => $size->id, 'is_required' => false]]);
+        // Of goods that are all alike one pair is shown, with the cheapest new one: two sizes make two.
+        foreach (['used', 'used', 'new', 'new', 'new', 'new'] as $number => $condition) {
+            $product = $this->product("Drive {$number}");
+            $product->variants()->update(['condition' => $condition, 'price' => 1000 + 300 * $number]);
+            AttributeValue::query()->create(['attribute_definition_id' => $size->id, 'product_id' => $product->id, 'value' => ['M.2 2280', 'M.2 2230'][$number % 2]]);
+        }
+
+        $props = $this->get('/')->assertOk()->viewData('page')['props'];
+
+        // Each of the answers is there to be looked through.
+        $this->assertCount(2, $props['doors']['kinds'][0]['doors']);
+        $this->assertCount(2, $props['pairs']);
+        $this->assertCount(3, $props['budgets']['ranges']);
+        $this->assertNothingInternal(json_decode(json_encode($props), true), 'the start page');
+        $this->assertSame(['id', 'url', 'title', 'translations', 'condition', 'currency', 'image', 'image_set', 'price'], array_keys($props['pairs'][0]['offers'][0]));
     }
 
     /** @param array<string, string> $headers */

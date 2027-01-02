@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { kindCalled } from '../../resources/js/homeStoryWords.js';
 
 // What only a laid out page can show: the shop's own stylesheets over a few lines of its markup, in a real browser with no
 // network. Both faces the shop draws with are put into the page itself, so the letters are as wide on every machine.
@@ -252,5 +253,23 @@ layout('what scrolls in the filters passes under their heading and their foot, t
                 assert.equal(met, bar, `${width}, ${active} taken last: the ${which} thumb lies over the ${bar}`);
             }
         }
+    }
+});
+
+layout('a maker\'s code in a pair of offers stays in one line on a phone', ['app', 'first-screen', 'home'], async (show, box) => {
+    for (const width of [360, 390, 412]) {
+        const offer = '<a class="pair__offer"><span class="pair__photo"></span><span class="pair__text"><span class="pair__name">Example 32GB DDR4-3200 SODIMM <span class="code">AB32C4SFD832A.C16FF</span></span></span></a>';
+        await show(width, `<main class="catalog-page home-page"><div class="home-story"><section class="ask"><ul class="pairs" data-count="1"><li class="pair"><dl class="pair__same"></dl>${offer}${offer}</li></ul></section></div></main>`);
+        const [code, name] = [await box('.code'), await box('.pair__name')];
+        assert.ok(code.textHeight < 25, `${width}: the code takes ${code.textHeight}px`);
+        assert.ok(code.textRight <= name.right + 1, `${width}: the code ends at ${code.textRight}, its place at ${name.right}`);
+    }
+});
+
+layout('the heading over the doors of drives stands beside its link in a column of one', ['app', 'first-screen', 'home'], async (show, box) => {
+    for (const width of [1440, 1920]) {
+        const kind = (name, wide) => `<section class="doors__kind" style="--wide: ${wide}; --last: 1"><h3 class="doors__head"><a class="doors__all"><strong>${name}</strong> <span>Показати всі (36)</span></a></h3><ul class="doors__list"></ul></section>`;
+        await show(width, `<main class="catalog-page home-page"><div class="home-story"><div class="doors" style="--columns: 5">${kind(kindCalled({ word: 'ssd' }, 'SSD-накопичувачі'), 1)}${kind('Оперативна пам’ять', 2)}${kind('Процесори', 2)}</div></div></main>`);
+        assert.ok((await box('.doors__all')).textHeight < 36, `${width}: ${(await box('.doors__all')).textHeight}px`);
     }
 });

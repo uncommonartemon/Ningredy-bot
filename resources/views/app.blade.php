@@ -36,7 +36,7 @@
     <meta property="og:image" content="{{ $head['image'] }}">
     <meta name="twitter:card" content="{{ $head['card'] }}">
     @if (($head['price'] ?? null) !== null)
-    <meta property="product:price:amount" content="{{ $head['price'] + 0 }}">
+    <meta property="product:price:amount" content="{{ $head['price'] }}">
     <meta property="product:price:currency" content="{{ $head['currency'] }}">
     @endif
     @endisset
