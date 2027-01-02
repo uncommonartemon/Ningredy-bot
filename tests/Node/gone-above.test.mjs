@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import test from 'node:test';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 
 const source = await readFile(new URL('../../resources/js/goneAbove.js', import.meta.url), 'utf8');
 
 // The price of a product keeps in reach once it has gone up off the screen, whichever way the page came past it.
-test('an element is gone once it is above the window, also after one jump over it, and is back when the page returns', async () => {
-    const browser = await chromium.launch({ headless: true });
+browserTest('an element is gone once it is above the window, also after one jump over it, and is back when the page returns', async (t, browser) => {
     try {
         const page = await browser.newPage({ viewport: { width: 740, height: 360 } });
         await page.setContent('<div style="height:400px"></div><p id="price" style="height:100px;margin:0">1</p><div style="height:3000px"></div>');

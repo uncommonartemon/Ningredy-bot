@@ -5,6 +5,7 @@
     "main": "desktop/main.mjs",
     "scripts": {
         "test": "node --test tests/Node/*.test.mjs",
+        "test:without-browser": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/Node/without-browser.mjs --test-reporter-destination=stdout tests/Node/*.test.mjs",
         "build": "vite build",
         "models": "node scripts/models-to-lines.mjs",
         "dev": "vite",

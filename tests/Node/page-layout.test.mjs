@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import { kindCalled } from '../../resources/js/homeStoryWords.js';
 
 // What only a laid out page can show: the shop's own stylesheets over a few lines of its markup, in a real browser with no
@@ -13,20 +13,7 @@ const bodyFace = [['latin', 'U+0000-02FF, U+2000-20CF'], ['cyrillic', 'U+0400-04
 const css = (...names) => names.map((name) => read(`resources/css/${name}.css`).toString()
     .replace(/url\('\.\.\/(fonts\/[^']+)'\)/g, (_, font) => embedded(`resources/${font}`))).join('\n') + bodyFace;
 
-const layout = (name, sheets, assertions) => test(name, async (t) => {
-    let browser = null;
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-            break;
-        } catch {
-            // Try the next locally available Chromium channel.
-        }
-    }
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
+const layout = (name, sheets, assertions) => browserTest(name, async (t, browser) => {
     try {
         const page = await browser.newPage();
         const show = async (width, html) => {

@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -6,11 +5,12 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserProgramTest } from './browser.mjs';
 const exec = promisify(execFile);
 const script = fileURLToPath(new URL('../../scripts/extract-product-gallery.mjs', import.meta.url));
 const preload = new URL('./fixtures/gallery-runner-preload.mjs', import.meta.url).href;
 
-for (const [mode, count] of [['shadow-consent', 3], ['blocked-overlay', 3], ['slider', 3], ['slider', 7], ['frame', 7], ['static', 7], ['static-digest', 4], ['static-digest', 7], ['static-sized-rendition', 5], ['hidden-targets', 3], ['finite', 7], ['growing', 7], ['broken', 7], ['nested', 3], ['observe', 3], ['opened-frame', 7], ['relative-frame', 7], ['tab-title', 7], ['tab-inline-title', 7], ['tab-known-sku', 7], ['tab-other-sku', 7]]) test(`actual CLI: ${mode}, ${count} frames`, { timeout: 90000 }, async () => {
+for (const [mode, count] of [['shadow-consent', 3], ['blocked-overlay', 3], ['slider', 3], ['slider', 7], ['frame', 7], ['static', 7], ['static-digest', 4], ['static-digest', 7], ['static-sized-rendition', 5], ['hidden-targets', 3], ['finite', 7], ['growing', 7], ['broken', 7], ['nested', 3], ['observe', 3], ['opened-frame', 7], ['relative-frame', 7], ['tab-title', 7], ['tab-inline-title', 7], ['tab-known-sku', 7], ['tab-other-sku', 7]]) browserProgramTest(`actual CLI: ${mode}, ${count} frames`, { timeout: 90000 }, async () => {
     const work = await mkdtemp(join(tmpdir(), 'ningredy-gallery-e2e-'));
     const frame_selectors = mode === 'nested' ? ['#viewer', '#inner'] : ['frame', 'opened-frame', 'relative-frame'].includes(mode) ? ['#viewer'] : [];
     const readOnly = ['static', 'static-digest', 'static-sized-rendition', 'relative-frame'].includes(mode);

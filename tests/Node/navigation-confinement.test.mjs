@@ -1,6 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import { isNavigationRequestOffConfinedHost } from '../../scripts/product-gallery-utils.mjs';
 
 /**
@@ -22,13 +21,7 @@ import { isNavigationRequestOffConfinedHost } from '../../scripts/product-galler
  * real ones would.
  */
 
-test('a main-frame navigation to a different host is aborted before it completes', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('a main-frame navigation to a different host is aborted before it completes', async (t, browser) => {
     try {
         const page = await browser.newPage();
         const confineHost = 'shop.internal.test';
@@ -65,13 +58,7 @@ test('a main-frame navigation to a different host is aborted before it completes
     }
 });
 
-test('an image request from a different host (a CDN) is never blocked by the confinement', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('an image request from a different host (a CDN) is never blocked by the confinement', async (t, browser) => {
     try {
         const page = await browser.newPage();
         const confineHost = 'shop.internal.test';
@@ -110,16 +97,10 @@ test('an image request from a different host (a CDN) is never blocked by the con
     }
 });
 
-test('with no confined host, navigation to any host proceeds exactly as before', async (t) => {
+browserTest('with no confined host, navigation to any host proceeds exactly as before', async (t, browser) => {
     // Backward compatibility for every existing caller (extract(),
     // executeRecipe(), the trainer's own scout()) - none of them pass a
     // confined host, and none of their behaviour may change.
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
     try {
         const page = await browser.newPage();
 
@@ -138,15 +119,3 @@ test('with no confined host, navigation to any host proceeds exactly as before',
         await browser.close();
     }
 });
-
-const launch = async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            return await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-        } catch {
-            // Try the next locally available Chromium.
-        }
-    }
-
-    return null;
-};

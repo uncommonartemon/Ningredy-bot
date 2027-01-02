@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import { mkdtemp, mkdir, readFile, writeFile, access, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
@@ -139,13 +139,12 @@ test('persistent profile cleanup removes only stored service workers', async () 
     }
 });
 
-test('real browser context guard blocks private popup/iframe/fetch and service worker, keeps public CDN', { timeout: 20000 }, async () => {
+browserTest('real browser context guard blocks private popup/iframe/fetch and service worker, keeps public CDN', { timeout: 20000 }, async (t, browser) => {
     let canaryHits = 0;
     const canary = http.createServer((_req, res) => { canaryHits++; res.end('private'); });
     canary.on('upgrade', (_req, socket) => { canaryHits++; socket.destroy(); });
     await new Promise(resolve => canary.listen(0, '127.0.0.1', resolve));
     const privateUrl = `http://127.0.0.1:${canary.address().port}/private`;
-    const browser = await chromium.launch({ headless: true });
     try {
         const context = await browser.newContext({ serviceWorkers: 'block' });
         let publicCdnHits = 0;

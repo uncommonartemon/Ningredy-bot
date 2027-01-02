@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import test, { after, before } from 'node:test';
+import test, { before } from 'node:test';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
-import { chromium } from 'playwright-core';
+import { browserTest, withoutBrowser } from './browser.mjs';
 import { build } from 'vite';
 import { sameList } from '../../resources/js/catalogHistory.js';
 
@@ -75,33 +75,19 @@ const answer = (url, headers) => {
         scrollProps: { products: { pageName: 'page', previousPage: current > 1 ? current - 1 : null, nextPage: current < last ? current + 1 : null, currentPage: current, reset } } };
 };
 
-let browser;
 let files;
 before(async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-            break;
-        } catch {
-            // Try the next locally available Chromium channel.
-        }
-    }
-    if (!browser) return;
+    if (withoutBrowser) return;
     const { output } = await build({ root, configFile: false, logLevel: 'silent', publicDir: false, plugins: [tailwindcss(), vue()],
         build: { write: false, minify: false, rollupOptions: { input: 'resources/js/app.js' } } });
     files = new Map(output.map((file) => [`/${file.fileName}`, file]));
 }, { timeout: 120000 });
-after(() => browser?.close());
 
 const TYPES = { js: 'text/javascript', css: 'text/css' };
 const SIZES = { phone: { width: 360, height: 800 }, desktop: { width: 1440, height: 900 } };
 
 /** One visitor who came to the catalog from the start page. `late(url)` says for how long an answer is on its way. */
-const visit = (name, size, path, story, { motion = 'reduce' } = {}) => test(name, { timeout: 60000 }, async (t) => {
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
+const visit = (name, size, path, story, { motion = 'reduce' } = {}) => browserTest(name, { timeout: 60000 }, async (t, browser) => {
     const context = await browser.newContext({ viewport: SIZES[size], reducedMotion: motion, locale: 'cs-CZ' });
     try {
         await context.addCookies([{ name: 'catalog_locale', value: 'cs', url: ORIGIN }]);

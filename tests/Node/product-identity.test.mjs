@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import { readProductIdentityInPage, sameProductIdentity } from '../../scripts/product-gallery-utils.mjs';
 
 /**
@@ -56,12 +56,7 @@ test('a shared identifier cannot hide a conflicting identifier regardless of fie
     }
 });
 
-test('canonical evidence preserves product queries, host and path case', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
+browserTest('canonical evidence preserves product queries, host and path case', async (t, browser) => {
     try {
         const page = await browser.newPage();
         const read = async (url) => {
@@ -121,15 +116,7 @@ test('different OpenGraph tab URLs are unknown, not a different-product verdict'
     ), false);
 });
 
-test('what a page does not publish stays absent', async (t) => {
-    const browser = await launch();
-
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-
-        return;
-    }
-
+browserTest('what a page does not publish stays absent', async (t, browser) => {
     try {
         const page = await browser.newPage();
 
@@ -157,15 +144,7 @@ test('what a page does not publish stays absent', async (t) => {
     }
 });
 
-test('the reader takes its evidence off a real page', async (t) => {
-    const browser = await launch();
-
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-
-        return;
-    }
-
+browserTest('the reader takes its evidence off a real page', async (t, browser) => {
     try {
         const page = await browser.newPage();
         await page.setContent(`
@@ -208,15 +187,3 @@ test('the reader takes its evidence off a real page', async (t) => {
         await browser.close();
     }
 });
-
-const launch = async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            return await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-        } catch {
-            // Try the next locally available Chromium.
-        }
-    }
-
-    return null;
-};
