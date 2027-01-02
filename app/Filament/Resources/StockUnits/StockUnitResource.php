@@ -12,6 +12,7 @@ use App\Filament\Schemas\PurchaseAction;
 use App\Filament\Schemas\SaleAction;
 use App\Filament\Schemas\WriteOffAction;
 use App\Filament\Support\ProductFilter;
+use App\Filament\Support\SearchHint;
 use App\Filament\Support\SiteNotice;
 use App\Filament\Support\SupplierSelect;
 use App\Models\StockUnit;
@@ -72,19 +73,11 @@ class StockUnitResource extends Resource
         return ['code', 'serial_number', 'product_title', 'supplier'];
     }
 
-    /** A unit's number in any of its forms, bare digits too, puts that unit first (decision of 2026-12-23). */
-    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    /** The letter of a unit names that unit alone (decision of 2026-12-23); its number without the letter is read as every row's is. */
+    protected static function applyGlobalSearchWords(Builder $query, string $search): void
     {
-        $number = UnitNumber::read($search);
-        $unit = $number?->unit();
-        if ($unit === null) {
-            parent::applyGlobalSearchAttributeConstraints($query, $search);
-
-            return;
-        }
-        UnitNumber::first($number->narrow($query, $unit->id, function (Builder $usual) use ($search): void {
-            parent::applyGlobalSearchAttributeConstraints($usual, $search);
-        }), $unit->id);
+        $unit = UnitNumber::marked($search)?->unit();
+        $unit === null ? parent::applyGlobalSearchWords($query, $search) : $query->whereKey($unit->id);
     }
 
     public static function getGlobalSearchEloquentQuery(): Builder
@@ -170,6 +163,8 @@ class StockUnitResource extends Resource
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::SOLD),
             // A write-off is corrected where it is read: the day and the reason of an item that left without a sale.
             TextInput::make('write_off_reason')->label(__('Причина списания'))->maxLength(255)->datalist(WriteOffAction::reasons())
+                // A reason once given is not taken away; a write-off older than the rule may stay without one.
+                ->required(fn (?StockUnit $record): bool => filled($record?->write_off_reason))
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::WRITTEN_OFF),
             DateTimePicker::make('written_off_at')->label(__('Дата списания'))->seconds(false)->maxDate(now())
                 ->visible(fn (?StockUnit $record): bool => $record?->status === StockUnit::WRITTEN_OFF),
@@ -219,7 +214,7 @@ class StockUnitResource extends Resource
                 Group::make('product_title')->label(__('Товар'))->collapsible(),
                 Group::make('supplier')->label(__('Поставщик'))->collapsible(),
             ])
-            ->searchPlaceholder(__('Номер (U-642), товар, серийный номер…'))
+            ->searchPlaceholder(SearchHint::typed(StockUnit::class))
             ->filters([
                 ProductFilter::make(),
                 Filter::make('unpriced')->label(__('Без цены закупки'))->toggle()
@@ -306,11 +301,13 @@ class StockUnitResource extends Resource
                     ])
                     ->action(fn (StockUnit $record, array $data) => app(StockUnits::class)->sell($record, (string) $data['sold_price'], $data['sold_at'], $data)),
                 WriteOffAction::forRecord(),
-                Action::make('restore')->label(__('Вернуть в наличие'))->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
+                SiteNotice::on(Action::make('restore'), fn (StockUnit $record): SiteChange => SiteChange::ofUnits([$record->id]))->label(__('Вернуть в наличие'))->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
                     // A unit whose product was deleted has no shelf to return to.
                     ->visible(fn (StockUnit $record): bool => $record->status !== StockUnit::IN_STOCK && $record->product_variant_id !== null)
                     ->requiresConfirmation()
-                    ->modalDescription(__('Количество товара на сайте вырастет на одну штуку.'))
+                    ->modalDescription(fn (StockUnit $record): string => implode(' ', array_filter([
+                        __('Штука снова будет в наличии.'), SiteNotice::offSale([$record->variant?->product])])))
+                    ->successNotificationTitle(fn (StockUnit $record): string => __('Единица :code снова в наличии', ['code' => $record->code]))
                     ->action(fn (StockUnit $record) => app(StockUnits::class)->restore($record)),
                 // Nothing leaves the history by itself (decision of 2026-11-30), so a row that never was
                 // an item - a slip in the quantity - is taken out here, by hand.

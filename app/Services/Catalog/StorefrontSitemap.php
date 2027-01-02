@@ -4,6 +4,7 @@ namespace App\Services\Catalog;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\Support\SiteHttps;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -36,11 +37,11 @@ final class StorefrontSitemap
         $page = fn (string $address, ?CarbonInterface $at): array => ['loc' => $address, 'lastmod' => $at?->toAtomString()];
 
         return [
-            $page(url('/'), $changed()),
-            $page(url('/catalog'), $changed()),
+            $page(SiteHttps::address('/'), $changed()),
+            $page(SiteHttps::address('/catalog'), $changed()),
             ...$ways->categories()->filter(fn (Category $category): bool => $ways->count($category) > 0)
                 ->map(fn (Category $category): array => $page(StorefrontHead::categoryAddress($category), $changed($ways->treeIds($category))))->values()->all(),
-            ...$products->map(fn (array $product): array => $page(url('/products/'.rawurlencode((string) $product['slug'])), $product['changed']))->all(),
+            ...$products->map(fn (array $product): array => $page(SiteHttps::address('/products/'.rawurlencode((string) $product['slug'])), $product['changed']))->all(),
         ];
     }
 

@@ -236,7 +236,10 @@ class ProductForm
                 // A row per unit in stock, as many as the quantity.
                 'stock_units' => StockUnitRows::resize(isset($data['id']) ? StockUnitRows::of((int) $data['id']) : [], (int) ($data['quantity'] ?? 0))])
             ->minItems(fn (string $operation): int => $operation === 'create' ? 1 : 0)
-            ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
+            // The last configuration has no bin. The condition stands on the button, not on `deletable()`: a save asks
+            // `deletable()` too, of the rows left after the removal, and would keep the removed one (update of 2026-12-30).
+            ->deleteAction(fn (Action $action): Action => $action
+                ->visible(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1))
             ->afterStateHydrated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
             ->afterStateUpdated(fn (Repeater $component) => $component->rawState(ProductVariantFormState::ensureDefault($component->getRawState() ?? [])))
             // A configuration in stock is sold from its own block too (decision of 2026-12-08); items that came are

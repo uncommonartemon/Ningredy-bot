@@ -9,7 +9,7 @@ use App\Models\Category;
  * search's answer and for the approval alike. A node that fits the product type stays as chosen,
  * a parent with kinds included: the placement then says the kind is still open, and the card shows
  * it. Nothing chosen, an unknown slug or a node of another type puts the product into the home of
- * its type - the highest node of that type - and says so. Two homes for one type are never guessed.
+ * its type - the general shelf of that type, never a kind - and says so. Two homes for one type are never guessed.
  */
 class CatalogPlacement
 {

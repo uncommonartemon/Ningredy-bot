@@ -37,7 +37,7 @@ class AttributeDefinitionResource extends Resource
     protected static ?int $globalSearchSort = 6;
 
     /** In the search above the page a characteristic is found as in its own list: by any of its names. */
-    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    protected static function applyGlobalSearchWords(Builder $query, string $search): void
     {
         NameSearch::apply($query, $search, AttributeDefinitionsTable::names(...), ['group']);
     }

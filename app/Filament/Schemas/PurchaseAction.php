@@ -6,8 +6,10 @@ use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Support\ActionErrors;
 use App\Filament\Support\ConfigurationOptions;
 use App\Filament\Support\NoticeLines;
+use App\Filament\Support\SearchHint;
 use App\Filament\Support\SiteNotice;
 use App\Filament\Support\SupplierSelect;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockUnit;
 use App\Services\Catalog\SiteChange;
@@ -54,6 +56,8 @@ final class PurchaseAction
     public static function forVariant(): Action
     {
         return self::arrival(Action::make('purchaseVariant')->button()->size(Size::Small)->color('gray'), withProduct: false)
+            ->modalDescription(fn (array $arguments, Repeater $component): string => implode(' ', array_filter([self::whatHappens(),
+                SiteNotice::offSale([ProductVariant::query()->with('product')->find(SaleAction::idOfRow($arguments, $component))?->product])])))
             ->visible(fn (array $arguments, Repeater $component): bool => SaleAction::idOfRow($arguments, $component) !== null)
             ->action(fn (array $data, array $arguments, Repeater $component, mixed $livewire) => self::receive(
                 ProductVariant::query()->with('product')->find(SaleAction::idOfRow($arguments, $component)), $data, $livewire));
@@ -158,18 +162,26 @@ final class PurchaseAction
     {
         return $action->label(__('Новая закупка'))->icon(Heroicon::OutlinedInboxArrowDown)
             ->modalHeading(__('Новая закупка'))
-            ->modalDescription(__('Сколько штук пришло и за сколько куплена каждая. Штуки появятся в наличии со своими номерами, количество на сайте вырастет.'))
+            ->modalDescription(self::whatHappens())
             ->modalWidth(Width::TwoExtraLarge)
             ->modalSubmitActionLabel(__('Записать закупку'))
             ->schema([
                 ...($withProduct ? [Select::make('variant_id')->label(__('Товар'))->required()->searchable()->columnSpanFull()
-                    ->searchPrompt(__('Название, код, номер (U-642) или серийный номер штуки'))
+                    ->searchPrompt(SearchHint::typed(Product::class))
                     ->getSearchResultsUsing(fn (string $search): array => ConfigurationOptions::search($search))
-                    ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))] : []),
+                    ->getOptionLabelUsing(fn ($value): ?string => ConfigurationOptions::label(ProductVariant::query()->with('product')->find($value)))
+                    ->live()->helperText(fn (mixed $state): ?string => is_numeric($state)
+                        ? SiteNotice::offSale([ProductVariant::query()->with('product')->find((int) $state)?->product]) : null)] : []),
                 TextInput::make('quantity')->label(__('Сколько штук'))->integer()->minValue(1)->maxValue(1000)->default(1)->required(),
                 ...self::fields(priceRequired: true),
             ])
             ->fillForm(['quantity' => 1, 'purchased_at' => now()->toDateString()]);
+    }
+
+    /** The site is not promised: whether it shows the product depends on more than units, and the report says what came of it. */
+    private static function whatHappens(): string
+    {
+        return __('Сколько штук пришло и за сколько куплена каждая. Штуки появятся в наличии со своими номерами.');
     }
 
     /** @param  array<string, mixed>  $data */
@@ -188,9 +200,9 @@ final class PurchaseAction
             ->title(__('Закупка записана: :count шт.', ['count' => $units->count()]))
             ->body(NoticeLines::body([implode(' · ', array_filter([$variant->product?->title, is_numeric($data['purchase_price'] ?? null)
                 ? __('по :price', ['price' => Number::format((float) $data['purchase_price'], locale: app()->getLocale()).' '.$variant->currency]) : null])),
-                // The first unit brought the product back to the site (decision of 2026-12-23).
+                // The first unit brought the product back to the site (decision of 2026-12-23), or it is off sale and stays off it.
                 ...SiteNotice::lines($site)]))
-            ->actions([Action::make('open')->label(__('Открыть закупки'))->url(PurchaseResource::getUrl('index'))])
+            ->actions([...SiteNotice::actions($site), Action::make('open')->label(__('Открыть закупки'))->url(PurchaseResource::getUrl('index'))])
             ->send();
     }
 

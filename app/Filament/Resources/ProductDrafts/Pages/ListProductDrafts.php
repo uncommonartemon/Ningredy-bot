@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\ProductDrafts\Pages;
 
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
+use App\Filament\Resources\NumberedList as ListRecords;
 use App\Filament\Resources\ProductDrafts\ProductDraftResource;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Products\CatalogLocales;
+use App\Services\Support\SiteHttps;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -138,7 +139,7 @@ final class StorefrontHead
         }
         $title = implode(': ', array_filter([$this->sells($text, $goods, $kinds->pluck('word')->filter()->values()->all()), $this->conditionNames($text, self::titled($conditions))]));
 
-        return [...$this->head($request, $title, $told($names), url('/')), 'schema' => [$this->shop($request)]];
+        return [...$this->head($request, $title, $told($names), SiteHttps::address('/')), 'schema' => [$this->shop($request)]];
     }
 
     /** With a capital and a full stop. A name with capitals of its own («iPhone») keeps them. */
@@ -221,7 +222,7 @@ final class StorefrontHead
         ]));
 
         return [
-            ...$this->head($request, $name, $description, $category ? self::categoryAddress($category) : url('/catalog')),
+            ...$this->head($request, $name, $description, $category ? self::categoryAddress($category) : SiteHttps::address('/catalog')),
             'robots' => $narrowed ? 'noindex, follow' : null,
             'schema' => $category ? [$this->trail($request, $category)] : [],
         ];
@@ -311,9 +312,9 @@ final class StorefrontHead
         return [
             ...$this->head($request, $name,
                 trim($line.($line !== '' && filled($own) ? '. ' : '').($own ?? '')) ?: null,
-                url('/products/'.$product->slug)),
+                SiteHttps::address('/products/'.$product->slug)),
             'type' => 'product',
-            'image' => $image ? url($image) : $this->head($request, '', '', '')['image'],
+            'image' => $image ? SiteHttps::address($image) : $this->head($request, '', '', '')['image'],
             'card' => $image ? 'summary_large_image' : 'summary',
             'price' => $price === null ? null : ShownPrice::whole($price),
             'currency' => $currency,
@@ -339,7 +340,7 @@ final class StorefrontHead
     public function cart(Request $request, ?array $sheet): array
     {
         $text = $this->texts($request);
-        $address = $sheet['url'] ?? url('/cart');
+        $address = $sheet['url'] ?? SiteHttps::address('/cart');
         if ($sheet === null || $sheet['lines'] === []) {
             return [...$this->head($request, $text['cart'], $text['cartEmpty'], $address), 'robots' => 'noindex'];
         }
@@ -358,7 +359,7 @@ final class StorefrontHead
 
         return [
             ...$this->head($request, $text['cart'], $description, $address),
-            'image' => $image ? url($image) : url('/apple-touch-icon.png'),
+            'image' => $image ? SiteHttps::address($image) : SiteHttps::address('/apple-touch-icon.png'),
             'card' => $image ? 'summary_large_image' : 'summary',
             'robots' => 'noindex',
         ];
@@ -383,7 +384,7 @@ final class StorefrontHead
      */
     private function facts(Product $product, string $name, ?string $description, array $images, string $locale): array
     {
-        $address = url('/products/'.$product->slug);
+        $address = SiteHttps::address('/products/'.$product->slug);
         $priced = ProductVariant::offeredAmong($product->variants);
         $offer = fn (ProductVariant $variant, bool $alone): array => array_filter([
             '@type' => 'Offer',
@@ -414,7 +415,7 @@ final class StorefrontHead
             '@type' => 'Product',
             'name' => $name,
             'url' => $address,
-            'image' => array_map(fn (string $image): string => url($image), array_slice($images, 0, self::PHOTOS)),
+            'image' => array_map(fn (string $image): string => SiteHttps::address($image), array_slice($images, 0, self::PHOTOS)),
             'description' => filled($description) ? Str::limit(trim(preg_replace('/\s+/u', ' ', strip_tags($description))), 1000, '…') : null,
             'brand' => $product->brand ? ['@type' => 'Brand', 'name' => $product->brand->name] : null,
             'model' => $product->model,
@@ -442,7 +443,7 @@ final class StorefrontHead
         $locale = CatalogLocales::visitorLocale($request);
         $ways = new CategoryWays(CategoryWays::activeCategories(), collect());
         $known = $ways->find($category->slug);
-        $steps = [[$this->texts($request)['catalog'], url('/catalog')]];
+        $steps = [[$this->texts($request)['catalog'], SiteHttps::address('/catalog')]];
         foreach ($known ? $ways->trail($known) : [] as $step) {
             $steps[] = [$this->categoryName($step, $locale), self::categoryAddress($step)];
         }
@@ -469,7 +470,7 @@ final class StorefrontHead
     private function shop(Request $request): array
     {
         $contacts = ShopContacts::get();
-        $home = url('/');
+        $home = SiteHttps::address('/');
         [$site, $shop] = [$home.'/#site', $home.'/#shop'];
 
         return [
@@ -479,7 +480,7 @@ final class StorefrontHead
                     'inLanguage' => CatalogLocales::visitorLocale($request), 'publisher' => ['@id' => $shop]],
                 array_filter([
                     '@type' => 'OnlineStore', '@id' => $shop, 'name' => self::SHOP, 'url' => $home,
-                    'logo' => url('/apple-touch-icon.png'),
+                    'logo' => SiteHttps::address('/apple-touch-icon.png'),
                     'legalName' => $contacts['legal_name'],
                     'vatID' => $contacts['vat_id'],
                     'telephone' => $contacts['phone'],
@@ -494,7 +495,7 @@ final class StorefrontHead
     /** A category's page: the address its head names as its own, and the sitemap lists. */
     public static function categoryAddress(Category $category): string
     {
-        return url('/catalog').'?category='.rawurlencode((string) $category->slug);
+        return SiteHttps::address('/catalog').'?category='.rawurlencode((string) $category->slug);
     }
 
     /** @return array<string, mixed> */
@@ -518,7 +519,7 @@ final class StorefrontHead
             'description' => $description === null ? null : Str::limit(trim(preg_replace('/\s+/u', ' ', strip_tags($description))), self::DESCRIPTION_LENGTH, '…'),
             'canonical' => $canonical,
             'type' => 'website',
-            'image' => url('/apple-touch-icon.png'),
+            'image' => SiteHttps::address('/apple-touch-icon.png'),
             'card' => 'summary',
             'robots' => null,
             'schema' => [],

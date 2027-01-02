@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\AttributeDefinition;
 use App\Models\Category;
+use App\Services\Catalog\AttributeDictionary;
 use App\Services\Products\ProductPhotoIdentity;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -69,45 +70,71 @@ class StarterCatalogSeeder extends Seeder
     private const LAPTOP_DEFAULTS = ['gpu', 'cpu', 'display'];
 
     /**
-     * The kinds of components the colleague photographs (operator's decision, 2026-11-04), each under «Комплектующие» with the characteristics a
-     * card of that kind must carry. Research is told the keys; what it does not
-     * find, the card says is missing instead of staying silent.
+     * The kinds of goods (decisions of 2026-11-04 and 2026-12-30), each under the starter category it names as its
+     * parent: a kind has its parent's product type, icon and photo rules, and the characteristics a card of it carries.
+     * `required` ones the card reports as missing when research does not find them; `desired` ones stand in the kind's
+     * form without that; the rest are only at hand in the category. A kind without products is not shown to a buyer.
      */
-    public const COMPONENT_KINDS = [
-        'ssd' => ['name' => 'SSD-накопители', 'sort_order' => 31,
+    public const KINDS = [
+        'ssd' => ['parent' => 'components', 'name' => 'SSD-накопители', 'sort_order' => 31,
             'names' => ['cs' => 'SSD disky', 'uk' => 'SSD-накопичувачі', 'en' => 'SSD drives'],
             'product_search_hint' => 'Код на наклейке — полный P/N производителя (например HFM512GDJTNG-8310A, MZVLQ512HBLU-00B00); OEM-накопители из ноутбуков ищи по полному коду, суффикс отличает партию.',
             'photo_identity_hint' => 'На наклейке накопителя: P/N (model), объём, интерфейс; виден форм-фактор — длина платы M.2 (2230/2242/2280) или корпус 2.5". Код на наклейке — это и есть товар.',
             'attributes' => ['mpn', 'storage', 'form_factor', 'interface', 'endurance_tbw', 'health_percent', 'power_on_hours', 'data_written_tb'],
             'required' => ['mpn', 'storage', 'form_factor', 'interface']],
-        'hdd' => ['name' => 'Жёсткие диски', 'sort_order' => 32,
+        'hdd' => ['parent' => 'components', 'name' => 'Жёсткие диски', 'sort_order' => 32,
             'names' => ['cs' => 'Pevné disky', 'uk' => 'Жорсткі диски', 'en' => 'Hard drives'],
             'product_search_hint' => 'На наклейке диска — модель (ST1000LM035, WD10SPZX), объём и P/N; ищи по модели, затем по P/N.',
             'photo_identity_hint' => 'На наклейке диска: модель, объём, P/N, дата; виден форм-фактор 2.5" или 3.5". Другая модель на наклейке — другой товар.',
             'attributes' => ['mpn', 'storage', 'form_factor', 'interface', 'rpm', 'health_percent', 'power_on_hours'],
             'required' => ['mpn', 'storage', 'form_factor', 'interface', 'rpm']],
-        'ram' => ['name' => 'Оперативная память', 'sort_order' => 33,
+        'ram' => ['parent' => 'components', 'name' => 'Оперативная память', 'sort_order' => 33,
             'names' => ['cs' => 'Operační paměť', 'uk' => 'Оперативна пам’ять', 'en' => 'Memory modules'],
             'product_search_hint' => 'На наклейке модуля — P/N (M471A1K43DB1-CTD, MTA8ATF1G64HZ-3G2R1, KVR32S22S8/16), объём, тип DDR и скорость; модули одного объёма разных партий — разные коды.',
             'photo_identity_hint' => 'На наклейке модуля: P/N, объём, DDR4/DDR5, скорость; виден форм-фактор — SO-DIMM (короткий) или DIMM (длинный). Другой P/N на наклейке — другой товар.',
             'attributes' => ['mpn', 'ram', 'memory_type', 'data_rate', 'module_type'],
             'required' => ['mpn', 'ram', 'memory_type', 'data_rate', 'module_type']],
-        'cpu' => ['name' => 'Процессоры', 'sort_order' => 34,
+        'cpu' => ['parent' => 'components', 'name' => 'Процессоры', 'sort_order' => 34,
             'names' => ['cs' => 'Procesory', 'uk' => 'Процесори', 'en' => 'Processors'],
             'product_search_hint' => 'На крышке процессора — модель (i5-12400F, Ryzen 5 5600) и код S-spec/OPN (SRL5Y, 100-000000065); ищи по модели и коду.',
             'photo_identity_hint' => 'На крышке процессора выгравированы модель и код S-spec/OPN; сокет виден по корпусу (LGA, PGA, BGA). Другая модель или код — другой товар.',
             'attributes' => ['core_count', 'thread_count', 'base_frequency', 'socket', 'tdp', 'mpn'],
             'required' => ['core_count', 'thread_count', 'base_frequency', 'socket']],
-        'gpu' => ['name' => 'Видеокарты', 'sort_order' => 35,
+        'gpu' => ['parent' => 'components', 'name' => 'Видеокарты', 'sort_order' => 35,
             'names' => ['cs' => 'Grafické karty', 'uk' => 'Відеокарти', 'en' => 'Graphics cards'],
             'product_search_hint' => 'На наклейке карты — модель и P/N производителя платы (MSI, ASUS, Gigabyte…) и объём видеопамяти; ищи по P/N производителя платы, не только по чипу.',
             'photo_identity_hint' => 'На наклейке карты (сзади платы): модель и P/N производителя платы, серийный номер; видны чип и разъёмы. Карта другого производителя платы или другой модели — другой товар.',
             'attributes' => ['gpu', 'vram', 'memory_type', 'interface', 'mpn'],
             'required' => ['gpu', 'vram', 'memory_type', 'interface']],
+        'motherboards' => ['parent' => 'components', 'name' => 'Материнские платы', 'sort_order' => 36,
+            'names' => ['cs' => 'Základní desky', 'uk' => 'Материнські плати', 'en' => 'Motherboards'],
+            'product_search_hint' => 'На плате напечатана модель (PRIME B550M-A, B650 GAMING PLUS WIFI), на наклейке — P/N и ревизия; ищи по модели целиком, затем по P/N: буквы в конце (WIFI, D4, M, II) — другая плата. Сколько слотов M.2 и какие — в storage_slots.',
+            'photo_identity_hint' => 'На самой плате крупно напечатана модель, на наклейке — P/N, ревизия и серийный номер; видны сокет, число слотов памяти и форм-фактор (ATX, Micro-ATX, Mini-ITX). Другая модель или другое окончание модели — другой товар.',
+            'attributes' => ['mpn', 'socket', 'motherboard_chipset', 'form_factor', 'memory_type', 'memory_slots', 'storage_slots'],
+            'required' => ['socket', 'motherboard_chipset', 'form_factor', 'memory_type'],
+            'desired' => ['mpn', 'memory_slots', 'storage_slots']],
+        'psu' => ['parent' => 'components', 'name' => 'Блоки питания', 'sort_order' => 37,
+            'names' => ['cs' => 'Napájecí zdroje', 'uk' => 'Блоки живлення', 'en' => 'Power supplies'],
+            'product_search_hint' => 'На этикетке блока — модель (RM750x, SF600), мощность в ваттах, сертификат 80 PLUS и P/N; ищи по модели вместе с мощностью, затем по P/N: в одной серии несколько мощностей и поколений.',
+            'photo_identity_hint' => 'На этикетке блока: модель, мощность в ваттах, таблица токов по линиям, знак 80 PLUS; видны форм-фактор (ATX, SFX, TFX) и разъёмы отстёгивающихся кабелей. Другая модель, мощность или сертификат на этикетке — другой товар.',
+            'attributes' => ['mpn', 'power_supply_output_power', 'form_factor', 'power_supply_efficiency_certification', 'power_supply_cabling_configuration'],
+            'required' => ['power_supply_output_power', 'form_factor'],
+            'desired' => ['mpn', 'power_supply_efficiency_certification', 'power_supply_cabling_configuration']],
+        'smart-watches' => ['parent' => 'other-tech', 'name' => 'Умные часы и браслеты', 'sort_order' => 41,
+            'names' => ['cs' => 'Chytré hodinky a náramky', 'uk' => 'Розумні годинники та браслети', 'en' => 'Smart watches and bands'],
+            'product_search_hint' => 'На задней крышке — номер модели (A2770, SM-R930) и размер корпуса; ищи по P/N или номеру модели вместе с размером: у одной модели несколько размеров, версии с сотовой связью и без неё, разные цвета корпуса и ремешки.',
+            'photo_identity_hint' => 'На задней крышке: номер модели и размер корпуса в мм; у браслета номер модели — на внутренней стороне модуля. Другой номер модели или размер — другой товар; цвет корпуса и ремешок должны быть как у заказанного.',
+            'attributes' => ['mpn', 'case_size', 'wireless', 'compatible_devices'],
+            'required' => [],
+            'desired' => ['mpn', 'case_size', 'wireless', 'compatible_devices']],
     ];
 
+    /** The same list under the name the released migrations read it by. */
+    public const COMPONENT_KINDS = self::KINDS;
+
     /**
-     * The keys this seeder creates whenever they are missing: merging one away would only bring it back.
+     * The keys of the starter list, which a merge keeps: the code reads them by name. One merged away before it was
+     * on the list is not created again: the dictionary answers what it became.
      *
      * @return list<string>
      */
@@ -129,7 +156,7 @@ class StarterCatalogSeeder extends Seeder
     }
 
     /**
-     * The characteristics of components, created only when a catalog has none
+     * The characteristics of the kinds, created only when a catalog has none
      * with that key (a definition research created earlier keeps its label and
      * type). Health rows are per unit: a used part's wear belongs to its item.
      */
@@ -168,6 +195,24 @@ class StarterCatalogSeeder extends Seeder
             'translations' => ['en' => 'Data written on this unit', 'cs' => 'Zapsáno na tomto kuse', 'uk' => 'Записано на цьому екземплярі']],
         'endurance_tbw' => ['label' => 'Ресурс записи (TBW)', 'data_type' => 'number', 'default_unit' => 'TB', 'sort_order' => 195,
             'translations' => ['en' => 'Rated endurance (TBW)', 'cs' => 'Životnost zápisu (TBW)', 'uk' => 'Ресурс запису (TBW)']],
+        'motherboard_chipset' => ['label' => 'Чипсет', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 230,
+            'translations' => ['en' => 'Motherboard chipset', 'cs' => 'Čipová sada', 'uk' => 'Чипсет']],
+        'memory_slots' => ['label' => 'Слоты памяти', 'data_type' => 'number', 'default_unit' => null, 'sort_order' => 240,
+            'translations' => ['en' => 'Memory slots', 'cs' => 'Paměťové sloty', 'uk' => 'Слоти пам’яті']],
+        'storage_slots' => ['label' => 'Слоты для накопителей', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 250,
+            'translations' => ['en' => 'Storage slots', 'cs' => 'Sloty pro úložiště', 'uk' => 'Слоти для накопичувачів']],
+        'power_supply_output_power' => ['label' => 'Мощность блока питания', 'data_type' => 'number', 'default_unit' => 'W', 'sort_order' => 260,
+            'translations' => ['en' => 'Power supply output power', 'cs' => 'Výkon zdroje', 'uk' => 'Потужність блока живлення']],
+        'power_supply_efficiency_certification' => ['label' => 'Сертификат эффективности', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 270,
+            'translations' => ['en' => 'Power supply efficiency certification', 'cs' => 'Certifikace účinnosti', 'uk' => 'Сертифікація ефективності']],
+        'power_supply_cabling_configuration' => ['label' => 'Модульность кабелей', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 280,
+            'translations' => ['en' => 'Power supply cabling configuration', 'cs' => 'Modularita kabeláže', 'uk' => 'Модульність кабелів']],
+        'case_size' => ['label' => 'Размер корпуса часов', 'data_type' => 'number', 'default_unit' => 'mm', 'sort_order' => 290,
+            'translations' => ['en' => 'Watch case size', 'cs' => 'Velikost pouzdra', 'uk' => 'Розмір корпусу годинника']],
+        'wireless' => ['label' => 'Беспроводная связь', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 300,
+            'translations' => ['en' => 'Wireless', 'cs' => 'Bezdrátové připojení', 'uk' => 'Бездротове підключення']],
+        'compatible_devices' => ['label' => 'Совместимые устройства', 'data_type' => 'text', 'default_unit' => null, 'sort_order' => 310,
+            'translations' => ['en' => 'Compatible devices', 'cs' => 'Kompatibilní zařízení', 'uk' => 'Сумісні пристрої']],
     ];
 
     public function run(): void
@@ -186,86 +231,104 @@ class StarterCatalogSeeder extends Seeder
         if (! Schema::hasTable('attribute_definitions')) {
             return;
         }
-        foreach (self::ATTRIBUTES as $key => $row) {
-            if (! DB::table('attribute_definitions')->where('key', $key)->exists()) {
-                DB::table('attribute_definitions')->insert([...$row, 'key' => $key, 'is_filterable' => true, 'is_variant' => true,
-                    'created_at' => $now, 'updated_at' => $now,
-                    ...(Schema::hasColumn('attribute_definitions', 'translations')
-                        ? ['translations' => json_encode(self::ATTRIBUTE_NAMES[$key], JSON_UNESCAPED_UNICODE)] : [])]);
-            }
-        }
+        $ids = $this->definitionIds(array_map(fn (array $row): array => [...$row, 'is_variant' => true], self::ATTRIBUTES));
         if ($createdCategories !== [] && Schema::hasTable('attribute_definition_category')) {
             // A category created here gets the starter characteristics; one that already
             // existed keeps whatever the operator set up for it.
-            $definitions = DB::table('attribute_definitions')->whereIn('key', array_keys(self::ATTRIBUTES))->orderBy('sort_order')->pluck('id', 'key');
+            $definitions = DB::table('attribute_definitions')->whereIn('id', $ids)->orderBy('sort_order')->pluck('id');
             $hasDefault = Schema::hasColumn('attribute_definition_category', 'is_default');
             foreach ($createdCategories as $slug => $categoryId) {
-                foreach ($definitions->keys()->values() as $sort => $key) {
+                foreach ($definitions as $sort => $id) {
                     DB::table('attribute_definition_category')->insert([
-                        'attribute_definition_id' => $definitions[$key], 'category_id' => $categoryId, 'sort_order' => $sort,
-                        ...($hasDefault ? ['is_default' => $slug === 'laptops' && in_array($key, self::LAPTOP_DEFAULTS, true)] : []),
+                        'attribute_definition_id' => $id, 'category_id' => $categoryId, 'sort_order' => $sort,
+                        ...($hasDefault ? ['is_default' => $slug === 'laptops' && array_intersect(array_keys($ids, (int) $id, true), self::LAPTOP_DEFAULTS) !== []] : []),
                     ]);
                 }
             }
         }
-        $this->seedComponentKinds();
+        $this->seedKinds();
+    }
+
+    /** The name the released migrations call it by. */
+    public function seedComponentKinds(): void
+    {
+        $this->seedKinds();
     }
 
     /**
-     * The kinds of components under «Комплектующие» and their characteristics.
-     * Without the parent category there is nothing to hang them on; a kind the
-     * operator removed is not recreated, a kind that exists keeps its rows.
+     * The kinds, each under its parent, and their characteristics. Without its parent category there
+     * is nothing to hang a kind on; a kind that exists keeps its rows, whatever the operator made of them.
      */
-    public function seedComponentKinds(): void
+    private function seedKinds(): void
     {
         if (! Schema::hasColumn('categories', 'parent_id') || ! Schema::hasTable('attribute_definitions')) {
             return;
         }
-        $parentId = DB::table('categories')->where('slug', 'components')->value('id');
-        if ($parentId === null) {
+        $parents = DB::table('categories')->whereIn('slug', array_unique(array_column(self::KINDS, 'parent')))->get()->keyBy('slug');
+        if ($parents->isEmpty()) {
             return;
         }
         $now = now();
-        $definitionIds = [];
-        foreach ([...self::ATTRIBUTES, ...self::COMPONENT_ATTRIBUTES] as $key => $row) {
-            $id = DB::table('attribute_definitions')->where('key', $key)->value('id');
-            if ($id === null) {
-                $id = DB::table('attribute_definitions')->insertGetId([
-                    'key' => $key, 'label' => $row['label'], 'data_type' => $row['data_type'], 'default_unit' => $row['default_unit'],
-                    'is_filterable' => AttributeDefinition::filterableByDefault($key), 'is_variant' => $row['is_variant'] ?? false,
-                    'sort_order' => $row['sort_order'], 'created_at' => $now, 'updated_at' => $now,
-                    ...((isset($row['translations']) || isset(self::ATTRIBUTE_NAMES[$key])) && Schema::hasColumn('attribute_definitions', 'translations')
-                        ? ['translations' => json_encode($row['translations'] ?? self::ATTRIBUTE_NAMES[$key], JSON_UNESCAPED_UNICODE)] : []),
-                ]);
-            }
-            $definitionIds[$key] = (int) $id;
-        }
+        $definitionIds = $this->definitionIds([...self::ATTRIBUTES, ...self::COMPONENT_ATTRIBUTES]);
         $hasDefault = Schema::hasColumn('attribute_definition_category', 'is_default');
         $names = [];
-        foreach (self::COMPONENT_KINDS as $slug => $kind) {
-            $names[$slug] = $kind['names'];
-            if (DB::table('categories')->where('slug', $slug)->exists()) {
+        foreach (self::KINDS as $slug => $kind) {
+            if (! isset($parents[$kind['parent']]) || DB::table('categories')->where('slug', $slug)->exists()) {
                 continue;
             }
-            $row = ['name' => $kind['name'], 'icon' => 'component', 'sort_order' => $kind['sort_order'], 'parent_id' => $parentId,
-                'gallery_search_strategy' => Category::GALLERY_SEARCH_PLAYWRIGHT_FIRST, 'minimum_verified_images' => 1,
-                'minimum_image_width' => 500, 'product_type_affinity' => 'component', 'product_search_hint' => $kind['product_search_hint'],
-                'photo_identity' => ProductPhotoIdentity::LABEL, 'photo_identity_hint' => $kind['photo_identity_hint']];
+            $names[$slug] = $kind['names'];
+            $parent = self::CATEGORIES[$kind['parent']];
+            $shelf = $parents[$kind['parent']];
+            $row = ['name' => $kind['name'], 'icon' => $parent['icon'], 'sort_order' => $kind['sort_order'], 'parent_id' => $shelf->id,
+                'gallery_search_strategy' => $parent['gallery_search_strategy'], 'minimum_verified_images' => $parent['minimum_verified_images'],
+                'minimum_image_width' => $parent['minimum_image_width'],
+                // A kind is seeded as its shelf stands, without a type under a shelf that has none.
+                'product_type_affinity' => $shelf->product_type_affinity ?? null,
+                'product_search_hint' => $kind['product_search_hint'],
+                'photo_identity' => $parent['photo_identity'] ?? ProductPhotoIdentity::PAGE, 'photo_identity_hint' => $kind['photo_identity_hint']];
             $columns = array_filter($row, fn (string $column): bool => Schema::hasColumn('categories', $column), ARRAY_FILTER_USE_KEY);
             $categoryId = DB::table('categories')->insertGetId([...$columns, 'slug' => $slug, 'is_active' => true,
                 'created_at' => $now, 'updated_at' => $now]);
             if (! Schema::hasTable('attribute_definition_category')) {
                 continue;
             }
-            foreach (array_values($kind['attributes']) as $sort => $key) {
-                $required = in_array($key, $kind['required'], true);
+            // Two keys the shop joined into one characteristic are one field of the form.
+            foreach (collect($kind['attributes'])->groupBy(fn (string $key): int => $definitionIds[$key], preserveKeys: true) as $id => $keys) {
+                $required = $keys->intersect($kind['required'])->isNotEmpty();
                 DB::table('attribute_definition_category')->insert([
-                    'attribute_definition_id' => $definitionIds[$key], 'category_id' => $categoryId, 'sort_order' => $sort,
-                    'is_required' => $required, ...($hasDefault ? ['is_default' => $required] : []),
+                    'attribute_definition_id' => $id, 'category_id' => $categoryId, 'sort_order' => $keys->keys()->first(),
+                    'is_required' => $required, ...($hasDefault ? ['is_default' => $required || $keys->intersect($kind['desired'] ?? [])->isNotEmpty()] : []),
                 ]);
             }
         }
         $this->seedNames($names);
+    }
+
+    /**
+     * The definition each starter characteristic is in this shop: the one the dictionary knows by its key or as another
+     * name, else the one that has its whole English name. Nothing looser: a name that only sounds like the key («Case
+     * size» of a computer case) is another property. Only one the dictionary does not know is created.
+     *
+     * @param  array<string, array<string, mixed>>  $rows  key => the starter definition
+     * @return array<string, int> key => id
+     */
+    private function definitionIds(array $rows): array
+    {
+        $dictionary = new AttributeDictionary;
+        $now = now();
+        $translated = Schema::hasColumn('attribute_definitions', 'translations');
+        $ids = [];
+        foreach ($rows as $key => $row) {
+            $names = $row['translations'] ?? self::ATTRIBUTE_NAMES[$key];
+            $ids[$key] = (int) (($dictionary->known($key) ?? $dictionary->named($names['en']))?->id ?? DB::table('attribute_definitions')->insertGetId([
+                'key' => $key, 'label' => $row['label'], 'data_type' => $row['data_type'], 'default_unit' => $row['default_unit'],
+                'is_filterable' => AttributeDefinition::filterableByDefault($key), 'is_variant' => $row['is_variant'] ?? false,
+                'sort_order' => $row['sort_order'], 'created_at' => $now, 'updated_at' => $now,
+                ...($translated ? ['translations' => json_encode($names, JSON_UNESCAPED_UNICODE)] : []),
+            ]));
+        }
+
+        return $ids;
     }
 
     /** @param  array<string, array<string, string>>  $names  slug => locale => name */

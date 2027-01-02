@@ -304,10 +304,13 @@ class ProductDraftWorkflow
             throw_unless(
                 $category,
                 \RuntimeException::class,
-                $placement->candidates === []
-                    ? __('Категория не определена: в каталоге нет активной категории для типа товара «:type».', ['type' => $productType])
-                    : __('Категория не определена: для типа товара «:type» подходят несколько разделов (:candidates). Выберите категорию в черновике.',
+                match (count($placement->candidates)) {
+                    0 => __('Категория не определена: в каталоге нет активной категории для типа товара «:type».', ['type' => $productType]),
+                    1 => __('Категория не определена: общей категории для типа товара «:type» нет, есть только вид «:kind». Выберите категорию в черновике.',
+                        ['type' => $productType, 'kind' => $placement->candidates[0]]),
+                    default => __('Категория не определена: для типа товара «:type» подходят несколько разделов (:candidates). Выберите категорию в черновике.',
                         ['type' => $productType, 'candidates' => implode(', ', $placement->candidates)]),
+                },
             );
 
             $brand = $this->resolveBrand($draft->brand);

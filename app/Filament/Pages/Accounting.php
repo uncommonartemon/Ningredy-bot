@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Clusters\Stock;
+use App\Filament\Resources\Purchases\PurchaseResource;
 use App\Filament\Support\BooksPeriod;
 use App\Filament\Widgets\Accounting\BooksChart;
 use App\Filament\Widgets\Accounting\BooksStats;
@@ -10,14 +11,20 @@ use App\Filament\Widgets\Accounting\PaymentChart;
 use App\Filament\Widgets\Accounting\RecentSales;
 use App\Filament\Widgets\Accounting\SalesChart;
 use App\Filament\Widgets\Accounting\TopProductsChart;
+use App\Services\Catalog\YearThreshold;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard;
 use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 
 /**
@@ -54,6 +61,27 @@ class Accounting extends Dashboard
     public function getWidgets(): array
     {
         return [BooksStats::class, SalesChart::class, PaymentChart::class, TopProductsChart::class, BooksChart::class, RecentSales::class];
+    }
+
+    /** The owner's own number for a year (decision of 2026-12-30); the chat sets the same one (`YearThreshold`). */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('yearThreshold')->label(__('Порог оборота'))->icon(Heroicon::OutlinedFlag)->color('gray')
+                ->modalHeading(__('Порог оборота за календарный год'))
+                ->modalDescription(__('Ваше число: «Учёт» покажет, сколько до него осталось, и отметит оборот, когда будет набрано девять десятых. Пустое поле — без порога.'))
+                ->modalWidth(Width::Medium)
+                ->modalSubmitActionLabel(__('Сохранить'))
+                ->fillForm(fn (): array => ['threshold' => YearThreshold::value()])
+                ->schema([
+                    TextInput::make('threshold')->label(__('Сумма за год'))->suffix(PurchaseResource::mainCurrency())
+                        ->numeric()->minValue(0.01)->maxValue(YearThreshold::MAX),
+                ])
+                ->action(function (array $data): void {
+                    YearThreshold::save($data['threshold'] ?? null);
+                    Notification::make()->success()->title(YearThreshold::value() === null ? __('Порог убран') : __('Порог сохранён'))->send();
+                }),
+        ];
     }
 
     public function filtersForm(Schema $schema): Schema

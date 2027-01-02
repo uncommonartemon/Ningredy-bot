@@ -617,6 +617,7 @@ class CatalogCorrectionsTest extends TestCase
             ['id' => 'not-empty', 'slug' => 'projectors', 'do' => 'delete'],
             ['id' => 'kinds', 'slug' => 'monitors', 'do' => 'delete'],
             ['id' => 'starter', 'slug' => 'ram', 'new_slug' => 'memory'],
+            ['id' => 'starter-kind', 'slug' => 'smart-watches', 'do' => 'delete'],
             ['id' => 'empty', 'slug' => 'gaming-monitors', 'do' => 'delete'],
         ]];
 
@@ -637,6 +638,7 @@ class CatalogCorrectionsTest extends TestCase
         $this->assertSame('«projectors» не пуста: товаров 1, видов под ней 0', $skipped['not-empty']);
         $this->assertSame('«monitors» не пуста: товаров 0, видов под ней 1', $skipped['kinds']);
         $this->assertSame('«ram» — стартовая категория: обновление создало бы её снова под старым адресом', $skipped['starter']);
+        $this->assertSame('«smart-watches» — стартовая категория: обновление создало бы её снова', $skipped['starter-kind']);
     }
 
     public function test_a_product_moves_to_another_shelf_and_takes_its_kind_of_goods(): void

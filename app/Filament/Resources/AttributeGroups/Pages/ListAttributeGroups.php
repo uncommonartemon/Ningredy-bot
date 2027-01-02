@@ -4,8 +4,8 @@ namespace App\Filament\Resources\AttributeGroups\Pages;
 
 use App\Filament\Concerns\InteractsWithCatalogCleanup;
 use App\Filament\Resources\AttributeGroups\AttributeGroupResource;
+use App\Filament\Resources\NumberedList as ListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
 class ListAttributeGroups extends ListRecords
 {

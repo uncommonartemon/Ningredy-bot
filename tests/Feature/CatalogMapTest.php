@@ -10,6 +10,7 @@ use App\Ai\Agents\TelegramProductUploadAgent;
 use App\Ai\Tools\ResearchProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Models\AiRun;
+use App\Models\AttributeDefinition;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductDraft;
@@ -17,7 +18,9 @@ use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Ai\ProductSearchCostBudget;
 use App\Services\Catalog\CatalogMap;
+use App\Services\Catalog\CatalogPlacement;
 use App\Services\Catalog\CategoryPlacement;
+use App\Services\Catalog\CategoryStandard;
 use App\Services\DatabaseOperator\DatabaseOperatorService;
 use App\Services\Products\ProductDraftWorkflow;
 use App\Services\Products\ProductFormAssistant;
@@ -36,6 +39,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -64,9 +68,12 @@ class CatalogMapTest extends TestCase
               - ram: Оперативная память / Memory modules
               - cpu: Процессоры / Processors
               - gpu: Видеокарты / Graphics cards
+              - motherboards: Материнские платы / Motherboards
+              - psu: Блоки питания / Power supplies
             - other-tech: Other electronics [other]
+              - smart-watches: Умные часы и браслеты / Smart watches and bands
             MAP, app(CatalogMap::class)->forAgents());
-        $this->assertSame(['laptops', 'computers', 'components', 'ssd', 'hdd', 'ram', 'cpu', 'gpu', 'other-tech'], app(CatalogMap::class)->slugs());
+        $this->assertSame(['laptops', 'computers', 'components', 'ssd', 'hdd', 'ram', 'cpu', 'gpu', 'motherboards', 'psu', 'other-tech', 'smart-watches'], app(CatalogMap::class)->slugs());
     }
 
     public function test_a_switched_off_category_is_left_out_and_a_kind_under_it_hangs_under_the_nearest_active_node(): void
@@ -93,13 +100,14 @@ class CatalogMapTest extends TestCase
     public function test_the_map_for_the_chat_carries_ids_and_names_the_nodes_whose_products_wait_for_a_kind(): void
     {
         $components = Category::query()->where('slug', 'components')->value('id');
+        $other = Category::query()->where('slug', 'other-tech')->value('id');
         $ram = Category::query()->where('slug', 'ram')->value('id');
 
         $map = app(CatalogMap::class)->forAgents(withIds: true);
 
         $this->assertStringContainsString("- components (id {$components}): Components [component]", $map);
         $this->assertStringContainsString("  - ram (id {$ram}): Оперативная память / Memory modules", $map);
-        $this->assertStringEndsWith("A product placed directly in a node with kinds waits for its kind: components (id {$components}).", $map);
+        $this->assertStringEndsWith("A product placed directly in a node with kinds waits for its kind: components (id {$components}), other-tech (id {$other}).", $map);
     }
 
     public function test_the_forms_block_keeps_every_hint_form_and_note_the_operator_entered_by_slug(): void
@@ -194,6 +202,22 @@ class CatalogMapTest extends TestCase
         $this->assertSame('📂 Components › Оперативная память', app(DraftFormActions::class)->categoryLine($draft));
     }
 
+    public function test_a_board_a_power_supply_and_a_watch_named_by_the_search_land_in_their_kinds_and_not_on_the_general_shelf(): void
+    {
+        foreach (['motherboards' => 'component', 'psu' => 'component', 'smart-watches' => 'other'] as $kind => $type) {
+            $placement = app(CatalogPlacement::class)->place($type, $kind);
+            $this->assertSame([$kind, CategoryPlacement::CHOSEN, false], [$placement->slug(), $placement->reason, $placement->awaitsKind()]);
+        }
+
+        $draft = $this->researched(['category' => 'motherboards', 'title' => 'Maker B650 Example WIFI', 'description' => 'An ATX board for AM5 processors.']);
+
+        $this->assertSame(['motherboards', 'component', false], [$draft->category, $draft->product_type, $draft->category_placement['awaits_kind']]);
+        $this->assertSame('📂 Components › Материнские платы', app(DraftFormActions::class)->categoryLine($draft));
+        // What the card lacks is asked by the board's own form, not by the shelf's.
+        $this->assertSame(['mpn', 'socket', 'motherboard_chipset', 'form_factor', 'memory_type', 'memory_slots', 'storage_slots'],
+            array_column(app(CategoryStandard::class)->statuses($draft), 'key'));
+    }
+
     public function test_the_approval_puts_the_product_where_the_card_said(): void
     {
         Storage::fake('public');
@@ -205,6 +229,23 @@ class CatalogMapTest extends TestCase
         $product = app(ProductDraftWorkflow::class)->approve($draft);
 
         $this->assertSame(['components', 'component'], [$product->category->slug, $product->product_type]);
+    }
+
+    public function test_a_card_whose_type_has_only_a_kind_left_says_so_and_is_not_added_there(): void
+    {
+        Category::query()->where('slug', 'other-tech')->update(['is_active' => false]);
+        $draft = $this->draft('headphones', 'other');
+
+        $this->assertSame('📂 Категория не определена: общей категории для этого типа товара нет, есть только вид Умные часы и браслеты. Напишите, куда поставить.',
+            app(DraftFormActions::class)->categoryLine($draft));
+        app()->setLocale('ru');
+        try {
+            app(ProductDraftWorkflow::class)->approve($draft);
+            $this->fail('A product of no named kind was added to one.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Категория не определена: общей категории для типа товара «other» нет, есть только вид «smart-watches». Выберите категорию в черновике.', $exception->getMessage());
+        }
+        $this->assertSame(0, Product::query()->count());
     }
 
     public function test_the_admin_lists_products_waiting_for_a_kind_and_moves_them_in_one_action(): void
@@ -221,6 +262,31 @@ class CatalogMapTest extends TestCase
 
         $this->assertSame([$ram, 'component'], [$waiting->fresh()->category_id, $waiting->fresh()->product_type]);
         $list->assertCanNotSeeTableRecords([$waiting]);
+    }
+
+    /** A band typed as a part stands on the parts' shelf; its move takes the type along and leaves what the card says. */
+    public function test_a_move_to_a_kind_of_another_type_changes_the_type_and_keeps_the_values_from_the_admin_and_from_the_chat(): void
+    {
+        $this->admin();
+        $watches = Category::query()->where('slug', 'smart-watches')->value('id');
+        $size = AttributeDefinition::query()->where('key', 'case_size')->sole();
+        [$byHand, $byChat] = array_map(function (string $title) use ($size): Product {
+            $product = $this->product('components', $title);
+            $product->attributes()->create(['attribute_definition_id' => $size->id, 'value' => '44 mm']);
+
+            return $product;
+        }, ['Example Watch 44 mm', 'Example Band 44 mm']);
+
+        Livewire::test(ListProducts::class)->callTableBulkAction('moveToCategory', [$byHand], data: ['category_id' => $watches])->assertHasNoTableBulkActionErrors();
+        $operator = app(DatabaseOperatorService::class);
+        $operator->execute($operator->prepare([['action' => 'update', 'table' => 'products', 'selection' => ['ids' => [$byChat->id]],
+            'values' => ['category_id' => $watches]]]));
+
+        foreach ([$byHand, $byChat] as $product) {
+            $moved = $product->fresh();
+            $this->assertSame([$watches, 'other', $product->slug], [$moved->category_id, $moved->product_type, $moved->slug]);
+            $this->assertSame(['44 mm'], $moved->attributes()->pluck('value')->all());
+        }
     }
 
     public function test_the_chat_lists_products_waiting_for_a_kind_and_moves_one_with_its_data_tools(): void

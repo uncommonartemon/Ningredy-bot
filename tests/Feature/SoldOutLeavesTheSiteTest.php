@@ -15,6 +15,7 @@ use App\Filament\Pages\StorefrontShowcasePage;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Products\Pages\ViewProduct;
+use App\Filament\Resources\Purchases\Pages\ListPurchases;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\StockUnits\Pages\ListStockUnits;
 use App\Models\Cart;
@@ -23,18 +24,23 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Sale;
+use App\Models\StockUnit;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Catalog\Carts;
+use App\Services\Catalog\Sales;
 use App\Services\Catalog\StockUnits;
 use App\Services\Catalog\StorefrontShowcase;
+use App\Services\DatabaseOperator\DatabaseOperatorService;
 use App\Services\Telegram\CatalogTelegramNavigation;
 use App\Services\Telegram\ProductCardPresenter;
 use App\Services\Telegram\TelegramDatabaseOperator;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Livewire\Livewire;
@@ -542,14 +548,227 @@ class SoldOutLeavesTheSiteTest extends TestCase
         ];
     }
 
+    /**
+     * Decision of 2026-12-30: units that came to a product off sale are not on the site, and whoever brought them is told so,
+     * with the button that puts it back. The product stays off sale until a person says otherwise.
+     */
+    public function test_units_that_come_to_a_product_off_sale_are_told_to_be_off_the_site_with_the_way_back(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 0, product: ['is_active' => false]);
+        $product = $variant->product;
+        $asleep = 'Товар снят с продажи: на сайте его нет.';
+        $came = ['quantity' => 1, 'purchase_price' => 500];
+
+        // The window promises nothing of the site, and says it of the product chosen before anything is written.
+        $window = Livewire::test(ListStockUnits::class)->mountAction('recordPurchase');
+        $this->assertStringNotContainsString('на сайте вырастет', (string) $window->instance()->getMountedAction()->getModalDescription());
+        $window->assertMountedActionModalDontSee('Товар снят с продажи')->setActionData(['variant_id' => $variant->id, ...$came])
+            ->assertMountedActionModalSee('Товар снят с продажи: на сайте штуки не появятся, пока его не вернут в продажу.')
+            ->callMountedAction()->assertHasNoActionErrors();
+        [$said, $buttons] = $this->toldWithButtons();
+        $this->assertStringContainsString($asleep, $said);
+        $this->assertSame(['putBackOnSale', 'open'], array_column($buttons, 'name'));
+        $this->assertSame(['put-back-on-sale', ['product' => $product->id]], [$buttons[0]['event'], $buttons[0]['eventData']]);
+        $this->assertFalse($product->fresh()->isOnSale());
+
+        // The product's own page: the button of the configuration, and a quantity typed up in the form.
+        $page = Livewire::test(EditProduct::class, ['record' => $product->id]);
+        $key = array_key_first($page->get('data.variants'));
+        $page->callAction(TestAction::make('purchaseVariant')->schemaComponent('variants')->arguments(['item' => $key]), data: $came)->assertHasNoActionErrors();
+        $this->assertStringContainsString($asleep, $this->told());
+        Livewire::test(ListProducts::class)->mountTableAction('editCommercial', $product)
+            ->setTableActionData(['quantity' => 5])->callMountedTableAction()->assertHasNoTableActionErrors();
+        $this->assertSame($asleep, $this->told());
+
+        // The button of the notice reaches the page it stands on, and the open form may still be saved.
+        $page = Livewire::test(EditProduct::class, ['record' => $product->id])->dispatch('put-back-on-sale', product: $product->id);
+        $this->assertSame('', $this->told());
+        $this->assertOnTheSite($product);
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertTrue($product->fresh()->isOnSale());
+        $product->takeOffSale();
+        Livewire::test(ListStockUnits::class)->dispatch('put-back-on-sale', product: $product->id);
+        $this->assertTrue($product->fresh()->isOnSale());
+
+        // Nothing is said where nothing is unexpected: units came to a product on sale, or left one off sale.
+        app(NotificationMailbox::class)->flush();
+        app(NotificationMailbox::class)->pull();
+        Livewire::test(ListStockUnits::class)->callAction('recordPurchase', data: ['variant_id' => $variant->id, ...$came])->assertHasNoActionErrors();
+        $this->assertStringNotContainsString('снят с продажи', $this->told());
+        $product->fresh()->takeOffSale();
+        Livewire::test(ListStockUnits::class)->callAction(TestAction::make('writeOff')->table($variant->stockUnits()->inStock()->first()), data: ['reason' => 'Потеряна']);
+        $this->assertStringNotContainsString('снят с продажи', $this->told());
+    }
+
+    public function test_every_way_units_come_to_a_product_off_sale_offers_to_put_it_back(): void
+    {
+        $this->admin();
+        $variant = $this->variant(quantity: 1, product: ['is_active' => false]);
+        $product = $variant->product;
+        $promise = 'Товар снят с продажи: на сайте штуки не появятся, пока его не вернут в продажу.';
+        $toldTheWayBack = function (string $by) use ($product): void {
+            [$said, $buttons] = $this->toldWithButtons();
+            $this->assertStringContainsString('Товар снят с продажи: на сайте его нет.', $said, $by);
+            $this->assertSame([['put-back-on-sale', ['product' => $product->id]]],
+                array_map(fn (array $button): array => [$button['event'], $button['eventData']], array_values(array_filter($buttons, fn (array $button): bool => $button['name'] === 'putBackOnSale'))), $by);
+            $this->assertFalse($product->fresh()->isOnSale(), $by);
+        };
+
+        Livewire::test(ListProducts::class)->mountTableAction('editCommercial', $product)
+            ->setTableActionData(['quantity' => 2])->callMountedTableAction()->assertHasNoTableActionErrors();
+        $toldTheWayBack('a typed quantity');
+
+        $page = Livewire::test(EditProduct::class, ['record' => $product->id]);
+        $key = array_key_first($page->get('data.variants'));
+        $page->set("data.variants.$key.quantity", 3)->call('save')->assertHasNoFormErrors();
+        $this->assertSame(3, (int) $variant->fresh()->quantity);
+        $toldTheWayBack('the form of the product');
+
+        // From the configuration's row the product is known, and the window says it at once.
+        Livewire::test(EditProduct::class, ['record' => $product->id])
+            ->mountAction(TestAction::make('purchaseVariant')->schemaComponent('variants')->arguments(['item' => $key]))->assertMountedActionModalSee($promise);
+
+        // A unit put back, in the stock and in the history of purchases: neither window promises the site.
+        foreach ([ListStockUnits::class, ListPurchases::class] as $list) {
+            $unit = $variant->stockUnits()->inStock()->first();
+            app(StockUnits::class)->sell($unit, '900');
+            Livewire::test($list)->set('activeTab', 'all')->mountAction(TestAction::make('restore')->table($unit))
+                ->assertMountedActionModalSee($promise)->assertMountedActionModalDontSee('вырастет')->callMountedAction();
+            $this->assertSame(StockUnit::IN_STOCK, $unit->fresh()->status);
+            $toldTheWayBack(class_basename($list));
+        }
+
+        // A sale that did not happen.
+        app(StockUnits::class)->sell($variant->stockUnits()->inStock()->first(), '900');
+        Livewire::test(ListSales::class)->mountTableAction('cancelSale', Sale::query()->latest('id')->first())
+            ->assertMountedActionModalSee($promise)->assertMountedActionModalDontSee('вырастет')->callMountedTableAction();
+        $toldTheWayBack('a cancelled sale');
+
+        // On sale nothing of it is said, and the first unit back brings the product to the site.
+        $product->fresh()->putBackOnSale();
+        $variant->stockUnits()->inStock()->get()->each(fn (StockUnit $unit) => app(StockUnits::class)->sell($unit, '900'));
+        $this->assertOffTheSite($product);
+        Livewire::test(ListStockUnits::class)->set('activeTab', 'sold')->mountAction(TestAction::make('restore')->table($variant->stockUnits()->first()))
+            ->assertMountedActionModalSee('Штука снова будет в наличии.')->assertMountedActionModalDontSee('Товар снят с продажи')->callMountedAction();
+        $this->assertSame(self::BACK, $this->told());
+        $this->assertOnTheSite($product);
+    }
+
+    public function test_units_of_several_products_off_sale_are_told_by_name(): void
+    {
+        $this->admin();
+        $lines = [];
+        foreach (['Sleeps first' => false, 'Sleeps second' => false, 'Awake' => true] as $title => $active) {
+            $variant = $this->variant(quantity: 2, title: $title, product: ['is_active' => $active]);
+            $lines[] = ['variant_id' => $variant->id, 'quantity' => 1, 'price' => 900];
+        }
+        $sale = app(Sales::class)->record($lines);
+
+        Livewire::test(ListSales::class)->mountTableAction('cancelSale', $sale)
+            ->assertMountedActionModalSee('Сняты с продажи, на сайте их штуки не появятся: Sleeps first, Sleeps second.')->callMountedTableAction();
+        [$said, $buttons] = $this->toldWithButtons();
+        $this->assertStringContainsString('Сняты с продажи, на сайте их нет: Sleeps first, Sleeps second.', $said);
+        // One button cannot say which: they are put back in their list.
+        $this->assertSame([], $buttons);
+    }
+
+    public function test_the_button_of_the_notice_works_on_every_page_that_may_show_it(): void
+    {
+        $this->admin();
+        $product = $this->variant(quantity: 1)->product;
+        foreach ([ListProducts::class, ListStockUnits::class, ListPurchases::class, ListSales::class, EditProduct::class] as $page) {
+            $product->fresh()->takeOffSale();
+            Livewire::test($page, $page === EditProduct::class ? ['record' => $product->id] : [])->dispatch('put-back-on-sale', product: $product->id);
+            $this->assertTrue($product->fresh()->isOnSale(), $page);
+        }
+    }
+
+    public function test_the_button_of_an_old_notice_does_nothing_for_a_product_already_on_sale(): void
+    {
+        $this->admin();
+        $product = $this->variant(quantity: 1)->product;
+        $this->assertTrue($product->isOnSale());
+
+        Livewire::test(ListStockUnits::class)->dispatch('put-back-on-sale', product: $product->id)->assertNotNotified();
+    }
+
+    public function test_the_button_of_the_notice_puts_back_only_what_the_person_may_edit(): void
+    {
+        $this->admin();
+        $product = $this->variant(quantity: 1, product: ['is_active' => false])->product;
+        // The event of the button may be sent by any page that is open: the right is asked where the product is written.
+        Gate::policy(Product::class, (new class
+        {
+            public function update(): bool
+            {
+                return false;
+            }
+        })::class);
+
+        Livewire::test(ListStockUnits::class)->dispatch('put-back-on-sale', product: $product->id)->assertNotNotified();
+        $this->assertFalse($product->fresh()->isOnSale());
+    }
+
+    public function test_a_confirmed_batch_in_the_chat_says_that_units_came_to_a_product_off_sale(): void
+    {
+        $asleep = $this->variant(quantity: 1, product: ['is_active' => false]);
+        $slip = $this->variant(quantity: 2, title: 'Counted twice');
+        $unit = $asleep->stockUnits()->sole();
+        app(StockUnits::class)->sell($unit, '900');
+        $update = $this->update();
+        $prepared = $this->tool(new ManageDatabase($update), ['commands_json' => json_encode([
+            ['action' => 'delete', 'table' => 'stock_units', 'selection' => ['ids' => [$slip->stockUnits()->first()->id]]],
+            ['action' => 'update', 'table' => 'stock_units', 'selection' => ['ids' => [$unit->id]], 'values' => ['status' => 'in_stock']],
+        ])]);
+
+        $done = app(TelegramDatabaseOperator::class)->resolve((int) $prepared['operation_id'], 'confirm', $update);
+        $this->assertStringContainsString("Сняты с продажи, на сайте их нет: Samsung PM9A1 512 GB. Вернуть: «верни в продажу {$asleep->product_id}».", $done['message']);
+    }
+
+    public function test_the_chat_says_that_units_came_to_a_product_off_sale(): void
+    {
+        $asleep = $this->variant(quantity: 0, product: ['is_active' => false]);
+        $awake = $this->variant(quantity: 1, title: 'On sale');
+
+        $came = $this->tool(new ReceiveStock($this->update()), ['ref' => 'variant:'.$asleep->id, 'quantity' => 1, 'purchase_price' => 500]);
+        $this->assertSame([true, false, 'off_sale'], [$came['product']['still_off_sale'], $came['product']['on_sale'], $came['product']['not_shown_reason']]);
+        // A sale that did not happen, corrected in the books: the unit is back in stock, the product is still off sale.
+        $unit = $asleep->stockUnits()->sole();
+        app(StockUnits::class)->sell($unit, '900');
+        $operator = app(DatabaseOperatorService::class);
+        $written = $operator->execute($operator->prepare([['action' => 'update', 'table' => 'stock_units',
+            'selection' => ['filters' => [['column' => 'code', 'operator' => '=', 'value' => $unit->code]]], 'values' => ['status' => 'in_stock']]]));
+        $this->assertSame([$asleep->product_id], array_column($written['still_off_sale'], 'product_id'));
+        $came = $this->tool(new ReceiveStock($this->update()), ['ref' => 'variant:'.$awake->id, 'quantity' => 1, 'purchase_price' => 500]);
+        $this->assertArrayNotHasKey('still_off_sale', $came['product']);
+        $this->assertStringContainsString('still_off_sale=true', (string) (new ServerAssistantAgent($this->update()))->instructions());
+    }
+
+    public function test_the_tools_that_bring_units_tell_the_assistant_what_still_off_sale_means(): void
+    {
+        $this->assertStringContainsString('still_off_sale=true: these items came to a product off sale, so the site still does not show it - say so and offer to put it back on sale',
+            (string) (new ReceiveStock($this->update()))->description());
+        $this->assertStringContainsString('still_off_sale names products off sale that units came to: they are not on the site, say so and offer to put them back on sale',
+            (string) (new ManageDatabase($this->update()))->description());
+    }
+
+    /** @return array{0: string, 1: list<array<string, mixed>>} what the last notification said, and its buttons */
+    private function toldWithButtons(): array
+    {
+        // Filament 5.12 keeps them in its mailbox in the cache, no longer in the session.
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+        $sent = $mailbox->pull();
+        $this->assertNotEmpty($sent);
+
+        return [(string) (end($sent)['body'] ?? ''), array_values(end($sent)['actions'] ?? [])];
+    }
+
     /** What the last notification of the admin said under its title; empty when it said nothing there. */
     private function told(): string
     {
-        // A request of the page hands them over under the second name, as Filament's own reader takes them.
-        $sent = session()->pull('filament.claimed_notifications') ?? session()->pull('filament.notifications', []);
-        $this->assertNotEmpty($sent);
-
-        return (string) (end($sent)['body'] ?? '');
+        return $this->toldWithButtons()[0];
     }
 
     /** @return array<string, mixed> */

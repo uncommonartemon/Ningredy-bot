@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Support\SiteHttps;
 use Illuminate\Support\Str;
 
 return [
@@ -167,9 +168,12 @@ return [
     | to the server if the browser has a HTTPS connection. This will keep
     | the cookie from being sent to you when it can't be done securely.
     |
+    | Where nothing is set, it follows the application's own address: with an
+    | https APP_URL the cookie is always Secure, else it follows the request.
+    |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => env('SESSION_SECURE_COOKIE', SiteHttps::names(env('APP_URL')) ? true : null),
 
     /*
     |--------------------------------------------------------------------------

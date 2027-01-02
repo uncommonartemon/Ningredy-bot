@@ -10,8 +10,9 @@ use App\Filament\Resources\Products\Schemas\ProductForm;
 use App\Filament\Schemas\ProductAttentionActions;
 use App\Filament\Schemas\ProductSaleActions;
 use App\Filament\Schemas\SaleAction;
-use App\Filament\Support\NoticeLines;
+use App\Filament\Support\PutsBackOnSale;
 use App\Filament\Support\SiteNotice;
+use App\Models\Product;
 use App\Services\Catalog\SiteChange;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -29,6 +30,7 @@ class EditProduct extends EditRecord
         afterSave as private saveProductPhotosAfterSave;
     }
     use InteractsWithProductFormAssistant;
+    use PutsBackOnSale;
 
     protected static string $resource = ProductResource::class;
 
@@ -116,15 +118,20 @@ class EditProduct extends EditRecord
             Action::make('putBackOnSale')->label(__('Вернуть в продажу'))->icon(Heroicon::OutlinedEye)->color('gray')
                 ->visible(fn (): bool => ! $this->record->isOnSale())
                 ->action(function (Action $action): void {
-                    $this->record->putBackOnSale();
+                    $action->successNotification(ProductSaleActions::putBack($this->record));
                     $this->saleChanged();
-                    $action->successNotification(fn (Notification $notification): Notification => $notification
-                        ->body(NoticeLines::body([ProductSaleActions::waitsForUnits([$this->record->getKey()])])));
                     $action->success();
-                })
-                ->successNotificationTitle(__('Товар снова в продаже')),
+                }),
             ProductSaleActions::delete(DeleteAction::make()),
         ];
+    }
+
+    /** Units came to a sleeping product, and the notice's button woke it: the open form is told, as by the page's own button. */
+    protected function productPutBack(Product $product): void
+    {
+        if ($product->is($this->record)) {
+            $this->saleChanged();
+        }
     }
 
     /** The button wrote past the open form: the form shows the new state and saving stays allowed. */

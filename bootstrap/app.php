@@ -3,6 +3,7 @@
 use App\Http\Controllers\Buyout\BuyoutController;
 use App\Http\Controllers\StorefrontNotFound;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\HttpsOnly;
 use App\Http\Middleware\KeepBuyoutApart;
 use App\Services\Buyout\BuyoutLink;
 use App\Services\Buyout\BuyoutPage;
@@ -31,8 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Only this machine is believed. With '*' everybody was a proxy, and the visitor's address was whatever the visitor
         // wrote first into X-Forwarded-For - no limit by address held anybody. Now it is the last entry, the tunnel's own.
         $middleware->trustProxies(at: ['127.0.0.0/8', '::1']);
-        // The two sites are told apart first, right after the host is known: what follows is already one of them.
-        $middleware->prepend([TrustProxies::class, KeepBuyoutApart::class]);
+        // Plain http is led to https before anything runs, on both sites, and what both answer passes through there last.
+        // Then the two sites are told apart: what follows is already one of them.
+        $middleware->prepend([TrustProxies::class, HttpsOnly::class, KeepBuyoutApart::class]);
         // The storefront's language, written by the page itself (resources/js/i18n.js): plain text the server reads to order by name.
         $middleware->encryptCookies(except: ['catalog_locale']);
         $middleware->web(append: [

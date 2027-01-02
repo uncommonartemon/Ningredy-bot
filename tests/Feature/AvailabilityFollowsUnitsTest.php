@@ -54,7 +54,7 @@ class AvailabilityFollowsUnitsTest extends TestCase
 
         // «Предзаказ» and «уточнить» were chosen to be said with no item here: the last one going changes neither.
         $preorder = $this->variant(quantity: 1, status: ProductVariant::PREORDER);
-        $stock->writeOff($preorder->stockUnits()->sole());
+        $stock->writeOff($preorder->stockUnits()->sole(), ['reason' => 'Потеряна']);
         $unknown = $this->variant(quantity: 1, status: ProductVariant::UNKNOWN);
         $stock->sell($unknown->stockUnits()->sole());
         $this->assertSame([ProductVariant::PREORDER, ProductVariant::UNKNOWN], [$preorder->fresh()->stock_status, $unknown->fresh()->stock_status]);

@@ -63,7 +63,7 @@ class ProductPhotoIdentityTest extends TestCase
         $this->assertSame('Без фото коробки', $left['laptops']);
         // A new install starts without it.
         $this->assertNull(StarterCatalogSeeder::CATEGORIES['components']['product_search_hint']);
-        foreach (StarterCatalogSeeder::COMPONENT_KINDS as $kind) {
+        foreach (StarterCatalogSeeder::KINDS as $kind) {
             $this->assertStringNotContainsString('коробк', $kind['product_search_hint']);
         }
     }

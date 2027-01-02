@@ -36,6 +36,15 @@ final class ProductSaleActions
             ->successNotificationTitle(__('Товар снят с продажи: на сайте его нет, карточка сохранена'));
     }
 
+    /** The product put back on sale, and the report of it: the page's button and the notice of units that came say the same. */
+    public static function putBack(Product $product): Notification
+    {
+        $product->putBackOnSale();
+
+        return Notification::make()->success()->title(__('Товар снова в продаже'))
+            ->body(NoticeLines::body([self::waitsForUnits([$product->getKey()])]));
+    }
+
     /**
      * Back on sale is not yet on the site while there are no units (decision of 2026-12-23): the report says so, or
      * null when none of the products waits for units alone.

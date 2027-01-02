@@ -151,15 +151,22 @@ class CatalogMap
     }
 
     /**
-     * The places for a product type when nothing settles a deeper one: the highest nodes of that
-     * type (a node of the type whose parent is of another type or has none).
+     * The places for a product type when nothing names one: the highest nodes of that type, and only
+     * shelves (decision of 2026-12-31). A category under one of its own type is a kind, a division of that
+     * shelf, and is entered only by being named; under a group of another type or of none it is a shelf of
+     * its own. A kind that stands highest says its shelf is switched off, and then the type has no home:
+     * neither the kind nor a shelf beside it is the place for whatever else is of the type.
      *
      * @return list<array{id: int, slug: string, name: string, phrase: ?string, type: ?string, parent: ?int, depth: int, kinds: list<int>}>
      */
     public function homesOf(string $productType): array
     {
-        return array_values(array_filter($this->nodes(), fn (array $node): bool => $node['type'] === $productType
+        // The map hangs a kind of a switched-off shelf at the top; the category itself still names its shelf.
+        $kinds = Category::query()->whereIn('parent_id', Category::query()->where('product_type_affinity', $productType)->select('id'))->pluck('id')->flip();
+        $highest = array_values(array_filter($this->nodes(), fn (array $node): bool => $node['type'] === $productType
             && ($node['parent'] === null || $this->nodes()[$node['parent']]['type'] !== $productType)));
+
+        return array_filter($highest, fn (array $node): bool => $kinds->has($node['id'])) === [] ? $highest : [];
     }
 
     /**
