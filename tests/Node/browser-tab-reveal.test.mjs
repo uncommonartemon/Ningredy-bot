@@ -1,6 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import {
     capturePageTextInPage,
     captureObservedControlsInPage,
@@ -51,13 +50,7 @@ import {
  * is open.
  */
 
-test('a shared class across three tabs does not collapse them into one indistinguishable selector', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('a shared class across three tabs does not collapse them into one indistinguishable selector', async (t, browser) => {
     try {
         const page = await browser.newPage();
         // The exact shape that broke it: three sibling buttons, identical
@@ -88,13 +81,7 @@ test('a shared class across three tabs does not collapse them into one indisting
     }
 });
 
-test('a tab that names photos is observed first, however far down the page it sits', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('a tab that names photos is observed first, however far down the page it sits', async (t, browser) => {
     try {
         const page = await browser.newPage();
         // Live #192 (ASUS): the "Photos" tab that reveals the gallery came after
@@ -118,13 +105,7 @@ test('a tab that names photos is observed first, however far down the page it si
     }
 });
 
-test('clicking one of several same-class tabs opens that exact tab, not always the first', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('clicking one of several same-class tabs opens that exact tab, not always the first', async (t, browser) => {
     try {
         const page = await browser.newPage();
         await page.setContent(`
@@ -159,13 +140,7 @@ const clickAndReadRevealed = async (page, selector) => {
     return locator.evaluate(revealedContainerTextInPage, before);
 };
 
-test('the revealed area survives even behind a description long enough to fill the truncation on its own', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('the revealed area survives even behind a description long enough to fill the truncation on its own', async (t, browser) => {
     try {
         const page = await browser.newPage();
         // Longer than the 12,000-character cap the caller applies to its
@@ -191,19 +166,13 @@ test('the revealed area survives even behind a description long enough to fill t
     }
 });
 
-test('the disambiguated `>> nth=N` selector from same-class tabs still resolves via Locator.evaluate, not document.querySelector', async (t) => {
+browserTest('the disambiguated `>> nth=N` selector from same-class tabs still resolves via Locator.evaluate, not document.querySelector', async (t, browser) => {
     // The regression this round found: captureObservedControlsInPage()'s
     // own disambiguation for same-class controls produces a selector using
     // Playwright's `>> nth=N` chaining syntax, which document.querySelector
     // inside the page does not understand and throws on - exactly the
     // combination (same-class tabs + reading the revealed area afterwards)
     // silently returning nothing.
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
     try {
         const page = await browser.newPage();
         await page.setContent(`
@@ -240,18 +209,12 @@ test('the disambiguated `>> nth=N` selector from same-class tabs still resolves 
     }
 });
 
-test('a shared wrapping section holding every tab panel is not mistaken for the one revealed panel', async (t) => {
+browserTest('a shared wrapping section holding every tab panel is not mistaken for the one revealed panel', async (t, browser) => {
     // The other regression this round found: closest('section') matched a
     // tabs-group wrapper containing the long description AND every panel,
     // not just the one just opened - reintroducing the exact "long
     // unrelated content wins" failure under a different, very common markup
     // shape (a plain <section> used as a generic tabs container).
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
     try {
         const page = await browser.newPage();
         const longDescription = 'Lorem ipsum dolor sit amet. '.repeat(700);
@@ -280,18 +243,12 @@ test('a shared wrapping section holding every tab panel is not mistaken for the 
     }
 });
 
-test('a sibling tab button is never mistaken for the revealed panel - three tabs, specs in the middle, long description, shared section', async (t) => {
+browserTest('a sibling tab button is never mistaken for the revealed panel - three tabs, specs in the middle, long description, shared section', async (t, browser) => {
     // The exact reproduction GPT gave: "Описание" -> "Характеристики" ->
     // "Отзывы" in a row inside a shared section, opening the middle one.
     // Its own next sibling in document order is not its panel - it is the
     // NEXT TAB'S OWN BUTTON ("Отзывы"), visible and non-empty exactly like
     // a real panel, and previously accepted as one.
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
     try {
         const page = await browser.newPage();
         const longDescription = 'Lorem ipsum dolor sit amet. '.repeat(700);
@@ -322,17 +279,11 @@ test('a sibling tab button is never mistaken for the revealed panel - three tabs
     }
 });
 
-test('with no before-snapshot, a merely-visible sibling is not trusted as the revealed panel', async (t) => {
+browserTest('with no before-snapshot, a merely-visible sibling is not trusted as the revealed panel', async (t, browser) => {
     // The fail-safe half of the fix: an older or mistaken caller that omits
     // beforeVisibility must not fall back to the disproven "visible and
     // non-empty" guess - it must find nothing from the structural
     // candidates, rather than confidently returning the wrong thing.
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
     try {
         const page = await browser.newPage();
         await page.setContent(`
@@ -357,9 +308,7 @@ test('with no before-snapshot, a merely-visible sibling is not trusted as the re
     }
 });
 
-test('rendered evidence keeps structured offer values with their owning product, not only visible text', async (t) => {
-    const browser = await launch();
-    if (!browser) { t.skip('No Chromium available.'); return; }
+browserTest('rendered evidence keeps structured offer values with their owning product, not only visible text', async (t, browser) => {
     try {
         const page = await browser.newPage();
         await page.setContent(`<title>Audit product</title>
@@ -380,13 +329,7 @@ test('rendered evidence keeps structured offer values with their owning product,
     } finally { await browser.close(); }
 });
 
-test('with nothing clicked, capturePageTextInPage behaves like a plain whole-page read', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('with nothing clicked, capturePageTextInPage behaves like a plain whole-page read', async (t, browser) => {
     try {
         const page = await browser.newPage();
         await page.setContent('<title>Test Laptop 15</title><h1>Test Laptop 15</h1><p>General description.</p>');
@@ -401,9 +344,7 @@ test('with nothing clicked, capturePageTextInPage behaves like a plain whole-pag
 });
 
 for (const scenario of ['visible-text-update', 'insert-panel', 'remove-sibling']) {
-    test(`revealed text survives ${scenario} without relying on sibling positions`, async (t) => {
-        const browser = await launch();
-        if (!browser) { t.skip('No Chromium available.'); return; }
+    browserTest(`revealed text survives ${scenario} without relying on sibling positions`, async (t, browser) => {
         try {
             const page = await browser.newPage();
             const longText = 'Unrelated description. '.repeat(900);
@@ -428,15 +369,3 @@ for (const scenario of ['visible-text-update', 'insert-panel', 'remove-sibling']
         } finally { await browser.close(); }
     });
 }
-
-const launch = async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            return await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-        } catch {
-            // Try the next locally available Chromium.
-        }
-    }
-
-    return null;
-};

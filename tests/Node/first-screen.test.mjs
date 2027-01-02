@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { after, before, test } from 'node:test';
+import { before } from 'node:test';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
-import { chromium } from 'playwright-core';
+import { browserTest, withoutBrowser } from './browser.mjs';
 import { build } from 'vite';
 
 // The first screen of the start page as a visitor meets it (decision of 2026-12-27): the light is a frame that answers at
@@ -19,19 +19,10 @@ const entry = `
     createInertiaApp({ page: window.__page, progress: false, resolve: () => ({ render() { return h('main', { class: 'catalog-page home-page' }, h(FirstScreen, this.$attrs)); } }),
         setup: ({ el, App, props, plugin }) => createApp({ render: () => h(App, props) }).use(plugin).mount(el) });`;
 
-let browser = null;
 let script = '';
 let styles = '';
 before(async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-            break;
-        } catch {
-            // Try the next locally available Chromium channel.
-        }
-    }
-    if (!browser) return;
+    if (withoutBrowser) return;
     const [result] = [await build({
         root,
         configFile: false,
@@ -44,7 +35,6 @@ before(async () => {
     script = result.output.find((file) => file.type === 'chunk').code;
     styles = result.output.find((file) => file.fileName.endsWith('.css')).source;
 });
-after(() => browser?.close());
 
 const NAMES = ['Laptops', 'Drives', 'Memory', 'Processors', 'Graphics cards', 'Monitors', 'Mobile phones'];
 const lowest = { price: 100, currency: 'CZK' };
@@ -64,11 +54,7 @@ const props = {
     stats: { products: 142, in_stock: 139, lowest },
 };
 
-const show = (name, [width, height], assertions, { given = props, ...options } = {}) => test(name, async (t) => {
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
+const show = (name, [width, height], assertions, { given = props, ...options } = {}) => browserTest(name, async (t, browser) => {
     const context = await browser.newContext({ viewport: { width, height }, ...options });
     try {
         const page = await context.newPage();

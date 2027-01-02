@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import {
     resolveRecipeActionTargetIndex,
     recipeActionRequestedIndex,
@@ -120,13 +120,7 @@ test('recipeActionRequestedIndex never adds repetition for a plain click', () =>
     assert.equal(recipeActionRequestedIndex(action, 4, 10), 3);
 });
 
-test('index 46 passes through the real chain and clicks exactly element 46, not a substitute', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('index 46 passes through the real chain and clicks exactly element 46, not a substitute', async (t, browser) => {
     try {
         const page = await browser.newPage();
         // 50 identical, indistinguishable links - the exact shape that
@@ -157,13 +151,7 @@ test('index 46 passes through the real chain and clicks exactly element 46, not 
     }
 });
 
-test('a requested index with no matching element never falls back to clicking the last available one', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('a requested index with no matching element never falls back to clicking the last available one', async (t, browser) => {
     try {
         const page = await browser.newPage();
         const links = Array.from({ length: 5 }, (_, i) => `<a href="#" data-slot="${i}">Link</a>`).join('');
@@ -219,13 +207,7 @@ test('a requested index with no matching element never falls back to clicking th
  * this test only checks that all 5 presses land, not that a real slider's
  * natural end is detected correctly.
  */
-test('a repeated single control keeps landing its click on every repetition, not only the first', async (t) => {
-    const browser = await launch();
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
-
+browserTest('a repeated single control keeps landing its click on every repetition, not only the first', async (t, browser) => {
     try {
         const page = await browser.newPage();
         // One control throughout - the selector always matches exactly
@@ -272,15 +254,3 @@ test('a repeated single control keeps landing its click on every repetition, not
         await browser.close();
     }
 });
-
-const launch = async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            return await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-        } catch {
-            // Try the next locally available Chromium.
-        }
-    }
-
-    return null;
-};

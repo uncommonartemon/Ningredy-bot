@@ -1,6 +1,7 @@
-# Every pull request and every push to main runs the PHP suite on GitHub's
-# servers, so a change that slipped past a local run cannot reach main quietly.
-# The node suite stays local: its end-to-end tests drive a real Chromium.
+# Every pull request and every push to main runs the PHP suite and the node
+# tests on GitHub's servers, so a change that slipped past a local run cannot
+# reach main quietly. The node tests that drive a real Chromium stay local: they
+# skip themselves here, and the run says how many they were.
 name: tests
 
 on:
@@ -73,3 +74,43 @@ jobs:
 
       - name: Tests
         run: php artisan test
+
+  node:
+    # The updaters of both systems, the program window's update check and the
+    # storefront's logic. Each updater is tested on its own system only: on the
+    # other one its tests skip themselves.
+    name: node (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Windows updater's tests copy a real SQLite database with the
+      # project's own PHP script, which needs the framework from vendor.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: sqlite3, pdo_sqlite, zip, intl, fileinfo
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist --no-dev --no-scripts
+
+      - name: Install node dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Tests
+        env:
+          NINGREDY_TESTS_WITHOUT_BROWSER: '1'
+        run: npm run test:without-browser
