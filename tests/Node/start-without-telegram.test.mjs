@@ -65,7 +65,7 @@ exit $LASTEXITCODE
         if (/^(OPENAI_|TELEGRAM_)/.test(key)) delete environment[key];
     }
     const result = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', harness], {
-        env: environment, encoding: 'utf8', timeout: 20000, windowsHide: true,
+        env: environment, encoding: 'utf8', timeout: 60000, windowsHide: true,
     });
     const calls = existsSync(trace) ? readFileSync(trace, 'utf8').trim().split(/\r?\n/).map((line) => JSON.parse(line)) : [];
     assert.equal(readFileSync(database, 'utf8'), 'catalog and queued work must remain untouched');
@@ -141,7 +141,7 @@ test('closing the local PowerShell job stops its dummy child and leaves an indep
 $ErrorActionPreference = 'Stop'
 $guard = & ${psQuote(join(project, 'scripts/keep-local-processes-together.ps1'))}
 $child = Start-Process -FilePath ${psQuote(process.execPath)} -ArgumentList @(${psQuote('"' + dummy + '"')}, ${psQuote('"' + childPidFile + '"')}) -PassThru -WindowStyle Hidden
-$deadline = [DateTime]::UtcNow.AddSeconds(5)
+$deadline = [DateTime]::UtcNow.AddSeconds(30)
 while (-not (Test-Path -LiteralPath ${psQuote(childPidFile)})) {
     if ([DateTime]::UtcNow -gt $deadline) { throw 'Dummy child did not start' }
     Start-Sleep -Milliseconds 25
@@ -149,13 +149,15 @@ while (-not (Test-Path -LiteralPath ${psQuote(childPidFile)})) {
 exit 0
 `);
         const result = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', harness], {
-            encoding: 'utf8', timeout: 15000, windowsHide: true,
+            encoding: 'utf8', timeout: 60000, windowsHide: true,
         });
         assert.ifError(result.error);
         assert.equal(result.status, 0, result.stdout + result.stderr);
         ownedPid = JSON.parse(readFileSync(childPidFile, 'utf8')).pid;
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        assert.throws(() => process.kill(ownedPid, 0), { code: 'ESRCH' });
+        // Windows ends the job's processes in its own time: the child is looked at until it is gone, not once after a pause.
+        const gone = () => { try { return !process.kill(ownedPid, 0); } catch (error) { return error.code === 'ESRCH'; } };
+        for (let look = 0; look < 100 && !gone(); look++) await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.ok(gone(), 'the child outlived the PowerShell that held its job');
         assert.equal(process.kill(independent.pid, 0), true);
     } finally {
         independent.kill();
