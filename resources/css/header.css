@@ -18,7 +18,13 @@
 /* The header's height is the page's: what stands below the header on the screen (the catalog's filter rail) keeps clear of it.
    So is the rail's width: the wordmark stands over the catalog's filters, and the menu with the search begins exactly where
    the products begin (decision of 2026-12-23). */
-.catalog-page { --header: 78px; --rail: 240px; --rail-gap: 24px; }
+:root { --header: 78px; }
+/* And of the window: what the keyboard reaches on the way up stops under the header, wherever the header is at the moment - it
+   comes in again on any way up (decision of 2026-12-30). Only while the keyboard is on the page: the browser keeps a list that
+   changes in its place by the same padding, and under a finger that place is the window's top. The header's own controls stand
+   in that very stretch, and the filters keep clear of it by themselves: the page does not run up to bring them out of it. */
+html:has(:focus-visible):not(:has(:is(.store-header, .filters-panel) :focus)) { scroll-padding-top: var(--header); }
+.catalog-page { --rail: 240px; --rail-gap: 24px; }
 .catalog-page > .store-header {
     position: sticky; z-index: 60; top: 0; height: var(--header); pointer-events: none; view-transition-name: store-header;
 }
@@ -140,7 +146,7 @@
 }
 /* A phone: the wordmark, the language and the cart above, the menu and the search under them, as wide as the page. */
 @media (max-width: 600px) {
-    .catalog-page { --header: 118px; }
+    :root { --header: 118px; }
     .store-header__bar { grid-template: 'brand side' 56px 'ways ways' 50px / minmax(0, 1fr) auto; align-content: center; column-gap: 12px; }
     .store-header__brand { grid-area: brand; }
     .store-header__side { grid-area: side; gap: 10px; }

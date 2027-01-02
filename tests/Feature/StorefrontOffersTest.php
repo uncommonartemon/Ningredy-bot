@@ -95,8 +95,8 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame("/storage/products/{$product->id}/worn.webp", $this->card('/catalog', $product)['image']);
         $this->assertSame("/storage/products/{$product->id}/main.webp", $this->card('/catalog?condition[]=open_box', $product)['image']);
         // The main one hidden, the page opens with the cheapest; its head shows that offer's photo and price.
-        $this->assertSame([url("/storage/products/{$product->id}/worn.webp"), 69000.0], $this->preview($product));
-        $this->assertSame([url("/storage/products/{$product->id}/main.webp"), 72000.0], $this->preview($product, $openBox->id));
+        $this->assertSame([url("/storage/products/{$product->id}/worn.webp"), 69000], $this->preview($product));
+        $this->assertSame([url("/storage/products/{$product->id}/main.webp"), 72000], $this->preview($product, $openBox->id));
 
         // Without the main configuration's photos, the oldest configuration with photos stands for the model.
         $product->media()->where('product_variant_id', $main->id)->delete();
@@ -148,8 +148,8 @@ class StorefrontOffersTest extends TestCase
         $this->assertSame("/storage/products/{$product->id}/scratch.webp", $this->card('/catalog', $product)['image']);
         $this->assertSame("/storage/products/{$product->id}/main.webp", $this->card('/catalog?condition[]=new', $product)['image']);
         // The head speaks of the offer the page opens with: the main one, though another costs less, or the requested one.
-        $this->assertSame([url("/storage/products/{$product->id}/main.webp"), 890.0], $this->preview($product));
-        $this->assertSame([url("/storage/products/{$product->id}/scratch.webp"), 690.0], $this->preview($product, $used->id));
+        $this->assertSame([url("/storage/products/{$product->id}/main.webp"), 890], $this->preview($product));
+        $this->assertSame([url("/storage/products/{$product->id}/scratch.webp"), 690], $this->preview($product, $used->id));
     }
 
     public function test_a_card_shows_the_cheapest_matching_offer_and_says_from_when_those_cost_differently(): void
@@ -265,7 +265,7 @@ class StorefrontOffersTest extends TestCase
         // The start page's figures are the catalog's: the hidden offer is neither the lowest price nor a way in.
         $this->assertSame(990.0, (float) $home['stats']['lowest']['price']);
         $this->assertSame(990.0, (float) collect($home['board']['kinds'])->firstWhere('slug', 'components')['lowest']['price']);
-        foreach ($home['ways'] as $way) {
+        foreach ($home['conditions'] as $way) {
             $this->assertStringNotContainsString('refurbished', urldecode($way['href']));
             $this->assertSame($way['count'], $this->props($way['href'])['products']['total']);
         }
@@ -330,7 +330,7 @@ class StorefrontOffersTest extends TestCase
             ]],
         ], $this->page($product));
         $head = $this->get("/products/{$product->slug}")->assertOk()->viewData('head');
-        $this->assertSame([url($url), 18990.0, 'CZK', '18 990 Kč · Intel Core i5-1335U · 16 GB. Pracovní notebook.'],
+        $this->assertSame([url($url), 18990, 'CZK', '18 990 Kč · Intel Core i5-1335U · 16 GB. Pracovní notebook.'],
             [$head['image'], $head['price'], $head['currency'], $head['description']]);
     }
 

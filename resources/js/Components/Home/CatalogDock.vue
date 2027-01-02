@@ -10,16 +10,22 @@ const dock = ref(null);
 const heroGone = ref(false);
 const endReached = ref(false);
 const shown = computed(() => heroGone.value && !endReached.value);
-let watcher;
+let watchers = [];
+const unwatch = () => watchers.splice(0).forEach((watcher) => watcher.disconnect());
 
 /** @param {Element|null} hero the first screen @param {Element|null} last the page's last link */
 const between = (hero, last) => {
-    watcher?.disconnect();
-    watcher = new IntersectionObserver((entries) => entries.forEach((entry) => {
-        if (entry.target === hero) heroGone.value = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-        else endReached.value = entry.isIntersecting || entry.boundingClientRect.top < 0;
-    }));
-    [hero, last].filter(Boolean).forEach((element) => watcher.observe(element));
+    unwatch();
+    // An observer tells of a crossing only. Tab or a link takes the page past the first screen in one jump that never shows it,
+    // so each edge is watched with the whole page on its far side: under the window's top, and over its foot.
+    const watch = (element, rootMargin, tell) => {
+        if (!element) return;
+        const watcher = new IntersectionObserver((entries) => tell(entries.at(-1).isIntersecting), { rootMargin });
+        watcher.observe(element);
+        watchers.push(watcher);
+    };
+    watch(hero, '0px 0px 1000000px', (ahead) => { heroGone.value = !ahead; });
+    watch(last, '1000000px 0px 0px', (reached) => { endReached.value = reached; });
 };
 // A focused element is never left under the fixed button: the page moves it clear.
 const keepClear = (event) => {
@@ -34,7 +40,7 @@ const keepClear = (event) => {
 onMounted(() => document.addEventListener('focusin', keepClear));
 onBeforeUnmount(() => {
     document.removeEventListener('focusin', keepClear);
-    watcher?.disconnect();
+    unwatch();
 });
 defineExpose({ between });
 </script>

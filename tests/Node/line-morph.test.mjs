@@ -6,14 +6,16 @@ import { planOf, sceneAt, showActs, stateAt } from '../../resources/js/lineShow.
 import { PARTS } from '../../resources/js/modelLines.js';
 
 const room = { left: 76, top: 90, width: 1288, height: 760 };
-const page = (wide) => ({
-    wide, header: 78, width: wide ? 1440 : 360, height: 900, max: 7500, manifesto: { top: 900, bottom: 1954 }, stage: { top: 1954, bottom: 2854 },
-    ways: ['restored', 'new', 'parts'].map((key, index) => ({ key, top: 2854 + index * 900, bottom: 3754 + index * 900 })), brands: { top: 5608, bottom: 6323 },
-    foot: { top: 6323, bottom: 7403 }, outro: { top: 7403, bottom: 8231 }, rooms: { rest: room, beside: room, stage: room, over: room, corner: room },
+const page = (wide, kind = 'ram') => ({
+    wide, header: 78, width: wide ? 1440 : 360, height: 900, max: 7500, stage: { top: 1954, bottom: 2854 },
+    ways: [kind, 'new', 'used'].map((key, index) => ({ key, top: 2854 + index * 900, last: 2854 + index * 900, bottom: 3754 + index * 900, words: 3340 + index * 900, read: 3560 + index * 900 })), brands: { top: 5608, bottom: 6323 },
+    foot: { top: 6323, bottom: 7403 }, outro: { top: 7403, bottom: 8231 }, rooms: { rest: room, stage: room, over: room, aside: room },
 });
 const acts = { wide: showActs(page(true)), narrow: showActs(page(false)) };
-// Every way of one figure into the next that the show has, on a wide window and on a phone.
-const morphs = ['wide', 'narrow'].flatMap((size) => acts[size].slice(1).map((to, index) => ({ size, plain: size === 'narrow', from: acts[size][index], to, name: `${size}: ${acts[size][index].figure} into ${to.figure}` })));
+const waysOf = (size, shown) => shown.slice(1).map((to, index) => ({ size, plain: size === 'narrow', from: shown[index], to, name: `${size}: ${shown[index].figure} into ${to.figure}` }));
+// Every way of one figure into the next that the show has, on a wide window and on a phone; beside the comparison stand the
+// goods of any kind that is drawn.
+const morphs = ['wide', 'narrow'].flatMap((size) => [...waysOf(size, acts[size]), ...['ssd', 'cpu', 'gpu', 'laptop'].flatMap((kind) => waysOf(size, showActs(page(size === 'wide', kind))).slice(0, 2))]);
 const drafts = ({ plain, from, to }, scroll) => [from, to].map((act) => {
     const item = figureOf(act.figure, plain);
     return draft(item, stateAt(act, scroll, {}), sheetFor(item.count));
@@ -80,6 +82,16 @@ for (const morph of morphs) {
     });
 }
 
+test('a page without some of its parts passes between other figures, within the same budget', () => {
+    // What the catalog does not hold is not on the page: any part may be followed by any later one, or by the laptop.
+    for (const compared of ['modules', 'drives', 'chips', 'card', 'notebook']) {
+        const order = ['machine', compared, 'carton', 'tagged', 'field', 'machine'];
+        order.forEach((from, index) => order.slice(index + 1).filter((to) => to !== from).forEach((to) => {
+            for (const plain of [false, true]) assert.ok(planOf(from, to, plain).count <= (plain ? 1600 : 2500), `${from} into ${to}: ${planOf(from, to, plain).count} lines`);
+        }));
+    }
+});
+
 test('the same two figures are always matched the same way, near to near', () => {
     const grid = (left) => ({ ends: Float32Array.from({ length: 400 }, (_, index) => (index % 2 ? Math.floor(index / 40) * 10 + (index % 4 === 3 ? 4 : 0) : left + (Math.floor(index / 4) % 10) * 10)), names: Array(100).fill(`grid ${left}`) });
     const [a, b] = [grid(0), grid(500)];
@@ -107,6 +119,7 @@ test('the pen draws every line of the laptop once and is done when the drawing i
 });
 
 test('each figure stands within the budget, and a part in flight has at most a hundred and fifty lines', () => {
+    for (const name of ['modules', 'drives', 'chips', 'notebook']) assert.ok(figureOf(name).count <= 2500 && figureOf(name, true).count <= 1600, name);
     for (const name of ['machine', 'tagged', 'carton', 'card', 'field']) {
         assert.ok(figureOf(name).count <= 2500 && figureOf(name, true).count <= 1600, name);
         assert.ok(figureOf(name, true).count < figureOf(name).count, `${name}: a phone draws fewer`);

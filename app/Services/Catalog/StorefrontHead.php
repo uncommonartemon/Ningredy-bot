@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Inertia\Support\Header;
-use NumberFormatter;
 
 /**
  * What a storefront page tells a reader that does not run it (decision of 2026-12-05): a search
@@ -43,7 +42,7 @@ final class StorefrontHead
 
     /**
      * The head's words in the interface languages: the same as in resources/js/i18n.js
-     * (`home.title`, `home.titles`, `home.conditions`, `home.and`, `home.everyOffer`, `home.factPrices`, `catalog`, `notFound.*`,
+     * (`home.title`, `home.titles`, `home.sorts`, `home.sortsAnd`, `home.conditions`, `home.and`, `home.everyOffer`, `home.factPrices`, `catalog`, `notFound.*`,
      * `cart.*`); StorefrontHeadTest keeps them equal, and the sentences made of them equal to the page's own
      * (resources/js/homeWords.js).
      */
@@ -52,9 +51,11 @@ final class StorefrontHead
             'home' => 'Laptops and components',
             'homes' => ['laptop' => 'Laptops', 'component' => 'Components', 'other' => 'Electronics', 'laptop_other' => 'Laptops and other electronics',
                 'component_other' => 'Components and other electronics'],
+            'sorts' => ['ram' => 'memory', 'ssd' => 'SSDs', 'cpu' => 'processors', 'gpu' => 'graphics cards', 'laptop' => 'laptops'],
+            'sortsAnd' => 'and',
             'conditions' => ['new' => 'new', 'open_box' => 'open-box', 'used' => 'used', 'refurbished' => 'refurbished'],
             'and' => 'and',
-            'everyOffer' => 'Every offer shows its condition, price and availability.',
+            'everyOffer' => 'Condition, price and stock on every offer.',
             'pricesFrom' => 'prices from',
             'catalog' => 'Electronics catalog',
             'notFound' => 'Page not found',
@@ -69,9 +70,11 @@ final class StorefrontHead
             'home' => 'Notebooky a komponenty',
             'homes' => ['laptop' => 'Notebooky', 'component' => 'Komponenty', 'other' => 'Elektronické přístroje', 'laptop_other' => 'Notebooky a další elektronika',
                 'component_other' => 'Komponenty a další elektronika'],
+            'sorts' => ['ram' => 'paměti', 'ssd' => 'SSD', 'cpu' => 'procesory', 'gpu' => 'grafické karty', 'laptop' => 'notebooky'],
+            'sortsAnd' => 'a',
             'conditions' => ['new' => 'nové', 'open_box' => 'rozbalené', 'used' => 'použité', 'refurbished' => 'repasované'],
             'and' => 'i',
-            'everyOffer' => 'U každé nabídky vidíte stav, cenu a dostupnost.',
+            'everyOffer' => 'U každé nabídky vidíte stav, cenu a dostupnost.',
             'pricesFrom' => 'ceny od',
             'catalog' => 'Katalog elektroniky',
             'notFound' => 'Stránka nenalezena',
@@ -86,9 +89,11 @@ final class StorefrontHead
             'home' => 'Ноутбуки й комплектуючі',
             'homes' => ['laptop' => 'Ноутбуки', 'component' => 'Комплектуючі', 'other' => 'Електронні пристрої', 'laptop_other' => 'Ноутбуки та інша техніка',
                 'component_other' => 'Комплектуючі та інша техніка'],
+            'sorts' => ['ram' => 'пам’ять', 'ssd' => 'SSD', 'cpu' => 'процесори', 'gpu' => 'відеокарти', 'laptop' => 'ноутбуки'],
+            'sortsAnd' => 'й',
             'conditions' => ['new' => 'нові', 'open_box' => 'з відкритої упаковки', 'used' => 'вживані', 'refurbished' => 'відновлені'],
             'and' => 'та',
-            'everyOffer' => 'Біля кожної пропозиції – стан, ціна й наявність.',
+            'everyOffer' => 'Біля кожного товару – стан, ціна й наявність.',
             'pricesFrom' => 'ціни від',
             'catalog' => 'Каталог техніки',
             'notFound' => 'Сторінку не знайдено',
@@ -101,11 +106,17 @@ final class StorefrontHead
         ],
     ];
 
+    /** What the start page's description calls a kind more fully than its title does; the page itself has no such words. */
+    private const FULLY = ['en' => ['ram' => 'RAM'], 'cs' => ['ram' => 'paměti RAM'], 'uk' => ['ram' => 'оперативна пам’ять']];
+
+    /** As many parts as the start page's title names, the laptops beside them: `TITLED` in resources/js/homeWords.js. */
+    private const TITLED = 3;
+
     /**
      * The start page: what the shop sells and in which conditions, both as the catalog holds them now.
      *
      * @param  list<string>  $goods  as HomeGoods::sorts() gives them
-     * @param  Collection<int, Category>  $kinds  the kinds with the most products, the largest first
+     * @param  Collection<int, array{category: Category, word: ?string}>  $kinds  as StorefrontHome::largestKinds() gives them
      * @param  list<array{key: string, count: int}>  $conditions  as OfferFacts::conditions() gives them
      * @param  list<string>  $brands  the names of the brands held: a kind may begin with one
      * @return array<string, mixed>
@@ -114,19 +125,77 @@ final class StorefrontHead
     {
         $text = $this->texts($request);
         $locale = CatalogLocales::visitorLocale($request);
-        $names = $kinds->values()->map(fn (Category $category, int $index): string => $index === 0
-            ? $this->categoryName($category, $locale) : self::withinSentence($this->categoryName($category, $locale), $brands));
+        // The laptops stand after the parts, whatever their number: the description reads as the title does.
+        $kinds = $kinds->unique(fn (array $kind): string => $kind['word'] ?? 'category '.$kind['category']->slug)
+            ->sortBy(fn (array $kind): int => (int) ($kind['word'] === 'laptop'))->values();
+        $names = $kinds->map(fn (array $kind): string => $kind['word'] !== null ? (self::FULLY[$locale] ?? [])[$kind['word']] ?? $text['sorts'][$kind['word']]
+            : self::withinSentence($this->categoryName($kind['category'], $locale), $brands));
         $told = fn (Collection $names): string => implode(' ', array_filter([
-            $names->isEmpty() ? null : $names->implode(', ').'.', $this->conditionsLine($text, $conditions), $text['everyOffer']]));
+            $names->isEmpty() ? null : self::sentence($this->listed($names->all(), $text['sortsAnd'])), $this->conditionsLine($text, $conditions), $text['everyOffer']]));
         // A kind fewer rather than a sentence cut in the middle.
         while ($names->isNotEmpty() && mb_strlen($told($names)) > self::DESCRIPTION_LENGTH) {
             $names->pop();
         }
-        // As `goodsTitle()` in resources/js/homeWords.js.
-        $sells = array_diff(['laptop', 'component'], $goods) === [] ? $text['home'] : $text['homes'][implode('_', $goods) ?: 'other'];
-        $title = implode(': ', array_filter([$sells, $this->conditionNames($text, $conditions)]));
+        $title = implode(': ', array_filter([$this->sells($text, $goods, $kinds->pluck('word')->filter()->values()->all()), $this->conditionNames($text, self::titled($conditions))]));
 
         return [...$this->head($request, $title, $told($names), url('/')), 'schema' => [$this->shop($request)]];
+    }
+
+    /** With a capital and a full stop. A name with capitals of its own («iPhone») keeps them. */
+    private static function sentence(string $words): string
+    {
+        $first = (string) strtok($words, ' ,');
+
+        return (mb_strtolower($first) === $first ? Str::ucfirst($words) : $words).'.';
+    }
+
+    /**
+     * «Paměti, SSD, procesory a notebooky»: as `sellsTitle()` in resources/js/homeWords.js. A catalog with none of the
+     * parts the page has words for is named by its sorts of goods.
+     *
+     * @param  array<string, mixed>  $text
+     * @param  list<string>  $goods
+     * @param  list<string>  $words
+     */
+    private function sells(array $text, array $goods, array $words): string
+    {
+        $parts = array_slice(array_values(array_diff($words, ['laptop'])), 0, self::TITLED);
+        if ($parts === []) {
+            return array_diff(['laptop', 'component'], $goods) === [] ? $text['home'] : $text['homes'][implode('_', $goods) ?: 'other'];
+        }
+
+        return Str::ucfirst($this->listed(array_map(fn (string $word): string => $text['sorts'][$word],
+            in_array('laptop', $words, true) ? [...$parts, 'laptop'] : $parts), $text['sortsAnd']));
+    }
+
+    /**
+     * The conditions a title names: an opened box is left to the description where there are new and used goods. As
+     * `titled()` in resources/js/homeWords.js.
+     *
+     * @param  list<array{key: string}>  $conditions
+     * @return list<array{key: string}>
+     */
+    private static function titled(array $conditions): array
+    {
+        return array_diff(['new', 'used'], array_column($conditions, 'key')) === []
+            ? array_values(array_filter($conditions, fn (array $condition): bool => $condition['key'] !== 'open_box')) : $conditions;
+    }
+
+    /**
+     * Words in a row, the last joined by «and»: as `listed()` in resources/js/i18n.js. The Ukrainian «й» stands after a
+     * vowel only: «процесори й ноутбуки», but «SSD і ноутбуки». A word of one letter is not left at the end of a line.
+     *
+     * @param  list<string>  $words
+     */
+    private function listed(array $words, string $and): string
+    {
+        $last = array_pop($words);
+        if ($words === []) {
+            return (string) $last;
+        }
+        $and = $and === 'й' && preg_match('/[аеєиіїоуюя]$/u', end($words)) !== 1 ? 'і' : $and;
+
+        return implode(', ', $words).' '.$and.(mb_strlen($and) === 1 ? "\u{00A0}" : ' ').$last;
     }
 
     /**
@@ -146,7 +215,7 @@ final class StorefrontHead
         $description = $holds === null || $holds['products'] === 0 ? null : implode(' ', array_filter([
             $name.': '.implode(', ', array_filter([
                 self::productCount($holds['products'], $locale),
-                $holds['lowest'] ? $text['pricesFrom'].' '.$this->price($holds['lowest']['price'], $holds['lowest']['currency'], $locale) : null,
+                $holds['lowest'] ? $text['pricesFrom'].' '.ShownPrice::written($holds['lowest']['price'], $holds['lowest']['currency'], $locale) : null,
             ])).'.',
             $this->conditionsLine($text, $holds['conditions']), $text['everyOffer'],
         ]));
@@ -192,10 +261,7 @@ final class StorefrontHead
      */
     private function conditionNames(array $text, array $conditions): string
     {
-        $names = array_map(fn (array $condition): string => $text['conditions'][$condition['key']], $conditions);
-        $last = array_pop($names);
-
-        return $names === [] ? (string) $last : implode(', ', $names)." {$text['and']} {$last}";
+        return $this->listed(array_map(fn (array $condition): string => $text['conditions'][$condition['key']], $conditions), $text['and']);
     }
 
     /**
@@ -238,7 +304,7 @@ final class StorefrontHead
             ? null : $translated($of($shown, $field));
         // As attributeValue() and attributeUnit() in resources/js/i18n.js: a bare number gets its unit.
         $fact = fn (array $value): string => $translated($value['translations'] ?? []) ?? CategoryStandard::written((string) ($value['value'] ?? ''), $value['unit'] ?? null);
-        $line = implode(' · ', array_filter([$this->price($price, $currency, $visitor), ...array_map($fact, $facts)], 'filled'));
+        $line = implode(' · ', array_filter([$price === null ? null : ShownPrice::written($price, $currency, $visitor), ...array_map($fact, $facts)], 'filled'));
         $own = $text('description');
         $name = $text('title') ?? $product->title;
 
@@ -249,7 +315,7 @@ final class StorefrontHead
             'type' => 'product',
             'image' => $image ? url($image) : $this->head($request, '', '', '')['image'],
             'card' => $image ? 'summary_large_image' : 'summary',
-            'price' => $price,
+            'price' => $price === null ? null : ShownPrice::whole($price),
             'currency' => $currency,
             // Loaded with the page itself (decision of 2026-12-24). Not the picture above: that one may be a photo the gallery
             // of this offer does not show, and a photo loaded for nothing only holds the page back.
@@ -282,7 +348,7 @@ final class StorefrontHead
         $name = fn (array $line): string => collect($chain)->map(fn (string $code): mixed => $line['translations'][$code]['title'] ?? null)
             ->first(fn (mixed $value): bool => is_string($value) && trim($value) !== '') ?? (string) $line['title'];
         $counted = array_values(array_filter($sheet['lines'], fn (array $line): bool => $line['counted'] > 0)) ?: $sheet['lines'];
-        $sums = implode(' + ', array_filter(array_map(fn (array $total): ?string => $this->price($total['sum'], $total['currency'], $visitor), $sheet['totals'])));
+        $sums = implode(' + ', array_filter(array_map(fn (array $total): ?string => ShownPrice::written($total['sum'], $total['currency'], $visitor), $sheet['totals'])));
         $description = implode(' · ', array_filter([
             $sheet['pieces'] > 0 ? $sheet['pieces'].' '.$text['pieces'] : null,
             $sums,
@@ -322,7 +388,7 @@ final class StorefrontHead
         $offer = fn (ProductVariant $variant, bool $alone): array => array_filter([
             '@type' => 'Offer',
             'url' => $alone ? $address : $address.'?variant='.$variant->id,
-            'price' => self::amount($variant->price),
+            'price' => ShownPrice::whole((float) $variant->price),
             'priceCurrency' => $variant->currency ?: 'CZK',
             'availability' => self::AVAILABILITY[$variant->stockOnSite()] ?? null,
             'itemCondition' => self::CONDITION[$variant->condition] ?? null,
@@ -335,8 +401,8 @@ final class StorefrontHead
             $priced->pluck('currency')->map(fn (mixed $code): string => $code ?: 'CZK')->unique()->count() > 1 => $priced->map(fn (ProductVariant $variant): array => $offer($variant, false))->all(),
             default => [
                 '@type' => 'AggregateOffer',
-                'lowPrice' => self::amount($priced->min(fn (ProductVariant $variant): float => (float) $variant->price)),
-                'highPrice' => self::amount($priced->max(fn (ProductVariant $variant): float => (float) $variant->price)),
+                'lowPrice' => ShownPrice::whole($priced->min(fn (ProductVariant $variant): float => (float) $variant->price)),
+                'highPrice' => ShownPrice::whole($priced->max(fn (ProductVariant $variant): float => (float) $variant->price)),
                 'priceCurrency' => $priced->first()->currency ?: 'CZK',
                 'offerCount' => $priced->count(),
                 'offers' => $priced->map(fn (ProductVariant $variant): array => $offer($variant, false))->all(),
@@ -356,14 +422,6 @@ final class StorefrontHead
             ...($priced->count() === 1 ? $this->codes($priced->first()) : []),
             'offers' => $offers,
         ], fn (mixed $value): bool => $value !== null && $value !== '' && $value !== []);
-    }
-
-    /** A price as a number: whole units without a fraction, as the storefront writes them. */
-    private static function amount(mixed $price): int|float
-    {
-        $amount = round((float) $price, 2);
-
-        return $amount === floor($amount) ? (int) $amount : $amount;
     }
 
     /** @return array<string, string> the codes a configuration is known by */
@@ -465,25 +523,6 @@ final class StorefrontHead
             'robots' => null,
             'schema' => [],
         ];
-    }
-
-    /** As the storefront writes a price (resources/js/price.js): whole units in the visitor's language. */
-    private function price(?float $price, string $currency, string $locale): ?string
-    {
-        if ($price === null) {
-            return null;
-        }
-        $tag = ['cs' => 'cs_CZ', 'uk' => 'uk_UA', 'en' => 'en_US', 'ru' => 'ru_RU'][$locale] ?? 'cs_CZ';
-        if (class_exists(NumberFormatter::class)) {
-            $format = new NumberFormatter($tag, NumberFormatter::CURRENCY);
-            $format->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, 0);
-            $written = $format->formatCurrency($price, $currency);
-            if ($written !== false) {
-                return $written;
-            }
-        }
-
-        return number_format($price, 0, ',', ' ').' '.$currency;
     }
 
     /** @return array<string, mixed> */
