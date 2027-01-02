@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import { captureGalleryScoutInPage } from '../../scripts/gallery-focus.mjs';
 import { evaluateWithRecipeSelectors } from '../../scripts/recipe-dom-selectors.mjs';
 import { readTraversalMediaInDocument, waitForTraversalMedia } from '../../scripts/gallery-traversal.mjs';
 import { normalizeRecipeActions, recipeActionRequestedIndex, recipeActionPlanStatus } from '../../scripts/product-gallery-utils.mjs';
 
-test('selectors emitted by the actual scout resolve to those exact containers during traversal', async () => {
-    const browser = await chromium.launch({ headless: true });
+browserTest('selectors emitted by the actual scout resolve to those exact containers during traversal', async (t, browser) => {
     try {
         const page = await browser.newPage();
         const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"></svg>');

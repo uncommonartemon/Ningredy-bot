@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -6,6 +5,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserProgramTest } from './browser.mjs';
 
 const exec = promisify(execFile);
 const script = fileURLToPath(new URL('../../scripts/extract-product-gallery.mjs', import.meta.url));
@@ -53,7 +53,7 @@ const run = async (recipe, mode = 'static', count = 3) => {
     }
 };
 
-test('CLI counts duplicate thumbnail rails as five photographs rather than ten', { timeout: 90000 }, async () => {
+browserProgramTest('CLI counts duplicate thumbnail rails as five photographs rather than ten', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, collect_selectors: ['#media > img'] }, 'static-duplicate-thumbnails', 5);
     assert.equal(result.images.length, 5);
     assert.equal(result.diagnostics.gallery_readiness.thumbnail_count, 5);
@@ -61,7 +61,7 @@ test('CLI counts duplicate thumbnail rails as five photographs rather than ten',
     assert.equal(result.diagnostics.partial, false);
 });
 
-test('CLI opens a declared canvas gallery without allowing purchase controls', { timeout: 90000 }, async () => {
+browserProgramTest('CLI opens a declared canvas gallery without allowing purchase controls', { timeout: 90000 }, async () => {
     const blocked = await run({ ...baseRecipe, actions: [action('click', '#addToCart')] }, 'canvas-fullscreen');
     assert.equal(blocked.images.length, 0);
     assert.ok(blocked.action_trace.some(entry => entry.unsafe_control === true && entry.control_safety.forbidden === true));
@@ -74,7 +74,7 @@ for (const [mode, explicitCount] of [
     ['static-counter-specs', 0], ['static-counter-invalid-ordinal', 0], ['static-counter-zero', 0],
     ['static-counter-unit', 0], ['static-counter-unicode-unit', 0],
     ['static-counter-slash', 8], ['static-counter-of', 8],
-]) test('CLI gallery counter distinguishes image ordinals from product specifications: ' + mode, { timeout: 90000 }, async () => {
+]) browserProgramTest('CLI gallery counter distinguishes image ordinals from product specifications: ' + mode, { timeout: 90000 }, async () => {
     const result = await run(baseRecipe, mode, 8);
     const readiness = result.scout.gallery_readiness;
     assert.equal(result.images.length, 8);
@@ -84,25 +84,25 @@ for (const [mode, explicitCount] of [
     assert.equal(result.diagnostics.partial, false);
 });
 
-for (const exclude of ['#media', '#media img']) test('CLI never restores excluded photos: ' + exclude, { timeout: 90000 }, async () => {
+for (const exclude of ['#media', '#media img']) browserProgramTest('CLI never restores excluded photos: ' + exclude, { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, exclude_selectors: [exclude] });
     assert.deepEqual(result.images, []);
     assert.equal(result.diagnostics.raw_dom_candidates, 0);
     assert.deepEqual(result.diagnostics.validated_image_evidence, []);
 });
 
-test('CLI nth exclusion removes only the requested descendant', { timeout: 90000 }, async () => {
+browserProgramTest('CLI nth exclusion removes only the requested descendant', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, exclude_selectors: ['#media img >> nth=1'] });
     assert.deepEqual(result.images.sort(), ['https://8.8.8.8/1600x1200/0.jpg', 'https://8.8.8.8/1600x1200/2.jpg']);
 });
 
-test('CLI collects the exact nth match, without treating a valid address as no photos', { timeout: 90000 }, async () => {
+browserProgramTest('CLI collects the exact nth match, without treating a valid address as no photos', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, collect_selectors: ['#media img >> nth=1'] });
     assert.deepEqual(result.images, ['https://8.8.8.8/1600x1200/1.jpg']);
     assert.deepEqual(result.diagnostics.selector_errors, []);
 });
 
-for (const key of ['collect_selectors', 'exclude_selectors']) test('CLI diagnoses malformed ' + key, { timeout: 90000 }, async () => {
+for (const key of ['collect_selectors', 'exclude_selectors']) browserProgramTest('CLI diagnoses malformed ' + key, { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, [key]: ['[broken='] });
     assert.deepEqual(result.images, []);
     assert.equal(result.diagnostics.partial, true);
@@ -110,7 +110,7 @@ for (const key of ['collect_selectors', 'exclude_selectors']) test('CLI diagnose
     assert.ok(result.diagnostics.selector_errors.some((error) => error.selector === '[broken='));
 });
 
-test('CLI element traversal transfers unchanged between 1, 7 and 1 thumbnails', { timeout: 240000 }, async () => {
+browserProgramTest('CLI element traversal transfers unchanged between 1, 7 and 1 thumbnails', { timeout: 240000 }, async () => {
     const recipe = traversalRecipe('#strip .item', 'elements');
     for (const count of [1, 7, 1]) {
         const result = await run(recipe, 'growing', count);
@@ -123,7 +123,7 @@ test('CLI element traversal transfers unchanged between 1, 7 and 1 thumbnails', 
     }
 });
 
-test('CLI scroll_each transfers unchanged between 4, 9 and 4 lazy frames', { timeout: 240000 }, async () => {
+browserProgramTest('CLI scroll_each transfers unchanged between 4, 9 and 4 lazy frames', { timeout: 240000 }, async () => {
     const recipe = { ...baseRecipe, active_image_selector: '', position_selector: '',
         actions: [action('scroll_each', '#media .lazy-frame', 'elements')] };
     for (const count of [4, 9, 4]) {
@@ -138,7 +138,7 @@ test('CLI scroll_each transfers unchanged between 4, 9 and 4 lazy frames', { tim
     }
 });
 
-test('CLI scroll_each follows newly appended elements without clicking them', { timeout: 90000 }, async () => {
+browserProgramTest('CLI scroll_each follows newly appended elements without clicking them', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, active_image_selector: '', position_selector: '',
         actions: [action('scroll_each', '#media .lazy-frame', 'elements')] }, 'lazy-scroll-growing', 7);
     assert.equal(result.images.length, 7, JSON.stringify(result.diagnostics));
@@ -149,7 +149,7 @@ test('CLI scroll_each follows newly appended elements without clicking them', { 
     assert.equal(steps.at(-1).traversal_match_count, 7);
 });
 
-test('CLI scroll_each keeps other frames when one original cannot load', { timeout: 90000 }, async () => {
+browserProgramTest('CLI scroll_each keeps other frames when one original cannot load', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, active_image_selector: '', position_selector: '',
         actions: [action('scroll_each', '#media .lazy-frame', 'elements')] }, 'lazy-scroll-broken', 4);
     assert.equal(result.images.length, 3, JSON.stringify(result.diagnostics));
@@ -158,7 +158,7 @@ test('CLI scroll_each keeps other frames when one original cannot load', { timeo
     assert.ok(result.images.some((url) => url.endsWith('/3.jpg')), 'Later frames must still be collected');
 });
 
-test('CLI scroll_each clicks its after_each zoom to obtain every original', { timeout: 90000 }, async () => {
+browserProgramTest('CLI scroll_each clicks its after_each zoom to obtain every original', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, active_image_selector: '', position_selector: '',
         actions: [{ ...action('scroll_each', '#media .lazy-frame', 'elements'),
             after_each_selector: '#zoom', after_each_limit: 1, after_each_wait_after_ms: 100 }],
@@ -169,7 +169,7 @@ test('CLI scroll_each clicks its after_each zoom to obtain every original', { ti
     assert.equal(result.action_trace.filter((item) => item.after_each && item.clicked).length, 3);
 });
 
-test('CLI scroll_each waits for the visited native-lazy image, not future offscreen frames', { timeout: 90000 }, async () => {
+browserProgramTest('CLI scroll_each waits for the visited native-lazy image, not future offscreen frames', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, active_image_selector: '', position_selector: '',
         actions: [action('scroll_each', '#media .lazy-frame', 'elements')] }, 'lazy-scroll-native', 9);
     assert.equal(result.images.length, 9, JSON.stringify(result.diagnostics));
@@ -179,7 +179,7 @@ test('CLI scroll_each waits for the visited native-lazy image, not future offscr
     assert.ok(result.action_trace.every((item) => item.media_status !== 'media_wait_timeout'));
 });
 
-test('CLI scroll_each diagnoses a shrinking selector list without claiming completion', { timeout: 90000 }, async () => {
+browserProgramTest('CLI scroll_each diagnoses a shrinking selector list without claiming completion', { timeout: 90000 }, async () => {
     const result = await run({ ...baseRecipe, active_image_selector: '', position_selector: '',
         actions: [action('scroll_each', '#media .lazy-frame', 'elements')] }, 'lazy-scroll-shrinking', 9);
     assert.equal(result.diagnostics.action_plan.complete, false);
@@ -187,7 +187,7 @@ test('CLI scroll_each diagnoses a shrinking selector list without claiming compl
     assert.ok(result.images.length > 0, 'Already collected frames survive the incomplete traversal');
 });
 
-test('CLI repeat arrow keeps its selected index among several controls and supports nth selectors', { timeout: 90000 }, async () => {
+browserProgramTest('CLI repeat arrow keeps its selected index among several controls and supports nth selectors', { timeout: 90000 }, async () => {
     const result = await run({ ...traversalRecipe('#media button', 'repeat'),
         active_image_selector: '#active >> nth=0', position_selector: '#position >> nth=0',
         gallery_scope_selector: '#media >> nth=0' }, 'slider', 3);
@@ -199,14 +199,14 @@ test('CLI repeat arrow keeps its selected index among several controls and suppo
         .every((item) => item.index === 0));
 });
 
-test('CLI legacy arrow without iteration_mode still repeats', { timeout: 90000 }, async () => {
+browserProgramTest('CLI legacy arrow without iteration_mode still repeats', { timeout: 90000 }, async () => {
     const result = await run(traversalRecipe('#go'), 'slider', 3);
     assert.equal(result.images.length, 3);
     assert.equal(result.diagnostics.action_plan.complete, true);
 });
 
 for (const [mode, expectedImages, failures] of [['static-blocked', 0, 3], ['static-partial', 2, 1]]) {
-    test(`CLI keeps static gallery load failures distinct from recipe mismatch: ${mode}`, { timeout: 90000 }, async () => {
+    browserProgramTest(`CLI keeps static gallery load failures distinct from recipe mismatch: ${mode}`, { timeout: 90000 }, async () => {
         const result = await run(baseRecipe, mode);
         assert.equal(result.images.length, expectedImages);
         assert.equal(result.diagnostics.distinct_dom_assets, 3);
@@ -219,7 +219,7 @@ for (const [mode, expectedImages, failures] of [['static-blocked', 0, 3], ['stat
     });
 }
 
-test('CLI does not interrupt when another rendition of the same photo loads', { timeout: 90000 }, async () => {
+browserProgramTest('CLI does not interrupt when another rendition of the same photo loads', { timeout: 90000 }, async () => {
     const result = await run(baseRecipe, 'static-rendition');
     assert.equal(result.images.length, 3);
     assert.equal(result.diagnostics.partial, false);
@@ -227,14 +227,14 @@ test('CLI does not interrupt when another rendition of the same photo loads', { 
     assert.ok(result.diagnostics.rejected_candidates.some((item) => item.http_status === 403));
 });
 
-test('CLI keeps genuinely small decoded photographs separate from load failures', { timeout: 90000 }, async () => {
+browserProgramTest('CLI keeps genuinely small decoded photographs separate from load failures', { timeout: 90000 }, async () => {
     const result = await run(baseRecipe, 'static-small');
     assert.equal(result.images.length, 0);
     assert.equal(result.diagnostics.partial, false);
     assert.ok(result.diagnostics.rejected_candidates.every((item) => item.reason === 'dimensions_below_minimum'));
 });
 
-test('CLI preserves interruption when only a tiny version of the failed original decoded', { timeout: 90000 }, async () => {
+browserProgramTest('CLI preserves interruption when only a tiny version of the failed original decoded', { timeout: 90000 }, async () => {
     const result = await run(baseRecipe, 'static-small-failed-original');
     assert.equal(result.images.length, 0);
     assert.equal(result.diagnostics.partial, true);

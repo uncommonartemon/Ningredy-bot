@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { after, before, test } from 'node:test';
+import { before } from 'node:test';
 import vue from '@vitejs/plugin-vue';
-import { chromium } from 'playwright-core';
+import { browserTest, withoutBrowser } from './browser.mjs';
 import { build } from 'vite';
 
 // The header's cart panel in a real browser: its lines and links are drawn only once the dialog is open. Nothing leaves
@@ -23,18 +23,9 @@ const sheet = { code: CODE, url: `https://shop.test/cart/${CODE}`, limit: 50, pi
         variant: { is_base_configuration: true }, price: 100, compare_at_price: null, own_price: false, currency: 'CZK', sum: 100, url: null, others_url: null,
         image: null, image_set: null, added_at: '2026-12-24T10:00:01+00:00' }] };
 
-let browser = null;
 let script = '';
 before(async () => {
-    for (const channel of ['msedge', 'chrome', null]) {
-        try {
-            browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
-            break;
-        } catch {
-            // Try the next locally available Chromium channel.
-        }
-    }
-    if (!browser) return;
+    if (withoutBrowser) return;
     const [result] = [await build({
         root,
         configFile: false,
@@ -46,13 +37,8 @@ before(async () => {
     })].flat();
     script = result.output.find((file) => file.type === 'chunk').code;
 });
-after(() => browser?.close());
 
-test('«open the cart» stays on the site the page was opened on, and the address to send is the one for the world', async (t) => {
-    if (!browser) {
-        t.skip('No Chromium available on this machine.');
-        return;
-    }
+browserTest('«open the cart» stays on the site the page was opened on, and the address to send is the one for the world', async (t, browser) => {
     const context = await browser.newContext();
     try {
         const page = await context.newPage();

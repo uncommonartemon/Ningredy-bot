@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { browserTest } from './browser.mjs';
 import { GalleryTraversalProgress, readTraversalMediaInDocument, traversalMediaState, waitForTraversalMedia, embeddedProductConflicts } from '../../scripts/gallery-traversal.mjs';
 import { recipeActionPlanStatus } from '../../scripts/product-gallery-utils.mjs';
 
@@ -40,8 +40,7 @@ test('new explicit incomplete trace overrides the old enough-clicks and unchange
     assert.equal(result.complete, false);
 });
 
-test('real circular gallery waits for delayed originals and is reusable on 3 and 7 frames', async () => {
-    const browser = await chromium.launch({ headless: true });
+browserTest('real circular gallery waits for delayed originals and is reusable on 3 and 7 frames', async (t, browser) => {
     try {
         for (const count of [3, 7]) {
             const page = await browser.newPage();
