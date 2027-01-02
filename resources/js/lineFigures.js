@@ -1,6 +1,6 @@
 // The figures of the start page's line scene (decision of 2026-12-24): what the scroll draws and turns one into the next.
 // Each is a set of bodies - parts of the solid models in resources/models - that a state poses: a laptop, a laptop
-// with a tag, a carton with a laptop rising from it, a graphics card, a field of parts in flight.
+// with a tag, a carton with a laptop rising from it, a graphics card, two modules, drives or processors, a field of parts in flight.
 // Nothing here knows the page, the scroll or a clock; resources/js/lineShow.js says which state stands where, and
 // resources/js/lineMorph.js turns the lines of one figure into the lines of the next.
 import { eased, laptop, projector, turnAbout } from './laptopWire.js';
@@ -140,6 +140,22 @@ const tagged = (plain) => {
     }, { layers: (_, view) => [...laid.order(facesGlass(view, OPEN)), ...tag], screen: own.parts.find((part) => part.name === 'lid__screen') });
 };
 
+// A machine shown for itself: its lid opens a little further while it is looked at.
+const notebook = (plain) => {
+    const own = laptop((name, plan) => !(plain && plan.fine) && !name.startsWith('board') && !['lid__panel', 'bottom__screws'].includes(name));
+    const laid = laidOut(own.parts);
+
+    return figure('notebook', laid.all, ({ open }) => own.pose({ open }), { layers: (state, view) => laid.order(facesGlass(view, state.open)), screen: own.parts.find((part) => part.name === 'lid__screen') });
+};
+
+// Two of one part, one beside the other, as the goods of a pair stand: `apart` says how far they have come from each other.
+const two = (name, part, size, step) => () => {
+    const bodies = [-1, 1].map((side) => body(part, PARTS[part], (item, { apart }) => about(item, O, [0, side * 0.1 * apart, 0], step.map((way) => side * way * (0.8 + 0.2 * apart)), size),
+        side < 0 ? { face: 'dark', edge: true, weight: 1.4 } : { face: 'mint', edge: true, tone: 'accent', weight: 1.4 }));
+
+    return figure(name, bodies, (state) => { for (const item of bodies) posed(item, state); });
+};
+
 // A new machine: the flaps of its carton open one after another, it rises out of it shut, and its lid opens.
 // `flaps`, `rise` and `open` say how far each of the three has gone.
 const carton = (plain) => {
@@ -221,11 +237,11 @@ const field = (plain) => {
     return figure('field', bodies, (state) => { for (const item of bodies) posed(item, state); });
 };
 
-const MAKERS = { machine, tagged, carton, card, field };
+const MAKERS = { machine, tagged, carton, card, field, notebook, modules: two('modules', 'ram', 1, [0.12, 0, 0.5]), drives: two('drives', 'ssd', 1, [0.12, 0, 0.5]), chips: two('chips', 'cpu', 1, [1.3, 0, 0]) };
 const made = new Map();
 /**
  * A figure, made once.
- * @param {'machine'|'tagged'|'carton'|'card'|'field'} name
+ * @param {'machine'|'tagged'|'carton'|'card'|'field'|'notebook'|'modules'|'drives'|'chips'} name
  * @param {boolean} plain without the fine detail, for a narrow screen
  */
 export function figureOf(name, plain = false) {

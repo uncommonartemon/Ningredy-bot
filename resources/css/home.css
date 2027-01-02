@@ -5,28 +5,33 @@
 .home-story > * { position: relative; z-index: 1; }
 /* A big word is set in letters, each moved by itself. */
 .home-story i { font-style: normal; }
-:is(.hero__word-inner, .way__outline, .way__fill, .outro__link > span) > i { display: inline-block; }
-:is(.hero__word-inner, .way__outline, .way__fill, .outro__link > span) > i.gap { width: .2em; }
+:is(.hero__word-inner, .ask__line, .way__line, .outro__link > span) > i { display: inline-block; }
+:is(.hero__word-inner, .ask__line, .way__line, .outro__link > span) > i.gap { width: .2em; }
 /* The scene runs in full light behind the page, so what is read in small letters brings a quiet ground of its own: the
    page's ground, almost whole, fading out around the text. A line in the scene's strongest tone leaves the quietest text
    4.5 to 1 through it (tests/Node/line-show.test.mjs). The poster words need none. */
-:is(.hero__copy p, .hero__stats, .way__text, .way__price small, .way__count, .way__link, .home-label, .brands__row sup, .outro__lead, .outro__count, .outro__budgets a, .store-contacts, .catalog-footer) {
+:is(.ask__lead, .doors__all, .door, .doors__server, .pair, .way__text, .way__price small, .way__price span, .way__count, .way__link, .home-label, .brands__row sup, .outro__count, .outro__budgets a, .store-contacts, .catalog-footer) {
     --veil: rgb(11 12 16 / .84); background-color: var(--veil); box-shadow: 0 0 30px 14px var(--veil);
 }
-:is(.way__link, .outro__budgets a, .brands__row sup) { box-shadow: none; }
+:is(.door, .pair, .way__link, .outro__budgets a, .brands__row sup) { box-shadow: none; }
 /* The words are drawn over the ground of the small text beside them, not under it. */
 :is(.way__word, .outro__link) { z-index: 1; }
-:is(.way__price small, .way__count) { box-shadow: 0 0 10px 6px var(--veil); }
+/* A line of the scene through a price would read as a price crossed out. */
+:is(.way__price small, .way__price span, .way__count) { box-shadow: 0 0 10px 6px var(--veil); }
 .home-story > .line-scene { position: fixed; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* What the keyboard is in is shown whole, however far its entrance has come. */
+.way__body:focus-within { opacity: 1 !important; }
+.outro__link:focus-visible svg { opacity: 1 !important; }
 /* While the first screen fills the window, what is fixed behind this part is not drawn. */
 .home-story--away > :is(.line-scene, .home-tape, .home-rail) { visibility: hidden; }
 .home-story svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .home-story img { mix-blend-mode: multiply; }
-/* A focused element is scrolled clear of the fixed catalog button. */
-html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
+/* A focused element is scrolled clear of the fixed catalog button, and of its place while it is away: the scroll that brings
+   the element in may bring the button in too (decision of 2026-12-31). */
+html:has(:is(.home-dock--shown, .home-story :focus-visible)) { scroll-padding-bottom: 104px; }
 
-/* Poster type: the three lines, the ways and the last link. */
-.hero__words, .way__word, .brands__row a, .outro__link, .hero__cta-label, .home-dock span {
+/* Poster type: the lines of a question, the conditions and the last link. */
+.hero__words, .ask__words, .way__word, .brands__row a, .outro__link, .hero__cta-label, .home-dock span {
     font-family: var(--poster); font-weight: 800; text-transform: uppercase; letter-spacing: -.012em;
 }
 .home-label { margin: 0 0 22px; color: var(--muted); font: 600 14px/1.4 'Manrope Variable', sans-serif; }
@@ -44,9 +49,56 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
    scene keeps this one for it, under the words. It stays empty: the laptop is drawn behind the page. */
 .hero__room { height: 0; }
 
-.hero__foot { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: end; margin-top: auto; padding-top: 24px; }
-.hero__copy p { width: fit-content; max-width: 52ch; margin: 0 0 18px; color: #c9cddb; font-size: 17px; line-height: 1.5; }
-.hero__actions { display: grid; justify-items: start; }
+.hero__foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: auto; padding-top: 24px; }
+
+/* A question below the first one: its lines, one sentence, and what to press under them. */
+.ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 5vh, 56px); padding: 12vh 0; }
+.ask__head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.ask__words { display: grid; justify-items: start; margin: 0; font-size: min(10.5vw, 17svh, 170px); line-height: .96; white-space: nowrap; }
+.ask__line { display: block; width: max-content; padding-top: .06em; }
+.ask__lead { width: fit-content; max-width: 56ch; margin: 0; color: #c9cddb; font-size: clamp(16px, 1.3vw, 20px); line-height: 1.5; text-wrap: pretty; }
+/* The figure has the room beside these words, and the pairs come up under both. */
+.ask--compare { padding-top: 16vh; }
+.ask--compare .ask__head { min-height: 58svh; align-content: center; }
+/* No figure, no room kept for one. */
+.ask--compare.ask--bare .ask__head { min-height: 0; }
+
+/* The doors: every kind has its own columns, two doors to a column, and one line of the page holds them all. */
+.doors { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 22px 12px; }
+/* The headings share a row: where one takes two lines, the doors still stand in one. */
+.doors__kind { display: grid; grid-row: span 2; grid-column: span var(--wide); grid-template-rows: subgrid; gap: 12px; }
+.doors__head { margin: 0; font-size: 16px; }
+.doors__all { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 32px; }
+.doors__all strong { font: 800 26px/1.1 var(--poster); text-transform: uppercase; }
+.doors__all span { color: #c9cddb; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; font-variant-numeric: tabular-nums; }
+.doors__all:hover span { color: var(--text); }
+.doors__list { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.doors__list li:last-child { grid-column: span var(--last); }
+.door { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: 10px 12px; height: 100%; padding: 16px 18px; border: 1px solid #ffffff38; border-radius: 14px; transition: border-color .2s, background-color .2s; }
+.door:hover { border-color: var(--text); background-color: #1c1e27; }
+.door__name { grid-column: 1 / -1; font-size: 17px; line-height: 1.35; text-wrap: balance; }
+.door__count { align-self: end; color: #c9cddb; font-size: 14px; }
+.door__price { align-self: end; font: 800 26px/1 var(--poster); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.door__price small { color: #c9cddb; font: 600 14px/1 'Manrope Variable', sans-serif; }
+.doors__server { grid-column: 1 / -1; width: fit-content; margin: 0; color: #c9cddb; font-size: 15px; line-height: 1.5; }
+.doors__server a { display: inline-block; padding-block: 4px; color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+/* The pairs: what the two have in common over them, then one beside the other. A lone pair is as wide as the page. */
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 20px 16px; padding: 20px; border: 1px solid #ffffff38; border-radius: 18px; }
+.pair__same { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-content: start; margin: 0; }
+.pair__same dt { color: #b9bdcc; font-size: 13px; line-height: 1.4; }
+.pair__same dd { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.pair__offer { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 14px; }
+.pair__photo { display: grid; aspect-ratio: 4 / 3; padding: 10px; border-radius: 12px; overflow: hidden; background: #c6c9ca; }
+.pair__photo img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.pair__text { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 10px; }
+.pair__name { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.pair__offer:hover .pair__name { text-decoration: underline; text-underline-offset: 3px; }
+.pair__price { font: 800 clamp(30px, 3vw, 44px)/1 var(--poster); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.seller { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
+
 /* The loudest thing after the words: the one way in, with the catalog's own numbers on it. */
 .hero__cta {
     display: grid; align-content: center; gap: 3px; min-height: 60px; padding: 10px 24px 10px 26px; border-radius: 14px;
@@ -57,29 +109,23 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .hero__cta-label svg { width: 22px; flex-shrink: 0; stroke-width: 2.2; transition: transform .25s; }
 .hero__cta:hover .hero__cta-label svg { transform: translateX(4px); }
 .hero__cta small { color: #101116b8; font: 700 13px/1.25 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hero__stats { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px 0; margin: 0; }
-.hero__stats div { padding: 0 22px; border-left: 1px solid var(--line); }
-.hero__stats div:last-child { padding-right: 0; }
-.hero__stats dt { color: var(--muted); font-size: 13px; }
-.hero__stats dd { margin: 2px 0 0; font: 800 30px/1.1 var(--poster); font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap; }
 
-
-/* How to buy, lit word by word as the page moves. */
-.manifesto { display: grid; min-height: 100svh; padding: 12vh 0; align-items: center; }
-.manifesto__word { display: inline-block; }
-.manifesto p { max-width: min(24ch, calc(48vw - var(--gutter))); margin: 0; font: 800 clamp(40px, 6.6vw, 118px)/.98 var(--poster); text-transform: uppercase; letter-spacing: -.008em; text-wrap: balance; }
-
-/* Three ways into the catalog, each word filling as it crosses the screen, each with its own
+/* The conditions held, each word filling as it crosses the screen, each with its own
    lowest price and the catalog already filtered behind its link. */
 /* The column is as wide as the page and no wider: a word longer than the page (a Czech one on a
    phone) must not widen its block, or the block is never seen as too narrow and the word is not
    fitted (`fitPoster`), and what stands under it runs past the window's edge. */
-.ways { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 0 6vh; }
-/* A way is a window high: its words stand at the foot, and the figure its text is about has the room over them. */
-.way { display: grid; gap: 14px; min-height: 100svh; align-content: end; }
+.ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12vh; }
+/* Where a condition begins a figure it is a window high: its word stands at the foot, and the figure has the room over it.
+   The next ones of that figure follow it closely. */
+.way { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: end; }
+.way--begins { min-height: 100svh; }
+/* Under the big lines of the question the first word comes sooner: they and the word are read in one window. */
+.ask__head + .ways > .way--begins:first-child { min-height: 58svh; }
 .way:nth-child(even) { justify-items: end; }
 .way__word { position: relative; display: inline-grid; margin: 0; font-size: min(21vw, 340px); line-height: .82; white-space: nowrap; }
 .way__word > span { grid-area: 1 / 1; padding-top: .08em; }
+.way__line { display: block; }
 .way__outline { color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .34); }
 .way__fill { color: var(--text); }
 .way__body {
@@ -88,6 +134,9 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 }
 .way__text { margin: 0; color: #c9cddb; font-size: clamp(16px, 1.25vw, 19px); line-height: 1.5; }
 .way__price { display: grid; margin: 0; justify-self: end; }
+/* Until the shop has written what a condition means, its price stands first. */
+.way__text:empty { display: none; }
+.way__text:empty + .way__price { grid-column: 1; justify-self: start; }
 .way__price small { color: var(--muted); font: 600 13px/1.4 'Manrope Variable', sans-serif; }
 .way__price span { font: 800 clamp(48px, 5.4vw, 92px)/.9 var(--poster); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .way__go { display: grid; grid-column: -2 / -1; justify-items: start; gap: 10px; }
@@ -97,13 +146,13 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .way__link:hover { color: var(--bg); background-color: var(--text); }
 .way__link:hover svg { transform: translateX(4px); }
 
-/* The scene's own stretches of the page, with nothing over it: between the text about the shop and the ways into the catalog
+/* The scene's own stretches of the page, with nothing over it: between the doors and the comparison
    the laptop fills the window in pieces, before the page's last words everything flies back together. */
 .stage { height: 100svh; }
-.stage--foot { height: 120svh; }
+.stage--foot { height: 90svh; }
 
 /* Brands: two lines running against each other, pushed by the scroll. */
-.brands { margin: 0 calc(-1 * var(--gutter)); padding: 22vh 0 24vh; overflow: clip; }
+.brands { margin: 0 calc(-1 * var(--gutter)); padding: 16vh 0 18vh; overflow: clip; }
 .brands .home-label { padding: 0 var(--gutter); }
 .brands__row { display: flex; width: max-content; gap: clamp(28px, 4vw, 72px); padding-right: clamp(28px, 4vw, 72px); will-change: transform; }
 .brands__row a { font-size: clamp(56px, 9vw, 150px); line-height: 1; white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px rgba(244, 247, 251, .5); transition: color .25s; }
@@ -112,8 +161,10 @@ html:has(.home-dock--shown) { scroll-padding-bottom: 104px; }
 .brands__row sup { margin-left: .2em; color: var(--muted); font: 600 clamp(13px, 1vw, 16px)/1 'Manrope Variable', sans-serif; -webkit-text-stroke: 0; vertical-align: top; position: relative; top: .7em; padding: 0 .25em; border-radius: 6px; }
 
 /* The way out is the catalog. */
-.outro { display: grid; justify-items: center; gap: 10px; min-height: 92svh; padding: 10vh 0 6vh; align-content: center; text-align: center; }
-.outro__lead { margin: 0; color: #c9cddb; font-size: clamp(18px, 1.6vw, 24px); font-weight: 600; }
+.outro { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; min-height: 92svh; padding: 10vh 0 6vh; align-content: center; text-align: center; }
+.outro .ask__words, .outro .ask__lead { justify-self: center; justify-items: center; }
+.outro .ask__words { width: 100%; }
+.outro .ask__lead { margin: 10px 0 16px; }
 .outro__link { position: relative; display: inline-flex; align-items: center; gap: 3vw; font-size: min(25vw, 420px); line-height: .82; white-space: nowrap; }
 .outro__link span { padding-top: .08em; }
 .outro__link svg { width: .42em; height: .42em; stroke-width: 1.1; transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
@@ -190,11 +241,18 @@ html.lenis.lenis-stopped { overflow: clip; }
     .hero__words { font-size: min(19vw, 190px); }
     .hero__room { height: min(74vw, 46svh); margin-block: 12px; }
     .hero__foot { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
-    .hero__cta { justify-self: stretch; min-height: 68px; }
-    .hero__stats { justify-content: flex-start; }
-    .hero__stats div:first-child { padding-left: 0; border-left: 0; }
-    .manifesto { min-height: 0; padding: 14vh 0; }
-    .manifesto p { max-width: 24ch; }
+    .hero__cta { min-height: 68px; }
+    .hero__cta { justify-self: stretch; }
+    .ask { padding: 9vh 0; }
+    .ask__words { font-size: min(13.5vw, 120px); }
+    /* The figure has no room beside the words: it stands over them. */
+    .ask--compare { padding-top: 54svh; }
+    .ask--compare .ask__head { min-height: 0; }
+    .ask--compare.ask--bare { padding-top: 9vh; }
+    .ways { gap: 8vh; }
+    .doors { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+    .doors__kind { grid-column: auto; }
+    .doors__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .way__word { font-size: 23vw; }
     .way__body { grid-template-columns: minmax(0, 1fr) auto; }
     .way__text { grid-column: 1 / -1; }
@@ -202,15 +260,20 @@ html.lenis.lenis-stopped { overflow: clip; }
     .way__go { justify-items: end; }
 }
 @media (max-width: 600px) {
-    .hero__copy p { font-size: 15px; }
-    .hero__stats div { padding: 0 14px; }
-    .hero__stats dd { font-size: 24px; }
+    .doors__list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .doors__list li:last-child { grid-column: auto; }
+    .door { padding: 13px 16px; gap: 6px 12px; }
+    .pair { padding: 12px; gap: 18px 12px; }
+    /* A maker's code of nineteen signs stays whole beside another offer: it is what an exact part is compared by. */
+    .pair__name { font-size: clamp(13px, calc(13px + (100vw - 360px) / 30), 15px); }
+    .pair__price { font-size: 28px; }
     /* The price and the button share a row while both fit it, else the button has the next one: neither may lie on the other. */
     .way__body { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 14px; }
     .way__text { flex-basis: 100%; }
     .way__go { margin-left: auto; }
     .way__price span { font-size: 38px; }
-    .way__link { gap: 8px; padding: 10px 15px; font-size: 15px; }
+    .way__go, .way__link { max-width: 100%; }
+    .way__link { gap: 8px; padding: 10px 15px; font-size: 15px; white-space: normal; }
     /* On a phone the way to the catalog is a bar across the bottom. */
     .home-story > .home-dock { right: 0; bottom: 0; left: 0; justify-content: center; min-height: 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #00000066; }
 }
@@ -219,7 +282,21 @@ html.lenis.lenis-stopped { overflow: clip; }
     .brands__row { flex-wrap: wrap; width: auto; padding: 0 var(--gutter); gap: 8px 32px; }
     .brands__line[aria-hidden='true'], .brands__row a[aria-hidden='true'] { display: none; }
     .hero__cta { transition: none; }
+    /* A fitted line is measured the moment its size is set. The shop's rule for less motion gives every element a transition of
+       a hundredth of a millisecond, and through one the size read back is still the one before: the line came out cut or too small. */
+    :is(.hero__words, .ask__words, .way__word, .outro__link), :is(.hero__words, .ask__words, .way__word, .outro__link) * { transition-property: none; }
+    /* Nothing turns into anything here: every condition has a figure of its own, and the room for it over its word. */
+    .way { min-height: 100svh; }
     /* The laptop stands in pieces on its own stretch; nothing goes back together, so no stretch is kept for that. */
     .stage--foot { display: none; }
     .home-story > .home-dock, .home-story > .home-dock--shown { transform: none; transition: none; }
+}
+/* A lone pair in a wide window: what is common to the two stands beside them. */
+@media (min-width: 900px) {
+    .pairs[data-count='1'] .pair { grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1.25fr)); grid-template-rows: auto; gap: 28px; padding: 28px; }
+    .pairs[data-count='1'] .pair__same { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .pairs[data-count='1'] .pair__same dd { font-size: 20px; }
+    .pairs[data-count='1'] .pair__offer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+    /* What is read has a column of its own, to which its lines are fitted; the rest of the width is the figure's. */
+    .ask--compare:not(.ask--bare) .ask__head { padding-right: 42%; }
 }

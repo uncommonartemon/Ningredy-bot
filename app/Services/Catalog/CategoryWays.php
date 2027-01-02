@@ -152,11 +152,11 @@ final class CategoryWays
         return collect($trail);
     }
 
-    /** @return list<string> the category's icon and address, then each parent's, nearest first */
-    public function icons(Category $category): array
+    /** @return list<string> the category's icon and address, then each parent's, nearest first; one step for its own alone */
+    public function icons(Category $category, int $steps = 8): array
     {
         $names = [];
-        for ($current = $category, $depth = 0; $current !== null && $depth < 8; $depth++) {
+        for ($current = $category, $depth = 0; $current !== null && $depth < $steps; $depth++) {
             $parent = $this->parent($current);
             // An icon the same as the parent's says nothing of the category itself: its address is asked first.
             if ((string) $current->icon !== (string) $parent?->icon) {
@@ -175,9 +175,9 @@ final class CategoryWays
      *
      * @return list<string>
      */
-    public function iconKeys(Category $category): array
+    public function iconKeys(Category $category, int $steps = 8): array
     {
-        return array_map(fn (string $name): string => (string) preg_replace(['/[\s_]+/', '/-\d+$/'], ['-', ''], mb_strtolower(trim($name))), $this->icons($category));
+        return array_map(fn (string $name): string => (string) preg_replace(['/[\s_]+/', '/-\d+$/'], ['-', ''], mb_strtolower(trim($name))), $this->icons($category, $steps));
     }
 
     /** @return array{name: string, slug: string, translations: array<string, string>} */

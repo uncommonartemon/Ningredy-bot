@@ -57,34 +57,6 @@ class StorefrontHomeTest extends TestCase
             ->etc());
     }
 
-    public function test_the_ways_into_the_catalog_count_what_their_links_open(): void
-    {
-        $this->product('ThinkPad T480 restored', 'laptops', null, 6990, 'laptop', condition: 'refurbished');
-        $this->product('Latitude 7490 used', 'laptops', null, 5490, 'laptop', condition: 'used');
-        $this->product('ThinkPad E14 Gen 5', 'laptops', null, 18990, 'laptop');
-        $this->product('Samsung PM9A1 used', 'components', null, 1290, 'component', condition: 'used');
-        $this->product('Kingston Fury 16GB', 'components', null, 890, 'component');
-        // A part without a price is not on the site (decision of 2026-12-19): no way counts it, no link opens it.
-        $this->product('Unpriced part', 'components', null, null, 'component');
-        $this->product('Sleeping restored', 'laptops', null, 990, 'laptop', active: false, condition: 'refurbished');
-
-        $ways = $this->get('/')->assertOk()->viewData('page')['props']['ways'];
-
-        $this->assertSame(['not_new', 'new', 'parts'], array_column($ways, 'key'));
-        $this->assertSame([3, 2, 2], array_column($ways, 'count'));
-        $this->assertSame([['price' => 1290.0, 'currency' => 'CZK'], ['price' => 890.0, 'currency' => 'CZK'], ['price' => 890.0, 'currency' => 'CZK']],
-            array_column($ways, 'lowest'));
-        // Not new is every condition but new that the catalog actually holds; the most numerous names the way.
-        parse_str(parse_url($ways[0]['href'], PHP_URL_QUERY), $notNew);
-        $this->assertSame(['condition' => ['used', 'refurbished']], $notNew);
-        $this->assertSame([['used', 'refurbished'], ['new'], []], array_column($ways, 'conditions'));
-        // Each link opens exactly the products its way counted.
-        foreach ($ways as $way) {
-            $this->get($way['href'])->assertOk()->assertInertia(fn (Assert $page) => $page
-                ->component('Catalog/Index')->where('products.total', $way['count'])->etc());
-        }
-    }
-
     public function test_the_page_is_given_the_conditions_its_offers_are_in_and_no_others(): void
     {
         // Made in another order than the catalog's own.
@@ -103,86 +75,40 @@ class StorefrontHomeTest extends TestCase
 
         $conditions = $this->get('/')->assertOk()->viewData('page')['props']['conditions'];
 
-        $this->assertSame([['key' => 'new', 'count' => 1], ['key' => 'open_box', 'count' => 1], ['key' => 'used', 'count' => 3]], $conditions);
+        $this->assertSame([['new', 1, 18990.0], ['open_box', 1, 5490.0], ['used', 3, 5490.0]],
+            array_map(fn (array $condition): array => [$condition['key'], $condition['count'], $condition['lowest']['price']], $conditions));
         foreach ($conditions as $condition) {
-            $this->get('/catalog?condition[]='.$condition['key'])->assertInertia(fn (Assert $page) => $page->where('products.total', $condition['count'])->etc());
+            $this->get($condition['href'])->assertInertia(fn (Assert $page) => $page->where('products.total', $condition['count'])->etc());
         }
         // The word returns with the goods.
         $this->product('Restored', 'laptops', null, 6990, 'laptop', condition: 'refurbished');
         $this->assertSame(['new', 'open_box', 'used', 'refurbished'], array_column($this->get('/')->viewData('page')['props']['conditions'], 'key'));
     }
 
-    public function test_the_way_to_what_is_not_new_is_named_after_its_most_numerous_condition(): void
-    {
-        $named = fn (): array => $this->get('/')->viewData('page')['props']['ways'][0]['conditions'];
-        $this->product('Opened', 'laptops', null, 5490, 'laptop', condition: 'open_box');
-        $this->product('Used', 'laptops', null, 5490, 'laptop', condition: 'used');
-        // Equal numbers stand in the catalog's order.
-        $this->assertSame(['open_box', 'used'], $named());
-        $this->product('Used two', 'laptops', null, 5490, 'laptop', condition: 'used');
-        $this->assertSame(['used', 'open_box'], $named());
-        $this->product('Restored one', 'laptops', null, 5490, 'laptop', condition: 'refurbished');
-        $this->product('Restored two', 'laptops', null, 5490, 'laptop', condition: 'refurbished');
-        $this->product('Restored three', 'laptops', null, 5490, 'laptop', condition: 'refurbished');
-        $this->assertSame(['refurbished', 'used', 'open_box'], $named());
-    }
-
-    public function test_the_way_to_the_parts_counts_what_the_tile_of_their_shelf_counts(): void
-    {
-        $this->partsWithKinds();
-        // A shop types its monitors as parts and gives them a shelf of their own.
-        Category::query()->create(['name' => 'Monitors', 'slug' => 'monitors', 'product_type_affinity' => 'component', 'sort_order' => 90, 'is_active' => true]);
-        $this->product('Drive', 'ssd', null, 990, 'component');
-        $this->product('Module', 'ram', null, 890, 'component');
-        $this->product('Monitor', 'monitors', null, 90, 'component');
-        $way = function (): array {
-            $props = $this->get('/')->assertOk()->viewData('page')['props'];
-            $way = collect($props['ways'])->firstWhere('key', 'parts');
-            $this->get($way['href'])->assertInertia(fn (Assert $page) => $page->where('products.total', $way['count'])->etc());
-
-            return [$way, collect($props['board']['kinds'])->keyBy('slug')];
-        };
-
-        [$parts, $kinds] = $way();
-        $this->assertSame('/catalog?category=components', $parts['href']);
-        $this->assertSame([2, 2], [$parts['count'], $kinds['components']['count']]);
-        $this->assertEquals([890, 890], [$parts['lowest']['price'], $kinds['components']['lowest']['price']]);
-
-        // Kinds without a shelf over them have no tile for parts: the way is the type itself.
-        Category::query()->whereIn('slug', ['ssd', 'ram'])->update(['parent_id' => null, 'product_type_affinity' => 'component']);
-        [$parts] = $way();
-        $this->assertSame(['/catalog?types%5B0%5D=component', 3], [$parts['href'], $parts['count']]);
-    }
-
-    public function test_the_page_is_told_which_goods_the_catalog_holds_and_which_stand_behind_each_way(): void
+    public function test_the_page_is_told_which_goods_the_catalog_holds_and_which_of_its_words_name_them(): void
     {
         $this->partsWithKinds();
         Category::query()->create(['name' => 'Monitors', 'slug' => 'monitors-2', 'product_type_affinity' => 'component', 'sort_order' => 90, 'is_active' => true]);
         $told = function (): array {
             $props = $this->get('/')->assertOk()->viewData('page')['props'];
 
-            return [$props['goods'], array_column($props['ways'], 'goods', 'key')];
+            return [$props['goods'], $props['words']];
         };
 
-        // A shop types its monitors as parts: they are neither named so nor a way to the parts.
+        // A shop types its monitors as parts: they are not named so, and the page has no word of its own for them.
         $this->product('Monitor', 'monitors-2', null, 3990, 'component');
-        $this->assertSame([['other'], ['new' => ['other']]], $told());
+        $this->assertSame([['other'], []], $told());
         $this->product('Module', 'ram', null, 890, 'component', condition: 'used');
+        $this->product('Module two', 'ram', null, 890, 'component', condition: 'used');
         $this->product('Drive', 'ssd', null, 990, 'component', active: false);
-        $this->assertSame([['component', 'other'], ['not_new' => [], 'new' => ['other'], 'parts' => ['ram']]], $told());
+        $this->assertSame([['component', 'other'], ['ram']], $told());
         $this->product('Drive on sale', 'ssd', null, 990, 'component');
         $this->product('Laptop', 'laptops', null, 9990, 'laptop', condition: 'used');
-        $this->assertSame([['laptop', 'component', 'other'], ['not_new' => [], 'new' => ['component', 'other'], 'parts' => ['ssd', 'ram']]], $told());
-    }
-
-    public function test_a_way_with_nothing_in_it_is_left_out(): void
-    {
-        $this->product('ThinkPad E14 Gen 5', 'laptops', null, 18990, 'laptop', photo: true);
-        $this->product('ThinkPad X1', 'laptops', null, 24990, 'laptop');
-
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('ways', [['key' => 'new', 'count' => 2, 'lowest' => ['price' => 18990, 'currency' => 'CZK'], 'conditions' => ['new'], 'goods' => ['laptop'], 'href' => '/catalog?condition%5B0%5D=new']])
-            ->etc());
+        [$goods, $words] = $told();
+        $this->assertSame(['laptop', 'component', 'other'], $goods);
+        // The largest kind first.
+        $this->assertSame('ram', $words[0]);
+        $this->assertEqualsCanonicalizing(['ram', 'ssd', 'laptop'], $words);
     }
 
     public function test_products_without_a_price_give_the_start_page_nothing_to_show(): void
@@ -193,7 +119,7 @@ class StorefrontHomeTest extends TestCase
         $this->product('ThinkPad X1', 'laptops', null, 0, 'laptop', photo: true);
 
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('arrivals', [])->where('conditions', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
+            ->where('arrivals', [])->where('conditions', [])->where('doors', ['kinds' => [], 'server' => null])->where('pairs', [])->where('budgets', null)->where('picks', [])->where('board.kinds', [])
             ->where('stats.products', 0)->where('stats.lowest', null)
             ->etc());
     }
@@ -313,9 +239,9 @@ class StorefrontHomeTest extends TestCase
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('budgets.currency', 'CZK')
             ->where('budgets.ranges', [
-                ['min' => null, 'max' => 19000, 'count' => 3],
-                ['min' => 19000, 'max' => 32000, 'count' => 2],
-                ['min' => 32000, 'max' => null, 'count' => 1],
+                ['min' => null, 'max' => 19000, 'href' => '/catalog?max_price=19000', 'count' => 3],
+                ['min' => 19000, 'max' => 32000, 'href' => '/catalog?min_price=19000&max_price=32000', 'count' => 2],
+                ['min' => 32000, 'max' => null, 'href' => '/catalog?min_price=32000', 'count' => 1],
             ])
             ->where('stats.lowest', ['price' => 9990, 'currency' => 'CZK'])
             ->etc());
@@ -432,8 +358,8 @@ class StorefrontHomeTest extends TestCase
     public function test_an_empty_catalog_gives_an_empty_start_page_not_an_error(): void
     {
         $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Home')->where('arrivals', [])->where('ways', [])->where('picks', [])->where('board.kinds', [])
-            ->where('stats.products', 0)->where('stats.lowest', null)->where('stats.updated_at', null)->etc());
+            ->component('Home')->where('arrivals', [])->where('conditions', [])->where('doors', ['kinds' => [], 'server' => null])->where('pairs', [])->where('budgets', null)->where('picks', [])->where('board.kinds', [])
+            ->where('stats.products', 0)->where('stats.lowest', null)->etc());
     }
 
     public function test_the_catalog_with_its_filters_stays_at_its_own_address(): void

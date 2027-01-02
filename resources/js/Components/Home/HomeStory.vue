@@ -5,23 +5,25 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CatalogDock from './CatalogDock.vue';
+import HomeDoors from './HomeDoors.vue';
+import HomePairs from './HomePairs.vue';
 import HomeRail from './HomeRail.vue';
 import LineScene from './LineScene.vue';
-import DecodeText from '../DecodeText.vue';
 import StoreFooter from '../StoreFooter.vue';
 import { LIGHT } from '../../homeLight';
-import { bigWords, howToBuy, wayWords } from '../../homeStoryWords';
+import { compareLead, compareWords, doorsLead, rangeName, sellerLine, statesWords, takesCart } from '../../homeStoryWords';
 import { useI18n } from '../../i18n';
 import { shiftIntoSight } from '../../keepInSight';
-import { showActs, stillFigures } from '../../lineShow';
+import { BARE, comparedFigure, figureParts, showActs, stillFigures } from '../../lineShow';
 import { usePrice } from '../../price';
 import '../../../css/home.css';
 
-// The start page below its first screen (decisions of 2026-11-23, 2026-11-25 and 2026-11-27): a scene tied to the
-// scroll whose one job is to open the catalog. Every number, price and condition named comes from the catalog as it is
-// (resources/js/homeStoryWords.js); nothing is promised that the shop did not decide.
+// The start page below its first screen answers a buyer's questions one after another (decision of 2026-12-28): which part
+// fits my computer, what used saves, whether anything is hidden, who sells, what my money buys. Each has a large line, one
+// sentence and something to press. Every number, price and condition named comes from the catalog and the shop's settings as
+// they are (resources/js/homeStoryWords.js); a question they hold no answer to is not on the page.
 // One scene of lines runs behind all of it (decision of 2026-12-24; resources/js/lineShow.js): the scroll draws a laptop,
-// takes it apart and turns its lines into one figure for every part of the page, and back into the laptop. The page keeps a
+// takes it apart and turns its lines into the figures of the parts below, and back into the laptop. The page keeps a
 // place for each figure beside or over its text; where words cross the scene they have a quiet ground of their own
 // (`--veil` in home.css). The letters of the big words take part: they settle, slide and lean with the scroll.
 // Around it the page has depth (decision of 2026-11-28): registration marks far behind, a rail beside the page that follows
@@ -32,20 +34,19 @@ import '../../../css/home.css';
 const props = defineProps({
     arrivals: { type: Array, required: true },
     conditions: { type: Array, default: () => [] },
-    ways: { type: Array, required: true },
+    doors: { type: Object, default: () => ({ kinds: [], server: null }) },
+    pairs: { type: Array, default: () => [] },
     brands: { type: Array, required: true },
     budgets: { type: Object, default: null },
     stats: { type: Object, required: true },
 });
 const emit = defineEmits(['drawn']);
-const { t, locale, localeTag, productCount, translatedText } = useI18n();
+const { t, locale, localeTag, productCount, translatedText, shopText } = useI18n();
 const { formatPrice, cardPrice } = usePrice();
 const visit = usePage();
 const root = ref(null);
 // What is fixed to the window - the drawing, the tape, the rail - is not drawn while the first screen fills it.
 const away = ref(true);
-// The numbers of the first scene are read in when it comes into view.
-const entered = ref(false);
 const wire = ref(null);
 // What changes while the page is scrolled is drawn by parts of its own (decision of 2026-12-23): the rail beside the
 // page, the fixed button. Kept here, each change would draw the whole page again.
@@ -62,31 +63,31 @@ const tape = computed(() => {
     return [...once, ...once];
 });
 const number = (value) => new Intl.NumberFormat(localeTag.value).format(value);
-const updated = computed(() => (props.stats.updated_at
-    ? new Intl.DateTimeFormat(localeTag.value, { day: 'numeric', month: 'long' }).format(new Date(props.stats.updated_at))
-    : null));
 const titleOf = (item) => translatedText(item.translations, 'title') || item.title;
 const catalogUrl = (query) => `/catalog?${new URLSearchParams(query)}`;
 // "from 390 Kč" wherever the catalog has prices; nothing at all where it has none.
 const fromPrice = (lowest) => (lowest ? `${t('from')} ${formatPrice(lowest.price, lowest.currency)}` : null);
-const words = computed(() => bigWords(t, props.conditions));
+// The first question is the part. A catalog with no doors begins with the next one, and the scene's first place is its.
+const asksPart = computed(() => props.doors.kinds.length > 0);
+const compare = computed(() => ({ words: compareWords(t, props.conditions, props.pairs), lead: compareLead(t, props.pairs) }));
+const words = computed(() => (asksPart.value ? t('home.doors.words', []) : compare.value.words));
+const sentence = computed(() => (asksPart.value ? doorsLead(t, props.doors.kinds) : compare.value.lead));
 // A big word in letters, each of which moves by itself. One letter with its mark is one letter.
 const lettersOf = (word) => [...word.normalize('NFC')];
-// Word by word, a dash with the word before it: a line does not begin with one.
-const manifesto = computed(() => howToBuy(t, visit.props.shop).split(/ (?!–)/));
+// The figure beside the comparison is of the goods of its first pair, or there is none.
+const compared = computed(() => comparedFigure(props.pairs));
 const catalogNote = computed(() => (props.stats.products
     ? [productCount(props.stats.products), fromPrice(props.stats.lowest)].filter(Boolean).join(' · ')
     : null));
-const ways = computed(() => props.ways.map((way) => ({ ...way, ...wayWords(t, way) })));
+// Which conditions begin a figure of the scene: the others stand under it.
+const begins = computed(() => new Set(figureParts(props.conditions.map(({ key }) => key)).map(({ key }) => key)));
+const ways = computed(() => props.conditions.map((way) => ({ ...way, lines: t(`home.states.big.${way.key}`, []), link: t(`home.states.link.${way.key}`), begins: begins.value.has(way.key) })));
+const states = computed(() => statesWords(t, props.conditions));
+const seller = computed(() => sellerLine(t, visit.props.shop));
+const outside = ({ kind }) => (kind === 'telegram' || kind === 'whatsapp' ? '_blank' : undefined);
 // The row of brands runs in a loop, so it is written out enough times to fill any screen twice.
 const brandLoop = computed(() => (props.brands.length ? Array.from({ length: Math.max(2, Math.ceil(16 / props.brands.length)) * 2 }, () => props.brands).flat() : []));
-const budgetLabel = (range) => {
-    const currency = props.budgets.currency;
-    if (range.min === null) return `${t('to')} ${formatPrice(range.max, currency)}`;
-    if (range.max === null) return `${t('from')} ${formatPrice(range.min, currency)}`;
-    return `${formatPrice(range.min, currency)} – ${formatPrice(range.max, currency)}`;
-};
-const budgetQuery = (range) => Object.fromEntries([['min_price', range.min], ['max_price', range.max]].filter(([, value]) => value !== null));
+const budgetLabel = (range) => rangeName(t, range, (value) => formatPrice(value, props.budgets.currency), number);
 
 // Poster lines are set as large as their rule allows and shrink until they fit their box: the
 // Ukrainian and Czech words are longer than the English ones. The three first-screen lines keep
@@ -99,11 +100,11 @@ const fitLines = (lines, room, owner = null) => {
     const widest = Math.max(...lines.map((line) => line.scrollWidth));
     if (widest > room) target.style.fontSize = `${(parseFloat(getComputedStyle(target).fontSize) * room) / widest * 0.98}px`;
 };
+const POSTER = '.hero__words, .ask__words, .way__word, .outro__link';
 const fitPoster = () => {
     const scope = root.value;
     if (!scope) return;
-    const words = scope.querySelector('.hero__words');
-    if (words) fitLines([...words.querySelectorAll('.hero__word-inner')], words.clientWidth, words);
+    scope.querySelectorAll('.hero__words, .ask__words').forEach((words) => fitLines([...words.querySelectorAll('.hero__word-inner, .ask__line')], words.clientWidth, words));
     scope.querySelectorAll('.way').forEach((way) => fitLines([way.querySelector('.way__outline')], way.clientWidth, way.querySelector('.way__word')));
     const outro = scope.querySelector('.outro__link');
     if (outro) fitLines([outro], scope.querySelector('.outro').clientWidth);
@@ -120,13 +121,34 @@ let scenes = false;
 const remeasure = () => { if (scenes) ScrollTrigger.refresh(true); };
 const refit = async () => {
     await nextTick();
+    if (!root.value) return;
     fittedWidth = window.innerWidth;
     fittedHeight = window.innerHeight;
     fitPoster();
     restand?.();
     remeasure();
 };
-watch(locale, refit);
+// A line fitted in the stand-in letters is cut or too small once its own arrive (decision of 2026-12-30). The poster face
+// comes in parts, one for each alphabet, and `document.fonts.ready` waits for every face of the page and may be kept before
+// the part these words need was asked for. So each letter of the words is asked for by itself, and whichever part arrives,
+// however late, fits the lines again: once in a frame, however many letters it brought.
+let due;
+const refitSoon = () => {
+    cancelAnimationFrame(due);
+    due = requestAnimationFrame(refit);
+};
+const fitInOwnLetters = async () => {
+    await nextTick();
+    const lines = root.value ? [...root.value.querySelectorAll(POSTER)] : [];
+    if (!lines.length || !document.fonts) return;
+    const { fontWeight, fontFamily } = getComputedStyle(lines[0]);
+    // A part that never arrives leaves the size the stand-in gave.
+    new Set(lines.map((line) => line.textContent).join('')).forEach((letter) => document.fonts.load(`${fontWeight} 16px ${fontFamily}`, letter).then(refitSoon, () => {}));
+};
+watch(locale, () => {
+    refit();
+    fitInOwnLetters();
+});
 let resized;
 // A phone hides and returns its address bar while the page is scrolled, and every time the
 // window reports a new height. Under a finger nothing fitted here depends on that height, so
@@ -151,9 +173,9 @@ const findLead = () => {
 };
 const liftAt = (scroll) => (lead - scroll) / window.innerHeight;
 // Where the page leaves the scene room, in the window's pixels: by the first scene's words once that scene stands under the
-// header, beside the text about the shop, on a stretch of the page of its own, over the words of a way, and beside a short one. On a narrow window the first scene keeps a
-// place for it under the words (`.hero__room`), and the text has nothing beside it. The first scene is measured by its
-// layout, not by where its lines and its foot stand at the moment: the scroll has moved those.
+// header, on a stretch of the page of its own, over the word of a condition, and beside the words of the comparison. On a
+// narrow window the first scene keeps a place for it under the words (`.hero__room`), and the comparison one over them. The
+// first scene is measured by its layout, not by where its lines stand at the moment: the scroll has moved those.
 const roomsOf = (wide) => {
     const find = (selector) => root.value.querySelector(selector);
     const [across, down, page] = [document.documentElement.clientWidth, window.innerHeight, find('.hero').getBoundingClientRect()];
@@ -163,19 +185,41 @@ const roomsOf = (wide) => {
     if (!wide) {
         const slot = find('.hero__room');
         const over = space(8, header + 4, across - 8, down * 0.58);
-        return { rest: space(page.left, header + slot.offsetTop, page.right, header + slot.offsetTop + slot.offsetHeight), beside: alone, stage: alone, over, corner: over };
+        return { rest: space(page.left, header + slot.offsetTop, page.right, header + slot.offsetTop + slot.offsetHeight), stage: alone, over, aside: over };
     }
-    const words = page.left + Math.max(...[...root.value.querySelectorAll('.hero__word-inner')].map((line) => line.offsetWidth));
+    const endOf = (lines) => page.left + Math.max(0, ...[...root.value.querySelectorAll(lines)].map((line) => line.offsetWidth));
 
     return {
         // The frame of the lid is a line and may pass behind the ends of the words.
-        rest: space(words - across * 0.09, header + margin * 0.5, page.right, header + find('.hero__foot').offsetTop + margin),
-        beside: space(find('.manifesto p').getBoundingClientRect().right - across * 0.12, header + margin, page.right, down - margin),
+        rest: space(endOf('.hero__word-inner') - across * 0.09, header + margin * 0.5, page.right, header + find('.hero__foot').offsetTop + margin),
         stage: alone,
         over: space(page.left, header, page.right, down * 0.64),
-        // The word of this way is short and stands at the right: the figure has the left and may pass behind the word's edge.
-        corner: space(page.left, header, page.left + page.width * 0.7, down * 0.76),
+        // The words have a column of their own (`.ask--compare .ask__head` in home.css), and the goods the page past them.
+        aside: space(endOf('.ask--compare :is(.ask__line, .ask__lead)') + across * 0.03, header + margin, page.right, down * 0.8),
     };
+};
+// The first condition stands under a heading of the page, which is read on a clear ground: its figure has the room under the
+// heading's sentence, beside its own word in a wide window and over it in a narrow one. Measured by the layout: the scroll
+// moves the word and what stands under it.
+const underHeading = (way, place, wide) => {
+    const section = way.closest('.ask--states');
+    const head = section?.querySelector('.ask__head');
+    if (!head || section.querySelector('.way') !== way) return {};
+    const word = way.querySelector('.way__word');
+    const [from, down, across] = [place(section).top, window.innerHeight, document.documentElement.clientWidth];
+    const [read, page] = [head.offsetTop + head.offsetHeight + down * 0.03, root.value.querySelector('.hero').getBoundingClientRect()];
+    // Beside a word almost as wide as the page the figure keeps its size, and the word's end lies over it.
+    const left = wide ? Math.min(page.left + word.offsetLeft + word.offsetWidth + across * 0.03, page.right - across * 0.36) : 8;
+    const foot = wide ? word.offsetTop + word.offsetHeight : word.offsetTop - down * 0.02;
+
+    return { after: { words: from + head.offsetTop, room: { left, top: from + read, width: (wide ? page.right : across - 8) - left, height: Math.max(0, foot - read) } } };
+};
+// The parts of the page with a figure of the scene, by the elements that stand first and last under it.
+const figured = (place, wide) => {
+    const parts = [...root.value.querySelectorAll('[data-figure]')];
+    const wordsOf = (head) => (head ? { words: place(head).top, read: place(head).bottom } : {});
+
+    return figureParts(parts.map((part) => part.dataset.figure)).map(({ key, first, last }) => ({ key, ...place(parts[first]), ...wordsOf(parts[first].querySelector('.ask__head')), ...underHeading(parts[first], place, wide), last: place(parts[last]).top }));
 };
 onMounted(async () => {
     emit('drawn');
@@ -188,10 +232,10 @@ onMounted(async () => {
     fitPoster();
     fittedWidth = window.innerWidth;
     fittedHeight = window.innerHeight;
-    document.fonts?.ready.then(refit);
+    fitInOwnLetters();
     window.addEventListener('resize', onResize);
 
-    dock.value.between(find('.hero'), find('.outro__link'));
+    dock.value.between(find('.hero__words'), find('.outro__link'));
     // A busy browser hands over several changes at once, the oldest first: only the last of them says where the page is now.
     // Read by the first, a quick way down left the scene hidden for as long as the visitor stayed below.
     threshold = new IntersectionObserver((entries) => {
@@ -211,14 +255,13 @@ onMounted(async () => {
         };
         if (!motion) {
             // A still page: one figure stands drawn at each part of it and passes with that part; nothing flies or turns.
-            entered.value = true;
             restand = () => {
                 findLead();
                 const parts = { hero: find('.hero'), stage: find('.stage--apart'), brands: find('.brands'), outro: find('.outro') };
                 show.figures = stillFigures({
                     wide, header, width: document.documentElement.clientWidth, height: window.innerHeight, rooms: roomsOf(wide),
                     ...Object.fromEntries(Object.entries(parts).map(([name, element]) => [name, element && placeOf(element)])),
-                    ways: gsap.utils.toArray('.way', scope).map((way) => ({ key: way.dataset.way, ...placeOf(way) })),
+                    ways: [...scope.querySelectorAll('[data-figure]')].map((part) => ({ key: part.dataset.figure, ...placeOf(part), words: placeOf(part.querySelector('.ask__words') ?? part).top })),
                 });
                 show.scroll = window.scrollY;
                 render();
@@ -259,9 +302,14 @@ onMounted(async () => {
         gsap.utils.toArray('.hero__word-inner', scope).forEach((word, index) => {
             entrance.from(word.children, { yPercent: 115, duration: 0.7, stagger: 0.028 }, 0.05 + index * 0.1);
         });
-        entrance.from('.hero__foot > *', { autoAlpha: 0, y: 18, duration: 0.5, stagger: 0.08 }, 0.5);
+        // An entrance moves and fades, it never hides: what is not visible the keyboard and a screen reader pass by. Whoever
+        // comes to a block with the keyboard before its entrance has played finds it there at once (`:focus-within` in home.css
+        // does it for the blocks lit by the scroll).
+        entrance.from('.hero__foot > *', { opacity: 0, y: 18, duration: 0.5, stagger: 0.08 }, 0.5);
+        const arrived = () => entrance.progress(1);
+        find('.hero__foot').addEventListener('focusin', arrived);
 
-        ScrollTrigger.create({ trigger: '.hero', start: 'top 72%', once: true, onEnter: () => { entered.value = true; entrance.play(); } });
+        ScrollTrigger.create({ trigger: '.hero', start: 'top 72%', once: true, onEnter: () => entrance.play() });
 
         // From here on the scroll is the clock. No scene holds the page in place: every section is
         // passed like any other, so each one below is measured where it stands.
@@ -285,8 +333,8 @@ onMounted(async () => {
             tapeLoop = tapeRun.value ? tapeRun.value.scrollHeight / 2 : 0;
             show.acts = showActs({
                 wide, header, width: document.documentElement.clientWidth, height: window.innerHeight, max, rooms: roomsOf(wide),
-                manifesto: stretch(find('.manifesto')), stage: stretch(find('.stage--apart')), foot: stretch(find('.stage--foot')), outro: stretch(find('.outro')),
-                ways: gsap.utils.toArray('.way', scope).map((way) => ({ key: way.dataset.way, ...stretch(way) })), brands: find('.brands') && stretch(find('.brands')),
+                stage: stretch(find('.stage--apart')), foot: stretch(find('.stage--foot')), outro: stretch(find('.outro')),
+                ways: figured(stretch, wide), brands: find('.brands') && stretch(find('.brands')),
             });
             wire.value.prepare();
             runTape();
@@ -314,40 +362,37 @@ onMounted(async () => {
         measure();
 
         // The lines of the headline slide against each other from the moment the scene moves on, and their letters go up out of
-        // their lines one after another.
-        const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero', start: () => lead, end: 'bottom top', scrub: scrub(0.4) } })
-            .to('.hero__word--0', { xPercent: wide ? -9 : -14, duration: 1 }, 0)
-            .to('.hero__word--1', { xPercent: wide ? 16 : 22, duration: 1 }, 0)
-            .to('.hero__word--2', { xPercent: wide ? -6 : -10, duration: 1 }, 0)
-            .to('.hero__foot', { autoAlpha: 0, y: -50, duration: 0.7 }, 0.3);
-        gsap.utils.toArray('.hero__word-inner', scope).forEach((word, index) => {
-            leaving.to(word.children, { y: () => -word.offsetHeight * 1.15, ease: 'power1.in', duration: 0.3, stagger: 0.25 / word.children.length }, 0.12 + index * 0.17);
+        // their lines one after another. What stands under them is read and pressed: it only goes up with the page.
+        const leaving = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.hero__words', start: () => lead, end: 'bottom top', scrub: scrub(0.4) } });
+        gsap.utils.toArray('.hero__word', scope).forEach((line, index) => {
+            const letters = line.querySelector('.hero__word-inner');
+            leaving.to(line, { xPercent: (wide ? [-9, 16, -6] : [-14, 22, -10])[index] ?? 0, duration: 1 }, 0)
+                .to(letters.children, { y: () => -letters.offsetHeight * 1.15, ease: 'power1.in', duration: 0.3, stagger: 0.25 / letters.children.length }, 0.12 + index * 0.17);
         });
-        // In a wide window the figures pass over the laptop: they are gone before they stand in the middle of it.
-        if (wide) leaving.to('.hero__stats', { autoAlpha: 0, duration: 0.18 }, 0.12);
-
-        gsap.fromTo('.manifesto__word', { opacity: 0.14, y: '0.55em', rotation: 5 }, { opacity: 1, y: 0, rotation: 0, duration: 0.5, stagger: 0.1, ease: 'power1.out',
-            scrollTrigger: { trigger: '.manifesto', start: 'top 78%', end: 'bottom 62%', scrub: scrub(0.3) } });
 
         // The letters of a big word come from below and from above by turns and settle one after another. A word set twice, as an
         // outline and as its filling, moves both copies of a letter as one.
         const settleLetters = (timeline, copies, far, up) => {
-            const count = copies[0].children.length;
+            const letters = copies.map((copy) => copy.querySelectorAll('i'));
+            const count = letters[0].length;
             for (let index = 0; index < count; index++) {
-                timeline.fromTo(copies.map((copy) => copy.children[index]), { yPercent: index % 2 ? up : far, rotation: index % 2 ? -7 : 9 }, { yPercent: 0, rotation: 0, ease: 'power2.out', duration: 0.5 }, (0.5 * index) / count);
+                timeline.fromTo(letters.map((copy) => copy[index]), { yPercent: index % 2 ? up : far, rotation: index % 2 ? -7 : 9 }, { yPercent: 0, rotation: 0, ease: 'power2.out', duration: 0.5 }, (0.5 * index) / count);
             }
         };
+        gsap.utils.toArray('.ask__words', scope).forEach((words) => {
+            settleLetters(gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: words, start: 'top 100%', end: 'top 62%', scrub: scrub(0.4) } }), [words], 62, -34);
+        });
         gsap.utils.toArray('.way', scope).forEach((way, index) => {
             const word = way.querySelector('.way__word');
             const side = index % 2 ? 1 : -1;
             const coming = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: word, start: 'top 104%', end: 'top 62%', scrub: scrub(0.4) } })
-                .fromTo(way.querySelector('.way__fill'), { clipPath: 'inset(-80% 100% -80% 0)' }, { clipPath: 'inset(-80% 0% -80% 0)', duration: 0.75 }, 0.25);
+                .fromTo(way.querySelector('.way__fill'), { clipPath: 'inset(-80% 100% -80% 0)' }, { clipPath: 'inset(-80% -10% -80% 0)', duration: 0.75 }, 0.25);
             settleLetters(coming, [way.querySelector('.way__outline'), way.querySelector('.way__fill')], 62, -34);
             // Settled, the word goes on sideways with the page while its text stands.
             gsap.fromTo(word, { xPercent: 0 }, { xPercent: side * (wide ? -5 : -3), ease: 'none', immediateRender: false, scrollTrigger: { trigger: word, start: 'top 45%', end: 'bottom top', scrub: scrub(0.4) } });
             // What the way says, costs and leads to is lit by its own place, not by its word's (resources/js/homeLight.js).
             const body = way.querySelector('.way__body');
-            gsap.fromTo(body, { autoAlpha: 0.12, y: 26 }, { autoAlpha: 1, y: 0, ease: 'none', scrollTrigger: { trigger: body, ...LIGHT, scrub: scrub(0.25) } });
+            gsap.fromTo(body, { opacity: 0.12, y: 26 }, { opacity: 1, y: 0, ease: 'none', scrollTrigger: { trigger: body, ...LIGHT, scrub: scrub(0.25) } });
         });
 
         // The brands run by themselves and take their speed and direction from the scroll.
@@ -392,7 +437,7 @@ onMounted(async () => {
 
         if (find('.outro__link')) {
             const last = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: '.outro__link', start: 'top 104%', end: 'top 56%', scrub: scrub(0.4) } })
-                .fromTo('.outro__link svg', { xPercent: -160, autoAlpha: 0 }, { xPercent: 0, autoAlpha: 1, duration: 0.4 }, 0.6);
+                .fromTo('.outro__link svg', { xPercent: -160, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.4 }, 0.6);
             // Its letters all come from below: a line of text stands right above them.
             settleLetters(last, [find('.outro__link > span')], 90, 40);
         }
@@ -411,6 +456,7 @@ onMounted(async () => {
 
         return () => {
             if (look) window.removeEventListener('pointermove', look);
+            scope.querySelector('.hero__foot')?.removeEventListener('focusin', arrived);
             rows[0]?.removeEventListener('focusin', holdRow);
             rows[0]?.removeEventListener('focusout', releaseRow);
             ScrollTrigger.removeEventListener('refresh', measure);
@@ -428,6 +474,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     window.removeEventListener('load', remeasure);
     window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(due);
     clearTimeout(resized);
     threshold?.disconnect();
     media?.revert();
@@ -440,47 +487,50 @@ onBeforeUnmount(() => {
 
         <section class="hero">
             <h2 class="hero__words" :aria-label="words.join(' ')">
-                <span v-for="(word, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner"><i v-for="(letter, place) in lettersOf(word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span>{{ ' ' }}</span>
+                <span v-for="(line, index) in words" :key="index" :class="['hero__word', `hero__word--${index}`]" aria-hidden="true"><span class="hero__word-inner"><i v-for="(letter, place) in lettersOf(line)" :key="place" :class="{ gap: !letter.trim() }">{{ letter }}</i></span>{{ ' ' }}</span>
             </h2>
             <div class="hero__room" aria-hidden="true"></div>
             <div class="hero__foot">
-                <div class="hero__copy">
-                    <p>{{ t('home.lead') }}</p>
-                    <div class="hero__actions">
-                        <Link href="/catalog" class="hero__cta">
-                            <span class="hero__cta-label">{{ t('home.openCatalog') }}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></span>
-                            <small v-if="catalogNote">{{ catalogNote }}</small>
-                        </Link>
-                    </div>
-                </div>
-                <dl class="hero__stats">
-                    <div v-if="stats.lowest"><dt>{{ t('home.statLowest') }}</dt><dd><DecodeText :text="formatPrice(stats.lowest.price, stats.lowest.currency)" :delay="900" :ready="entered" /></dd></div>
-                    <div><dt>{{ t('home.statProducts') }}</dt><dd><DecodeText :text="number(stats.products)" :delay="980" :ready="entered" /></dd></div>
-                    <div><dt>{{ t('home.statInStock') }}</dt><dd><DecodeText :text="number(stats.in_stock)" :delay="1060" :ready="entered" /></dd></div>
-                    <div v-if="updated"><dt>{{ t('home.statUpdated') }}</dt><dd>{{ updated }}</dd></div>
-                </dl>
+                <p class="ask__lead">{{ sentence }}</p>
+                <HomeDoors v-if="asksPart" v-bind="doors" />
+                <HomePairs v-else-if="pairs.length" :pairs="pairs" />
+                <Link v-else href="/catalog" class="hero__cta">
+                    <span class="hero__cta-label">{{ t('home.openCatalog') }}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></span>
+                    <small v-if="catalogNote">{{ catalogNote }}</small>
+                </Link>
             </div>
-        </section>
-
-        <section class="manifesto">
-            <p><template v-for="(word, index) in manifesto" :key="index"><span class="manifesto__word">{{ word }}</span>{{ ' ' }}</template></p>
         </section>
 
         <!-- A stretch of the page that is the scene's own: here the laptop fills the window in pieces, with nothing over it. -->
         <div class="stage stage--apart" aria-hidden="true"></div>
 
-        <section v-if="ways.length" class="ways">
-            <article v-for="way in ways" :key="way.key" :data-way="way.key" :class="['way', `way--${way.key}`]">
-                <h2 class="way__word" :aria-label="way.word"><span class="way__outline" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span><span class="way__fill" aria-hidden="true"><i v-for="(letter, place) in lettersOf(way.word)" :key="place" :class="{ gap: letter === ' ' }">{{ letter }}</i></span></h2>
-                <div class="way__body">
-                    <p class="way__text">{{ way.text }}</p>
-                    <p v-if="way.lowest" class="way__price"><small>{{ t('from') }}</small><span>{{ formatPrice(way.lowest.price, way.lowest.currency) }}</span></p>
-                    <div class="way__go">
-                        <span class="way__count">{{ productCount(way.count) }}</span>
-                        <Link :href="way.href" class="way__link">{{ way.link }}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></Link>
+        <!-- Only with a pair to show (decision of 2026-12-31): without one the page goes on to the conditions. -->
+        <section v-if="asksPart && pairs.length" :class="['ask ask--compare', { 'ask--bare': compared === BARE }]" :data-figure="compared">
+            <div class="ask__head">
+                <h2 class="ask__words" :aria-label="compare.words.join(' ')"><span v-for="line in compare.words" :key="line" class="ask__line" aria-hidden="true"><i v-for="(letter, place) in lettersOf(line)" :key="place" :class="{ gap: !letter.trim() }">{{ letter }}</i></span></h2>
+                <p class="ask__lead">{{ compare.lead }}</p>
+            </div>
+            <HomePairs :pairs="pairs" />
+        </section>
+
+        <section v-if="ways.length" class="ask ask--states">
+            <div v-if="states.length" class="ask__head">
+                <h2 class="ask__words" :aria-label="states.join(' ')"><span v-for="line in states" :key="line" class="ask__line" aria-hidden="true"><i v-for="(letter, place) in lettersOf(line)" :key="place" :class="{ gap: !letter.trim() }">{{ letter }}</i></span></h2>
+                <p class="ask__lead">{{ t('home.states.lead') }}</p>
+            </div>
+            <div class="ways">
+                <article v-for="way in ways" :key="way.key" :data-figure="way.key" :class="['way', { 'way--begins': way.begins }]">
+                    <component :is="states.length ? 'h3' : 'h2'" class="way__word" :aria-label="way.lines.join(' ')"><span v-for="copy in ['way__outline', 'way__fill']" :key="copy" :class="copy" aria-hidden="true"><span v-for="line in way.lines" :key="line" class="way__line"><i v-for="(letter, place) in lettersOf(line)" :key="place" :class="{ gap: !letter.trim() }">{{ letter }}</i></span></span></component>
+                    <div class="way__body">
+                        <p class="way__text">{{ shopText(way.meaning) }}</p>
+                        <p v-if="way.lowest" class="way__price"><small>{{ t('from') }}</small><span>{{ formatPrice(way.lowest.price, way.lowest.currency) }}</span></p>
+                        <div class="way__go">
+                            <span class="way__count">{{ productCount(way.count) }}</span>
+                            <Link :href="way.href" class="way__link">{{ way.link }}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></Link>
+                        </div>
                     </div>
-                </div>
-            </article>
+                </article>
+            </div>
         </section>
 
         <section v-if="brands.length" class="brands" :aria-label="t('home.brands')">
@@ -493,14 +543,29 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
+        <!-- Who sells: not on the page until the shop has named itself and a way to reach it. -->
+        <section v-if="seller" class="ask ask--seller">
+            <div class="ask__head">
+                <h2 class="ask__words" :aria-label="t('home.seller.words', []).join(' ')"><span v-for="line in t('home.seller.words', [])" :key="line" class="ask__line" aria-hidden="true"><i v-for="(letter, place) in lettersOf(line)" :key="place" :class="{ gap: !letter.trim() }">{{ letter }}</i></span></h2>
+                <p class="ask__lead">{{ seller }}</p>
+                <p v-if="takesCart(visit.props.shop)" class="ask__lead">{{ t('home.seller.send') }}</p>
+            </div>
+            <ul class="seller">
+                <li v-for="channel in visit.props.shop.channels" :key="channel.kind"><a :href="channel.href" :target="outside(channel)" rel="noopener" class="way__link">{{ t(`contact.by.${channel.kind}`) }}: {{ channel.text }}</a></li>
+            </ul>
+        </section>
+
         <!-- And another, where everything flies together into the laptop again. -->
         <div class="stage stage--foot" aria-hidden="true"></div>
 
         <section class="outro">
-            <p v-if="budgets" class="outro__lead">{{ t('home.startWithBudget') }}</p>
+            <template v-if="budgets">
+                <h2 class="ask__words" :aria-label="t('home.money.words', []).join(' ')"><span v-for="line in t('home.money.words', [])" :key="line" class="ask__line" aria-hidden="true"><i v-for="(letter, place) in lettersOf(line)" :key="place" :class="{ gap: !letter.trim() }">{{ letter }}</i></span></h2>
+                <p class="ask__lead">{{ t('home.money.lead') }}</p>
+            </template>
             <ul v-if="budgets" class="outro__budgets" :aria-label="t('home.budgets')">
                 <li v-for="range in budgets.ranges" :key="`${range.min}-${range.max}`">
-                    <Link :href="catalogUrl(budgetQuery(range))"><strong>{{ budgetLabel(range) }}</strong><span>{{ productCount(range.count) }}</span></Link>
+                    <Link :href="range.href"><strong>{{ budgetLabel(range) }}</strong><span>{{ productCount(range.count) }}</span></Link>
                 </li>
             </ul>
             <Link href="/catalog" class="outro__link" :aria-label="t('home.openCatalog')"><span><i v-for="(letter, place) in lettersOf(t('home.catalogWord'))" :key="place">{{ letter }}</i></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg></Link>

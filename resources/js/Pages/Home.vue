@@ -24,7 +24,11 @@ defineProps({
     conditions: { type: Array, default: () => [] },
     // What the shop sells: laptops, components, other things - those the catalog holds.
     goods: { type: Array, default: () => [] },
-    ways: { type: Array, required: true },
+    // The kinds it has most of, by the keys of the page's own words for them.
+    words: { type: Array, default: () => [] },
+    // The ways into the catalog by what a part is chosen by, and a new offer beside a used one that is alike.
+    doors: { type: Object, default: () => ({ kinds: [], server: null }) },
+    pairs: { type: Array, default: () => [] },
     brands: { type: Array, required: true },
     budgets: { type: Object, default: null },
     stats: { type: Object, required: true },
@@ -66,13 +70,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Head :title="homeTitle(t, goods, conditions)" />
+    <Head :title="homeTitle(t, goods, words, conditions)" />
     <main class="catalog-page home-page">
         <StoreMasthead />
         <FirstScreen :board="board" :picks="picks" :arrivals="arrivals" :goods="goods" :conditions="conditions" :stats="stats" />
         <!-- A screen of empty ground stands in for the lower part until it is there: it begins where that part begins, so nothing jumps. -->
         <div ref="below" class="home-below" :style="{ minHeight: room ? `${room}px` : undefined }">
-            <HomeStory v-if="wanted" :arrivals="arrivals" :conditions="conditions" :ways="ways" :brands="brands" :budgets="budgets" :stats="stats" @drawn="drawn" />
+            <HomeStory v-if="wanted" :arrivals="arrivals" :conditions="conditions" :doors="doors" :pairs="pairs" :brands="brands" :budgets="budgets" :stats="stats" @drawn="drawn" />
         </div>
     </main>
 </template>

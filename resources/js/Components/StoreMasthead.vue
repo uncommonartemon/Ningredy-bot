@@ -49,6 +49,7 @@ const busy = ref(false);
 let state = { y: 0, travel: 0, hidden: false };
 let still = false;
 let stops = [];
+let entrance = null;
 
 const SEEN = 'store-header-seen';
 const seen = () => { try { return window.sessionStorage.getItem(SEEN) === '1'; } catch { return true; } };
@@ -72,6 +73,7 @@ const follow = () => {
 };
 // Whoever walks the page with a keyboard, or goes on typing a search, finds the header where it is.
 const onFocus = () => {
+    entrance?.progress(1);
     if (!state.hidden) return;
     state = { ...state, hidden: false, travel: 0 };
     move(false);
@@ -111,14 +113,15 @@ onMounted(() => {
 
     if (still || seen()) return;
     remember();
-    gsap.timeline({ defaults: { ease: 'power3.out' } })
+    // Nothing that can be pressed is hidden while it comes in: the keyboard passes by what is not visible.
+    entrance = gsap.timeline({ defaults: { ease: 'power3.out' } })
         .from(find('.store-header__line'), { scaleX: 0, duration: 0.9, ease: 'power3.inOut' }, 0)
         .from(find('.store-header__letter'), { yPercent: 118, duration: 0.7, stagger: 0.04 }, 0.1)
         .fromTo(find('.store-header__fill'), { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.6, ease: 'power2.inOut' }, 0.62)
         .fromTo(find('.store-header__led'), { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.3 }, 1.16)
         .fromTo(find('.store-header__led'), { boxShadow: '0 0 0 0 rgba(82, 246, 218, .9)' }, { boxShadow: '0 0 0 16px rgba(82, 246, 218, 0)', duration: 0.9, ease: 'power2.out', clearProps: 'boxShadow' }, 1.16)
-        .from(find('.store-header__ways > *'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07, clearProps: 'transform' }, 0.45) // A transform left behind would hold the menu's sheet inside its button.
-        .from(find('.store-header__side > *'), { y: -16, autoAlpha: 0, duration: 0.5, stagger: 0.07 }, 0.6);
+        .from(find('.store-header__ways > *'), { y: -16, opacity: 0, duration: 0.5, stagger: 0.07, clearProps: 'transform' }, 0.45) // A transform left behind would hold the menu's sheet inside its button.
+        .from(find('.store-header__side > *'), { y: -16, opacity: 0, duration: 0.5, stagger: 0.07 }, 0.6);
 });
 onBeforeUnmount(() => {
     window.removeEventListener('scroll', follow);

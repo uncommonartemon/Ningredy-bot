@@ -118,9 +118,10 @@ class StorefrontSearchEnginesTest extends TestCase
             $product->variants()->create(['quantity' => ($other['stock_status'] ?? 'in_stock') === 'in_stock' ? 1 : 0, 'fingerprint' => fake()->unique()->sha1(), 'condition' => 'new', 'currency' => 'CZK', 'stock_status' => 'in_stock', 'is_active' => true, ...$other]);
         }
 
+        // The prices are those the page shows: whole units.
         $offers = $this->schemas("/products/{$product->slug}")[0]['offers'];
 
-        $this->assertSame(['AggregateOffer', 9000, 15000.5, 'CZK', 2], [$offers['@type'], $offers['lowPrice'], $offers['highPrice'], $offers['priceCurrency'], $offers['offerCount']]);
+        $this->assertSame(['AggregateOffer', 9000, 15001, 'CZK', 2], [$offers['@type'], $offers['lowPrice'], $offers['highPrice'], $offers['priceCurrency'], $offers['offerCount']]);
         $this->assertSame([
             '@type' => 'Offer',
             'url' => url("/products/{$product->slug}").'?variant='.$second->id,

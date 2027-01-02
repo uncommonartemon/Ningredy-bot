@@ -98,10 +98,10 @@ class UnpricedIsNotShownTest extends TestCase
         $this->assertStringContainsString(url("/products/{$shown->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$waiting->slug}"), $sitemap);
         $this->assertStringNotContainsString(url("/products/{$zero->slug}"), $sitemap);
-        // The start page: the products it shows for the whole catalog, its ways, kinds with their options, and figures.
+        // The start page: the products it shows for the whole catalog, its conditions, kinds with their options, and figures.
         $home = $this->props('/');
         $this->assertSame([$part->id, $shown->id], array_column($home['arrivals'], 'id'));
-        $this->assertSame([['new', 2], ['parts', 1]], array_map(fn (array $way): array => [$way['key'], $way['count']], $home['ways']));
+        $this->assertSame([['new', 2]], array_map(fn (array $condition): array => [$condition['key'], $condition['count']], $home['conditions']));
         $this->assertEqualsCanonicalizing([['laptops', 1], ['components', 1]],
             array_map(fn (array $category): array => [$category['slug'], $category['count']], $home['board']['kinds']));
         $this->assertEquals([[$shown->id], [$part->id]], [array_column($home['picks']['laptops'], 'id'), array_column($home['picks']['components'], 'id')]);
@@ -129,7 +129,7 @@ class UnpricedIsNotShownTest extends TestCase
 
         $this->assertSame([$used->id], array_column($this->props("/products/{$product->slug}")['product']['variants'], 'id'));
         $this->assertNull($this->props("/products/{$product->slug}?variant={$base->id}")['product']['selected_variant_id']);
-        $this->assertSame(15000.0, $this->get("/products/{$product->slug}")->viewData('head')['price']);
+        $this->assertSame(15000, $this->get("/products/{$product->slug}")->viewData('head')['price']);
         $card = collect($this->props('/catalog')['products']['data'])->firstWhere('id', $product->id);
         $this->assertSame([$used->id, 15000.0, false], [$card['variant_id'], $card['price'], $card['price_from']]);
         // The configuration without a price is counted under no condition.

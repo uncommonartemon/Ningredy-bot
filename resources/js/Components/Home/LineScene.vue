@@ -256,12 +256,14 @@ const drawShow = () => {
     const arriving = viewOf(stateAt(to, show.scroll, states[1]));
     draft(item, state, sheets[0]);
     draft(coming, arriving, sheets[1]);
-    drawLight(state.cx + (arriving.cx - state.cx) * share, state.cy + (arriving.cy - state.cy) * share, reach, 1);
+    // A figure that has gone out comes back to its light on the way to the next one.
+    const strength = state.light + (arriving.light - state.light) * share;
+    drawLight(state.cx + (arriving.cx - state.cx) * share, state.cy + (arriving.cy - state.cy) * share, reach, strength);
     const plan = planOf(from.figure, to.figure, show.plain);
     const { ends, light, accent, weight } = between(plan, sheets[0], sheets[1], share, reach * 0.34, sheets[2]);
     for (let index = 0; index < plan.count; index++) {
         const k = index * 4;
-        queue(ends[k], ends[k + 1], ends[k + 2], ends[k + 3], light[index], accent[index], weight[index]);
+        queue(ends[k], ends[k + 1], ends[k + 2], ends[k + 3], light[index] * strength, accent[index], weight[index]);
     }
     flush();
 };
