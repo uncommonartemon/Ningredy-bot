@@ -50,7 +50,9 @@ function git(cwd, ...args) {
     return execFileSync('git', args, { cwd, env: environment, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-function server(t, { bot = false } = {}) {
+const own = { '.env': 'KEY=1\n', 'database/database.sqlite': 'rows\0', 'storage/app/public/photo.jpg': 'photo', 'vendor/autoload.php': '', 'vendor/package/file.php': '<?php', 'public/build/manifest.json': '{}' };
+
+function server(t, { bot = false, bare = false } = {}) {
     const work = mkdtempSync(join(tmpdir(), 'ningredy-update-'));
     t.after(() => rmSync(work, { recursive: true, force: true }));
     const [installed, remote, upstream, tools, backups] = ['shop', 'remote.git', 'upstream', 'tools', 'backups'].map((name) => join(work, name));
@@ -60,6 +62,15 @@ function server(t, { bot = false } = {}) {
     writeFileSync(join(work, 'database'), 'before\n');
     for (const file of ['artisan', 'composer.lock', 'package-lock.json', '.env', 'vendor/autoload.php']) writeFileSync(join(installed, file), '');
     writeFileSync(join(installed, '.gitignore'), '.env\nvendor/\n');
+    if (bare) {
+        // Nothing but the root .gitignore protects what belongs to the shop.
+        rmSync(at('.gitignore'));
+        writeFileSync(join(installed, '.gitignore'), '.env\n/vendor/\n/public/build/\n/storage/\n/database/*.sqlite\n');
+        for (const [file, body] of Object.entries(own)) {
+            mkdirSync(join(installed, file, '..'), { recursive: true });
+            writeFileSync(join(installed, file), body);
+        }
+    }
     git(installed, 'init', '-b', 'main');
     git(work, 'init', '--bare', '-b', 'main', remote);
     git(installed, 'remote', 'add', 'origin', remote);
@@ -83,7 +94,8 @@ asked="\${asked//"${installed}/"/}"
 echo "$asked" >> "${trace}"
 IFS='|' read -r action words < "${trouble}" 2>/dev/null
 if [[ -n $words && $asked == *"$words"* ]]; then
-    [[ $action != merging ]] || { echo half > version.txt; echo new > arrived.txt; touch .git/index.lock; action=KILL; }
+    [[ $action != merging ]] || { echo half > version.txt; touch .git/index.lock; action=KILL; }
+    [[ $action != locked ]] || { touch .git/index.lock; PATH="\${PATH#*:}" exec git "$@"; }
     [[ $action == fail ]] || { kill -s "$action" "$PPID"; exit 0; }
     exit 9
 fi
@@ -109,7 +121,7 @@ case "$*" in
 esac`);
 
     return {
-        installed, backups, release, at,
+        installed, upstream, backups, release, at,
         startBot: () => writeFileSync(active, ''),
         mark: (change) => writeFileSync(at('update-unfinished'), change(readFileSync(at('update-unfinished'), 'utf8'))),
         openByHand: () => rmSync(at('down')),
@@ -121,11 +133,13 @@ esac`);
         siteIsClosed: () => existsSync(at('down')),
         marked: () => existsSync(at('update-unfinished')),
         version: () => readFileSync(join(installed, 'version.txt'), 'utf8'),
-        run({ trouble: asked = '', restart = bot, check = false } = {}) {
+        untouched: () => Object.entries(own).forEach(([file, body]) => assert.equal(readFileSync(join(installed, file), 'utf8'), body, file)),
+        asides: () => git(installed, 'for-each-ref', '--format=%(objectname)', 'refs/update-server').split('\n').filter(Boolean),
+        run({ trouble: asked = '', restart = bot, check = false, outside = '' } = {}) {
             writeFileSync(trouble, `${asked}\n`);
             writeFileSync(trace, '');
-            const result = spawnSync('bash', [join(installed, 'scripts/update-server.sh'), ...(restart ? ['--restart'] : []), ...(check ? ['--check'] : [])], {
-                env: { ...environment, PATH: `${tools}:${process.env.PATH}`, NINGREDY_BACKUP_DIR: backups, NINGREDY_APP_USER: 'nobody', NINGREDY_TARGET: 'fixture.target' },
+            const result = spawnSync('bash', [outside || join(installed, 'scripts/update-server.sh'), ...(restart ? ['--restart'] : []), ...(check ? ['--check'] : [])], {
+                env: { ...environment, PATH: `${tools}:${process.env.PATH}`, NINGREDY_BACKUP_DIR: backups, NINGREDY_APP_USER: 'nobody', NINGREDY_TARGET: 'fixture.target', ...(outside ? { NINGREDY_ROOT: installed } : {}) },
                 encoding: 'utf8', timeout: 30000,
             });
 
@@ -265,8 +279,8 @@ test('a server update killed while git was placing the files goes on, and nothin
     assert.equal(shop.run({ trouble: 'merging|git -c maintenance.auto=false merge' }).signal, 'SIGKILL');
     assert.equal(shop.version(), 'half\n');
     completed(shop, shop.run());
-    assert.equal(git(shop.installed, 'stash', 'list').split('\n').length, 1);
-    assert.equal(git(shop.installed, 'show', 'stash@{0}:version.txt'), 'half');
+    assert.equal(shop.asides().length, 1);
+    assert.equal(git(shop.installed, 'show', `${shop.asides()[0]}:version.txt`), 'half');
 });
 
 test('a server update interrupted from the keyboard says how the shop is left', { skip }, (t) => {
@@ -320,7 +334,7 @@ for (const dirty of [false, true]) {
             if (dirty) writeFileSync(join(shop.installed, 'version.txt'), 'half');
             completed(shop, shop.run());
             assert.equal(shop.copies().length, 1, lock);
-            assert.equal(git(shop.installed, 'stash', 'list') !== '', dirty, 'Only what differs is put aside.');
+            assert.equal(shop.asides().length, Number(dirty), 'Only what differs is put aside.');
         }
     });
 }
@@ -405,7 +419,7 @@ test('a run that finds that nothing had changed takes the copy as the first run 
 for (const [what, spoil, said] of [
     ['is gone', (shop) => rmSync(shop.copies()[0], { recursive: true }), (copy) => `Копии состояния до этого обновления нет: папка ${copy} удалена или неполна.`],
     ['is not whole', (shop) => rmSync(join(shop.copies()[0], 'COMPLETE.txt')), (copy) => `Копии состояния до этого обновления нет: папка ${copy} удалена или неполна.`],
-    ['is not known, the mark being empty', (shop) => shop.mark(() => ''), (copy, shop) => `Копия до обновления не названа: отметка о прерванном обновлении повреждена. Копии лежат в ${shop.backups}`],
+    ['is not known, the mark being empty', (shop) => shop.mark(() => ''), (copy, shop) => `Копия до обновления неизвестна: записи о ней нет. Копии лежат в ${shop.backups}`],
 ]) {
     test(`a copy that ${what} is said, and the update goes on even with vendor/ in pieces`, { skip }, (t) => {
         const shop = server(t);
@@ -440,7 +454,7 @@ test('the mark is whole at every moment, and says «steps» only when the files 
     assert.equal(shop.run({ trouble: 'KILL|sync -f shop'.replace('shop', shop.installed) }).signal, 'SIGKILL');
     let mark;
     shop.mark((text) => (mark = text));
-    assert.match(mark, /^stage=code\nbefore=\w{40}\nbackup=\S+\nbot=0\n$/);
+    assert.match(mark, /^stage=code\nbefore=\w{40}\nto=\w{40}\nbackup=\S+\nbot=0\naside=\n$/);
     // Killed as the next mark is put in place: the one before it stands.
     assert.equal(shop.run({ trouble: 'KILL|mv -f' }).signal, 'SIGKILL');
     shop.mark((text) => (assert.equal(text, mark), text));
@@ -455,7 +469,7 @@ test('files changed after the code was in place are a person\'s and are not put 
     assert.notEqual(update.status, 0);
     assert.match(update.stderr, /есть локальные правки[^]*Прошлое обновление не закончено, сайт в режиме обслуживания\./);
     assert.equal(shop.version(), 'edited');
-    assert.equal(git(shop.installed, 'stash', 'list'), '');
+    assert.deepEqual(shop.asides(), []);
 });
 
 for (const signal of ['TERM', 'HUP']) {
@@ -515,6 +529,279 @@ test('a server update that cannot begin says why in plain words and changes noth
         mkdirSync(join(other.backups, `${name}-${git(other.installed, 'rev-parse', '--short', 'HEAD')}`));
     }
     const twice = other.run();
-    assert.equal(twice.stderr, '\nОбновление остановлено: в эту же секунду уже начата другая копия.\n  Запустите обновление ещё раз.\n  Этот запуск ничего не изменил.\n');
+    assert.equal(twice.stderr, '\nОбновление остановлено: в эту же секунду уже начата другая копия.\n  Запустите обновление ещё раз:  scripts/update-server.sh\n  Этот запуск ничего не изменил.\n');
     assert.deepEqual([other.version(), other.siteIsClosed(), other.marked()], ['old', false, false]);
+});
+
+/** An update to a version that changes, brings and takes away files, cut before git placed the first of them. */
+function cutBeforeThePlacing(t) {
+    const shop = server(t, { bare: true, bot: true });
+    const write = (files) => Object.entries(files).forEach(([file, body]) => {
+        mkdirSync(join(shop.upstream, file, '..'), { recursive: true });
+        writeFileSync(join(shop.upstream, file), body);
+    });
+    write({ 'app/gone.php': 'gone\n', 'app/kind': 'a file\n', 'app/folder/inside.php': 'inside\n', 'hand.txt': 'as it was\n', 'shortened.txt': 'long enough\n', '.gitattributes': '* text=auto eol=lf\n' });
+    shop.release('before the cut');
+    assert.equal(shop.run().status, 0);
+    rmSync(join(shop.upstream, 'app'), { recursive: true });
+    write({ 'app/kind/now-a-folder.php': 'a folder\n', 'app/folder': 'now a file\n', 'app/brought.php': 'brought\n', '.gitignore': `${readFileSync(join(shop.installed, '.gitignore'), 'utf8')}/more/\n` });
+    shop.release('new');
+    for (const folder of shop.copies()) rmSync(folder, { recursive: true });
+    assert.equal(shop.run({ trouble: gitDied }).signal, 'SIGKILL');
+    return shop;
+}
+
+// What git does to the folder on the way to the new version: first it takes away, then it writes one file after another.
+const placing = [
+    (at) => rmSync(at('app/gone.php')),
+    (at) => rmSync(at('app/kind')),
+    (at) => rmSync(at('app/folder'), { recursive: true }),
+    (at) => writeFileSync(at('app/brought.php'), 'brou'),
+    (at) => writeFileSync(at('app/brought.php'), 'brought\n'),
+    (at) => writeFileSync(at('app/folder'), 'now a'),
+    (at) => writeFileSync(at('app/folder'), 'now a file\n'),
+    (at) => { mkdirSync(at('app/kind')); writeFileSync(at('app/kind/now-a-folder.php'), ''); },
+    (at) => writeFileSync(at('app/kind/now-a-folder.php'), 'a folder\n'),
+    (at) => writeFileSync(at('version.txt'), 'n'),
+    (at) => writeFileSync(at('version.txt'), 'new'),
+];
+for (const [what, spoil] of [['empty', (file) => writeFileSync(file, '')], ['absent', (file) => rmSync(file)]]) {
+    test(`an update cut while .gitignore was ${what} is finished, and nothing that git does not track is touched`, { skip }, (t) => {
+        for (let point = 0; point <= placing.length; point++) {
+            const shop = cutBeforeThePlacing(t);
+            const at = (file) => join(shop.installed, file);
+            placing.slice(0, point).forEach((step) => step(at));
+            spoil(at('.gitignore'));
+            const update = shop.run();
+            completed(shop, update, true);
+            shop.untouched();
+            assert.deepEqual(shop.asides(), [], `Git's own halves are not a person's: point ${point}\n${update.told}`);
+            assert.equal(git(shop.installed, 'stash', 'list'), '');
+            assert.equal(readFileSync(at('app/kind/now-a-folder.php'), 'utf8') + readFileSync(at('app/folder'), 'utf8'), 'a folder\nnow a file\n');
+            assert.equal(existsSync(at('app/gone.php')), false);
+        }
+    });
+}
+
+test('a file edited by hand after a cut is named, kept byte for byte, and comes back with the command that is told', { skip }, (t) => {
+    const shop = cutBeforeThePlacing(t);
+    const at = (file) => join(shop.installed, file);
+    writeFileSync(at('hand.txt'), 'mine\r\n');
+    writeFileSync(at('version.txt'), 'mine too');
+    // Git had nothing to write here, so the beginning of the file is not its half.
+    writeFileSync(at('shortened.txt'), 'long');
+    writeFileSync(at('app/brought.php'), 'not what the version brings');
+    writeFileSync(at('notes of mine.txt'), 'git does not know me');
+    writeFileSync(at('.gitignore'), '');
+    // Cut once more after the files were put aside: the last run still names them.
+    assert.notEqual(shop.run({ trouble: 'fail|npm ci' }).status, 0);
+    const update = shop.run();
+    completed(shop, update, true);
+    shop.untouched();
+    const [aside] = shop.asides();
+    const command = `git -C ${shop.installed} checkout ${git(shop.installed, 'rev-parse', '--short', aside)} -- .`;
+    assert.ok(update.stdout.includes(`отложены:\n  app/brought.php\n  hand.txt\n  shortened.txt\n  version.txt\n  Вернуть их:  ${command}\n`), update.stdout);
+    assert.equal(readFileSync(at('hand.txt'), 'utf8'), 'as it was\n');
+    assert.equal(readFileSync(at('notes of mine.txt'), 'utf8'), 'git does not know me');
+    execFileSync('bash', ['-c', command], { env: environment, stdio: 'pipe' });
+    assert.deepEqual(['hand.txt', 'version.txt', 'app/brought.php'].map((file) => readFileSync(at(file), 'utf8')), ['mine\r\n', 'mine too', 'not what the version brings']);
+    assert.equal(readFileSync(at('app/folder'), 'utf8'), 'now a file\n', 'Nothing else comes back.');
+});
+
+test('a folder of somebody\'s in the place of a file stops the run that goes on, and is not deleted', { skip }, (t) => {
+    const shop = cutBeforeThePlacing(t);
+    const at = (file) => join(shop.installed, file);
+    rmSync(at('app/kind'));
+    mkdirSync(at('app/kind'));
+    writeFileSync(at('app/kind/mine.txt'), 'mine');
+    const update = shop.run();
+    assert.equal(update.status, 1);
+    assert.match(update.stderr, /на месте файлов проекта лежит то, чего git не знает: app\/kind\n/);
+    assert.equal(readFileSync(at('app/kind/mine.txt'), 'utf8'), 'mine');
+    rmSync(at('app/kind'), { recursive: true });
+    completed(shop, shop.run(), true);
+});
+
+test('files that cannot be put aside stay where they are, and the update says so and stops', { skip }, (t) => {
+    const shop = cutBeforeThePlacing(t);
+    writeFileSync(join(shop.installed, 'hand.txt'), 'mine');
+    const update = shop.run({ trouble: 'fail|git update-ref' });
+    assert.equal(update.status, 1);
+    assert.match(update.stderr, /не удалось отложить файлы с правками, они остались на месте\.\n {2}'hand\.txt'\n.*scripts\/update-server\.sh --restart/);
+    assert.equal(readFileSync(join(shop.installed, 'hand.txt'), 'utf8'), 'mine');
+    assert.equal(shop.siteIsClosed(), true);
+    completed(shop, shop.run(), true);
+});
+
+test('an ignored file that lies where the new version brings one is put aside, and a strange folder there stops the update before it begins', { skip }, (t) => {
+    const shop = server(t, { bare: true });
+    writeFileSync(join(shop.upstream, 'public-note'), 'of the version');
+    writeFileSync(join(shop.installed, '.git/info/exclude'), 'public-note*\nplace\n');
+    writeFileSync(join(shop.installed, 'public-note'), 'mine');
+    shop.release('new ');
+    const update = shop.run();
+    assert.equal(update.status, 0, update.told);
+    assert.equal(git(shop.installed, 'show', `${shop.asides()[0]}:public-note`), 'mine');
+    assert.match(update.stdout, /отложены:\n {2}public-note\n/);
+
+    mkdirSync(join(shop.installed, 'place'));
+    writeFileSync(join(shop.installed, 'place/photo.jpg'), 'mine');
+    writeFileSync(join(shop.upstream, 'place'), 'a file of the version');
+    shop.release('newer');
+    const refused = shop.run();
+    assert.match(refused.stderr, /на месте файлов проекта лежит то, чего git не знает: place\n/);
+    assert.deepEqual([shop.siteIsClosed(), shop.marked(), readFileSync(join(shop.installed, 'place/photo.jpg'), 'utf8')], [false, false, 'mine']);
+});
+
+test('a mark whose stage is not known means that git may have been cut', { skip }, (t) => {
+    const shop = server(t);
+    shop.run({ trouble: gitDied });
+    shop.mark((text) => text.replace('stage=code', 'stage=rolling'));
+    writeFileSync(join(shop.installed, 'version.txt'), 'ne');
+    completed(shop, shop.run());
+});
+
+test('a newer version fetched by hand after a cut does not make a person\'s edits of git\'s own files', { skip }, (t) => {
+    const shop = server(t);
+    shop.run({ trouble: gitDied });
+    writeFileSync(join(shop.installed, 'version.txt'), 'new');
+    shop.release('later');
+    git(shop.installed, 'fetch', 'origin', 'main');
+    const update = shop.run();
+    assert.equal(update.status, 0, update.told);
+    assert.equal(shop.version(), 'later');
+    assert.deepEqual(shop.asides(), []);
+});
+
+test('a mark that a power cut has emptied does not remember the bot: the option decides', { skip }, (t) => {
+    for (const restart of [true, false]) {
+        const shop = server(t, { bot: true });
+        shop.run({ trouble: 'KILL|npm ci' });
+        shop.mark(() => '');
+        assert.equal(shop.run({ restart }).status, 0);
+        assert.equal(shop.botRuns(), restart);
+    }
+});
+
+test('the locks of another checkout of the repository are left alone', { skip }, (t) => {
+    const shop = server(t);
+    git(shop.installed, 'worktree', 'add', '--detach', join(shop.backups, '../other'));
+    shop.run({ trouble: gitDied });
+    const [theirs, ours] = ['.git/worktrees/other/index.lock', '.git/index.lock'].map((file) => join(shop.installed, file));
+    for (const lock of [theirs, ours]) writeFileSync(lock, '');
+    completed(shop, shop.run());
+    assert.deepEqual([existsSync(theirs), existsSync(ours)], [true, false]);
+});
+
+const noMark = (shop) => rmSync(shop.at('update-unfinished'));
+
+for (const [what, lose] of [['', () => {}], [', vendor/ in pieces', (shop) => rmSync(join(shop.installed, 'vendor/autoload.php'))]]) {
+    test(`a shop left closed without a mark${what} is not called fresh: every step is done again`, { skip }, (t) => {
+        const shop = server(t, { bot: true });
+        shop.run({ trouble: 'KILL|composer install' });
+        noMark(shop);
+        lose(shop);
+        const look = shop.run({ check: true });
+        assert.equal(look.status, 1);
+        assert.match(look.stderr, /сайт закрыт, а записи о начатом обновлении нет/);
+        const update = shop.run();
+        assert.equal(update.status, 0, update.told);
+        for (const step of steps) assert.ok(update.trace.includes(step), step);
+        assert.match(update.stdout, /Сайт закрыт, а записи о начатом обновлении нет\. Похоже, оно было прервано/);
+        assert.ok(update.stdout.includes(`Обновлено до: ${shop.commit().slice(0, 7)} new\nКопия до обновления неизвестна: записи о ней нет. Копии лежат в ${shop.backups}\n`), update.stdout);
+        assert.deepEqual([shop.siteIsClosed(), shop.marked(), shop.botRuns(), shop.copies().length], [false, false, true, 1]);
+    });
+}
+
+test('without --restart a shop left closed without a mark is opened, and the stopped bot is named', { skip }, (t) => {
+    const shop = server(t, { bot: true });
+    shop.run({ trouble: 'KILL|npm ci' });
+    noMark(shop);
+    const update = shop.run({ restart: false });
+    assert.equal(update.status, 0, update.told);
+    assert.match(update.stdout, /Бот не запущен\. Запуск: {2}sudo systemctl start fixture\.target\n$/);
+    assert.deepEqual([shop.siteIsClosed(), shop.botRuns()], [false, false]);
+    assert.match(shop.run({ restart: false }).stdout, /Уже свежая версия: \w+ new\. Сайт открыт, бот не запущен\. Запуск: {2}sudo systemctl start fixture\.target\n$/);
+    shop.startBot();
+    assert.match(shop.run().stdout, /Уже свежая версия: \w+ new\. Сайт открыт, бот работает\.\n$/);
+});
+
+test('a closed site with a newer version waiting is copied as it is, updated and opened, and the bot started', { skip }, (t) => {
+    const shop = server(t, { bot: true });
+    shop.run({ trouble: 'KILL|git -c maintenance' });
+    noMark(shop);
+    for (const folder of shop.copies()) rmSync(folder, { recursive: true });
+    const old = shop.commit();
+    const update = shop.run();
+    completed(shop, update, true);
+    keptTheFirstCopy(shop, update, old);
+    assert.match(update.stdout, /Сайт уже закрыт, а записи о начатом обновлении нет/);
+});
+
+test('a changed folder without a mark is refused, and the closed site is said', { skip }, (t) => {
+    const shop = server(t);
+    shop.run({ trouble: gitDied });
+    noMark(shop);
+    writeFileSync(join(shop.installed, 'version.txt'), 'ne');
+    assert.match(shop.run().stderr, /есть локальные правки\.\n {3}M version\.txt\n {2}Сайт в режиме обслуживания\.\n$/);
+    assert.equal(shop.version(), 'ne');
+});
+
+// The update that brings this script is run with it from outside: the folder still has the script before the mark, and a
+// .gitignore that does not know the mark.
+for (const cut of ['', 'KILL|mv -f', 'KILL|artisan down', gitDied, 'merging|git -c maintenance.auto=false merge', 'KILL|composer install', 'fail|npm ci', 'KILL|artisan up']) {
+    test(`the new script, run from outside the project, updates a shop that has the old one${cut && `, cut at «${cut}»`}`, { skip }, async (t) => {
+        const shop = server(t, { bot: true });
+        const before = () => {
+            writeFileSync(join(shop.installed, 'scripts/update-server.sh'), 'echo the old script; exit 7\n');
+            writeFileSync(shop.at('.gitignore'), 'down\n');
+            git(shop.installed, 'rm', '-q', '--cached', 'vendor', '-r', '--ignore-unmatch');
+        };
+        before();
+        git(shop.installed, 'add', '.');
+        git(shop.installed, '-c', 'user.name=t', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'the main line');
+        git(shop.installed, 'push', '--force', 'origin', 'main');
+        git(shop.upstream, 'fetch', 'origin');
+        git(shop.upstream, 'reset', '--hard', 'origin/main');
+        for (const file of ['scripts/update-server.sh', 'storage/framework/.gitignore']) copyFileSync(join(project, file), join(shop.upstream, file));
+        shop.release('new');
+
+        // The three lines of the README.
+        git(shop.installed, 'fetch', 'origin', 'main');
+        const outside = join(shop.backups, '../update of the server.sh');
+        writeFileSync(outside, `${git(shop.installed, 'show', 'origin/main:scripts/update-server.sh')}\n`);
+        const old = shop.commit();
+        let update = shop.run({ outside, trouble: cut });
+        if (cut) {
+            assert.notEqual(update.status, 0);
+            const command = `NINGREDY_ROOT=${shop.installed} bash ${outside.replaceAll(' ', '\\ ')}`;
+            if (cut.startsWith('fail')) assert.ok(update.stderr.includes(`запустите обновление снова:  ${command} --restart\n`), update.stderr);
+            if (shop.marked()) assert.ok(shop.run({ outside, check: true }).stderr.includes(command));
+            await nextSecond();
+            update = shop.run({ outside });
+        }
+        (cut.endsWith('artisan up') ? onlyFinished : completed)(shop, update, true);
+        assert.deepEqual(shop.copy(shop.copies()[0]), { commit: old, database: 'before\n' });
+        assert.equal(git(shop.installed, 'status', '--porcelain'), '');
+        assert.match(shop.run().stdout, /Уже свежая версия/);
+    });
+}
+
+test('a copy of the script that is not told where the project is asks for it', { skip }, (t) => {
+    const shop = server(t);
+    const copy = join(shop.backups, 'copy.sh');
+    copyFileSync(join(project, 'scripts/update-server.sh'), copy);
+    const update = spawnSync('bash', [copy], { env: environment, encoding: 'utf8' });
+    assert.equal(update.status, 1);
+    assert.match(update.stderr, /^\nОбновление остановлено: проекта нет в папке .*\n {2}Укажите его папку: {2}NINGREDY_ROOT=<папка проекта> bash .*copy\.sh\n$/);
+});
+
+test('another git at work in the folder stops the update with plain words, and starting again finishes it', { skip }, (t) => {
+    const shop = server(t, { bot: true });
+    const update = shop.run({ trouble: 'locked|git -c maintenance.auto=false merge' });
+    assert.equal(update.status, 1, update.told);
+    assert.match(update.stderr, /Код не заменён: в эту минуту с папкой проекта работала другая программа git\. Новый запуск закончит обновление\./);
+    assert.doesNotMatch(update.stderr, /fatal|index\.lock|Another git/);
+    assert.match(update.stderr, /НЕ завершено\. Сайт в режиме обслуживания/);
+    completed(shop, shop.run(), true);
 });

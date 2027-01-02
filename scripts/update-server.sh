@@ -16,12 +16,19 @@
 # update with the reason; nothing is rolled back automatically. An update that
 # stopped, or was killed at any moment, is started again the same way: it does
 # what was left, and the copy from before the update stays the one it began with.
+# Placing the code touches only files that git tracks in the old or the new version.
 #
-# Knobs (environment): NINGREDY_APP_USER (www-data), NINGREDY_TARGET
-# (ningredy.target), NINGREDY_BACKUP_DIR (<project>-backups next to the project).
+# Knobs (environment): NINGREDY_ROOT (the project; by default the one this script
+# lies in, so a copy from outside can update it), NINGREDY_APP_USER (www-data),
+# NINGREDY_TARGET (ningredy.target), NINGREDY_BACKUP_DIR (<project>-backups next
+# to the project).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+ROOT="$(cd "${NINGREDY_ROOT:-$(dirname "$SELF")/..}" 2>/dev/null && pwd)" || ROOT="${NINGREDY_ROOT:-}"
+# The command as it was run: a person is told to run this one again.
+COMMAND='scripts/update-server.sh'
+[[ $SELF -ef $ROOT/scripts/update-server.sh ]] || COMMAND="$(printf 'NINGREDY_ROOT=%q bash %q' "$ROOT" "$SELF")"
 APP_USER="${NINGREDY_APP_USER:-www-data}"
 TARGET="${NINGREDY_TARGET:-ningredy.target}"
 BACKUP_HOME="${NINGREDY_BACKUP_DIR:-$(dirname "$ROOT")/$(basename "$ROOT")-backups}"
@@ -30,7 +37,7 @@ BRANCH="main"
 # updater and the application's user reach the folder, git ignores the file, and a backup copies only storage/app.
 # Its stage says how far the update came: begun - nothing has changed yet; code - git may be cut in the middle of
 # placing the files; steps - the code is new, the steps after it may be done or not; installed - all of them are done,
-# only opening the site and starting the bot are left.
+# only opening the site and starting the bot are left. The updater's other files there have its name as their beginning.
 MARK="$ROOT/storage/framework/update-unfinished"
 # Lies there while git works for this script: found later, that git was cut short.
 GIT_AT_WORK="$MARK.git"
@@ -43,7 +50,7 @@ for argument in "$@"; do
     case "$argument" in
         --restart) restart=1 ;;
         --check) check=1 ;;
-        -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Неизвестный параметр: $argument" >&2; exit 2 ;;
     esac
 done
@@ -54,13 +61,16 @@ stage=''
 backup=''
 started_from=''
 bot_was_running=0
+going_to=''     # the version git was putting in place
+set_aside=''    # commits that hold the files put aside
 # Laravel's own file is looked at, not what this run has done: a run before it, or a person, may have closed or opened the site.
 site_is_closed() { [[ -e "$ROOT/storage/framework/down" ]]; }
 bot_is_active() { systemctl is-active --quiet "$TARGET"; }
 marked() { sed -n "s/^$1=//p" "$MARK" 2>/dev/null | head -n 1 || true; }
 # Written whole and then put in place, so that a cut leaves the old mark or the new one.
 mark() {
-    printf 'stage=%s\nbefore=%s\nbackup=%s\nbot=%s\n' "$1" "$started_from" "$backup" "$bot_was_running" > "$MARK.new" \
+    printf 'stage=%s\nbefore=%s\nto=%s\nbackup=%s\nbot=%s\naside=%s\n' \
+        "$1" "$started_from" "$going_to" "$backup" "$bot_was_running" "$set_aside" > "$MARK.new" \
         && mv -f "$MARK.new" "$MARK" || return
     stage="$1"
 }
@@ -72,10 +82,16 @@ git_writes() {
     return "$result"
 }
 
+# The updater's own files are nobody's changes, whether .gitignore knows them yet or not.
+local_changes() { git status --porcelain "$@" -- . ':(exclude,glob)storage/framework/update-unfinished*'; }
+again() { printf '%s' "$COMMAND"; [[ $restart -eq 0 ]] || printf ' --restart'; }
+
 step() { printf '\n== %s\n' "$*"; }
 stop() { printf '\nОбновление остановлено: %s\n' "$1" >&2; shift; for line in "$@"; do printf '  %s\n' "$line" >&2; done
     if [[ $unfinished -eq 1 ]] && site_is_closed; then
         printf '  Прошлое обновление не закончено, сайт в режиме обслуживания.\n' >&2
+    elif site_is_closed; then
+        printf '  Сайт в режиме обслуживания.\n' >&2
     fi
     exit 1
 }
@@ -87,7 +103,7 @@ close_site() { site_is_closed || artisan down --retry=15 >/dev/null || return; }
 # The copy the update began with, and no other: one taken later would hold a changed database.
 tell_copy() {
     if [[ -z $backup ]]; then
-        printf '%sКопия до обновления не названа: отметка о прерванном обновлении повреждена. Копии лежат в %s\n' "$1" "$BACKUP_HOME"
+        printf '%sКопия до обновления неизвестна: записи о ней нет. Копии лежат в %s\n' "$1" "$BACKUP_HOME"
     elif [[ -e $backup/COMPLETE.txt ]]; then
         printf '%sКопия до обновления: %s\n' "$1" "$backup"
     else
@@ -96,8 +112,7 @@ tell_copy() {
 }
 # Says how things stand, from what is seen and done, not from where the script happens to be.
 failed() {
-    local again='scripts/update-server.sh' bot_is_down=0
-    [[ $restart -eq 0 ]] || again+=' --restart'
+    local bot_is_down=0
     if [[ $bot_was_running -eq 1 ]] && ! bot_is_active; then bot_is_down=1; fi
     if [[ $installed -eq 1 ]]; then
         if site_is_closed; then
@@ -107,7 +122,7 @@ failed() {
             printf '\nНовая версия установлена, сайт работает.\n' >&2
         fi
         [[ $bot_is_down -eq 0 ]] || printf '  Бот остановлен. Запуск:  sudo systemctl start %s\n' "$TARGET" >&2
-        printf '  Или запустите обновление снова, оно сделает только это:  %s\n' "$again" >&2
+        printf '  Или запустите обновление снова, оно сделает только это:  %s\n' "$(again)" >&2
     else
         if site_is_closed; then
             printf '\nОбновление НЕ завершено. Сайт в режиме обслуживания.\n' >&2
@@ -120,7 +135,7 @@ failed() {
             fi
             [[ $bot_is_down -eq 0 ]] || printf '  Бот остановлен. Запуск:  sudo systemctl start %s\n' "$TARGET" >&2
         fi
-        printf '  Устраните причину и запустите обновление снова:  %s\n' "$again" >&2
+        printf '  Устраните причину и запустите обновление снова:  %s\n' "$(again)" >&2
     fi
     tell_copy '  ' >&2
 }
@@ -136,8 +151,9 @@ open_and_start() {
         step 'Запускаю бота'
         sudo systemctl start "$TARGET" || return
     fi
-    rm -f "$MARK"
+    forget_mark
 }
+forget_mark() { rm -f "$MARK" "$MARK".{new,git,index,index.lock,list,said}; }
 tell_done() {
     if [[ -n $started_from ]]; then
         printf '\nОбновлено: %s -> %s\n' "$(git rev-parse --short "$started_from")" "$(git log -1 --format='%h %s')"
@@ -145,6 +161,7 @@ tell_done() {
         printf '\nОбновлено до: %s\n' "$(git log -1 --format='%h %s')"
     fi
     tell_copy ''
+    tell_set_aside $set_aside
     if ! bot_is_active; then
         printf 'Бот не запущен. Запуск:  sudo systemctl start %s\n' "$TARGET"
     fi
@@ -166,7 +183,115 @@ tell_holders() {
     [[ -n $last ]] || echo 'Чей процесс его держит, прочитать не удалось.'
 }
 
+# ------------------------------------------------------------ files in the way of the code
+# None of this asks .gitignore: an update cut while that file is empty would call .env and vendor/ strangers. Only paths
+# that git tracks in the version the folder stood at or in the one it is going to are ever touched.
+lies_there() { [[ -f $1 || -L $1 ]]; }
+# read_paths <name of a set> <command that prints paths ending in NUL>
+read_paths() {
+    local -n paths="$1"
+    local found path
+    shift
+    "$@" > "$MARK.list" || return
+    mapfile -d '' -t found < "$MARK.list"
+    for path in "${found[@]}"; do paths["$path"]=1; done
+    rm -f "$MARK.list"
+}
+paths_of() { git ls-tree -r -z --name-only "$1"; }
+# The paths of a version whose file is missing or is not that version's.
+differ_from() {
+    rm -f "$MARK.index" "$MARK.index.lock"
+    GIT_INDEX_FILE="$MARK.index" git read-tree "$1" || return
+    GIT_INDEX_FILE="$MARK.index" git update-index -q --refresh > /dev/null || true
+    GIT_INDEX_FILE="$MARK.index" git diff-files --name-only --no-renames -z || return
+    rm -f "$MARK.index"
+}
+# Git fills a file from its beginning, so what it did not finish is the beginning of a version's file.
+is_begun_from() {
+    [[ -f $2 && ! -L $2 ]] && cmp -s -n "$(stat -c %s "$2")" <(git cat-file --filters "$1:$2" 2>/dev/null) "$2"
+}
+tell_set_aside() {
+    local commit path
+    for commit in "$@"; do
+        echo 'Файлы с правками, которых нет ни в прежней версии, ни в новой, отложены:'
+        while IFS= read -r -d '' path; do printf '  %s\n' "$path"; done < <(paths_of "$commit")
+        printf '  Вернуть их:  git -C %q checkout %s -- .\n' "$ROOT" "$(git rev-parse --short "$commit")"
+    done
+}
+# Keeps the files in a commit of their own, byte for byte; it holds nothing else, so one command brings back just them.
+put_aside() {
+    local tree commit last="${set_aside##* }"
+    rm -f "$MARK.index" "$MARK.index.lock"
+    tree="$(export GIT_INDEX_FILE="$MARK.index" GIT_ATTR_SOURCE="$(git hash-object -t tree /dev/null)"
+        printf '%s\0' "$@" | git update-index --add -z --stdin && git write-tree)" || return
+    rm -f "$MARK.index"
+    # A run cut right after this had them already.
+    [[ -z $last || "$(git rev-parse "$last^{tree}")" != "$tree" ]] || return 0
+    commit="$(git -c user.name=update-server -c user.email=update-server@localhost commit-tree -m 'update-server: отложенные файлы' "$tree")" || return
+    git update-ref "refs/update-server/$commit" "$commit" || return
+    sync -f "$(git rev-parse --git-common-dir)" || return
+    set_aside="${set_aside:+$set_aside }$commit"
+    mark "$stage" || return
+    tell_set_aside "$commit"
+}
+not_put_aside() { stop 'не удалось отложить файлы с правками, они остались на месте.' "${@@Q}" "Устраните причину и запустите обновление снова:  $(again)"; }
+# A folder or a link that git does not know, where a file of the project belongs: git would delete it to make room.
+stop_if_blocked() {
+    local path part
+    local -A seen=()
+    for path in "$@"; do
+        part="$path"
+        while [[ $part == */* ]]; do
+            part="${part%/*}"
+            [[ -z ${seen[$part]+x} ]] || break
+            seen["$part"]=1
+            if [[ -L $part || ( -e $part && ! -d $part ) ]] && [[ -z "$(git ls-files -- "$part")" ]]; then stop_blocked "$part"; fi
+        done
+        if [[ -d $path && ! -L $path && -n "$(git ls-files --others -- "$path/" | head -n 1)" ]]; then stop_blocked "$path"; fi
+    done
+}
+stop_blocked() { stop "на месте файлов проекта лежит то, чего git не знает: $1" "Уберите это в другое место и запустите обновление снова:  $(again)"; }
+
+# A cut checkout is brought back to the last commit, from which git then begins again. The folder was clean before git
+# began, so a file that is neither version's, nor the beginning of one, was changed by a person: it is put aside.
+finish_cut_checkout() {
+    local from="${started_from:-HEAD}" path
+    local -A changed=() of_head=() of_from=() of_to=() not_head=() not_from=() not_to=()
+    local foreign=() extra=() back=()
+    # The index may be cut short too: it is made anew from the last commit, which also ends an unfinished merge.
+    rm -f "$(git rev-parse --git-path index)"
+    git reset --quiet || return
+    read_paths changed git diff-tree -r -z --no-renames --name-only "$from" "$going_to" || return
+    read_paths of_head paths_of HEAD || return
+    read_paths of_from paths_of "$from" || return
+    read_paths of_to paths_of "$going_to" || return
+    read_paths not_head differ_from HEAD || return
+    read_paths not_from differ_from "$from" || return
+    read_paths not_to differ_from "$going_to" || return
+    is_gits() {
+        [[ -n ${changed[$1]+x} ]] || return 1
+        [[ -z ${of_from[$1]+x} || -n ${not_from[$1]+x} ]] || return 0
+        [[ -z ${of_to[$1]+x} || -n ${not_to[$1]+x} ]] || return 0
+        is_begun_from "$going_to" "$1" || is_begun_from "$from" "$1"
+    }
+    for path in "${!of_from[@]}" "${!of_to[@]}"; do
+        if [[ -z ${of_head[$path]+x} ]] && lies_there "$path"; then extra+=("$path"); of_head["$path"]=1; fi
+    done
+    back=("${!not_head[@]}")
+    for path in "${back[@]}" "${extra[@]}"; do
+        if lies_there "$path" && ! is_gits "$path"; then foreign+=("$path"); fi
+    done
+    if [[ ${#foreign[@]} -gt 0 ]]; then put_aside "${foreign[@]}" || not_put_aside "${foreign[@]}"; fi
+    if [[ ${#extra[@]} -gt 0 ]]; then printf '%s\0' "${extra[@]}" | xargs -0 rm -f -- || return; fi
+    if [[ ${#back[@]} -gt 0 ]]; then
+        # --force makes room for a file where git has begun a folder: by now it may hold nothing of anybody's.
+        stop_if_blocked "${back[@]}"
+        printf '%s\0' "${back[@]}" | git checkout-index --force -z --stdin || return
+    fi
+}
+
 [[ $EUID -ne 0 ]] || stop 'скрипт запущен от root.' 'Запустите его от пользователя, которому принадлежит код.'
+[[ -e $ROOT/.git ]] || stop "проекта нет в папке ${ROOT:-/}." "Укажите его папку:  NINGREDY_ROOT=<папка проекта> bash $(printf %q "$SELF")"
 cd "$ROOT"
 for tool in git php composer npm node sudo tar flock; do
     command -v "$tool" >/dev/null || stop "не найдена программа $tool."
@@ -192,15 +317,22 @@ if [[ -e $MARK ]]; then
     backup="$(marked backup)"
     first="$(marked before)"
     if [[ -n $first ]] && git rev-parse --quiet --verify "$first^{commit}" >/dev/null; then started_from="$first"; fi
-    if [[ $(marked bot) == 1 ]]; then bot_was_running=1; fi
+    going_to="$(marked to)"
+    git rev-parse --quiet --verify "$going_to^{commit}" >/dev/null || going_to="$(git rev-parse "origin/$BRANCH")"
+    for commit in $(marked aside); do
+        if git rev-parse --quiet --verify "$commit^{commit}" >/dev/null; then set_aside="${set_aside:+$set_aside }$commit"; fi
+    done
+    # A spoilt mark does not remember the bot; then the option decides.
+    case "$(marked bot)" in 1) bot_was_running=1 ;; 0) ;; *) bot_was_running=$restart ;; esac
     if [[ $stage == installed ]] && ! site_is_closed && { [[ $bot_was_running -eq 0 ]] || bot_is_active; }; then
         # A person has done what was left.
-        [[ $check -eq 1 ]] || rm -f "$MARK"
+        tell_set_aside $set_aside
+        [[ $check -eq 1 ]] || forget_mark
         unfinished=0
     fi
 fi
 if [[ $unfinished -eq 1 ]]; then
-    [[ $check -eq 0 ]] || stop 'прошлое обновление не закончено.' 'Запустите обновление без --check: оно сделает то, что осталось.'
+    [[ $check -eq 0 ]] || stop 'прошлое обновление не закончено.' "Запустите обновление без --check, оно сделает то, что осталось:  $COMMAND"
     if [[ $stage == installed ]]; then installed=1; fi
     tell_from_here
     if [[ $installed -eq 1 ]]; then
@@ -208,7 +340,7 @@ if [[ $unfinished -eq 1 ]]; then
         open_and_start
         trap - ERR INT TERM HUP
         tell_done
-        echo 'Если вышла версия новее, запустите обновление ещё раз.'
+        echo "Если вышла версия новее, запустите обновление ещё раз:  $(again)"
         exit 0
     fi
     echo 'Прошлое обновление не закончено: делаю то, что осталось.'
@@ -220,24 +352,21 @@ if [[ -e $GIT_AT_WORK || ( $unfinished -eq 1 && $stage == code ) ]]; then
     rm -f "$GIT_AT_WORK"
 fi
 if [[ $unfinished -eq 1 && $stage == code ]]; then
-    # The folder was clean before git began. The index may be cut short too: it is made anew from the last commit, which
-    # also ends a merge that was not finished. Whatever then differs is put aside, not thrown away.
-    rm -f "$(git rev-parse --git-path index)"
-    git reset --quiet
-    if [[ -n "$(git status --porcelain)" ]]; then
-        git stash push --quiet --include-untracked -m 'update-server: файлы прерванного обновления' \
-            || stop 'не удалось убрать файлы прерванного обновления.'
-        echo 'Файлы, оставшиеся от прерванного обновления, убраны в git stash, вместе с другими лишними файлами папки.'
-    fi
+    finish_cut_checkout || { failed; exit 1; }
 fi
+# The state of the shop speaks too, not the mark alone: a site that stands closed without one was closed by an update
+# whose mark is lost, by the script from before the mark, or by a person.
+closed_without_mark=0
+if [[ $unfinished -eq 0 ]] && site_is_closed; then closed_without_mark=1; fi
 for required in .env vendor/autoload.php composer.lock package-lock.json artisan; do
     # A run killed inside composer may have left vendor/ in pieces; this one puts it together.
-    [[ -e $required || ( $required == vendor/* && $unfinished -eq 1 ) ]] || stop "нет файла $required." 'Это не установленный проект: сначала выполните первую установку.'
+    [[ -e $required || ( $required == vendor/* && ( $unfinished -eq 1 || $closed_without_mark -eq 1 ) ) ]] || stop "нет файла $required." 'Это не установленный проект: сначала выполните первую установку.'
 done
 
 # ------------------------------------------------------------ what would arrive
 [[ "$(git rev-parse --abbrev-ref HEAD)" == "$BRANCH" ]] || stop "проект стоит не на ветке $BRANCH."
-changes="$(git status --porcelain)"
+# What git does not track cannot be harmed by a run that goes on, and is no reason to leave the shop half-updated.
+if [[ $unfinished -eq 1 ]]; then changes="$(local_changes --untracked-files=no)"; else changes="$(local_changes)"; fi
 [[ -z $changes ]] || stop 'в папке проекта есть локальные правки.' "$changes"
 
 step 'Проверяю GitHub'
@@ -245,12 +374,26 @@ step 'Проверяю GitHub'
 git_writes -c gc.autoDetach=false -c maintenance.autoDetach=false fetch --quiet origin "$BRANCH" || stop 'не удалось получить версию с GitHub.'
 before="$(git rev-parse HEAD)"
 after="$(git rev-parse "origin/$BRANCH")"
-if [[ $unfinished -eq 0 && $before == "$after" ]]; then
-    echo "Уже свежая версия: $(git log -1 --format='%h %s')"
+if [[ $unfinished -eq 0 && $closed_without_mark -eq 0 && $before == "$after" ]]; then
+    if bot_is_active; then bot='бот работает.'; else bot="бот не запущен. Запуск:  sudo systemctl start $TARGET"; fi
+    printf 'Уже свежая версия: %s. Сайт открыт, %s\n' "$(git log -1 --format='%h %s')" "$bot"
     exit 0
+fi
+if [[ $closed_without_mark -eq 1 ]]; then
+    bot_was_running=$restart
+    if [[ $before == "$after" || ! -e vendor/autoload.php ]]; then
+        [[ $check -eq 0 ]] || stop 'сайт закрыт, а записи о начатом обновлении нет: похоже, оно было прервано.' "Запустите обновление без --check, оно пройдёт все шаги заново:  $COMMAND"
+        echo 'Сайт закрыт, а записи о начатом обновлении нет. Похоже, оно было прервано, и неизвестно, на каком шаге: прохожу все шаги заново.'
+        unfinished=1
+        stage=steps
+    else
+        echo 'Сайт уже закрыт, а записи о начатом обновлении нет: копия будет снята с того, что есть сейчас, в конце сайт откроется.'
+    fi
 fi
 git merge-base --is-ancestor "$before" "$after" || stop 'история проекта разошлась с GitHub.' 'Здесь есть коммиты, которых нет в origin/main. Разберитесь с ними вручную.'
 git log --format='  %h %ad %s' --date=short "$before..$after"
+mapfile -d '' -t arriving < <(git diff-tree -r -z --no-renames --diff-filter=A --name-only "$before" "$after")
+stop_if_blocked "${arriving[@]}"
 if [[ $check -eq 1 ]]; then
     exit 0
 fi
@@ -259,7 +402,7 @@ fi
 if bot_is_active; then
     [[ $restart -eq 1 ]] || stop 'бот работает.' \
         'Дождитесь конца текущего поиска и остановите его:  sudo systemctl stop '"$TARGET" \
-        'или запустите обновление с --restart: оно само остановит и запустит бота.'
+        "или запустите обновление с --restart, оно само остановит и запустит бота:  $COMMAND --restart"
     bot_was_running=1
 fi
 
@@ -272,7 +415,7 @@ if [[ $unfinished -eq 1 && $stage != begun ]]; then
 else
     [[ -d $BACKUP_HOME ]] || sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 750 "$BACKUP_HOME"
     copy="$BACKUP_HOME/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
-    [[ ! -e $copy ]] || stop 'в эту же секунду уже начата другая копия.' 'Запустите обновление ещё раз.' 'Этот запуск ничего не изменил.'
+    [[ ! -e $copy ]] || stop 'в эту же секунду уже начата другая копия.' "Запустите обновление ещё раз:  $(again)" 'Этот запуск ничего не изменил.'
     mkdir -m 750 "$copy" && install -m 600 .env "$copy/.env" || stop "не удалось создать папку копии $copy." 'Этот запуск ничего не изменил.'
     php scripts/backup-before-update.php "$ROOT" "$copy" || stop 'не удалось снять копию базы.' 'Этот запуск ничего не изменил.'
     bash scripts/backup-storage.sh "$ROOT" "$copy" || stop 'не удалось снять копию файлов магазина (storage/app).' 'Этот запуск ничего не изменил.'
@@ -305,8 +448,28 @@ fi
 # finished migrations are not run again, the top-up adds only what is missing, the rest is made anew.
 step '1/7 Код'
 if [[ $before != "$after" ]]; then
+    going_to="$after"
     mark code
-    git_writes -c maintenance.auto=false merge --quiet --ff-only "origin/$BRANCH"
+    # Git would overwrite an ignored file that lies where the new version brings one.
+    in_the_way=()
+    foreign=()
+    for path in "${arriving[@]}"; do
+        lies_there "$path" || continue
+        in_the_way+=("$path")
+        if [[ -L $path || "$(git hash-object -- "$path")" != "$(git rev-parse "$after:$path")" ]]; then foreign+=("$path"); fi
+    done
+    if [[ ${#foreign[@]} -gt 0 ]]; then put_aside "${foreign[@]}" || not_put_aside "${foreign[@]}"; fi
+    if [[ ${#in_the_way[@]} -gt 0 ]]; then rm -f -- "${in_the_way[@]}"; fi
+    if ! git_writes -c maintenance.auto=false merge --quiet --ff-only "$after" 2> "$MARK.said"; then
+        if grep -q '\.lock' "$MARK.said"; then
+            printf '\nКод не заменён: в эту минуту с папкой проекта работала другая программа git. Новый запуск закончит обновление.\n' >&2
+        else
+            cat "$MARK.said" >&2
+        fi
+        failed
+        exit 1
+    fi
+    rm -f "$MARK.said"
 fi
 if [[ $stage != steps ]]; then
     # A power cut must not empty files that git has already called placed.
