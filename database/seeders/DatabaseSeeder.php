@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Console\Commands\TopUpReferenceDataCommand;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -31,6 +32,7 @@ class DatabaseSeeder extends Seeder
             ],
         );
 
-        $this->call(ProductSourceDomainHintSeeder::class);
+        // The same list an update tops up: a new installation starts with what an updated one has.
+        $this->call(array_keys(TopUpReferenceDataCommand::SEEDERS));
     }
 }

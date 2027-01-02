@@ -49,7 +49,7 @@ The script prints that the snapshot was verified. Stop if it does not.
 git checkout --detach <branch>
 composer install --no-interaction --prefer-dist --no-scripts
 php artisan migrate --force
-php artisan db:seed --class="Database\\Seeders\\StarterCatalogSeeder" --force
+php artisan catalog:top-up
 php artisan optimize:clear
 npm run build
 php artisan queue:restart
@@ -57,7 +57,10 @@ php artisan queue:restart
 
 - Migrate right after the checkout: new code on an old schema fails on the first page.
 - `npm run build` is needed when anything under `resources/` changed; it is safe to run always. Do not run `npm ci` while the bot runs: it replaces the modules the program window runs from.
-- The seeder only adds missing starter data.
+- `catalog:top-up` adds the reference data the version brings and the shop lacks; it changes no row somebody edited. Look at `php artisan catalog:top-up --dry-run` first and tell the operator what it lists.
+- What counts as missing: a starter row that was deleted, one whose identifying field was changed (a category's slug, a brand catalog's brand, a characteristic's key together with its English name - it arrives as a second row, a category or catalog switched on), and an emptied hint of a source site. A characteristic taken out of an existing category's form does not come back. An unwanted category (`is_active`) or brand catalog (`enabled`) is switched off rather than deleted or renamed; a characteristic and a hint have no switch.
+- A branch cut before the command existed: run the starter seeder in its place, `php artisan db:seed --class="Database\\Seeders\\StarterCatalogSeeder" --force`.
+- On a Linux server `scripts/update-server.sh` that stopped or was killed is simply started again once the cause is gone: it does what was left, even when no newer version has come, and keeps to the copy it took before the first change.
 
 ## 4. Check the result
 

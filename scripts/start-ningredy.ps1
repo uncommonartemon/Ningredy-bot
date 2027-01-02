@@ -149,7 +149,8 @@ if (-not (Test-Path (Join-Path $root '.env'))) {
     Stop-WithReason 'Нет файла настроек .env' @(
         'Скопируйте .env.example в .env, впишите токены, затем выполните:',
         '  php artisan key:generate',
-        '  php artisan migrate'
+        '  php artisan migrate',
+        '  php artisan catalog:top-up'
     )
 }
 
